@@ -1,0 +1,135 @@
+/* Polish for the React pages (cards, tiles, badges, empty states, focus). Additive and scoped to .page — it does not touch the classic frame.
+   All animation names start with plsh- so they can never collide with the classic frame's. */
+.page .panel.glass { transition: border-color .25s, box-shadow .25s, transform .25s cubic-bezier(.22, 1, .36, 1); }
+.page .panel.glass:hover { border-color: color-mix(in oklab, var(--accent, #0a84ff) 28%, var(--line, rgba(255,255,255,.12))); box-shadow: 0 14px 36px -22px color-mix(in oklab, var(--accent, #0a84ff) 55%, transparent); }
+.page .panel > header h2::before { content: ""; display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 4px; vertical-align: -1px; background: linear-gradient(180deg, var(--accent, #0a84ff), var(--accent2, #5e5ce6)); }
+
+/* stat tiles: a soft tone-coloured glow and a thin accent line */
+.page .tile2 { --tc: var(--accent, #0a84ff); background-image: linear-gradient(160deg, color-mix(in oklab, var(--tc) 13%, transparent), transparent 62%); }
+.page .tile2.ok { --tc: #30d158; } .page .tile2.warn { --tc: #ff9f0a; } .page .tile2.crit { --tc: #ff453a; } .page .tile2.info { --tc: #64d2ff; }
+.page .tile2::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--tc), transparent); opacity: .7; }
+.page .tile2:not(:disabled):active { transform: scale(.97); }
+
+/* badges get a status dot */
+.page .badge2.ok::before, .page .badge2.warn::before, .page .badge2.crit::before, .page .badge2.info::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 1px; }
+.page .badge2.crit::before { animation: plsh-blink 1.6s ease-in-out infinite; }
+@keyframes plsh-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .page .badge2.crit::before { animation: none; } }
+
+/* console / app cards: the icon chip springs on hover */
+.page .card .mdi { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s; box-shadow: 0 8px 20px -10px color-mix(in oklab, var(--accent, #0a84ff) 70%, transparent); }
+.page .card:hover .mdi { transform: scale(1.1) rotate(-5deg); }
+.page .card:active { transform: scale(.985); }
+
+/* empty states: a quiet dashed box instead of a bare line of grey text */
+.page .panel > header + .faint, .page .panel > .faint:only-child { padding: 22px 16px; text-align: center; border: 1px dashed var(--line, rgba(255,255,255,.14)); border-radius: 14px; background: color-mix(in oklab, var(--accent, #0a84ff) 5%, transparent); }
+
+/* keyboard focus is always visible, in the page's own colour */
+.page :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; border-radius: 10px; }
+
+/* company calendar */
+.cl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; } .cl-bar b { min-width: 150px; text-align: center; font-size: 15px; }
+.cl-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 10px; }
+.cl-w { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .55; padding: 4px 0; }
+.cl-d { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 58px; padding: 6px 2px 4px; border-radius: 14px; background: transparent; transition: background .15s, transform .2s cubic-bezier(.34, 1.56, .64, 1); }
+.cl-d:hover { background: var(--ga-fill, rgba(255,255,255,.07)); transform: translateY(-1px); } .cl-d.out { opacity: .4; }
+.cl-d span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cl-d.today span { background: var(--accent, #0a84ff); color: #fff; font-weight: 700; } .cl-d.sel { background: color-mix(in oklab, var(--accent, #0a84ff) 20%, transparent); box-shadow: inset 0 0 0 1px var(--accent, #0a84ff); }
+.cl-d div { display: flex; gap: 3px; align-items: center; min-height: 8px; } .cl-d i { width: 7px; height: 7px; border-radius: 50%; } .cl-d small { font-size: 9px; opacity: .7; }
+.cl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+@media (max-width: 560px) { .cl-d { min-height: 46px; } .cl-d span { width: 24px; height: 24px; font-size: 12px; } .cl-bar b { min-width: 120px; } }
+
+/* badges and buttons at the end of a list row keep their own size (they were being stretched by the row's flexible children) */
+.page .bk-mine > .badge2, .page .bk-mine > .btn { flex: none; align-self: center; }
+.page .bk-mine > .badge2 { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; }
+
+/* ---- profile pictures and people cards ---- */
+.av2 { position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 30%; color: #fff; font-weight: 750; letter-spacing: .02em; overflow: visible;
+  background: linear-gradient(145deg, hsl(var(--h) 78% 58%), hsl(calc(var(--h) + 38) 74% 42%)); box-shadow: 0 8px 22px -12px hsl(var(--h) 85% 50% / .9), inset 0 1px 0 rgba(255,255,255,.35); }
+.av2.round { border-radius: 50%; } .av2 b { font-weight: 750; line-height: 1; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.av2 img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.av2.has { background: var(--ga-fill-2, #223); }
+.av2-dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; background: #30d158; border: 2px solid var(--bg, #0b1020); box-shadow: 0 0 0 0 rgba(48,209,88,.5); }
+.av2-edit { position: absolute; right: -6px; bottom: -6px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--accent, #0a84ff); border: 2px solid var(--bg, #0b1020);
+  box-shadow: 0 6px 14px -6px rgba(0,0,0,.6); transition: transform .2s cubic-bezier(.34, 1.56, .64, 1); } .av2-edit:hover { transform: scale(1.12); }
+.pc2 { --dc: #64d2ff; position: relative; gap: 14px !important; padding: 12px 14px 12px 16px !important; border: 1px solid var(--line, rgba(255,255,255,.1)) !important; overflow: hidden;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), border-color .2s, box-shadow .2s !important; }
+.pc2::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--dc); opacity: .85; }
+.pc2:hover { transform: translateY(-2px); border-color: color-mix(in oklab, var(--dc) 55%, transparent) !important; box-shadow: 0 16px 34px -22px var(--dc); }
+.pc2 .grow b { font-size: 14.5px; font-weight: 650; letter-spacing: -.005em; }
+.pc2 .grow small { font-size: 12px; color: var(--muted, rgba(235,235,245,.6)); }
+.pc2 .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.pc2 .chips .badge2 { text-transform: capitalize; background: color-mix(in oklab, var(--dc) 18%, transparent); color: color-mix(in oklab, var(--dc) 55%, #fff); }
+.pc2 .chips .badge2.info, .pc2 .chips .badge2.ok { text-transform: none; }
+@media (prefers-reduced-motion: reduce) { .pc2, .av2-edit { transition: none !important; } }
+/* the signed-in person's own photo in the top bar and menus */
+html.has-me-photo :is(#userpill .av, .tb-me .av, .gx-me .av, .gcc-me .av) { background-image: var(--me-photo) !important; background-size: cover !important; background-position: center !important; color: transparent !important; text-indent: -999px; overflow: hidden; }
+
+.ac-card { padding: 0 !important; overflow: hidden; } .ac-main { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 6px 12px 14px; text-align: left; min-width: 0; color: inherit; }
+.ac-main i { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; } .ac-main span { min-width: 0; display: grid; } .ac-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ac-main small { opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-card > .ib { margin: 0 8px 0 0; opacity: .5; flex: none; } .ac-card:hover > .ib { opacity: 1; }
+.gw-signin { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px; text-align: center; background: rgba(8, 12, 26, .86); backdrop-filter: blur(6px); animation: plsh-in .25s ease both; }
+.gw-signin > div { max-width: 420px; display: grid; gap: 10px; justify-items: center; } .gw-signin b { font-size: 17px; } .gw-signin p { margin: 0; opacity: .8; line-height: 1.5; font-size: 13px; }
+.gw-si-a { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .gw-signin small { min-height: 1.2em; opacity: .75; }
+@keyframes plsh-in { from { opacity: 0; } }
+
+/* ---- fit pass (phones, tablets, touch screens): enough room in the top bar, finger-sized targets ---- */
+html.ga-touch :is(.btn.sm, .gh3-win, .gh3-hide, .gha-sw, .gha-act, .ga-ib, .ga-x, .ql-x, .lx-x, .lx-pin) { min-width: 40px; min-height: 40px; }
+html.ga-touch .tk-check { min-width: 32px; min-height: 32px; }
+html.ga-touch .lx-rail button, html.ga-touch .wk-tree button, html.ga-touch .tk-side button { min-height: 44px; }
+#ga-bar.f3 #ga-launch-btn :is(span, kbd) { display: none; } #ga-bar.f6 #ga-launch-btn { margin: 0 4px; padding: 0 10px; }
+@media (max-width: 520px) {
+  #ga-bar .tb-brand { display: none; }
+  #ga-launch-btn { margin: 0 4px; padding: 0 10px; } #ga-launch-btn :is(span, kbd) { display: none; }
+  #ga-bar .gb-l { gap: 4px; } #ga-bar .gb-r { gap: 4px; }
+}
+/* very small landscape phones keep the page, not the chrome */
+@media (max-height: 430px) and (orientation: landscape) { .lx-panel { height: 100dvh !important; border-radius: 0 !important; } .lx-top { padding: 8px 14px; } .oe { height: calc(100dvh - 70px); min-height: 300px; } }
+/* Android 17: the task manager frame sits on the same surface as the rest */
+html.ga-a17 .tm-frame { background: var(--m3-bg) !important; border-radius: 32px !important; box-shadow: none !important; border: 0 !important; }
+html.ga-a17 .gw .gw-b { background: var(--m3-bg); }
+html.ga-touch :is(.seg button, .gh3-seg button, .gyt-pp, .ring, .gx-more, .gh3-cust, .btn, .gh3-actions button) { min-height: 38px; min-width: 38px; }
+
+/* Control Center card shortcuts: centred pills, not tall ovals */
+.hubchip { display: inline-flex !important; align-items: center; justify-content: center; min-height: 28px !important; padding: 3px 10px !important; border-radius: 999px; line-height: 1.1; }
+@media (pointer: coarse) { .hubchip { min-height: 40px !important; } }
+
+/* ---------- round 3 polish: motion, depth and focus -------------------------------------------------------------------- */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: no-preference) {
+  .page { animation: ga-page-in .22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .ql-card, .lx-card, .au-card, .hubcard { transition: transform .18s cubic-bezier(0.22, 1, 0.36, 1), border-color .18s ease-out; }
+  .ql-card:hover, .lx-card:hover, .au-card:hover { transform: translateY(-2px); }
+  .btn:active, button.chip:active, .ib:active { transform: scale(.97); }
+}
+@keyframes ga-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+:focus-visible { outline: 2px solid var(--m3-p, var(--accent, #8ab4ff)); outline-offset: 2px; border-radius: 6px; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; } ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .3); background-clip: padding-box; border: 2px solid transparent; }
+::selection { background: color-mix(in srgb, var(--m3-p, var(--accent, #8ab4ff)) 45%, transparent); }
+.skeleton, .sk { background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .09) 50%, transparent 80%); background-size: 220% 100%; animation: ga-shimmer 1.4s linear infinite; }
+@keyframes ga-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+/* compact layout (right-click menu → Dashboard → Compact layout) */
+html.ga-compact .panel, html.ga-compact .glass { --pad: 10px; }
+html.ga-compact .page { gap: 8px; } html.ga-compact .panel { padding: 10px 12px; } html.ga-compact .panel > header { margin-bottom: 6px; }
+html.ga-compact .bk-mine, html.ga-compact .rows > div { padding-top: 5px; padding-bottom: 5px; } html.ga-compact .btn { min-height: 30px; }
+
+/* photo editor (components/Avatar.tsx PhotoDialog) */
+.pe { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.pe-frame { position: relative; width: min(280px, 72vw); aspect-ratio: 1; overflow: hidden; border-radius: 18px; background: #fff; cursor: grab; touch-action: none; user-select: none; outline: none;
+  box-shadow: 0 0 0 1px var(--st-line, rgba(127,127,127,.3)); }
+.pe-frame:active { cursor: grabbing; } .pe-frame:focus-visible { box-shadow: 0 0 0 1px var(--st-line), 0 0 0 4px color-mix(in srgb, var(--st-theme-accent, #2563eb) 40%, transparent); }
+.pe-frame img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; transform-origin: center; }
+.pe-guide { position: absolute; inset: 0; pointer-events: none; border-radius: 28%; box-shadow: 0 0 0 999px rgba(0, 0, 0, .28), inset 0 0 0 1.5px rgba(255, 255, 255, .85); }
+.pe-tabs { justify-self: center; }
+.pe-ctl { width: 100%; display: grid; gap: 8px; }
+.pe-sl { display: grid; grid-template-columns: 84px 1fr 52px; align-items: center; gap: 10px; font-size: 13px; text-align: left; }
+.pe-sl input { width: 100%; accent-color: var(--st-theme-accent, #2563eb); } .pe-sl b { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.pe-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+
+/* onboarding review: date sanity + possible duplicate (pages/Onboarding.tsx) */
+.ob-warn { display: flex; gap: 6px; align-items: center; margin: -4px 0 8px; font-size: 12.5px; color: var(--st-warn, #b45309); }
+.ob-dup { grid-column: 1 / -1; display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--st-warn, #d97706) 55%, var(--st-line));
+  background: color-mix(in srgb, var(--st-warn, #d97706) 10%, var(--st-card)); }
+.ob-dup b { display: flex; gap: 6px; align-items: center; } .ob-dup p { margin: 0; font-size: 13px; line-height: 1.45; }
+.ob-dup-ok { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13px; min-height: 36px; cursor: pointer; }

@@ -1,0 +1,18 @@
+#!/bin/bash
+# NEXUS-GRID WORKSPACE — everyday administration. Property of NEXUS-GRIDS · Author: Ritesh Vyas
+set -euo pipefail
+UNITS="nexus-app nexus-engine"
+cmd="${1:-status}"
+case "$cmd" in
+  status)  systemctl --no-pager --lines=0 status $UNITS postgresql nginx || true
+           curl -fsS -o /dev/null -w "web app: HTTP %{http_code}\n" http://127.0.0.1:8200/healthz || echo "web app: not answering" ;;
+  restart) systemctl restart $UNITS && echo "restarted" ;;
+  logs)    exec journalctl -u nexus-app -u nexus-engine -n "${2:-200}" --no-pager ;;
+  follow)  exec journalctl -u nexus-app -u nexus-engine -f ;;
+  password)
+           [ -n "${2:-}" ] || { echo "usage: nexus-ctl password <user name>" >&2; exit 1; }
+           read -rsp "New password for $2: " pw; echo
+           cd /opt/nexus-grid/backend && printf '%s\n' "$pw" | runuser -u nexus -- env NEXUS_ETC=/etc/nexus-grid PYTHONPATH=/opt/nexus-grid/common /opt/nexus-grid/venv/bin/python -m app.manage set-password "$2" ;;
+  version) dpkg-query -W -f='${Package} ${Version}\n' nexus-grid-workspace ;;
+  *) echo "nexus-ctl status | restart | logs [n] | follow | password <user> | version"; exit 1 ;;
+esac

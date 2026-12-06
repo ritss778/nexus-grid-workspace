@@ -1,0 +1,157 @@
+package com.nexusgrid.workspace.data
+
+import android.content.Context
+import android.webkit.CookieManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class AuthExpired(val detail: String = "") : Exception("Sign in again")
+class ApiError(val code: Int, msg: String) : Exception(msg)
+
+data class Me(val username: String, val name: String, val role: String, val superadmin: Boolean, val hr: Boolean, val perms: Map<String, String>, val consoles: Set<String>,
+              val division: String = "", val manager: Boolean = false) {
+    private val rank = mapOf("none" to 0, "read" to 1, "modify" to 2, "full" to 3)
+    fun can(area: String, need: String = "read") = superadmin || (rank[perms[area] ?: "none"] ?: 0) >= (rank[need] ?: 1)
+}
+
+sealed interface Auth { data object Unknown : Auth; data object SignedOut : Auth; data class SignedIn(val me: Me) : Auth }
+
+/** One signed-in HTTP client: cookies (Cloudflare Access + dashboard session) kept encrypted, CSRF added on changes. */
+object Net {
+    const val HOST = "home.example.com"
+    const val BASE = "https://$HOST"
+    private lateinit var store: SecureStore
+    private val cookies = HashMap<String, Cookie>()
+    private var csrf = ""
+    private val _auth = MutableStateFlow<Auth>(Auth.Unknown)
+    val auth: StateFlow<Auth> = _auth
+
+    val client: OkHttpClient by lazy {
+        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
+            .cookieJar(object : CookieJar {
+                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { synchronized(this@Net) { cookies.forEach { this@Net.cookies[it.name] = it }; persist() } }
+                override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(this@Net) {
+                    val now = System.currentTimeMillis()
+                    cookies.values.filter { it.expiresAt > now && it.matches(url) }
+                }
+            }).build()
+    }
+
+    fun init(ctx: Context) {
+        store = SecureStore(ctx, "nexus_net")
+        runCatching {
+            JSONArray(store.get("cookies") ?: "[]").let { a ->
+                for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
+                    cookies[o.getString("n")] = Cookie.Builder().name(o.getString("n")).value(o.getString("v")).domain(HOST).path("/").secure().httpOnly()
+                        .expiresAt(o.getLong("e")).build()
+                }
+            }
+        }
+    }
+
+    private fun persist() {
+        val a = JSONArray()
+        cookies.values.forEach { a.put(JSONObject().put("n", it.name).put("v", it.value).put("e", it.expiresAt)) }
+        store.put("cookies", a.toString())
+    }
+
+    /** Same as [exportToWebView] but waits until the WebView has really stored them (load the page only after this). */
+    suspend fun exportToWebViewAwait() = kotlinx.coroutines.withContext(Dispatchers.Main) {
+        val cm = CookieManager.getInstance(); cm.setAcceptCookie(true)
+        val list = synchronized(this@Net) { cookies.values.toList() }
+        list.forEach { c ->
+            kotlinx.coroutines.withTimeoutOrNull(3000) {
+                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { k -> cm.setCookie(BASE, "${c.name}=${c.value}; Path=/; Secure; HttpOnly") { if (k.isActive) k.resumeWith(Result.success(Unit)) } }
+            }
+        }
+        cm.flush()
+    }
+
+    /** Put our cookies into the WebView (so in-app pages open already signed in). */
+    fun exportToWebView() {
+        val cm = CookieManager.getInstance(); cm.setAcceptCookie(true)
+        synchronized(this) { cookies.values.forEach { cm.setCookie(BASE, "${it.name}=${it.value}; Path=/; Secure; HttpOnly") } }
+        cm.flush()
+    }
+
+    /** Session handed over from the browser sign-in: the dashboard session and (when present) the Cloudflare Access token. */
+    fun setSession(sid: String, cf: String, maxAgeSec: Long) {
+        val exp = System.currentTimeMillis() + maxAgeSec * 1000
+        synchronized(this) {
+            cookies["nexus_sid"] = Cookie.Builder().name("nexus_sid").value(sid).domain(HOST).path("/").secure().httpOnly().expiresAt(exp).build()
+            if (cf.isNotBlank()) cookies["CF_Authorization"] = Cookie.Builder().name("CF_Authorization").value(cf).domain(HOST).path("/").secure().httpOnly()
+                .expiresAt(System.currentTimeMillis() + 24 * 3600_000L).build()
+            persist()
+        }
+    }
+
+    fun signOutLocal() {
+        synchronized(this) { cookies.clear(); csrf = ""; persist() }
+        CookieManager.getInstance().removeAllCookies(null)
+        _auth.value = Auth.SignedOut
+    }
+
+    private suspend fun exec(req: Request): okhttp3.Response = withContext(Dispatchers.IO) { client.newCall(req).execute() }
+
+    private fun check(r: okhttp3.Response): String {
+        val body = r.body.string()
+        if (r.code in 300..399 || r.code == 401) throw AuthExpired(runCatching { JSONObject(body).optString("detail") }.getOrDefault(""))
+        if (r.code >= 400) {
+            val msg = runCatching { JSONObject(body).optString("detail", body) }.getOrDefault(body).take(200)
+            throw ApiError(r.code, msg.ifBlank { "Error ${r.code}" })
+        }
+        if (body.trimStart().startsWith("<")) throw AuthExpired()      // Cloudflare / login page instead of JSON
+        return body
+    }
+
+    suspend fun get(path: String): String = check(exec(Request.Builder().url(BASE + path).header("Accept", "application/json").build()))
+    suspend fun getObj(path: String) = JSONObject(get(path))
+    suspend fun post(path: String, body: JSONObject = JSONObject(), headers: Map<String, String> = emptyMap()): JSONObject {
+        val b = Request.Builder().url(BASE + path).header("Accept", "application/json").header("X-CSRF-Token", csrf)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        val text = check(exec(b.post(body.toString().toRequestBody("application/json".toMediaType())).build()))
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
+    }
+
+    private suspend fun send(method: String, path: String, body: JSONObject?): JSONObject {
+        val rb = (body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())
+        val b = Request.Builder().url(BASE + path).header("Accept", "application/json").header("X-CSRF-Token", csrf).method(method, if (method == "DELETE" && body == null) null else rb)
+        val text = check(exec(b.build()))
+        return if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+    }
+    /** Raw bytes (a file upload) with extra headers; the answer as JSON (empty object when there is none). */
+    suspend fun postBytes(path: String, bytes: ByteArray, contentType: String, headers: Map<String, String> = emptyMap()): JSONObject {
+        val b = Request.Builder().url(BASE + path).header("Accept", "application/json").header("X-CSRF-Token", csrf)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        val text = check(exec(b.post(bytes.toRequestBody(contentType.toMediaType())).build()))
+        return if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+    }
+    suspend fun put(path: String, body: JSONObject = JSONObject()) = send("PUT", path, body)
+    suspend fun delete(path: String) = send("DELETE", path, null)
+
+    /** Ask the server who we are; updates [auth]. */
+    suspend fun refreshMe(): Me? = try {
+        val o = getObj("/app/api/me"); csrf = o.optString("csrf")
+        val u = o.getJSONObject("user"); val p = o.optJSONObject("perms") ?: JSONObject(); val c = o.optJSONObject("consoles") ?: JSONObject()
+        val me = Me(u.optString("username"), u.optString("name"), u.optString("role"), u.optBoolean("superadmin"), u.optBoolean("hr"),
+            p.keys().asSequence().associateWith { p.optString(it) }, c.keys().asSequence().toSet(),
+            u.optString("division").takeIf { it != "null" } ?: "", u.optBoolean("manager"))
+        _auth.value = Auth.SignedIn(me); me
+    } catch (_: AuthExpired) { _auth.value = Auth.SignedOut; null }
+    catch (_: Exception) { if (_auth.value is Auth.Unknown) _auth.value = Auth.SignedOut; null }
+}
+
+fun JSONArray.objs(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }

@@ -1,0 +1,15 @@
+#!/bin/sh
+# NEXUS-GRID WORKSPACE — after removal. "purge" also deletes the settings and the web server site
+# (the database is kept on purpose: drop it yourself with  sudo -u postgres dropdb nexus  if you are sure).
+set -e
+case "$1" in
+  remove)
+    rm -rf /opt/nexus-grid/venv
+    systemctl daemon-reload || true ;;
+  purge)
+    rm -f /etc/nginx/sites-enabled/nexus-grid /etc/nginx/sites-available/nexus-grid
+    systemctl reload nginx 2>/dev/null || true
+    rm -rf /etc/nexus-grid /var/log/nexus-grid /var/lib/nexus-grid /etc/issue.d/nexus-setup.issue
+    deluser --system nexus >/dev/null 2>&1 || true ;;
+esac
+exit 0

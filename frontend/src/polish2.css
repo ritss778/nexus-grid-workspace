@@ -1,0 +1,64 @@
+/* Polish round 4: buttons, inputs, tables, toasts, icons, ripple, progress line. Uses the existing theme variables; nothing here changes layout. */
+
+/* ---- ripple + progress line (lib/feel.ts) */
+.ga-ripple { position: absolute; border-radius: 50%; pointer-events: none; transform: scale(0); opacity: .28; background: radial-gradient(circle, currentColor 0%, transparent 70%); animation: ga-rip .5s cubic-bezier(.2, .7, .2, 1) forwards; z-index: 0; }
+@keyframes ga-rip { to { transform: scale(1); opacity: 0; } }
+.ga-clip { overflow: hidden; }
+.ga-prog { position: fixed; z-index: 200; left: 0; right: 0; top: 0; height: 3px; transform: scaleX(0); transform-origin: left; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, hsl(var(--m3-h, 235) 90% 66%), hsl(calc(var(--m3-h, 235) + 50) 90% 70%), hsl(calc(var(--m3-h, 235) + 100) 90% 66%)); box-shadow: 0 0 10px hsl(var(--m3-h, 235) 90% 66% / .7); border-radius: 0 3px 3px 0; }
+
+/* ---- buttons: pill shape, soft depth, springy press */
+.btn { border-radius: 999px; font-weight: 600; letter-spacing: .01em; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1), box-shadow .2s ease, background-color .2s ease, border-color .2s ease, filter .2s ease; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0) scale(.965); transition-duration: .08s; }
+.btn.primary, .btn.pri, button.primary { background: linear-gradient(135deg, hsl(var(--m3-h, 235) 85% 60%), hsl(calc(var(--m3-h, 235) + 35) 85% 58%)); color: #fff; border-color: transparent;
+  box-shadow: 0 6px 18px -6px hsl(var(--m3-h, 235) 90% 55% / .65), inset 0 1px 0 rgba(255, 255, 255, .28); }
+.btn.primary:hover, .btn.pri:hover { filter: brightness(1.08); box-shadow: 0 10px 24px -8px hsl(var(--m3-h, 235) 90% 55% / .75), inset 0 1px 0 rgba(255, 255, 255, .32); }
+.btn.danger { box-shadow: 0 6px 16px -8px rgba(255, 69, 58, .6); }
+.btn[disabled], .btn:disabled { opacity: .5; transform: none; box-shadow: none; filter: saturate(.6); }
+.btn.xs { font-weight: 600; }
+.ib { border-radius: 14px; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1), background-color .2s ease; }
+.ib:hover { transform: scale(1.08); }
+.ib:active { transform: scale(.92); }
+
+/* ---- focus: one clear, soft ring everywhere (keyboard only) */
+:focus-visible { outline: 2px solid hsl(var(--m3-h, 235) 95% 72%); outline-offset: 2px; border-radius: 10px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 3px hsl(var(--m3-h, 235) 90% 66% / .35); border-color: hsl(var(--m3-h, 235) 90% 70% / .8); }
+input, select, textarea { transition: box-shadow .2s ease, border-color .2s ease, background-color .2s ease; }
+
+/* ---- cards and tiles: a faint accent edge appears on hover; the shine follows the pointer on browsers that set --mx/--my */
+.viz, .tile2, .glass { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .25s ease, border-color .25s ease; }
+.viz:hover, .tile2:hover { border-color: hsl(var(--m3-h, 235) 80% 70% / .45); box-shadow: 0 14px 34px -16px hsl(var(--m3-h, 235) 90% 50% / .5), 0 2px 0 rgba(255, 255, 255, .04) inset; }
+
+/* ---- status pills and badges: dot + tint */
+.pill, .badge, .st { border-radius: 999px; font-weight: 600; letter-spacing: .02em; }
+.pill.ok::before, .st.ok::before, .badge.ok::before, .pill.warn::before, .st.warn::before, .pill.crit::before, .st.crit::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); vertical-align: 1px; }
+.pill.crit::before, .st.crit::before { animation: ga-blink 1.6s ease-in-out infinite; }
+@keyframes ga-blink { 50% { opacity: .35; } }
+
+/* ---- tables: sticky tinted header, quiet row hover, rounded ends */
+.tbl { border-collapse: separate; border-spacing: 0; }
+.tbl th { position: sticky; top: 0; z-index: 2; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }
+.tbl tr { transition: background-color .15s ease; }
+.tbl tbody tr:hover { background: hsl(var(--m3-h, 235) 60% 60% / .09); }
+
+/* ---- toast: crisp slide up, no cartoonish overshoot */
+.toast { border-radius: 14px; border: 1px solid var(--st-line-hi, hsl(var(--m3-h, 235) 70% 70% / .28)); box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .45); animation: ga-toast .24s cubic-bezier(0.22, 1, 0.36, 1) both; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+@keyframes ga-toast { from { opacity: 0; transform: translate(-50%, 10px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+
+/* ---- icons: crisp stroke geometry without muddy drop-shadows */
+svg.lucide, .lucide { stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+.icon-tile { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; color: #fff; background: linear-gradient(135deg, var(--c1, hsl(var(--m3-h, 235) 85% 60%)), var(--c2, hsl(calc(var(--m3-h, 235) + 40) 85% 56%))); box-shadow: 0 8px 18px -8px var(--c1, hsl(var(--m3-h, 235) 85% 50%)), inset 0 1px 0 rgba(255, 255, 255, .35); }
+
+/* ---- skeleton lines used while a page loads */
+.skel { position: relative; overflow: hidden; border-radius: 10px; background: rgba(255, 255, 255, .06); min-height: 14px; }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .12), transparent); animation: ga-skel 1.4s infinite; }
+@keyframes ga-skel { to { transform: translateX(100%); } }
+
+/* ---- tab selection: smooth, with an underline glow */
+.ctabs .on, .tab.on { box-shadow: 0 6px 16px -8px hsl(var(--m3-h, 235) 90% 55% / .6), inset 0 1px 0 rgba(255, 255, 255, .2); }
+
+html[data-perf="lite"] .btn:hover, html[data-perf="lite"] .ib:hover, html[data-perf="lite"] .viz:hover { transform: none; }
+html[data-perf="lite"] .toast, html[data-perf="lite"] .tbl th { backdrop-filter: none; -webkit-backdrop-filter: none; }
+@media (prefers-reduced-motion: reduce) { .ga-ripple, .toast, .pill.crit::before { animation: none !important; } .btn, .ib { transition: none; } }
+@media print { .ga-prog, .ga-ripple { display: none !important; } }

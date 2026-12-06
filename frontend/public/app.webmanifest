@@ -1,0 +1,22 @@
+{
+  "name": "NEXUS-GRID WORKSPACE",
+  "short_name": "NEXUS-GRID",
+  "description": "NEXUS-GRID WORKSPACE — IT control centre and staff workspace. Property of NEXUS-GRIDS, author Ritesh Vyas.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#050b1a",
+  "theme_color": "#0b1430",
+  "icons": [
+    { "src": "/app/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/app/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tickets", "url": "/tickets" },
+    { "name": "My files", "url": "/explorer" },
+    { "name": "Control Center", "url": "/control" },
+    { "name": "Sites", "url": "/sites" }
+  ]
+}

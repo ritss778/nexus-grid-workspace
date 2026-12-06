@@ -1,0 +1,90 @@
+/* Frame-rate friendly rendering. Detected by lib/display.ts: html[data-hz], html.ga-hi (≥ 90 Hz), html[data-perf="lite"]. */
+/* all screens: animate only what the GPU can composite; keep hover/press feedback instant */
+.btn, .ib, .chip, .tab, .hubchip, .gr-it, a, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+main.content, .modal, .drawer, .sheet, .notif { overscroll-behavior: contain; }
+.ga-pulse, .ga-totop, #ga-bar { will-change: transform; }
+/* big off-screen pages and long tables are skipped until scrolled near (less layout/paint work per frame) */
+.tbl-wrap { content-visibility: auto; contain-intrinsic-size: auto 360px; }
+/* 60 Hz: a frame is 16.7 ms — keep blur modest so scrolling never drops frames */
+html[data-hz="60"] { --blur: 16px; }
+html[data-hz="60"][data-style="ios"] { --blur: 22px; }
+html[data-effects="light"] { --blur: 0px !important; }
+/* 90 Hz: 11.1 ms frame budget — crisper blur & smoother transitions */
+html[data-hz="90"] { --blur: 22px; --ease-out: cubic-bezier(.2, .85, .25, 1); }
+html[data-hz="90"] .btn, html[data-hz="90"] .ib, html[data-hz="90"] .chip { transition-duration: .14s; }
+/* 120 Hz+: 8.3 ms or faster — ultra-snappy response & rich glass */
+html[data-hz="120"], html[data-hz="144"], html[data-hz="165"], html[data-hz="240"] {
+  --blur: 26px;
+  --ease-out: cubic-bezier(.16, .9, .24, 1);
+}
+html[data-hz="120"] .btn, html[data-hz="120"] .ib, html[data-hz="120"] .chip,
+html[data-hz="144"] .btn, html[data-hz="144"] .ib, html[data-hz="144"] .chip {
+  transition-duration: .10s;
+}
+html.ga-hi main.content { scroll-behavior: auto; }
+html.ga-hi .page-enter, html.ga-hi main.content > * { animation-timing-function: var(--ease-out); }
+/* weaker devices / Smoothness: Lite — one cheap layer, no blur, no hover lift */
+html[data-perf="lite"] { --blur: 0px; }
+html[data-perf="lite"] .glass, html[data-perf="lite"] .viz, html[data-perf="lite"] .tile2 { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--glass-2, var(--glass)); }
+html[data-perf="lite"] .ga-pulse { animation: none !important; }
+html[data-perf="lite"] .viz:hover, html[data-perf="lite"] .tile2:hover { transform: none !important; }
+/* Large interactive touch displays (Hikvision 75" IFP), Smart TVs & Kiosks:
+   Eliminate multi-layer backdrop-filter, 3D tilt, and heavy orb blur that cause GPU tile eviction & black-frame flicker */
+html[data-device="display"],
+html[data-device="tv"],
+html[data-device="kiosk"],
+html[data-res="4k"][data-input="touch"],
+html[data-res="4k"][data-input="hybrid"] {
+  --blur: 0px;
+}
+html[data-device="display"] :is(.glass, .st-top, .st-rail, .st-card, .st-welcome, .st-kpi-card, .service-card, .sheet, .modal, .notif, .cam),
+html[data-device="tv"] :is(.glass, .st-top, .st-rail, .st-card, .st-welcome, .st-kpi-card, .service-card, .sheet, .modal, .notif, .cam),
+html[data-device="kiosk"] :is(.glass, .st-top, .st-rail, .st-card, .st-welcome, .st-kpi-card, .service-card, .sheet, .modal, .notif, .cam),
+html[data-res="4k"][data-input="touch"] :is(.glass, .st-top, .st-rail, .st-card, .st-welcome, .st-kpi-card, .service-card),
+html[data-res="4k"][data-input="hybrid"] :is(.glass, .st-top, .st-rail, .st-card, .st-welcome, .st-kpi-card, .service-card) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-device="display"] :is(.st-tilt, .gh3-k, .service-card, .viz, .tile2, .cam, .ga-pulse, .ga-totop, #ga-bar),
+html[data-device="tv"] :is(.st-tilt, .gh3-k, .service-card, .viz, .tile2, .cam, .ga-pulse, .ga-totop, #ga-bar) {
+  will-change: auto !important;
+  transform-style: flat !important;
+  backface-visibility: visible !important;
+}
+html[data-device="display"] .st-wall .st-orb,
+html[data-device="tv"] .st-wall .st-orb,
+html[data-res="4k"] .st-wall .st-orb {
+  filter: none !important;
+  opacity: 0.48 !important;
+}
+html[data-device="display"] :is(.camgrid .cam, .cams .cam),
+html[data-device="tv"] :is(.camgrid .cam, .cams .cam) {
+  contain: layout paint;
+  transition: none !important;
+}
+html[data-device="display"] .cam .lbl,
+html[data-device="tv"] .cam .lbl {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* the user's system "reduce motion" always wins */
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }
+
+/* ---- NEXUS-GRID Android app (html.in-app): phone-GPU friendly rendering so scrolling holds 60/90/120 Hz ----
+   The frosted look stays on the fixed chrome (top bar, rail, sheets); cards that scroll use a near-opaque panel colour instead of a live blur,
+   and the background holds still, so the GPU does not re-blur a moving backdrop for every card on every frame. */
+html.in-app .st-wall .st-orb { animation: none !important; }
+html.in-app #st-main :is(.glass, .st-card, .st-welcome, .st-kpi-card, .service-card, .viz, .tile2, .panel, .ctabs) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.in-app.st-studio.st-has-wall #st-main :is(.st-welcome, .st-kpi-card, .service-card, .glass, .st-card) {
+  background: color-mix(in srgb, var(--st-card) 88%, transparent) !important;
+}
+html.in-app #st-main .st-tilt { transform: none !important; }
+/* In the Android app the page content scrolls inside #st-main (a real scroll container, like the side rail) instead of the whole document:
+   the WebView could not scroll the document of this layout, while inner scroll containers (the rail) always worked. */
+/* (stronger selectors than studio.css "Root scrolling" rules, which this file is loaded before) */
+html.in-app.st-studio, html.in-app.st-studio body, html.in-app.st-studio #root { height: 100% !important; min-height: 0 !important; max-height: 100% !important; overflow: hidden !important; }
+html.in-app.st-studio .st-shell { height: 100% !important; min-height: 0 !important; }
+html.in-app.st-studio #st-main { min-height: 0 !important; overflow-y: auto !important; overflow-x: hidden !important; overscroll-behavior-y: contain; }

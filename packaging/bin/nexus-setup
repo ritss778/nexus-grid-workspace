@@ -1,0 +1,30 @@
+#!/bin/bash
+# NEXUS-GRID WORKSPACE — start the guided setup. Property of NEXUS-GRIDS · Author: Ritesh Vyas
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "Run as root:  sudo nexus-setup" >&2; exit 1; }
+case "${1:-}" in
+  code)   cat /etc/nexus-grid/setup-code 2>/dev/null || { systemctl start nexus-setup; sleep 2; cat /etc/nexus-grid/setup-code; }; exit 0 ;;
+  new-code) rm -f /etc/nexus-grid/setup-code; systemctl restart nexus-setup; sleep 2; cat /etc/nexus-grid/setup-code; exit 0 ;;
+  stop)   systemctl disable --now nexus-setup; echo "Setup page closed."; exit 0 ;;
+  --text|text) exec /opt/nexus-grid/venv/bin/python -I /opt/nexus-grid/installer/setup_text.py ;;
+  -h|--help) echo "nexus-setup            open the setup page (browser) and show its address and code
+nexus-setup text       answer the basic questions here, without a browser
+nexus-setup code       show the setup code again
+nexus-setup new-code   make a new setup code
+nexus-setup stop       close the setup page"; exit 0 ;;
+esac
+systemctl enable --now nexus-setup >/dev/null 2>&1 || systemctl restart nexus-setup
+for i in $(seq 1 60); do [ -s /etc/nexus-grid/setup-code ] && ss -ltnH "sport = :9443" | grep -q . && break; sleep 0.5; done
+CODE=$(cat /etc/nexus-grid/setup-code)
+echo
+echo "  NEXUS-GRID WORKSPACE — setup"
+echo "  Property of NEXUS-GRIDS · Author: Ritesh Vyas"
+echo
+echo "  Open this address in a browser on any computer of your network:"
+for ip in $(hostname -I); do case "$ip" in *:*) ;; *) echo "      https://$ip:9443" ;; esac; done
+echo
+echo "  Setup code:  $CODE"
+echo
+echo "  The browser will warn that the certificate is not trusted: that is expected for setup (choose 'Advanced' → 'Continue')."
+echo "  No browser? Run:  nexus-setup text"
+echo

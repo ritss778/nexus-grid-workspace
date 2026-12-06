@@ -1,0 +1,630 @@
+"""Personal notices (the bell's "For you" list), monthly mobile & data billing, and asset confirmation forms.
+
+Billing     /api/billing/...        superadmins full, owners read-only (feature:billing); everyone sees their own lines under /mine
+Assets      /api/asset-confirm/...  superadmins full, owners read-only (feature:asset_confirm); everyone fills in their own forms
+Notices     /api/notices            each person's own list
+"""
+import base64, calendar, io, json, logging, math, re, secrets, time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DB
+
+from . import authz, config
+from .auth import audit, client_ip, current
+from .db import get_db, session_scope
+from .models import AssetRequest, BillEntry, BillFile, BillLine, BillMonth, Group, Notice, Setting, User
+
+log = logging.getLogger("personal")
+router = APIRouter(prefix="/api")
+VAT = 1.05
+_engine = httpx.Client(timeout=60)
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _b64(v, limit):
+    try:
+        raw = base64.b64decode(v or "", validate=True)
+    except (ValueError, TypeError):
+        raise HTTPException(400, "That file couldn't be read.")
+    if len(raw) > limit:
+        raise HTTPException(413, f"That file is too big ({limit // 2**20} MB max).")
+    if not raw:
+        raise HTTPException(400, "The file is empty.")
+    return raw
+
+
+def _iso(d):
+    return d.isoformat() if d else None
+
+
+def need_feature(area: str, lv: str = "read"):
+    def dep(p: authz.Principal = Depends(current)):
+        if not authz.can(p, area, lv):
+            raise HTTPException(403, "You don't have access to this." if lv == "read" else "Your access here is read-only.")
+        return p
+    return dep
+
+
+def notify(db: DB, usernames, kind, title, body="", link="", data=None):
+    for u in {x.lower() for x in usernames if x}:
+        db.add(Notice(username=u, kind=kind, title=title[:250], body=body, link=link, data=data or {}))
+
+
+def _admins(db: DB):
+    """Who gets the 'review this' notices: the superadmins."""
+    return sorted(config.SUPERADMINS)
+
+
+# ================================================================== notices
+@router.get("/notices")
+def notices(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    rows = db.scalars(select(Notice).where(Notice.username == p.username.lower()).order_by(Notice.at.desc()).limit(60)).all()
+    return {"unread": sum(1 for n in rows if not n.read_at),
+            "items": [{"id": n.id, "at": _iso(n.at), "kind": n.kind, "title": n.title, "body": n.body, "link": n.link, "read": bool(n.read_at), "data": n.data} for n in rows]}
+
+
+@router.post("/notices/read")
+def notices_read(body: dict, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    try:
+        ids = [int(i) for i in body.get("ids") or []]
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Invalid notice id.")
+    q = select(Notice).where(Notice.username == p.username.lower(), Notice.read_at.is_(None))
+    if ids:
+        q = q.where(Notice.id.in_(ids))
+    for n in db.scalars(q):
+        n.read_at = _now()
+    db.commit()
+    return {"ok": True}
+
+
+# ================================================================== billing
+MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m}
+
+
+def _norm_name(s):
+    s = re.sub(r"\(.*?\)", " ", s or "")
+    s = re.sub(r"[-–]\s*(it|hr|md|ceo|cfo|\d+)\b", " ", s, flags=re.I)
+    s = re.sub(r"\b(madam|sir|mr|mrs|ms)\b", " ", s, flags=re.I)
+    return [t for t in re.sub(r"[^a-z ]", " ", s.lower()).split() if len(t) > 1]
+
+
+def _match_user(db: DB, label: str):
+    """Best guess at the AD account for a name on the bill sheet; only a single clear match counts."""
+    toks = _norm_name(label)
+    if not toks:
+        return ""
+    users = db.scalars(select(User).where(User.enabled.is_(True), User.in_ad.is_(True))).all()
+    scored = []
+    for u in users:
+        dn = set(re.sub(r"[^a-z ]", " ", (u.display_name or "").lower()).split())
+        hit = sum(1 for t in toks if t in dn)
+        if hit and hit == len(toks):
+            scored.append((hit, u.username))
+        elif len(toks) >= 2 and hit >= 2:
+            scored.append((hit - 0.5, u.username))
+    if not scored:
+        return ""
+    scored.sort(reverse=True)
+    if len(scored) > 1 and scored[0][0] == scored[1][0]:
+        return ""
+    return scored[0][1]
+
+
+def _num(v):
+    if v is None or v == "":
+        return None
+    try:
+        x = float(str(v).replace(",", "").strip())
+        return round(x, 2) if math.isfinite(x) else None
+    except ValueError:
+        return None
+
+
+def _phone(v):
+    s = re.sub(r"\D", "", str(int(v)) if isinstance(v, float) else str(v or ""))
+    if len(s) == 9 and s.startswith("5"):
+        s = "0" + s
+    return s
+
+
+def _txt(v):
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def parse_workbook(raw: bytes):
+    """The 'Network Monthly Bills' workbook: one sheet per month, an e& block and a du block, one row per line."""
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(raw), data_only=True, read_only=True)
+    out = []
+    for ws in wb.worksheets:
+        rows = list(ws.iter_rows(values_only=True))
+        title = " ".join(_txt(c) for c in (rows[0] if rows else []) if c)
+        m = re.search(r"(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{4})", title, re.I) \
+            or re.search(r"(january|february|march|april|may|june|july|august|september|october|november|december)", ws.title, re.I)
+        if not m:
+            continue
+        year = int(m.group(2)) if m.lastindex and m.lastindex >= 2 else datetime.now().year
+        month = f"{year}-{MONTHS[m.group(1).lower()]:02d}"
+        op, lines = None, []
+        for r in rows:
+            c0, c1 = r[0] if r else None, r[1] if len(r) > 1 else None
+            s0 = _txt(c0).lower()
+            if "e&" in s0 or "etisalat" in s0:
+                op = "e&"; continue
+            if s0.startswith("du "):
+                op = "du"; continue
+            if op and isinstance(c0, (int, float)) and c1 and isinstance(c1, str):
+                g = lambda i: r[i] if len(r) > i else None
+                lines.append({"operator": op, "number": _phone(c0), "label": c1.strip(), "price": _num(g(2)) or 0.0, "plan": _txt(g(3)),
+                              "intl_mins": _txt(g(4)), "data_pack": _txt(g(5)), "local_mins": _txt(g(6)), "amount": _num(g(7)),
+                              "usage": _txt(g(8)), "remark": _txt(g(10))})
+        out.append({"month": month, "lines": lines})
+    return out
+
+
+def import_workbook(db: DB, raw: bytes, actor: str):
+    sheets = parse_workbook(raw)
+    sheets.sort(key=lambda s: s["month"])
+    by_num = {l.number: l for l in db.scalars(select(BillLine))}
+    n_lines = n_entries = 0
+    months = []
+    for i, sh in enumerate(sheets):
+        for k, x in enumerate(sh["lines"]):
+            ln = by_num.get(x["number"])
+            if not ln:
+                ln = BillLine(number=x["number"], operator=x["operator"], label=x["label"], username=_match_user(db, x["label"]), sort=k)
+                db.add(ln); db.flush(); by_num[ln.number] = ln; n_lines += 1
+            # the latest sheet wins for the plan details
+            ln.operator, ln.label, ln.plan, ln.price = x["operator"], x["label"], x["plan"], x["price"]
+            ln.data_pack, ln.local_mins, ln.intl_mins = x["data_pack"], x["local_mins"], x["intl_mins"]
+            if x["amount"] is None:
+                continue
+            e = db.scalar(select(BillEntry).where(BillEntry.month == sh["month"], BillEntry.line_id == ln.id))
+            if not e:
+                e = BillEntry(month=sh["month"], line_id=ln.id); db.add(e)
+            e.amount, e.usage, e.remark = x["amount"], x["usage"], x["remark"]
+            e.snapshot = {"plan": ln.plan, "price": ln.price, "label": ln.label, "username": ln.username, "operator": ln.operator}
+            n_entries += 1
+        if any(x["amount"] is not None for x in sh["lines"]):
+            bm = db.get(BillMonth, sh["month"]) or BillMonth(month=sh["month"])
+            db.add(bm); months.append(sh["month"])
+    audit(db, actor, "billing.import", f"{len(months)} months", {"lines_new": n_lines, "entries": n_entries})
+    db.commit()
+    return {"months": months, "new_lines": n_lines, "entries": n_entries}
+
+
+def _line(l: BillLine, names):
+    return {"id": l.id, "number": l.number, "operator": l.operator, "label": l.label, "username": l.username, "person": names.get(l.username, ""),
+            "plan": l.plan, "price": l.price, "price_vat": round(l.price * VAT, 2), "data_pack": l.data_pack, "local_mins": l.local_mins,
+            "intl_mins": l.intl_mins, "active": l.active, "notes": l.notes}
+
+
+def _names(db: DB, usernames):
+    us = [u for u in usernames if u]
+    if not us:
+        return {}
+    return {u.username: u.display_name or u.username for u in db.scalars(select(User).where(User.username.in_(us)))}
+
+
+@router.get("/billing/summary")
+def billing_summary(p: authz.Principal = Depends(need_feature("feature:billing")), db: DB = Depends(get_db)):
+    lines = db.scalars(select(BillLine).order_by(BillLine.operator, BillLine.sort, BillLine.id)).all()
+    names = _names(db, [l.username for l in lines])
+    entries = db.scalars(select(BillEntry)).all()
+    months = {m.month: m for m in db.scalars(select(BillMonth))}
+    allm = sorted(set(months) | {e.month for e in entries})
+    out_m = []
+    for m in allm:
+        es = [e for e in entries if e.month == m]
+        bm = months.get(m)
+        out_m.append({"month": m, "status": bm.status if bm else "draft", "published_at": _iso(bm.published_at) if bm else None,
+                      "published_by": bm.published_by if bm else "", "notes": bm.notes if bm else "", "files": bm.files if bm else {},
+                      "entries": {str(e.line_id): {"amount": e.amount, "usage": e.usage, "remark": e.remark} for e in es}})
+    return {"lines": [_line(l, names) for l in lines], "months": out_m, "can_edit": authz.can(p, "feature:billing", "full"), "vat": VAT}
+
+
+@router.put("/billing/month/{month}")
+def billing_save(month: str, body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise HTTPException(400, "Month must look like 2026-11.")
+    bm = db.get(BillMonth, month) or BillMonth(month=month)
+    db.add(bm)
+    if "notes" in body:
+        bm.notes = str(body["notes"] or "")[:2000]
+    lines = {l.id: l for l in db.scalars(select(BillLine))}
+    n = 0
+    for lid, v in (body.get("entries") or {}).items():
+        try:
+            ln = lines.get(int(lid))
+        except (TypeError, ValueError):
+            continue
+        if not ln or not isinstance(v, dict):
+            continue
+        e = db.scalar(select(BillEntry).where(BillEntry.month == month, BillEntry.line_id == ln.id))
+        amt = _num(v.get("amount"))
+        if amt is None and not v.get("usage") and not v.get("remark"):
+            if e:
+                db.delete(e)
+            continue
+        if not e:
+            e = BillEntry(month=month, line_id=ln.id); db.add(e)
+        e.amount, e.usage, e.remark = amt, str(v.get("usage") or "")[:250], str(v.get("remark") or "")[:250]
+        e.snapshot = {"plan": ln.plan, "price": ln.price, "label": ln.label, "username": ln.username, "operator": ln.operator}
+        n += 1
+    audit(db, p.username, "billing.save", month, {"entries": n}, client_ip(req))
+    db.commit()
+    return {"ok": True, "entries": n}
+
+
+@router.post("/billing/line")
+def billing_line(body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    ln = db.get(BillLine, int(body["id"])) if body.get("id") else None
+    if not ln:
+        num = _phone(body.get("number") or "")
+        if len(num) < 7:
+            raise HTTPException(400, "Give the phone number.")
+        if db.scalar(select(BillLine).where(BillLine.number == num)):
+            raise HTTPException(409, "That number is already in the list.")
+        ln = BillLine(number=num); db.add(ln)
+    for k in ("operator", "label", "username", "plan", "data_pack", "local_mins", "intl_mins", "notes"):
+        if k in body:
+            setattr(ln, k, str(body[k] or "").strip()[:250])
+    if "price" in body:
+        ln.price = _num(body["price"]) or 0.0
+    if "active" in body:
+        ln.active = bool(body["active"])
+    audit(db, p.username, "billing.line", ln.number, {k: v for k, v in body.items() if k != "id"}, client_ip(req))
+    db.commit()
+    return {"ok": True, "id": ln.id}
+
+
+@router.delete("/billing/line/{lid}")
+def billing_line_delete(lid: int, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    ln = db.get(BillLine, lid)
+    if ln:
+        audit(db, p.username, "billing.line.delete", ln.number, {}, client_ip(req))
+        db.delete(ln); db.commit()
+    return {"ok": True}
+
+
+@router.post("/billing/import")
+def billing_import(body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    raw = _b64(body.get("data"), 15 * 2**20)
+    try:
+        return import_workbook(db, raw, p.username)
+    except Exception as e:
+        log.exception("billing import")
+        raise HTTPException(400, f"Couldn't read that workbook: {e}")
+
+
+def _pdf_guess(raw: bytes, lines):
+    """Best effort: find each line's number in the PDF text and the first amount after it."""
+    from pypdf import PdfReader
+    text = "\n".join((pg.extract_text() or "") for pg in PdfReader(io.BytesIO(raw)).pages[:80])
+    flat = re.sub(r"[ \t]+", " ", text)
+    out = {}
+    for l in lines:
+        tail = l.number.lstrip("0")[-8:]
+        for m in re.finditer(r"(?:\+?971|0)?\s?" + r"\s?".join(tail), flat):
+            win = flat[m.end(): m.end() + 260]
+            amt = re.search(r"(?<![\d.])(\d{1,5}(?:,\d{3})*\.\d{2})(?![\d])", win)
+            if amt:
+                out[str(l.id)] = float(amt.group(1).replace(",", ""))
+                break
+    total = None
+    t = re.search(r"(?:total\s+(?:amount\s+)?(?:due|payable)|amount\s+due)[^\d]{0,40}(\d{1,6}(?:,\d{3})*\.\d{2})", flat, re.I)
+    if t:
+        total = float(t.group(1).replace(",", ""))
+    return out, total, len(text)
+
+
+@router.post("/billing/month/{month}/file")
+def billing_file(month: str, body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise HTTPException(400, "Bad month.")
+    raw = _b64(body.get("data"), 25 * 2**20)
+    name = re.sub(r"[^\w.() -]", "_", str(body.get("name") or "bill.pdf"))[:200]
+    if name.lower().endswith((".xlsx", ".xlsm")):
+        return {"workbook": import_workbook(db, raw, p.username)}
+    if not raw.startswith(b"%PDF"):
+        raise HTTPException(400, "Upload the operator's PDF bill (or the billing workbook).")
+    op = str(body.get("operator") or "")[:16]
+    db.add(BillFile(month=month, operator=op, name=name, content=raw, by=p.username))
+    bm = db.get(BillMonth, month) or BillMonth(month=month)
+    db.add(bm)
+    files = dict(bm.files or {})
+    files[op or name] = {"name": name, "size": len(raw), "at": _now().isoformat(), "by": p.username}
+    bm.files = files
+    audit(db, p.username, "billing.file", month, {"name": name, "operator": op}, client_ip(req))
+    db.commit()
+    lines = db.scalars(select(BillLine).where(BillLine.active.is_(True))).all()
+    if op:
+        lines = [l for l in lines if l.operator == op]
+    try:
+        found, total, chars = _pdf_guess(raw, lines)
+    except Exception as e:
+        log.warning("pdf parse: %s", e)
+        found, total, chars = {}, None, 0
+    return {"ok": True, "found": found, "total": total, "readable": chars > 50}
+
+
+@router.get("/billing/month/{month}/files")
+def billing_files(month: str, p: authz.Principal = Depends(need_feature("feature:billing")), db: DB = Depends(get_db)):
+    return {"files": [{"id": f.id, "name": f.name, "operator": f.operator, "size": len(f.content), "at": _iso(f.at), "by": f.by}
+                      for f in db.scalars(select(BillFile).where(BillFile.month == month).order_by(BillFile.at.desc()))]}
+
+
+@router.get("/billing/file/{fid}")
+def billing_file_get(fid: int, p: authz.Principal = Depends(need_feature("feature:billing")), db: DB = Depends(get_db)):
+    f = db.get(BillFile, fid)
+    if not f:
+        raise HTTPException(404, "Not found")
+    return Response(f.content, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{f.name}"', "X-Content-Type-Options": "nosniff",
+                                                                 "Content-Security-Policy": "frame-ancestors 'self'", "Cache-Control": "private, no-store"})
+
+
+def _mon(m):
+    y, mm = m.split("-")
+    return f"{calendar.month_name[int(mm)]} {y}"
+
+
+def publish_month(db: DB, month: str, actor: str):
+    bm = db.get(BillMonth, month) or BillMonth(month=month)
+    db.add(bm)
+    es = db.scalars(select(BillEntry).where(BillEntry.month == month)).all()
+    lines = {l.id: l for l in db.scalars(select(BillLine))}
+    sent = 0
+    total = 0.0
+    again = bm.status == "published"
+    for e in es:
+        ln = lines.get(e.line_id)
+        if not ln or e.amount is None:
+            continue
+        total += e.amount
+        if not ln.username:
+            continue
+        plan = round(ln.price * VAT, 2)
+        extra = round(e.amount - plan, 2)
+        body = (f"Line {ln.number} ({ln.operator} · {ln.plan or 'plan'}). Plan AED {plan:.2f} incl. VAT"
+                + (f"; extra AED {extra:.2f}" + (f" — {e.usage}" if e.usage else "") if extra > 0.009 else "; no extra charges")
+                + (f". Note: {e.remark}" if e.remark else "") + ".")
+        notify(db, [ln.username], "bill", f"{'Updated: ' if again else ''}Your {_mon(month)} mobile bill: AED {e.amount:,.2f}", body,
+               f"/billing?m={month}", {"month": month, "line": ln.number, "amount": e.amount, "plan": plan, "extra": extra})
+        sent += 1
+    bm.status, bm.published_at, bm.published_by = "published", _now(), actor
+    audit(db, actor, "billing.publish", month, {"notified": sent, "total": round(total, 2)})
+    db.commit()
+    return {"ok": True, "notified": sent, "total": round(total, 2)}
+
+
+@router.post("/billing/month/{month}/publish")
+def billing_publish(month: str, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    return publish_month(db, month, p.username)
+
+
+@router.get("/billing/mine")
+def billing_mine(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    lines = db.scalars(select(BillLine).where(BillLine.username == p.username.lower())).all()
+    pub = {m.month for m in db.scalars(select(BillMonth).where(BillMonth.status == "published"))}
+    ids = [l.id for l in lines]
+    es = db.scalars(select(BillEntry).where(BillEntry.line_id.in_(ids))).all() if ids else []
+    return {"lines": [_line(l, {}) for l in lines],
+            "bills": sorted([{"month": e.month, "line_id": e.line_id, "amount": e.amount, "usage": e.usage, "remark": e.remark} for e in es if e.month in pub],
+                            key=lambda x: x["month"])}
+
+
+# ================================================================== asset confirmation
+def _eng(route, user, method="GET", params=None, body=None):
+    r = _engine.request(method, f"http://127.0.0.1:8201/assets/{route}", params=params, content=json.dumps(body).encode() if body is not None else None,
+                        headers={"X-Engine-Key": config.ENGINE_KEY, "X-Nexus-User": user, "X-Nexus-IP": "127.0.0.1", "Content-Type": "application/json"})
+    try:
+        d = r.json()
+    except ValueError:
+        d = {"error": r.text[:200]}
+    if r.status_code >= 400:
+        raise HTTPException(r.status_code if r.status_code < 500 else 502, d.get("error") or "Snipe-IT error")
+    return d
+
+
+def _req_out(r: AssetRequest, full=True):
+    d = {"id": r.id, "batch": r.batch, "username": r.username, "name": r.name, "message": r.message, "due": r.due, "created_at": _iso(r.created_at),
+         "created_by": r.created_by, "status": r.status, "submitted_at": _iso(r.submitted_at), "reviewed_at": _iso(r.reviewed_at), "reviewed_by": r.reviewed_by,
+         "count": len((r.expected or {}).get("items") or [])}
+    if full:
+        d.update(expected=r.expected, response=r.response, review=r.review)
+    else:
+        resp = r.response or {}
+        d["missing"] = sum(1 for x in resp.get("items") or [] if x.get("have") == "no")
+        d["different"] = sum(1 for x in resp.get("items") or [] if x.get("have") == "different")
+        d["extra"] = len(resp.get("extra") or [])
+    return d
+
+
+@router.post("/asset-confirm/send")
+def ac_send(body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:asset_confirm", "full")), db: DB = Depends(get_db)):
+    names = {str(u).lower() for u in body.get("usernames") or []}
+    for gname in body.get("groups") or []:
+        g = db.scalar(select(Group).where(Group.name == gname))
+        if g:
+            names |= {u.username for u in db.scalars(select(User).where(User.groups.contains(g), User.enabled.is_(True)))}
+    if body.get("everyone"):
+        names |= {u.username for u in db.scalars(select(User).where(User.enabled.is_(True), User.in_ad.is_(True)))}
+    names = {n for n in names if not authz.SERVICE_ACCOUNT.search(n)}
+    if not names:
+        raise HTTPException(400, "Pick at least one person or group.")
+    if len(names) > 400:
+        raise HTTPException(400, "That's more than 400 people — send in smaller groups.")
+    users = {u.username: u for u in db.scalars(select(User).where(User.username.in_(names)))}
+    batch = time.strftime("%Y%m%d-") + secrets.token_hex(3)
+    msg, due = str(body.get("message") or "")[:2000], str(body.get("due") or "")[:10]
+
+    def hold(u):
+        try:
+            return u, _eng("holdings", p.username, params={"username": u})
+        except HTTPException as e:
+            return u, {"user_id": None, "items": [], "error": e.detail}
+    with ThreadPoolExecutor(8) as ex:
+        got = dict(ex.map(hold, sorted(names)))
+    for u in sorted(names):
+        db.query(AssetRequest).filter(AssetRequest.username == u, AssetRequest.status == "sent").update({"status": "cancelled"})
+        h = got.get(u) or {}
+        r = AssetRequest(batch=batch, username=u, name=(users[u].display_name if u in users else u), message=msg, due=due, created_by=p.username,
+                         expected={"snipe_id": h.get("user_id"), "items": h.get("items") or [], "error": h.get("error")})
+        db.add(r); db.flush()
+        notify(db, [u], "assets", "Please confirm the IT equipment you have",
+               (msg + "\n" if msg else "") + f"{len(r.expected['items'])} item(s) are listed under your name. Tick what you have and add anything missing." + (f" Please reply by {due}." if due else ""),
+               f"/my-assets?r={r.id}", {"request": r.id})
+    audit(db, p.username, "asset_confirm.send", batch, {"people": len(names)}, client_ip(req))
+    db.commit()
+    return {"ok": True, "batch": batch, "sent": len(names)}
+
+
+@router.get("/asset-confirm")
+def ac_list(p: authz.Principal = Depends(need_feature("feature:asset_confirm")), db: DB = Depends(get_db)):
+    rows = db.scalars(select(AssetRequest).where(AssetRequest.status != "cancelled").order_by(AssetRequest.created_at.desc()).limit(1000)).all()
+    return {"requests": [_req_out(r, False) for r in rows], "can_edit": authz.can(p, "feature:asset_confirm", "full")}
+
+
+@router.get("/asset-confirm/mine")
+def ac_mine(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    rows = db.scalars(select(AssetRequest).where(AssetRequest.username == p.username.lower(), AssetRequest.status != "cancelled")
+                      .order_by(AssetRequest.created_at.desc()).limit(10)).all()
+    return {"requests": [_req_out(r) for r in rows]}
+
+
+@router.get("/asset-confirm/{rid}")
+def ac_get(rid: int, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    r = db.get(AssetRequest, rid)
+    if not r or (r.username != p.username.lower() and not authz.can(p, "feature:asset_confirm")):
+        raise HTTPException(404, "Not found")
+    return _req_out(r)
+
+
+@router.post("/asset-confirm/{rid}/submit")
+def ac_submit(rid: int, body: dict, req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    r = db.get(AssetRequest, rid)
+    if not r or r.username != p.username.lower():
+        raise HTTPException(404, "Not found")
+    if r.status not in ("sent", "submitted"):
+        raise HTTPException(409, "This form is already closed.")
+    keep = lambda d, ks, n=300: {k: str(d.get(k) or "")[:n] for k in ks}
+    # answers are matched to the items the server listed (by position); the person can't change which asset an answer is about
+    sent = body.get("items") or []
+    items = []
+    for i, x in enumerate((r.expected or {}).get("items") or []):
+        a = sent[i] if i < len(sent) and isinstance(sent[i], dict) else {}
+        items.append({"kind": x.get("kind"), "id": x.get("id"), "name": x.get("name"), "tag": x.get("tag"), "serial": x.get("serial"),
+                      "category": x.get("category"), "model": x.get("model"), "manufacturer": x.get("manufacturer"),
+                      "have": a.get("have") if a.get("have") in ("yes", "no", "different") else "", "note": str(a.get("note") or "")[:300]})
+    extra = [keep(x, ("type", "make_model", "serial", "tag", "note")) for x in (body.get("extra") or [])[:50] if isinstance(x, dict) and any(x.values())]
+    if any(not x["have"] for x in items):
+        raise HTTPException(400, "Answer every item first (yes / no / different).")
+    r.response = {"items": items, "extra": extra, "comment": str(body.get("comment") or "")[:2000], "location": str(body.get("location") or "")[:200]}
+    r.status, r.submitted_at = "submitted", _now()
+    issues = sum(1 for x in items if x["have"] != "yes") + len(extra)
+    notify(db, set(_admins(db)) | {r.created_by}, "review", f"{r.name} confirmed their IT equipment" + (f" — {issues} change(s) to review" if issues else " — all correct"),
+           f"{len(items)} listed item(s), {sum(1 for x in items if x['have'] == 'yes')} confirmed, {sum(1 for x in items if x['have'] == 'no')} not with them, "
+           f"{sum(1 for x in items if x['have'] == 'different')} different, {len(extra)} extra.",
+           f"/asset-confirm?review={r.id}", {"request": r.id, "issues": issues, "popup": True})
+    for n in db.scalars(select(Notice).where(Notice.username == r.username, Notice.kind == "assets", Notice.read_at.is_(None))):
+        if (n.data or {}).get("request") == r.id:
+            n.read_at = _now()
+    audit(db, p.username, "asset_confirm.submit", str(rid), {"issues": issues}, client_ip(req))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/asset-confirm/{rid}/review")
+def ac_review(rid: int, body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:asset_confirm", "full")), db: DB = Depends(get_db)):
+    r = db.get(AssetRequest, rid)
+    if not r:
+        raise HTTPException(404, "Not found")
+    results = []
+    for op in (body.get("ops") or [])[:100]:
+        kind = op.get("op")
+        try:
+            if kind == "checkin":
+                _eng("checkin", p.username, "POST", body={"id": int(op["id"]), "note": f"{r.name} says they don't have it (asset confirmation #{r.id})"})
+            elif kind == "checkout_user":
+                _eng("checkout_user", p.username, "POST", body={"id": int(op["id"]), "username": op.get("username") or r.username, "note": f"confirmed by {r.name} (asset confirmation #{r.id})"})
+            elif kind == "note_add":
+                _eng("note_add", p.username, "POST", body={"id": int(op["id"]), "note": str(op.get("note") or "")[:900]})
+            elif kind == "update":
+                _eng("update", p.username, "POST", body={k: v for k, v in op.items() if k in ("id", "serial", "name", "notes", "status_id", "location_id")})
+            elif kind == "audit":
+                _eng("audit", p.username, "POST", body={"id": int(op["id"]), "note": f"Confirmed by {r.name} (asset confirmation #{r.id})"})
+            else:
+                continue
+            results.append({**op, "ok": True})
+        except HTTPException as e:
+            results.append({**op, "ok": False, "error": e.detail})
+        except (KeyError, ValueError, TypeError):
+            results.append({**op, "ok": False, "error": "Invalid operation payload"})
+    if body.get("close", True):
+        r.status, r.reviewed_at, r.reviewed_by = "reviewed", _now(), p.username
+    r.review = {"ops": results, "note": str(body.get("note") or "")[:2000]}
+    for n in db.scalars(select(Notice).where(Notice.kind == "review", Notice.read_at.is_(None))):
+        if (n.data or {}).get("request") == r.id:
+            n.read_at = _now()
+    audit(db, p.username, "asset_confirm.review", str(rid), {"ops": len(results), "failed": sum(1 for x in results if not x["ok"])}, client_ip(req))
+    db.commit()
+    return {"ok": True, "results": results}
+
+
+@router.post("/asset-confirm/{rid}/remind")
+def ac_remind(rid: int, p: authz.Principal = Depends(need_feature("feature:asset_confirm", "full")), db: DB = Depends(get_db)):
+    r = db.get(AssetRequest, rid)
+    if not r or r.status != "sent":
+        raise HTTPException(409, "Only open forms can be reminded.")
+    notify(db, [r.username], "assets", "Reminder: please confirm the IT equipment you have", r.message or "", f"/my-assets?r={r.id}", {"request": r.id})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/asset-confirm/{rid}/cancel")
+def ac_cancel(rid: int, p: authz.Principal = Depends(need_feature("feature:asset_confirm", "full")), db: DB = Depends(get_db)):
+    r = db.get(AssetRequest, rid)
+    if r:
+        r.status = "cancelled"; db.commit()
+    return {"ok": True}
+
+
+@router.get("/asset-confirm-lookup")
+def ac_lookup(q: str, p: authz.Principal = Depends(need_feature("feature:asset_confirm")), db: DB = Depends(get_db)):
+    return _eng("find", p.username, params={"q": q[:80]})
+
+
+# ================================================================== monthly reminder
+def loop():
+    """Once a day: on the 3rd onwards, remind the superadmins to enter last month's bills if they aren't published yet."""
+    time.sleep(60)
+    while True:
+        try:
+            today = datetime.now()
+            if today.day >= 3:
+                y, m = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
+                prev = f"{y}-{m:02d}"
+                with session_scope() as db:
+                    key = f"bill_remind:{prev}"
+                    if not db.get(Setting, key):
+                        bm = db.get(BillMonth, prev)
+                        if not bm or bm.status != "published":
+                            notify(db, config.SUPERADMINS, "info", f"Enter the {_mon(prev)} mobile bills",
+                                   "Add the amounts (or upload the e& / du PDF) and publish — everyone with a SIM then gets their bill.", f"/billing?m={prev}&edit=1")
+                        db.add(Setting(key=key, value={"at": time.time()}))
+        except Exception:
+            log.exception("billing reminder")
+        time.sleep(6 * 3600)

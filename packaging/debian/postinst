@@ -1,0 +1,27 @@
+#!/bin/sh
+# NEXUS-GRID WORKSPACE — after install / upgrade. Property of NEXUS-GRIDS · Author: Ritesh Vyas
+set -e
+case "$1" in configure) ;; *) exit 0 ;; esac
+SHARE=/opt/nexus-grid
+getent group nexus >/dev/null || addgroup --system nexus >/dev/null
+getent passwd nexus >/dev/null || adduser --system --ingroup nexus --home /var/lib/nexus-grid --no-create-home --shell /usr/sbin/nologin nexus >/dev/null
+install -d -m 0755 -o root -g root /etc/nexus-grid
+install -d -m 0750 -o root -g nexus /etc/nexus-grid/credentials /etc/nexus-grid/tls
+install -d -m 0750 -o nexus -g nexus /var/lib/nexus-grid /var/log/nexus-grid
+# Python packages for the workspace come with the package (no internet needed): one private environment
+echo "NEXUS-GRID WORKSPACE: preparing the Python environment (about a minute)…"
+python3 -m venv --clear "$SHARE/venv"
+"$SHARE/venv/bin/pip" install --quiet --no-index --find-links "$SHARE/wheels" -r "$SHARE/backend/requirements.txt"
+systemctl daemon-reload
+if [ -f /etc/nexus-grid/installed ]; then
+    # upgrade: database changes, then restart what runs
+    (cd "$SHARE/backend" && runuser -u nexus -- env NEXUS_ETC=/etc/nexus-grid PYTHONPATH="$SHARE/common" "$SHARE/venv/bin/python" -m app.manage init) || true
+    systemctl try-restart nexus-app nexus-engine || true
+    echo "NEXUS-GRID WORKSPACE upgraded. Settings: sudo nexus-setup"
+else
+    systemctl enable nexus-app nexus-engine >/dev/null 2>&1 || true
+    systemctl enable --now nexus-setup >/dev/null 2>&1 || true
+    sleep 2
+    nexus-setup || true
+fi
+exit 0

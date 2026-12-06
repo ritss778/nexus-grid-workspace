@@ -1,0 +1,31 @@
+/* Manage → Access groups (AccessGroups.tsx) */
+.ag-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 12px; }
+.ag-status { flex: 1; min-width: 240px; display: grid; gap: 4px; } .ag-status small { color: var(--st-muted); line-height: 1.45; } .ag-status code { font-size: 11.5px; word-break: break-all; }
+.ag-prog { position: relative; height: 22px; border-radius: 6px; background: var(--st-bg-2); overflow: hidden; margin-top: 6px; }
+.ag-prog i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--st-theme-accent, #2563eb) 35%, transparent); transition: width .2s; }
+.ag-prog span { position: relative; padding: 0 8px; font-size: 12px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ag-legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.ag-legend .ag-chip { cursor: default; } .ag-legend .ag-chip b { margin-right: 6px; }
+.ag-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; } .ag-bar .search2 { flex: 1; min-width: 220px; }
+.ag-sec h2 { font-size: 15px; margin: 18px 0 8px; } .ag-sec h2 small { color: var(--st-muted); font-weight: 500; }
+.ag-list { display: grid; gap: 8px; }
+.ag-row { display: grid; grid-template-columns: minmax(180px, 1fr) auto; gap: 10px 16px; align-items: center; padding: 10px 14px; }
+.ag-name { display: grid; min-width: 0; } .ag-name small { color: var(--st-muted); font-size: 11.5px; }
+.ag-tiers { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.ag-chip { --c: var(--st-muted); display: inline-flex; align-items: baseline; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--st-text);
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--st-line)); background: color-mix(in srgb, var(--c) 10%, var(--st-card)); cursor: pointer; touch-action: manipulation; }
+.ag-chip em { font-style: normal; color: var(--st-muted); font-size: 11.5px; }
+.ag-chip.l-read { --c: #0ea5e9; } .ag-chip.l-modify { --c: #f59e0b; } .ag-chip.l-full { --c: #ef4444; }
+.ag-chip.missing { border-style: dashed; opacity: .75; } .ag-chip.on { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 55%, transparent); }
+.ag-members { grid-column: 1 / -1; display: grid; gap: 10px; padding: 12px; border-radius: 10px; background: var(--st-bg-2); }
+.ag-members header { display: flex; gap: 10px; align-items: flex-start; } .ag-members header > div { flex: 1; display: grid; gap: 2px; min-width: 0; } .ag-members header small { color: var(--st-muted); }
+.ag-add { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 40px; border-radius: 8px; border: 1px solid var(--st-line); background: var(--st-card); }
+.ag-add input { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; outline: none; height: 38px; }
+.ag-hits { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; list-style: none; margin: 0; padding: 4px; border-radius: 10px; border: 1px solid var(--st-line);
+  background: linear-gradient(var(--st-card), var(--st-card)), var(--st-bg); box-shadow: 0 12px 30px rgba(0, 0, 0, .2); max-height: 300px; overflow: auto; }
+.ag-hits button { width: 100%; display: grid; text-align: left; gap: 1px; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; min-height: 44px; }
+.ag-hits button:hover:not(:disabled) { background: var(--nx-hover, rgba(127,127,127,.1)); } .ag-hits button:disabled { opacity: .5; cursor: default; } .ag-hits small { color: var(--st-muted); }
+.ag-mlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ag-mlist li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--st-line); } .ag-mlist li > span { flex: 1; display: grid; min-width: 0; } .ag-mlist small { color: var(--st-muted); }
+.ag-note { font-size: 12px; margin: 0; }
+@media (max-width: 640px) { .ag-row { grid-template-columns: 1fr; } .ag-tiers { justify-content: flex-start; } }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Headwind MDM build: Headwind's launcher stays the home screen and Device Owner. NEXUS-GRID runs as Headwind's kiosk app
+     (Configuration > Kiosk mode > Main app = com.nexusgrid.workspace.hmdm) or as a normal managed app. No HOME filter, no device admin. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application />
+</manifest>

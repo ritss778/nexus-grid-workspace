@@ -1,0 +1,183 @@
+.tm-machines {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 12px;
+}
+.tm-machines::-webkit-scrollbar { display: none; }
+
+.tm-m-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.tm-m-pill:hover {
+  border-color: color-mix(in oklab, var(--st-accent, var(--accent)) 45%, var(--line));
+}
+.tm-m-pill.on {
+  background: color-mix(in oklab, var(--st-accent, var(--accent)) 16%, transparent);
+  border-color: color-mix(in oklab, var(--st-accent, var(--accent)) 60%, transparent);
+  color: var(--st-accent-ink, var(--st-accent));
+  font-weight: 600;
+}
+.tm-m-pill small {
+  font-size: 11px;
+  opacity: .75;
+}
+
+.tm-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.tm-dot.ok {
+  background: var(--ok, #16a34a);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok, #16a34a) 22%, transparent);
+}
+
+.tm-hero {
+  margin-bottom: 12px;
+}
+.tm-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.tm-hero-top h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.tm-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+}
+.tm-kpi {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  display: grid;
+  gap: 4px;
+}
+.tm-kpi small {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.tm-kpi b {
+  font-size: 18px;
+  line-height: 1.2;
+}
+.tm-kpi em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tm-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--text) 10%, transparent);
+  overflow: hidden;
+  margin-top: 2px;
+}
+.tm-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--st-accent, var(--accent));
+}
+.tm-bar i.warn { background: var(--warn, #f59e0b); }
+.tm-bar i.crit { background: var(--crit, #ef4444); }
+
+.tm-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 12px;
+  padding-bottom: 2px;
+}
+.tm-tabs::-webkit-scrollbar { display: none; }
+.tm-tabs button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tm-tabs button.on {
+  background: var(--st-accent, var(--accent));
+  border-color: transparent;
+  color: var(--st-on-accent, #fff);
+}
+.tm-tabs button small {
+  font-size: 11px;
+  opacity: .85;
+}
+
+.tm-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.tm-health {
+  display: grid;
+  gap: 8px;
+}
+.tm-hrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+}
+.tm-hrow.warn { border-color: color-mix(in oklab, var(--warn, #f59e0b) 45%, var(--line)); }
+.tm-hrow.ok { border-color: color-mix(in oklab, var(--ok, #16a34a) 40%, var(--line)); }
+.tm-hrow b { display: block; font-size: 13px; }
+.tm-hrow small { display: block; font-size: 12px; color: var(--muted); }
+
+.tm-busy {
+  display: grid;
+  gap: 8px;
+}
+.tm-brow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+.tm-sep {
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}

@@ -1,0 +1,293 @@
+/* ===========================================================================================================
+   NEXUS-GRID UNIFIED LAYER — loaded last, refines without removing anything.
+   1 tokens · 2 effects modes (Full / Balanced / Light) · 3 legibility over wallpapers · 4 tab strips that never clip
+   5 focus, numerals, touch targets · 6 size (density) & TV / display / 4K scaling · 7 kiosk & TV ergonomics · 8 small fixes
+   The same token names are mirrored in the Android app (ui/kit/Kit.kt "G") so both feel like one workspace.
+   =========================================================================================================== */
+
+/* ---------- 1. Design tokens ---------- */
+@property --ga-fl { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --ga-fr { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
+:root {
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;           /* 4-pt spacing */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 24px; --r-pill: 999px;                     /* radii */
+  --z-base: 1; --z-sticky: 20; --z-top: 40; --z-drawer: 90; --z-sheet: 120; --z-pop: 900; --z-toast: 9000; --z-tv: 9900;  /* layers */
+  --ease-out: cubic-bezier(.2, .9, .2, 1); --ease-spring: cubic-bezier(.34, 1.36, .64, 1);                    /* motion */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-stagger: 40ms; --duration-micro: 80ms; --duration-quick: 150ms; --duration-fast: 250ms; --duration-medium: 350ms; --duration-slow: 400ms;
+  --scale-large: 0.96; --scale-medium: 0.97; --scale-small: 0.98; --scale-press: 0.97;
+  --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms;
+  --tap: 36px;                                                                                                 /* min hit area, raised per input below */
+  --ga-zoom: 1; --ga-zoom-dev: 1;                                                                              /* size × device scale */
+  --wall-floor: .62;                                                                                           /* lowest card opacity over a wallpaper */
+}
+html[data-input="touch"], html[data-input="hybrid"] { --tap: 44px; }
+html[data-device="display"], html[data-device="kiosk"] { --tap: 48px; }
+html[data-device="tv"], html[data-input="remote"] { --tap: 48px; }
+
+/* ---------- 2. Effects modes: three genuinely different feels ---------- */
+/* Full + a fast screen (90/120 Hz): springy cards and sheets */
+html.ga-hi[data-effects="full"] :is(.st-kpi-card, .st-card, .st-qact, .tm-m-pill, .tm-tabs button, .st-seg button, .st-nav-item) {
+  transition-timing-function: var(--ease-spring);
+}
+html.ga-hi[data-effects="full"] :is(.sheet, .st-cc, .pal, .ov-drawer) { animation-timing-function: var(--ease-spring); }
+
+/* Balanced: half the blur, no tilt / parallax, quicker transitions, decorative loops paused */
+html[data-effects="balanced"] { --blur: 8px; }
+html[data-effects="balanced"] :is(.glass, .st-top, .st-rail, .sheet, .st-card, .st-welcome, .st-kpi-card, .service-card, .notif, .pal, .ov-drawer) {
+  backdrop-filter: blur(8px) saturate(140%) !important; -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
+}
+html[data-effects="balanced"] :is(.st-tilt, .tilting) { transform: none !important; }
+html[data-effects="balanced"] :is(.st-kpi-card, .st-card, .st-qact, .card, .xcard):hover { transform: none; }
+html[data-effects="balanced"] *, html[data-effects="balanced"] *::before, html[data-effects="balanced"] *::after { transition-duration: min(var(--dur-2), 200ms) !important; }
+html[data-effects="balanced"] :is(.blob, .orbit-core, .orbit-ring, .h3d-dot) { animation-play-state: paused !important; }
+
+/* Light (and Smoothness: Lite): no blur at all, solid surfaces, 90 ms fades only, no ripples or tilt — for TVs, kiosks and older phones */
+html:is([data-effects="light"], [data-perf="lite"]) *,
+html:is([data-effects="light"], [data-perf="lite"]) *::before,
+html:is([data-effects="light"], [data-perf="lite"]) *::after {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+html[data-effects="light"] *, html[data-effects="light"] *::before, html[data-effects="light"] *::after {
+  transition-duration: 90ms !important; transition-delay: 0s !important;
+}
+html[data-effects="light"] :is(.st-tilt, .tilting, .st-kpi-card, .st-card, .st-qact, .card, .xcard) { transform: none !important; }
+html[data-effects="light"] :is(.ga-ripple, .st-wall .blob) { display: none !important; }
+html[data-effects="light"] :is(.st-kpi-card, .st-card, .st-welcome, .glass, .card) { box-shadow: 0 1px 2px rgba(0, 0, 0, .08) !important; }
+html[data-effects="light"] .ga-ring-arc { filter: none !important; }
+html:is([data-effects="light"], [data-perf="lite"]).st-has-wall :is(.st-top, .st-rail, .st-card, .st-welcome, .st-kpi-card, .service-card, .glass) {
+  background: color-mix(in srgb, var(--st-card) 92%, transparent) !important;        /* no blur → near-solid so text stays crisp */
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  :is(.st-tilt, .tilting) { transform: none !important; }
+}
+
+/* ---------- 3. Legibility over wallpapers (photos, live, video) ---------- */
+/* Cards never drop below a readable opacity, however low "Panel opacity" is set; the wallpaper still shows through */
+html.st-studio.st-has-wall :is(.st-card, .st-welcome, .st-kpi-card, .service-card, .glass, .tm-machines) {
+  background: color-mix(in srgb, var(--st-card) calc(max(var(--st-glass-a, .78), var(--wall-floor)) * 100%), transparent) !important;
+}
+html.st-studio.st-has-wall :is(.st-top, .st-rail) {
+  background: color-mix(in srgb, var(--st-card) calc(max(var(--st-glass-a, .78), .74) * 100%), transparent) !important;
+}
+/* Content scrim: a soft wash that follows the theme, deepening toward the top bar where text is densest */
+html.st-studio.st-has-wall .st-main { background: linear-gradient(180deg, color-mix(in srgb, var(--st-bg) 26%, transparent), transparent 220px) !important; }
+/* Anything that sits straight on the wallpaper (page titles, section labels, empty states) gets a halo instead of a box */
+html.st-studio.st-has-wall .st-main :is(.phead h1, .phead h2, .st-sec-title, .page > h2, .page > h3, .empty) {
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--st-bg) 70%, transparent), 0 0 18px color-mix(in srgb, var(--st-bg) 55%, transparent);
+}
+/* Secondary text on glass: one step stronger than on solid cards */
+html.st-studio.st-has-wall :is(.st-kpi-card span, .st-kpi-card small, .st-card small, .tm-kpi small, .faint, .muted) { color: var(--st-text-2) !important; }
+/* Video wallpapers can be very bright: keep the theme-coloured dim on top of them */
+html.st-studio.st-has-wall .st-wall video { filter: brightness(calc(1 - var(--st-wall-dim, 0) * .6)); }
+
+/* ---------- 4. Tab strips & chip rows: scroll with a fade instead of clipping, snap to items ---------- */
+:is(.st-seg, .tm-tabs, .tm-machines, .h3d-modes, .pal-tabs, .gn-chips, .gn-cats, .cc-seg, .ctabs2) {
+  scroll-snap-type: x proximity; scroll-padding-inline: 28px; overscroll-behavior-x: contain;
+}
+:is(.st-seg, .tm-tabs, .tm-machines, .h3d-modes, .pal-tabs, .gn-chips, .gn-cats, .cc-seg, .ctabs2) > * { scroll-snap-align: start; }
+@supports (animation-timeline: scroll()) {
+  :is(.st-seg, .tm-tabs, .tm-machines, .pal-tabs, .gn-chips, .gn-cats, .ctabs2) {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--ga-fl), #000 calc(100% - var(--ga-fr)), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 var(--ga-fl), #000 calc(100% - var(--ga-fr)), transparent 100%);
+    animation: ga-edges linear both; animation-timeline: scroll(self inline);
+  }
+}
+@keyframes ga-edges {
+  0% { --ga-fl: 0px; --ga-fr: 36px; }
+  6% { --ga-fl: 28px; }
+  94% { --ga-fr: 28px; }
+  100% { --ga-fl: 36px; --ga-fr: 0px; }
+}
+/* Task Manager tabs: readable when not selected (they were faint over wallpapers) */
+html.st-studio .tm-tabs button:not(.on) {
+  background: color-mix(in srgb, var(--st-card, #fff) 86%, transparent);
+  color: var(--st-text-2, var(--text));
+  border-color: var(--st-line, var(--line));
+  font-weight: 600; transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+html.st-studio .tm-tabs button { min-height: var(--tap); white-space: nowrap; }
+html.st-studio .tm-tabs button.on { color: var(--st-on-accent, #fff); font-weight: 650; }
+html.st-studio .tm-tabs button:not(.on):hover { color: var(--st-text, var(--text)); border-color: var(--st-line-hi, var(--line)); }
+.tm-tabs button small, .tm-m-pill small { font-variant-numeric: tabular-nums; }
+html.st-studio .tm-m-pill { min-height: var(--tap); white-space: nowrap; }
+html[data-input="touch"] :is(.st-seg button, .h3d-modes button) { min-height: 40px; padding-inline: 12px; }
+html[data-input="touch"] .st-cmd-form .st-btn.sm { height: 40px; }
+
+/* ---------- 5. Focus, numerals, targets ---------- */
+html.st-studio :is(a, button, input, select, textarea, summary, [tabindex], [role="tab"], [role="button"]):focus-visible {
+  outline: 2px solid var(--st-accent-ink, var(--st-accent)); outline-offset: 2px;
+}
+html.st-studio :is(input, select, textarea):focus-visible { outline-offset: 0; }
+/* Live numbers don't jitter as they tick */
+:is(.st-kpi-card b, .st-focus-clock, .tm-kpi b, .tm-brow, .st-nav-badge, .st-pill, .badge, .metric, .h2-tile b, .kpi b, .st-bell .st-dot,
+  .tbl td, .hi-t td, table.t td, time, .num, .tm-tabs small, .tm-m-pill small, .st-status-line, .st-date-pill) { font-variant-numeric: tabular-nums; }
+.st-focus-clock { font-feature-settings: "tnum" 1, "zero" 0; letter-spacing: -0.02em; }
+/* Primary-button keyboard hint was blue-on-blue */
+.st-btn.primary kbd { background: color-mix(in srgb, var(--st-on-accent, #fff) 22%, transparent); color: var(--st-on-accent, #fff); border: 0; box-shadow: none; opacity: .9; }
+html:is([data-input="touch"], [data-input="remote"]) .st-btn kbd { display: none; }
+/* Sticky table headers inside the scrolling page, clean thin scrollbars on pointer devices */
+.st-main :is(.tbl, .hi-t, table.t) thead th { position: sticky; top: 0; z-index: 2; background: var(--st-card, var(--glass)); }
+html:is([data-input="mouse"], [data-input="hybrid"]) :is(.st-main, .st-rail-scroll, .sheet, .pal, .tbl-wrap) {
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--st-muted, #888) 45%, transparent) transparent;
+}
+
+/* ---------- 6. Size & device scaling (affects page content; the shell keeps its own layout) ---------- */
+html[data-density="compact"] { --ga-zoom: .94; }
+html[data-density="comfortable"] { --ga-zoom: 1.05; }
+html[data-density="large"] { --ga-zoom: 1.12; }
+html[data-density="huge"] { --ga-zoom: 1.25; }
+html[data-device="tv"] { --ga-zoom-dev: 1.15; }
+html[data-res="4k"][data-dpi="standard"] { --ga-zoom-dev: 1.35; }           /* a true 3840-px-wide desktop at 100 % scaling */
+html:is([data-device="display"], [data-device="kiosk"]) { --ga-zoom-dev: 1.05; }
+/* only when something differs from 1 (keeps the default path exactly as before) */
+html:is([data-density="compact"], [data-density="comfortable"], [data-density="large"], [data-density="huge"], [data-device="tv"], [data-device="display"], [data-device="kiosk"], [data-res="4k"][data-dpi="standard"]) .st-page-wrap {
+  zoom: calc(var(--ga-zoom) * var(--ga-zoom-dev));
+}
+/* wide screens use the room */
+html:is([data-device="ultrawide"], [data-res="4k"]) .st-page-wrap { max-width: 2240px; }
+html[data-device="desktop"][data-res="1440p"] .st-page-wrap { max-width: 1780px; }
+
+/* ---------- 7. Kiosk, TV & counter displays ---------- */
+html:is([data-kiosk="1"], [data-device="tv"], [data-device="display"]) :is(.st-top, .st-rail, .st-bottom, button, .st-nav-item, .st-kpi-card, .st-qact, .tm-m-pill, .tm-tabs) {
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+html[data-kiosk="1"] { -webkit-touch-callout: none; overscroll-behavior: none; }
+html[data-device="tv"] :is(.st-nav-item, .st-qact, .st-kpi-card, .tm-m-pill, .tm-tabs button, .st-seg button):focus-visible {
+  outline: 3px solid var(--st-accent-ink, var(--st-accent)) !important; outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--st-accent) 28%, transparent) !important;
+}
+/* the big TV scroll buttons get their own gutter so they never sit on top of a card */
+html.ga-tvscroll .st-main { padding-right: 120px !important; }
+html.ga-tvscroll #tv-scroll button { width: 68px; height: 68px; }
+
+/* ---------- 8. Small layout fixes found on real viewports ---------- */
+/* KPI cards on phones: ring above the text instead of squeezing "Healthy" out of the card */
+.st-kpi-card, .st-kpi-card > div { min-width: 0; }
+.st-kpi-card b { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .st-kpi-card:has(> svg) { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .st-kpi-card:has(> svg) > svg { width: 56px; height: 56px; }
+  .st-kpi-card small { display: block; line-height: 1.35; }
+}
+/* tablets: KPI cards as a clean 2 × 2 instead of 3 + 1 */
+@media (min-width: 721px) and (max-width: 1100px) { .st-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* home view switcher wraps under the greeting on narrow screens and stays full-width */
+@media (max-width: 720px) {
+  .st-welcome-top > .st-seg { width: 100%; }
+  .st-welcome-top > .st-seg button { flex: 1 0 auto; }
+}
+/* tall phones (19.5:9 / 20:9): content clears the bottom bar and the gesture area; the active tab gets the Material 3 pill */
+@media (max-width: 960px) {
+  .st-main { padding-bottom: calc(86px + env(safe-area-inset-bottom)) !important; }
+  .st-mobbar a, .st-mobbar button { min-height: 48px; }
+  .st-mobbar :is(a, button) > svg { box-sizing: content-box; padding: 3px 16px; border-radius: var(--r-pill); transition: background var(--dur-2) var(--ease-out); }
+  .st-mobbar a.on > svg { background: color-mix(in srgb, var(--st-accent) 18%, transparent); }
+  html.st-studio .st-mobbar { background: var(--st-card) !important; backdrop-filter: none !important; }
+  .st-mobbar :is(a, button) { padding: 0; line-height: 1.15; justify-content: center; }
+  .st-mobbar :is(a, button) > span { line-height: 1.15; }
+  /* tablets: the menu button and logo keep their room; the search box shrinks instead of sliding over them */
+  .st-top-l { flex: 0 0 auto; }
+}
+/* landscape phones & split-screen: shorter chrome */
+@media (max-height: 480px) and (orientation: landscape) {
+  .st-welcome { padding-top: 12px; padding-bottom: 12px; }
+  .st-welcome h1 { font-size: 22px; }
+}
+
+/* ---------- 9. Big screens: the shell (top bar + sidebar) scales with the content on TVs and true-4K desktops ---------- */
+@media (min-width: 961px) {
+  html:is([data-device="tv"], [data-res="4k"][data-dpi="standard"]) .st-shell { grid-template-columns: calc(252px * var(--ga-zoom-dev)) minmax(0, 1fr); grid-template-rows: calc(58px * var(--ga-zoom-dev)) minmax(0, 1fr); }
+  html:is([data-device="tv"], [data-res="4k"][data-dpi="standard"]) .st-shell.rail-mini { grid-template-columns: calc(70px * var(--ga-zoom-dev)) minmax(0, 1fr); }
+  html:is([data-device="tv"], [data-res="4k"][data-dpi="standard"]) :is(.st-top, .st-rail) { zoom: var(--ga-zoom-dev); }
+  html:is([data-device="tv"], [data-res="4k"][data-dpi="standard"]) .st-rail { height: calc(100dvh / var(--ga-zoom-dev) - 58px); }
+}
+
+/* ---- guided tours (driver.js) in the dashboard's own colours ---- */
+.driver-popover.nexus-tour { background: var(--st-card); color: var(--st-text); border: 1px solid var(--st-line); border-radius: 16px;
+  box-shadow: var(--st-shadow-hi); padding: 16px 18px; max-width: min(340px, calc(100vw - 32px)); font-family: inherit; }
+.driver-popover.nexus-tour .driver-popover-title { font-size: 16px; font-weight: 750; color: var(--st-text); }
+.driver-popover.nexus-tour .driver-popover-description { font-size: 13.5px; line-height: 1.5; color: var(--st-text-2, var(--st-text)); }
+.driver-popover.nexus-tour .driver-popover-progress-text { color: var(--st-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.driver-popover.nexus-tour .driver-popover-close-btn { color: var(--st-muted); }
+.driver-popover.nexus-tour .driver-popover-footer button { min-height: 34px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--st-line);
+  background: var(--st-bg); color: var(--st-text); text-shadow: none; font: 600 13px/1 inherit; }
+.driver-popover.nexus-tour .driver-popover-footer .driver-popover-next-btn { background: linear-gradient(135deg, var(--st-accent), var(--st-accent2)); border-color: transparent; color: var(--st-on-accent, #fff); }
+.driver-popover.nexus-tour .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--st-card); }
+.driver-popover.nexus-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--st-card); }
+.driver-popover.nexus-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--st-card); }
+.driver-popover.nexus-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--st-card); }
+html[data-input="touch"] .driver-popover.nexus-tour .driver-popover-footer button { min-height: 40px; }
+
+/* ---------- Page families (core/navigation.ts): one sidebar entry, pages as tabs at the top (classic look) ---------- */
+.fam-tabs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 6px 8px 6px 12px; border-radius: 14px;
+  background: var(--st-card); border: 1px solid var(--st-line); }
+.fam-name { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--st-muted); white-space: nowrap; }
+.fam-list { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.fam-list::-webkit-scrollbar { display: none; }
+.fam-list a { flex: none; touch-action: manipulation; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 12px; border-radius: 10px; color: var(--st-text-2); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .15s, color .15s; }
+.fam-list a:hover { background: color-mix(in srgb, var(--st-text) 6%, transparent); color: var(--st-text); }
+.fam-list a.on { background: var(--st-accent); color: var(--st-on-accent, #fff); }
+@media (max-width: 640px) { .fam-tabs { padding: 4px 6px; gap: 6px; } .fam-name { display: none; } }
+.fam-n { font-style: normal; font-size: 11px; font-weight: 600; opacity: .7; font-variant-numeric: tabular-nums; }
+/* say it once: where the family tabs already switch console groups, the page's own group row is hidden */
+.st-page-wrap:has(> .fam-tabs) .cc-cats, .nx-page:has(> .fam-tabs) .cc-cats { display: none !important; }
+
+/* ---------- 10. Craft & Motion Polish (anti-slop, tactile press, open/close asymmetry) ---------- */
+/* Command palette is keyboard-initiated (100+ times/day): zero animation latency (Raycast rule) */
+.pal, .pal-scrim { animation: none !important; transition: none !important; }
+
+/* Tactile press feedback on every interactive control */
+:is(.st-btn, .btn, .ib, .st-nav-item, .st-qact, .st-seg button, .tm-tabs button, .fam-list a, .nx-tabs button, .st-pill, .pill, .tm-m-pill) {
+  transition: transform var(--dur-1) var(--ease-ui-out), background-color var(--duration-quick) var(--ease-smooth-out), border-color var(--duration-quick) var(--ease-smooth-out), color var(--duration-quick) var(--ease-smooth-out);
+}
+:is(.st-btn, .btn, .ib, .st-nav-item, .st-qact, .st-seg button, .tm-tabs button, .fam-list a, .nx-tabs button, .st-pill, .pill, .tm-m-pill):active:not(:disabled) {
+  transform: scale(var(--scale-press));
+}
+
+/* Modals, sheets, drawers & popovers: smooth-out entry, no toy bounce on modals */
+.sheet, .window { animation-duration: var(--duration-fast); animation-timing-function: var(--ease-smooth-out); }
+.ov-drawer, .st-cc { animation-duration: var(--duration-medium); animation-timing-function: var(--ease-drawer); }
+.ga-ctx, .driver-popover.nexus-tour { animation-duration: var(--duration-quick); animation-timing-function: var(--ease-smooth-out); }
+
+/* Only actually clickable cards lift slightly on hover; static panels stay grounded */
+a.st-kpi-card, a.service-card, .st-qact, .clickable {
+  transition: transform var(--duration-fast) var(--ease-smooth-out), border-color var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-quick) var(--ease-smooth-out);
+}
+a.st-kpi-card:hover, a.service-card:hover, .st-qact:hover, .clickable:hover { transform: translateY(-2px); }
+a.st-kpi-card:active, a.service-card:active, .st-qact:active, .clickable:active { transform: scale(0.985); }
+
+/* Primary CTA depth + crisp table typography & hover + smooth field focus */
+:is(.btn.primary, .st-btn.primary, .nx-btn.primary) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(15, 23, 42, .12);
+}
+:is(.btn.primary, .st-btn.primary, .nx-btn.primary):hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+:is(input, select, textarea) {
+  transition: border-color var(--duration-quick) var(--ease-smooth-out), box-shadow var(--duration-quick) var(--ease-smooth-out);
+}
+.st-main :is(.tbl, .hi-t, table.t) thead th {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--st-muted, var(--muted));
+  border-bottom: 1px solid var(--st-line-hi, var(--line));
+}
+.st-main :is(.tbl, .hi-t, table.t) tbody tr {
+  transition: background-color var(--duration-quick) var(--ease-smooth-out);
+}
+.st-main :is(.tbl, .hi-t, table.t) tbody tr:hover {
+  background: color-mix(in srgb, var(--st-accent) 5%, transparent);
+}
+html { scroll-padding-top: 72px; }
+:is(.nx-item, .st-nav-item) svg {
+  transition: transform var(--duration-quick) var(--ease-smooth-out), color var(--duration-quick) var(--ease-smooth-out);
+}
+:is(.nx-item, .st-nav-item):hover svg {
+  transform: translateX(1.5px);
+}

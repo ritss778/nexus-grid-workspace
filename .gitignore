@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-gw/
+build/
+.gradle/
+__pycache__/
+*.pyc
+venv/
+*.deb
+*.jks
+keystore.properties
+packaging/out/
+frontend/public/assets/app-catalog.json
+packaging/wheels/
+packaging/.buildvenv/

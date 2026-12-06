@@ -1,0 +1,8 @@
+/* estate-health light along the very top edge */
+.ga-pulse { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9990; pointer-events: none; opacity: .9; background: linear-gradient(90deg, transparent, var(--c) 18%, var(--c) 82%, transparent); box-shadow: 0 0 14px var(--c); }
+.ga-pulse.ok { --c: #30d158; opacity: .55; } .ga-pulse.warn { --c: #ffb340; } .ga-pulse.crit { --c: #ff453a; animation: ga-pulse 2.4s ease-in-out infinite; }
+@keyframes ga-pulse { 50% { opacity: .35; } }
+.ga-totop { position: fixed; right: 22px; bottom: 22px; z-index: 9980; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--text, #fff); border: 1px solid rgba(255, 255, 255, .18);
+  background: color-mix(in srgb, var(--m3-surface-container-high, #2a2a32) 85%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 6px 22px rgba(0, 0, 0, .35); animation: ga-ctx-in .18s ease-out; }
+.ga-totop:hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .ga-pulse.crit { animation: none; } }

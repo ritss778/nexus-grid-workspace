@@ -1,0 +1,38 @@
+NEXUS-GRID WORKSPACE — PROPRIETARY SOFTWARE LICENCE
+
+Copyright (c) 2026 NEXUS-GRIDS. All rights reserved.
+Author: Ritesh Vyas.
+
+1. Ownership. NEXUS-GRID WORKSPACE (the "Software"), including its source code, installer, documentation, designs,
+   names and logos, is the property of NEXUS-GRIDS. The Software was designed and written by Ritesh Vyas.
+
+2. Licence. NEXUS-GRIDS grants the organisation that obtained the Software from NEXUS-GRIDS or an authorised reseller
+   (the "Licensee") a non-exclusive, non-transferable licence to install and use the Software for its own internal
+   business purposes, on the number of servers and for the term stated in the Licensee's order or agreement.
+
+3. Restrictions. Unless NEXUS-GRIDS agrees in writing, the Licensee may not: copy the Software except for backups;
+   modify, translate or create derivative works of it; distribute, sell, rent, lend, sublicense or publish it;
+   remove or alter any copyright, ownership or author notice (including the credits shown in the Software);
+   or use it to provide a service to third parties.
+
+4. Third-party applications. The Software connects to applications made by other publishers (for example sign-in
+   servers, directories, help desks, monitoring and storage systems). Those applications are NOT part of the Software,
+   are NOT distributed or installed by it, and are governed solely by their own publishers' licences and terms.
+   The installer only links to the publishers' official instructions; the Licensee chooses, obtains, installs and
+   operates them at its own responsibility.
+
+5. Third-party components. The Software includes open-source libraries and icons that remain under their own licences;
+   see NOTICE.md. Nothing in this licence restricts rights those licences grant.
+
+6. No warranty. The Software is provided "as is", without warranty of any kind, express or implied, including
+   merchantability, fitness for a particular purpose and non-infringement, except where a written agreement with
+   NEXUS-GRIDS says otherwise.
+
+7. Limitation of liability. To the extent permitted by law, NEXUS-GRIDS and the author are not liable for any indirect,
+   incidental, special or consequential damages, loss of data or profits, arising from the use of or inability to use
+   the Software or any third-party application it connects to.
+
+8. Termination. This licence ends automatically if the Licensee breaches it. On termination the Licensee must stop
+   using and delete the Software.
+
+For licensing, contact NEXUS-GRIDS.

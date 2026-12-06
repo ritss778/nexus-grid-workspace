@@ -1,0 +1,231 @@
+<!doctype html>
+<!--
+ NEXUS-GRID WORKSPACE (Ritesh Vyas)
+ Author: Ritesh Vyas — designed, written and maintained by Ritesh Vyas.
+ Copyright (c) 2026 NEXUS-GRIDS. All rights reserved. Author: Ritesh Vyas.
+ Unauthorised copying, redistribution or reuse of this file, in whole or in part, is not permitted.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Onboarding · NEXUS-GRID</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&display=swap">
+<style>
+:root { --h: 300; color-scheme: dark;
+  --p: oklch(84% .095 var(--h)); --onp: oklch(27% .09 var(--h)); --pc: oklch(40% .095 var(--h)); --onpc: oklch(93% .05 var(--h)); --sc: oklch(35% .04 var(--h)); --onsc: oklch(93% .025 var(--h));
+  --bg: oklch(15% .014 var(--h)); --low: oklch(19% .016 var(--h)); --c: oklch(22% .018 var(--h)); --hi: oklch(26% .02 var(--h)); --top: oklch(30% .022 var(--h));
+  --on: oklch(93% .008 var(--h)); --onv: oklch(78% .018 var(--h)); --outv: oklch(36% .02 var(--h));
+  --err: oklch(80% .11 25); --errc: oklch(38% .11 25); --ok: oklch(84% .13 150); --okc: oklch(36% .07 150); --warn: oklch(86% .12 85); --warnc: oklch(38% .07 85); --spring: cubic-bezier(.34,1.4,.64,1); }
+* { box-sizing: border-box; } [hidden] { display: none !important; } html, body { height: 100%; margin: 0; }
+body { font: 14px/1.45 "Google Sans Flex", "Segoe UI", system-ui, sans-serif; color: var(--on); background: var(--bg); }
+body.embed { background: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; } button { cursor: pointer; border: 0; background: none; }
+svg { width: 20px; height: 20px; flex: none; }
+.app { height: 100%; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+body.embed .app { padding: 0; }
+.col { min-height: 0; border-radius: 28px; background: var(--low); display: flex; flex-direction: column; overflow: hidden; }
+.hd { display: flex; align-items: center; gap: 10px; padding: 16px 16px 8px; } .hd h1 { margin: 0; font-size: 1.15rem; flex: 1; } .hd small { display: block; color: var(--onv); font-weight: 500; font-size: .78rem; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px; background: var(--sc); color: var(--onsc); font-weight: 650; white-space: nowrap; text-decoration: none; transition: transform .35s var(--spring), border-radius .35s var(--spring); }
+.btn:active { transform: scale(.96); border-radius: 12px; } .btn.pri { background: var(--p); color: var(--onp); } .btn.sm { height: 34px; padding: 0 14px; font-size: .85rem; } .btn.danger { background: var(--errc); color: var(--err); }
+.btn[disabled] { opacity: .5; pointer-events: none; }
+.list { flex: 1; overflow-y: auto; padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.it { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: center; padding: 12px 14px; border-radius: 18px; background: var(--c); text-align: left; transition: background .2s; }
+.it:hover { background: var(--hi); } .it.on { background: var(--sc); color: var(--onsc); }
+.it .av { grid-row: span 2; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; }
+.it b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .it small { color: var(--onv); font-size: .78rem; grid-column: 2; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 700; background: var(--top); color: var(--onv); white-space: nowrap; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.s-invited { color: var(--p); } .s-submitted { color: var(--warn); background: var(--warnc); } .s-final, .s-running, .s-queued { color: var(--p); } .s-done { color: var(--ok); background: var(--okc); }
+.s-failed, .s-done-with-issues { color: var(--err); background: var(--errc); } .s-cancelled { opacity: .6; }
+.pane { flex: 1; overflow-y: auto; padding: 0 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.card { padding: 16px; border-radius: 22px; background: var(--c); } .card h3 { margin: 0 0 10px; font-size: .95rem; } .card p { margin: 4px 0; color: var(--onv); }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; } .kv div b { display: block; font-size: .72rem; color: var(--onv); text-transform: uppercase; letter-spacing: .04em; } .kv div span { overflow-wrap: anywhere; }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 14px; }
+.form label { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; font-weight: 650; color: var(--onv); position: relative; } .form .wide { grid-column: 1 / -1; }
+input, select, textarea { height: 42px; padding: 0 14px; border-radius: 14px; border: 0; background: var(--top); outline: 0; box-shadow: inset 0 0 0 1px var(--outv); min-width: 0; }
+input:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 2px var(--p); } textarea { height: auto; min-height: 76px; padding: 10px 14px; resize: vertical; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { height: 34px; padding: 0 14px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--outv); color: var(--onv); font-weight: 650; font-size: .82rem; display: inline-flex; align-items: center; gap: 6px; transition: background .2s, border-radius .3s var(--spring); }
+.chip.on { background: var(--sc); color: var(--onsc); box-shadow: none; border-radius: 17px; } .chip.ok::before { content: "✓"; color: var(--ok); }
+.radio { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.radio button { text-align: left; padding: 12px 14px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--outv); color: var(--onv); font-weight: 600; }
+.radio button.on { background: var(--pc); color: var(--onpc); box-shadow: inset 0 0 0 2px var(--p); }
+.link { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .link code { flex: 1 1 300px; padding: 12px 14px; border-radius: 14px; background: var(--top); overflow-wrap: anywhere; font-size: .82rem; }
+.steps { display: flex; flex-direction: column; gap: 6px; } .step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--hi); }
+.step i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; flex: none; } .step.ok i { background: var(--okc); color: var(--ok); } .step.bad i { background: var(--errc); color: var(--err); }
+.step small { display: block; color: var(--onv); overflow-wrap: anywhere; }
+.secret { font: 700 1.3rem/1.2 ui-monospace, monospace; letter-spacing: .04em; padding: 12px 16px; border-radius: 14px; background: var(--top); user-select: all; }
+.msg { min-height: 1.3em; font-weight: 600; } .msg.bad { color: var(--err); } .msg.ok { color: var(--ok); }
+.sugg { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin-top: 4px; max-height: 240px; overflow: auto; padding: 4px; border-radius: 14px; background: var(--hi); box-shadow: 0 14px 30px -10px #000; }
+.sugg button { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; } .sugg button:hover { background: var(--top); } .sugg small { color: var(--onv); margin-left: 6px; }
+.empty { margin: auto; padding: 30px; text-align: center; color: var(--onv); max-width: 480px; } .empty b { display: block; color: var(--on); font-size: 1.1rem; margin-bottom: 6px; }
+.dlg { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 16px; }
+.dlg > div { width: min(520px, 100%); padding: 20px; border-radius: 28px; background: var(--hi); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 30px 80px -20px #000; } .dlg h3 { margin: 0; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 12px 18px; border-radius: 14px; background: var(--on); color: var(--bg); font-weight: 650; z-index: 30; }
+@media (max-width: 860px) { .app { grid-template-columns: 1fr; } .app.detail .col.l, .app:not(.detail) .col.r { display: none; } }
+</style>
+<!--ga-theme-->
+<style id="ga-embed-theme">
+/* NEXUS-GRID WORKSPACE (Ritesh Vyas) — Ritesh Vyas. Shared theme for pages shown inside the dashboard (tickets, Task Manager,
+   How to, permissions, Vault). Android 17 = the page's own Material tokens; iOS = the tokens below. */
+html.ios { color-scheme: dark;
+  --p: #0a84ff; --onp: #fff; --pc: rgba(10,132,255,.26); --onpc: #d6e9ff; --sc: rgba(120,120,128,.32); --onsc: #fff;
+  --tc: rgba(191,90,242,.26); --ontc: #f3dcff;
+  --bg: #050507; --low: rgba(28,28,30,.66); --c: rgba(44,44,46,.62); --hi: rgba(58,58,60,.66); --top: rgba(72,72,74,.7);
+  --on: #fff; --onv: rgba(235,235,245,.64); --out: rgba(235,235,245,.32); --outv: rgba(84,84,88,.55);
+  --err: #ff6961; --errc: rgba(255,69,58,.24); --ok: #30d158; --okc: rgba(48,209,88,.2); --warn: #ffd60a; --warnc: rgba(255,159,10,.22);
+  --spring: cubic-bezier(.22,1,.36,1); }
+html.ios body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: -.005em; }
+html.ios body :is(h1, h2, h3, b, strong) { letter-spacing: -.015em; }
+html.ios body > main > section, html.ios header.top, html.ios .glass, html.ios body > .app > :is(aside, section, main, header) {
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(255,255,255,.06); }
+html.ios :is(.btn.pri, button.pri) { background: #0a84ff; color: #fff; }
+</style>
+<script>
+(() => {   /* follow the dashboard's style (iOS / Android) live; Android hue from the dashboard's colour setting */
+  const apply = () => { let t = "omi"; try { t = JSON.parse(localStorage.getItem("ga-prefs") || "{}").theme || "omi"; } catch (e) { }
+    let par = null; try { par = parent !== window ? parent.document.documentElement : null; } catch (e) { }
+    if (par) t = par.classList.contains("ga-a17") ? "a17" : t;
+    document.documentElement.classList.toggle("ios", t !== "a17"); document.documentElement.classList.toggle("a17", t === "a17");
+    document.body && document.body.classList.toggle("ios", t !== "a17"); };
+  apply(); addEventListener("storage", e => { if (!e.key || e.key === "ga-prefs") apply(); }); addEventListener("DOMContentLoaded", apply);
+  try { if (parent !== window) new MutationObserver(apply).observe(parent.document.documentElement, { attributes: true, attributeFilter: ["class"] }); } catch (e) { }
+})();
+</script>
+<!--/ga-theme-->
+</head>
+<body>
+<div class="app" id="app">
+  <section class="col l"><div class="hd"><h1>Onboarding<small>New joiners · from link to AD account</small></h1><button class="btn sm" id="lnk" title="One link you can send to anyone">🔗 Sharable link</button><button class="btn pri sm" id="new">+ Invite</button></div>
+    <div class="chips" style="padding:0 16px 8px" id="flt"><button class="chip on" data-f="open">In progress</button><button class="chip" data-f="done">Done</button><button class="chip" data-f="all">All</button></div>
+    <div class="list" id="list"></div></section>
+  <section class="col r"><div class="pane" id="pane"><div class="empty"><b>Bring someone on board</b>Press <b>Sharable link</b> to get one link for anyone, or <b>Invite</b> for one person. When the form is filled in it shows up here to review: choose the OU, groups and dashboard permission, then press Send final.</div></div></section>
+</div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  if (new URLSearchParams(location.search).get("embed")) document.body.classList.add("embed");
+  let D = null, cur = null, flt = "open", PEOPLE = null, poll = 0;
+  const ST = { invited: "Link sent", submitted: "To review", final: "Sent final", queued: "Queued", running: "Running", done: "Done", "done-with-issues": "Done · check", failed: "Failed", cancelled: "Cancelled" };
+  const toast = m => { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
+  const api = async (p, body) => { const r = await fetch("/portal/onboard/api/" + p, body ? { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF": D?.csrf || "" }, body: JSON.stringify(body) } : { credentials: "same-origin", cache: "no-store" });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Error " + r.status); return j; };
+  const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const nm = r => r.joiner?.first_name ? `${r.joiner.preferred_name || r.joiner.first_name} ${r.joiner.last_name}` : (r.invite?.name || "New joiner");
+  const day = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  async function load() { D = await api("list"); draw(); if (cur) open(cur, true); }
+  function draw() {
+    const L = D.items.filter(r => flt === "all" || (flt === "done" ? ["done", "done-with-issues", "cancelled"].includes(r.status) : !["done", "done-with-issues", "cancelled"].includes(r.status)));
+    $("#list").innerHTML = L.map(r => `<button class="it${r.id === cur ? " on" : ""}" data-id="${r.id}"><span class="av" style="background:oklch(55% .13 ${hue(r.id)})">${esc(nm(r).split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase())}</span>
+      <b>${esc(nm(r))}</b><span class="pill s-${r.status}"><i></i>${ST[r.status] || r.status}</span><small>${esc(D.lookups.companies[r.invite?.company] || "")}${r.invite?.start_date ? " · starts " + esc(r.invite.start_date) : ""} · by ${esc(r.by_name)} · ${day(r.created)}</small></button>`).join("")
+      || `<div class="empty">Nothing here.</div>`;
+  }
+  const opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+  function open(id, quiet) {
+    cur = id; const r = D.items.find(x => x.id === id); if (!r) return; $("#app").classList.add("detail"); draw(); clearTimeout(poll);
+    const j = r.joiner || {}, h = r.hr || {}, L = D.lookups;
+    const head = `<div class="hd" style="padding:16px 0 0"><button class="btn sm" data-back style="display:${innerWidth <= 860 ? "inline-flex" : "none"}">‹</button><h1>${esc(nm(r))}<small>${esc(ST[r.status] || r.status)} · invited by ${esc(r.by_name)} ${day(r.created)}</small></h1>
+      ${["invited", "submitted"].includes(r.status) ? `<button class="btn sm danger" data-cancel>Cancel</button>` : ""}</div>`;
+    if (r.status === "invited") {
+      const mail = `mailto:${encodeURIComponent(r.invite.personal_email || "")}?subject=${encodeURIComponent("Welcome — please fill in your joining form")}&body=${encodeURIComponent(`Hello ${r.invite.name || ""},\n\nWelcome! Please fill in your details here before your first day:\n${r.link}\n\nThe link works once and expires on ${new Date(r.expires * 1000).toLocaleDateString()}.\n\n${r.by_name}, HR`)}`;
+      $("#pane").innerHTML = head + `<div class="card"><h3>Send this link to the new joiner</h3><p>It works once and expires on ${new Date(r.expires * 1000).toLocaleDateString(undefined, { dateStyle: "long" })}. They don't need an account.</p>
+        <div class="link" style="margin-top:10px"><code>${esc(r.link)}</code><button class="btn pri sm" data-copy="${esc(r.link)}">Copy</button><a class="btn sm" href="${esc(mail)}">E-mail it</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Welcome! Please fill in your joining form: " + r.link)}">WhatsApp</a></div></div>
+        <div class="card"><h3>What happens next</h3><p>1. They fill in their personal details. 2. You get a task to review it. 3. You add the company details and a username, then press <b>Send final</b>. 4. The account, groups, tickets and tasks are created for you.</p></div>`;
+      return;
+    }
+    const jcard = `<div class="card"><h3>From the joiner</h3><div class="kv">${[["Name", `${j.first_name || ""} ${j.last_name || ""}`], ["Asked for: company", j.request_company], ["Asked for: department", j.request_department], ["Job title (their words)", j.request_title], ["Their manager (their words)", j.request_manager], ["Needs access to", j.request_access], ["Preferred name", j.preferred_name], ["Personal e-mail", j.personal_email], ["Mobile", j.mobile], ["Date of birth", j.date_of_birth], ["Nationality", j.nationality], ["Start date", j.start_date], ["Emergency contact", [j.emergency_name, j.emergency_phone].filter(Boolean).join(" · ")], ["Address", j.address], ["Notes", j.notes]]
+      .filter(x => x[1]).map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div></div>`;
+    if (["final", "queued", "running", "done", "done-with-issues", "failed"].includes(r.status) && r.status !== "failed" || (r.status === "failed" && r.job?.steps?.length)) {
+      const steps = r.job?.steps || [], running = ["final", "queued", "running"].includes(r.status) || r.job?.status === "queued" || r.job?.status === "running";
+      $("#pane").innerHTML = head + `<div class="card"><h3>${running ? "Working on it…" : r.status === "done" ? "All done" : "Finished — some steps need a look"}</h3>
+          <div class="steps">${steps.map(s => `<div class="step ${s.ok ? "ok" : "bad"}"><i>${s.ok ? "✓" : "!"}</i><div><b>${esc(s.name)}</b><small>${esc(s.detail)}</small></div></div>`).join("") || "<p>Waiting for the automation to start…</p>"}</div>
+          ${r.status === "failed" ? `<div style="margin-top:12px;display:flex;gap:8px;align-items:center"><span style="flex:1;color:var(--onv)">Nothing after the failed step was done. Fix the details (e.g. pick another username) and send again.</span><button class="btn pri sm" data-retry>Fix and send again</button></div>` : ""}
+          ${r.has_secret ? `<div style="margin-top:12px" id="sec"><p><b>First password</b> for <b>${esc(h.username)}</b> — shown once. Give it to them in person; they must change it at first sign-in.</p><button class="btn pri sm" data-reveal>Show the password</button></div>` : ""}</div>
+        <div class="card"><h3>Details sent</h3><div class="kv">${[["Company", L.companies[h.company]], ["Department", (L.depts.find(d => d[0] === h.dept) || [])[1]], ["Job title", h.title], ["Manager", h.manager], ["Username", h.username], ["E-mail", L.email[h.email]], ["Devices", (h.devices || []).join(", ")], ["Access", (h.access || []).join(", ")]].filter(x => x[1]).map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div></div>` + jcard;
+      if (running) poll = setTimeout(load, 3000);
+      return;
+    }
+    // review & complete
+    $("#pane").innerHTML = head + jcard + `<div class="card"><h3>Complete for IT</h3><div class="form">
+        <label>Company<select id="co"><option value="">Choose…</option>${opt(L.companies, h.company || r.invite.company)}</select></label>
+        <label>Department<select id="dp"><option value="">Choose…</option>${L.depts.map(([k, l]) => `<option value="${k}"${k === h.dept ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        <label>Job title<input id="ti" value="${esc(h.title || "")}" placeholder="e.g. Accountant"></label>
+        <label>Manager<input id="mg" value="${esc(h.manager || "")}" placeholder="Type a name…" autocomplete="off"><div class="sugg" id="mgs" hidden></div></label>
+        <label>Employment<select id="em">${["Permanent", "Probation", "Contract", "Intern", "Consultant"].map(x => `<option${x === h.employment ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label>Start date<input type="date" id="sd" value="${esc(h.start_date || j.start_date || r.invite.start_date || "")}"></label>
+        <label class="wide">E-mail and computer account<div class="radio" id="ems">${Object.entries(L.email).map(([k, l]) => `<button type="button" data-em="${k}" class="${(h.email || "corp") === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div></label>
+        <label class="wide" id="unw">Username — free in AD right now<div class="chips" id="un"><span class="pill">Finding free names…</span></div>
+          <input id="uni" value="${esc(h.username || "")}" placeholder="or type your own (checked when you send)" autocomplete="off" style="margin-top:6px"></label>
+        <label class="wide">Devices<div class="chips" id="dv">${L.devices.map(x => `<button type="button" class="chip${(h.devices || []).includes(x) ? " on" : ""}" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div></label>
+        <label class="wide">Access<div class="chips" id="ac">${L.access.map(x => `<button type="button" class="chip${(h.access || ["Vault"]).includes(x) ? " on" : ""}" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div></label>
+        <label class="wide">Organisational unit (OU) in Active Directory<select id="ou"><option value="">Automatic — from company + department</option>${(L.ous || []).map(([l, d]) => `<option value="${esc(d)}"${d === h.ou ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        <label class="wide">Dashboard permission<div class="radio" id="dsh">${Object.entries(L.dash || {}).map(([k, l]) => `<button type="button" data-dash="${k}" class="${(h.dash || "general") === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
+          <small style="font-weight:500">Administrator access is never set here — do that in AD Manager if it is really needed.</small></label>
+        <label class="wide">Groups (what they can open)${[...new Set((L.groups || []).map(g => g[2]))].map(cat => `<div style="margin-top:6px"><small style="font-weight:700;opacity:.7">${esc(cat)}</small><div class="chips grp">${(L.groups || []).filter(g => g[2] === cat).map(([g, l]) => `<button type="button" class="chip${(h.groups || []).includes(g) ? " on" : ""}" data-v="${esc(g)}" title="${esc(g)}">${esc(l)}</button>`).join("")}</div></div>`).join("")}</label>
+        <label class="wide">Notes for IT<textarea id="nt">${esc(h.notes || "")}</textarea></label>
+        <div class="wide" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="msg" id="msg" style="flex:1"></span><button class="btn" data-save>Save draft</button><button class="btn pri" data-final>Send final</button></div></div></div>`;
+    suggest(j.first_name, j.last_name, h.username);
+    const syncEm = () => { const e = $("#ems .on")?.dataset.em; $("#unw").hidden = e === "none"; }; syncEm();
+    $("#ems").onclick = e => { const b = e.target.closest("[data-em]"); if (!b) return; $$("#ems button").forEach(x => x.classList.toggle("on", x === b)); syncEm(); };
+  }
+  async function suggest(f, l, chosen) { try { const s = (await api(`suggest?first=${encodeURIComponent(f || "")}&last=${encodeURIComponent(l || "")}`)).names;
+      $("#un").innerHTML = s.length ? s.map(x => `<button type="button" class="chip ok${x === (chosen || s[0]) ? " on" : ""}" data-un="${esc(x)}">${esc(x)}</button>`).join("") : `<span class="pill">No free ideas — type one below</span>`;
+      if (!chosen && s[0]) $("#uni").value = s[0]; } catch (e) { $("#un").innerHTML = `<span class="pill s-failed">${esc(e.message)}</span>`; } }
+  const val = () => ({ company: $("#co").value, dept: $("#dp").value, title: $("#ti").value, manager: $("#mg").value.replace(/\s.*$/, ""), employment: $("#em").value, start_date: $("#sd").value,
+    ou: $("#ou")?.value || "", dash: $("#dsh .on")?.dataset.dash ?? "", groups: $$(".grp .on").map(b => b.dataset.v), email: $("#ems .on")?.dataset.em || "corp", username: $("#uni").value.trim().toLowerCase(), devices: $$("#dv .on").map(b => b.dataset.v), access: $$("#ac .on").map(b => b.dataset.v), notes: $("#nt").value });
+  const msg = (t, bad) => { const m = $("#msg"); if (m) { m.textContent = t; m.className = "msg " + (bad ? "bad" : "ok"); } };
+  document.addEventListener("click", async e => {
+    const it = e.target.closest(".it[data-id]"); if (it) return open(it.dataset.id);
+    const f = e.target.closest("[data-f]"); if (f) { flt = f.dataset.f; $$("#flt .chip").forEach(c => c.classList.toggle("on", c === f)); return draw(); }
+    if (e.target.closest("[data-back]")) { $("#app").classList.remove("detail"); cur = null; return draw(); }
+    const ch = e.target.closest("#dv .chip, #ac .chip, .grp .chip"); if (ch) return ch.classList.toggle("on");
+    const dh = e.target.closest("[data-dash]"); if (dh) { $$("#dsh button").forEach(x => x.classList.toggle("on", x === dh)); return; }
+    if (e.target.closest("#lnk")) return links();
+    const un = e.target.closest("[data-un]"); if (un) { $$("#un .chip").forEach(c => c.classList.toggle("on", c === un)); $("#uni").value = un.dataset.un; return; }
+    const cp = e.target.closest("[data-copy]"); if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("Link copied"), () => toast("Select the link and copy it")); return; }
+    const pk = e.target.closest("[data-mgp]"); if (pk) { $("#mg").value = pk.dataset.mgp; $("#mgs").hidden = true; return; }
+    if (e.target.closest("#new")) return invite();
+    if (e.target.closest("[data-cancel]")) { if (!confirm("Cancel this onboarding? The link stops working.")) return; try { await api("cancel", { id: cur }); toast("Cancelled"); load(); } catch (er) { toast(er.message); } return; }
+    if (e.target.closest("[data-save]")) { try { await api("save", { id: cur, hr: val() }); msg("Saved"); load(); } catch (er) { msg(er.message, true); } return; }
+    if (e.target.closest("[data-final]")) { const v = val(); if (!confirm(`Send final?\n\nThis creates${v.email !== "none" ? ` the AD account “${v.username}”,` : ""} the HR ticket and IT tasks now.`)) return;
+      try { await api("final", { id: cur, hr: v }); toast("Sent — the automation is running"); load(); } catch (er) { msg(er.message, true); } return; }
+    if (e.target.closest("[data-retry]")) { const r = D.items.find(x => x.id === cur); if (r) { r.status = "submitted"; open(cur); } return; }
+    if (e.target.closest("[data-reveal]")) { try { const s = await api("reveal", { id: cur }); $("#sec").innerHTML = `<p>First password for <b>${esc(s.username)}</b> — it won't be shown again:</p><div class="secret">${esc(s.password)}</div>`; } catch (er) { toast(er.message); } return; }
+  });
+  let mt = 0; document.addEventListener("input", e => { if (e.target.id !== "mg") return; clearTimeout(mt); mt = setTimeout(async () => { const q = e.target.value.trim().toLowerCase(); const s = $("#mgs"); if (q.length < 2) return s.hidden = true;
+    try { if (!PEOPLE) PEOPLE = (await fetch("/tickets/api/people", { credentials: "same-origin" }).then(r => r.json())).people; } catch (er) { PEOPLE = []; }
+    const m = PEOPLE.filter(p => `${p.name} ${p.login} ${p.dept}`.toLowerCase().includes(q)).slice(0, 8); s.innerHTML = m.map(p => `<button type="button" data-mgp="${esc(p.login)}">${esc(p.name)}<small>${esc(p.login)}${p.dept ? " · " + esc(p.dept) : ""}</small></button>`).join(""); s.hidden = !m.length; }, 200); });
+  function links() {
+    const d = document.createElement("div"); d.className = "dlg";
+    const draw2 = () => { d.innerHTML = `<div style="width:min(680px,100%);max-height:90vh;overflow:auto"><h3>Sharable link</h3><p style="margin:0;color:var(--onv)">One link for anyone — send it by e-mail or WhatsApp. Every person who fills it in appears here as a request. <b>Nothing is created until you review it</b> and press “Send final”.</p>
+      <div class="form"><label>Name for this link<input id="ln" placeholder="e.g. Steel office — November" maxlength="80"></label><label>Company (optional)<select id="lc"><option value="">Anyone</option>${opt(D.lookups.companies, "")}</select></label>
+        <label>Valid for (days)<input id="ld" type="number" min="1" max="180" value="30"></label><label>Most people<input id="lm" type="number" min="1" max="500" value="50"></label></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn pri" data-mk>Create a link</button></div>
+      <div class="steps">${(D.links || []).map(l => `<div class="step ${l.active ? "ok" : "bad"}"><i>${l.active ? "✓" : "–"}</i><div style="flex:1;min-width:0"><b>${esc(l.label)}</b><small>${l.uses} of ${l.max} used · ${l.active ? "valid until " + new Date(l.expires * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : l.disabled ? "switched off" : "expired or full"}${l.company ? " · " + esc(D.lookups.companies[l.company] || "") : ""}</small>
+        <code style="display:block;margin-top:4px;overflow-wrap:anywhere;font-size:.78rem">${esc(l.link)}</code></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-lc="${esc(l.link)}">Copy</button><button class="btn sm" data-lt="${l.id}" data-on="${l.active ? 0 : 1}">${l.active ? "Switch off" : "Switch on"}</button><button class="btn sm danger" data-ld="${l.id}">Delete</button></div></div>`).join("") || "<p>No links yet.</p>"}</div>
+      <div style="display:flex;justify-content:flex-end"><button class="btn" data-x>Close</button></div></div>`; };
+    draw2(); document.body.appendChild(d);
+    d.onclick = async e => {
+      if (e.target === d || e.target.closest("[data-x]")) return d.remove();
+      const cp = e.target.closest("[data-lc]"); if (cp) { navigator.clipboard?.writeText(cp.dataset.lc).then(() => toast("Link copied"), () => toast("Select the link and copy it")); return; }
+      try {
+        if (e.target.closest("[data-mk]")) { const r = await api("link_new", { label: d.querySelector("#ln").value, company: d.querySelector("#lc").value, days: +d.querySelector("#ld").value, max: +d.querySelector("#lm").value }); await load(); draw2(); navigator.clipboard?.writeText(r.link).then(() => toast("Link created and copied"), () => toast("Link created")); return; }
+        const t = e.target.closest("[data-lt]"); if (t) { await api(t.dataset.on === "1" ? "link_on" : "link_off", { link_id: t.dataset.lt }); await load(); return draw2(); }
+        const x = e.target.closest("[data-ld]"); if (x) { if (!confirm("Delete this link? It stops working at once. Requests already received stay.")) return; await api("link_delete", { link_id: x.dataset.ld }); await load(); return draw2(); }
+      } catch (er) { toast(er.message); } };
+  }
+  function invite() {
+    const d = document.createElement("div"); d.className = "dlg";
+    d.innerHTML = `<div><h3>Invite a new joiner</h3><p style="margin:0;color:var(--onv)">You'll get a private link to send them. Nothing is created in AD until you press “Send final” later.</p>
+      <div class="form"><label class="wide">Their name<input id="in" placeholder="e.g. Aisha Khan"></label><label>Personal e-mail (optional)<input id="ie" placeholder="for the e-mail button"></label>
+      <label>Company<select id="ic"><option value="">Not sure yet</option>${opt(D.lookups.companies, "")}</select></label><label>Start date<input type="date" id="isd"></label></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn pri" data-go>Create link</button></div></div>`;
+    document.body.appendChild(d); d.querySelector("#in").focus();
+    d.onclick = async e => { if (e.target === d || e.target.closest("[data-x]")) return d.remove();
+      if (e.target.closest("[data-go]")) { try { const r = await api("new", { name: d.querySelector("#in").value, personal_email: d.querySelector("#ie").value, company: d.querySelector("#ic").value, start_date: d.querySelector("#isd").value });
+        d.remove(); await load(); open(r.id); } catch (er) { toast(er.message); } } };
+  }
+  load().catch(e => { $("#pane").innerHTML = `<div class="empty"><b>Not available</b>${esc(e.message)}</div>`; });
+  setInterval(() => { if (!document.hidden && !document.querySelector(".dlg") && !document.activeElement?.matches("input,textarea,select")) load().catch(() => { }); }, 30000);
+})();
+</script></body></html>

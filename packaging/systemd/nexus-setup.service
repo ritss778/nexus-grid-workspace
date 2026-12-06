@@ -1,0 +1,17 @@
+# NEXUS-GRID WORKSPACE — guided setup in the browser (https://<server>:9443). Runs as root only while setting up:
+# it creates the database, writes the configuration and starts the services. Stops itself when done.
+[Unit]
+Description=NEXUS-GRID WORKSPACE setup (browser wizard on port 9443)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=NEXUS_ETC=/etc/nexus-grid NEXUS_SHARE=/opt/nexus-grid PYTHONPATH=/opt/nexus-grid/common
+ExecStart=/opt/nexus-grid/venv/bin/python -I /opt/nexus-grid/installer/setup_server.py
+Restart=on-failure
+RestartSec=5
+PrivateTmp=yes
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

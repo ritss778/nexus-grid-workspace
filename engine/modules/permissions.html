@@ -1,0 +1,131 @@
+<!doctype html>
+<!--
+ NEXUS-GRID WORKSPACE (Ritesh Vyas)
+ Author: Ritesh Vyas — designed, written and maintained by Ritesh Vyas.
+ Copyright (c) 2026 NEXUS-GRIDS. All rights reserved. Author: Ritesh Vyas.
+ Unauthorised copying, redistribution or reuse of this file, in whole or in part, is not permitted.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard permissions</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&display=swap">
+<style>
+:root { --h: 255; color-scheme: dark;
+  --p: oklch(84% .095 var(--h)); --onp: oklch(27% .09 var(--h)); --sc: oklch(35% .04 var(--h)); --onsc: oklch(93% .025 var(--h));
+  --bg: oklch(15% .014 var(--h)); --low: oklch(19% .016 var(--h)); --c: oklch(22% .018 var(--h)); --hi: oklch(26% .02 var(--h)); --top: oklch(30% .022 var(--h));
+  --on: oklch(93% .008 var(--h)); --onv: oklch(78% .018 var(--h)); --outv: oklch(36% .02 var(--h));
+  --err: oklch(80% .11 25); --errc: oklch(38% .11 25); --ok: oklch(84% .13 150); --okc: oklch(36% .07 150); --warn: oklch(86% .12 85); --warnc: oklch(38% .07 85); }
+* { box-sizing: border-box; } body { margin: 0; font: 14px/1.5 "Google Sans Flex", "Segoe UI", system-ui, sans-serif; color: var(--on); background: var(--bg); }
+body.embed { background: transparent; }
+main { max-width: 1200px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+section { background: var(--low); border-radius: 26px; padding: 16px 18px; }
+h1 { margin: 0; font-size: 1.3rem; font-weight: 650; } h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 650; } p { margin: 4px 0; color: var(--onv); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+label { display: grid; gap: 4px; font-size: .78rem; color: var(--onv); font-weight: 600; }
+input, select { height: 42px; padding: 0 12px; border-radius: 12px; border: 0; background: var(--top); color: var(--on); font: inherit; min-width: 160px; }
+.btn { height: 42px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--sc); color: var(--onsc); font: inherit; font-weight: 650; cursor: pointer; }
+.btn.pri { background: var(--p); color: var(--onp); } .btn.sm { height: 32px; padding: 0 12px; font-size: .8rem; } .btn.danger { background: var(--errc); color: oklch(94% .04 25); }
+table { width: 100%; border-collapse: separate; border-spacing: 0 3px; font-size: .86rem; }
+th { text-align: left; font-size: .72rem; color: var(--onv); text-transform: uppercase; letter-spacing: .05em; padding: 4px 10px; }
+td { background: var(--c); padding: 9px 10px; } td:first-child { border-radius: 14px 0 0 14px; } td:last-child { border-radius: 0 14px 14px 0; text-align: right; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+.l-none { background: var(--errc); color: var(--err); } .l-read { background: var(--sc); color: var(--onsc); } .l-modify { background: var(--warnc); color: var(--warn); } .l-full { background: var(--okc); color: var(--ok); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.card { background: var(--c); border-radius: 18px; padding: 10px 14px; } .card b { display: block; } .card small { color: var(--onv); }
+.msg { min-height: 1.4em; font-weight: 600; } .msg.bad { color: var(--err); } .msg.ok { color: var(--ok); }
+.search { width: 100%; }
+@media (max-width: 700px) { table, tbody, tr { display: block; } thead { display: none; } tr { margin-bottom: 6px; } td { display: block; border-radius: 0 !important; text-align: left !important; } td:first-child { border-radius: 14px 14px 0 0 !important; } td:last-child { border-radius: 0 0 14px 14px !important; } }
+</style><!--ga-theme-->
+<style id="ga-embed-theme">
+/* NEXUS-GRID WORKSPACE (Ritesh Vyas) — Ritesh Vyas. Shared theme for pages shown inside the dashboard (tickets, Task Manager,
+   How to, permissions, Vault). Android 17 = the page's own Material tokens; iOS = the tokens below. */
+html.ios { color-scheme: dark;
+  --p: #0a84ff; --onp: #fff; --pc: rgba(10,132,255,.26); --onpc: #d6e9ff; --sc: rgba(120,120,128,.32); --onsc: #fff;
+  --tc: rgba(191,90,242,.26); --ontc: #f3dcff;
+  --bg: #050507; --low: rgba(28,28,30,.66); --c: rgba(44,44,46,.62); --hi: rgba(58,58,60,.66); --top: rgba(72,72,74,.7);
+  --on: #fff; --onv: rgba(235,235,245,.64); --out: rgba(235,235,245,.32); --outv: rgba(84,84,88,.55);
+  --err: #ff6961; --errc: rgba(255,69,58,.24); --ok: #30d158; --okc: rgba(48,209,88,.2); --warn: #ffd60a; --warnc: rgba(255,159,10,.22);
+  --spring: cubic-bezier(.22,1,.36,1); }
+html.ios body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: -.005em; }
+html.ios body :is(h1, h2, h3, b, strong) { letter-spacing: -.015em; }
+html.ios body > main > section, html.ios header.top, html.ios .glass, html.ios body > .app > :is(aside, section, main, header) {
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(255,255,255,.06); }
+html.ios :is(.btn.pri, button.pri) { background: #0a84ff; color: #fff; }
+</style>
+<script>
+(() => {   /* follow the dashboard's style (iOS / Android) live; Android hue from the dashboard's colour setting */
+  const apply = () => { let t = "omi"; try { t = JSON.parse(localStorage.getItem("ga-prefs") || "{}").theme || "omi"; } catch (e) { }
+    let par = null; try { par = parent !== window ? parent.document.documentElement : null; } catch (e) { }
+    if (par) t = par.classList.contains("ga-a17") ? "a17" : t;
+    document.documentElement.classList.toggle("ios", t !== "a17"); document.documentElement.classList.toggle("a17", t === "a17");
+    document.body && document.body.classList.toggle("ios", t !== "a17"); };
+  apply(); addEventListener("storage", e => { if (!e.key || e.key === "ga-prefs") apply(); }); addEventListener("DOMContentLoaded", apply);
+  try { if (parent !== window) new MutationObserver(apply).observe(parent.document.documentElement, { attributes: true, attributeFilter: ["class"] }); } catch (e) { }
+})();
+</script>
+<!--/ga-theme-->
+</head>
+<body><main>
+<section><h1>Dashboard permissions</h1>
+  <p>Decide which people and AD groups may see or use each part of the dashboard. Only <b id="mgrs"></b> can open this page, and they always keep full access.</p>
+  <div class="grid" style="margin-top:10px">
+    <div class="card"><b><span class="pill l-none">Hidden</span></b><small>No access: the console refuses, the tab or feature disappears.</small></div>
+    <div class="card"><b><span class="pill l-read">Read</span></b><small>Look only: every change is refused.</small></div>
+    <div class="card"><b><span class="pill l-modify">Modify</span></b><small>Can change things, but not delete, remove, power off, sign out, wipe or disable.</small></div>
+    <div class="card"><b><span class="pill l-full">Full</span></b><small>Everything the console offers.</small></div>
+  </div>
+  <p style="margin-top:10px">Order: a rule for the <b>person</b> wins; otherwise the <b>highest</b> level among their <b>AD groups</b> (nested groups count); with no rule, the normal role rules apply (administrators, site administrators, owners, site users). Consoles are enforced by the server on every click. Hiding a <b>tab</b> is done in the browser — use console and feature rules for anything that must be locked.</p>
+</section>
+<section><h2>Add or change a rule</h2>
+  <div class="row">
+    <label>Applies to<select id="kind"><option value="group">AD group</option><option value="user">One person (AD sign-in name)</option></select></label>
+    <label style="flex:1">Name<input id="name" placeholder="e.g. Sales Users, NX-Viewers or amorgan" autocomplete="off"></label>
+    <label>Area<select id="area"></select></label>
+    <label>Level<select id="level"></select></label>
+    <button class="btn pri" id="add">Save rule</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</section>
+<section><h2>Rules <small id="cnt" style="color:var(--onv);font-weight:500"></small></h2>
+  <input class="search" id="q" placeholder="Filter by person, group or area…" style="margin-bottom:8px">
+  <table><thead><tr><th>Who</th><th>Area</th><th>Level</th><th>Set by</th><th></th></tr></thead><tbody id="rules"></tbody></table>
+</section>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  if (new URLSearchParams(location.search).get("embed")) document.body.classList.add("embed");
+  try { const c = JSON.parse(localStorage.getItem("ga-a17") || "{}"); if (c.src === "pick" && c.hue) document.documentElement.style.setProperty("--h", c.hue); } catch (e) { }
+  const NAMES = { none: "Hidden", read: "Read", modify: "Modify", full: "Full" };
+  let D = null;
+  const msg = (t, bad) => { const m = $("#msg"); m.textContent = t; m.className = "msg " + (bad ? "bad" : "ok"); };
+  async function load() { const r = await fetch("/portal/perms", { credentials: "same-origin", cache: "no-store" }); D = await r.json(); if (!r.ok) { document.querySelector("main").innerHTML = `<section><h1>Not available</h1><p>${esc(D.error || r.status)}</p></section>`; return; } draw(); }
+  function areaOpts() {
+    const by = {}; Object.entries(D.areas).forEach(([k, a]) => (by[a.section] = by[a.section] || []).push([k, a.label]));
+    $("#area").innerHTML = Object.entries(by).map(([sec, l]) => `<optgroup label="${esc(sec)}">${l.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</optgroup>`).join("");
+    levelOpts();
+  }
+  function levelOpts() { const a = D.areas[$("#area").value]; $("#level").innerHTML = a.levels.map(l => `<option value="${l}">${NAMES[l]}</option>`).join(""); }
+  function draw() {
+    $("#mgrs").textContent = D.managers.join(" and ");
+    if (!$("#area").options.length) areaOpts();
+    const q = $("#q").value.toLowerCase();
+    const rows = D.rules.filter(r => !q || `${r.name} ${(D.areas[r.area] || {}).label} ${r.area}`.toLowerCase().includes(q))
+      .sort((a, b) => (a.area > b.area ? 1 : a.area < b.area ? -1 : 0) || a.name.localeCompare(b.name));
+    $("#cnt").textContent = `· ${D.rules.length}`;
+    $("#rules").innerHTML = rows.map(r => `<tr><td><b>${esc(r.name)}</b><br><small style="color:var(--onv)">${r.kind === "group" ? "AD group" : "Person"}</small></td>
+      <td>${esc((D.areas[r.area] || {}).label || r.area)}<br><small style="color:var(--onv)">${esc((D.areas[r.area] || {}).section || "")}</small></td>
+      <td><span class="pill l-${esc(r.level)}">${NAMES[r.level] || esc(r.level)}</span></td><td><small>${esc(r.by)} · ${new Date(r.at * 1000).toLocaleString()}</small></td>
+      <td><button class="btn sm danger" data-del="${esc(r.id)}">Remove</button></td></tr>`).join("") || `<tr><td colspan="5">No rules yet — everyone has their normal role access.</td></tr>`;
+  }
+  async function post(body) {
+    const r = await fetch("/portal/perms", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF": D.csrf }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Error " + r.status); Object.assign(D, j); draw();
+  }
+  $("#area").onchange = levelOpts; $("#q").oninput = draw;
+  $("#add").onclick = () => post({ kind: $("#kind").value, name: $("#name").value.trim(), area: $("#area").value, level: $("#level").value })
+    .then(() => { msg("Saved — it applies to their next click."); $("#name").value = ""; }).catch(e => msg(e.message, true));
+  $("#rules").onclick = e => { const b = e.target.closest("[data-del]"); if (b && confirm("Remove this rule?")) post({ action: "delete", id: b.dataset.del }).then(() => msg("Removed.")).catch(er => msg(er.message, true)); };
+  load();
+})();
+</script></body></html>

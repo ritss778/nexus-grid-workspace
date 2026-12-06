@@ -1,0 +1,18 @@
+Package: nexus-grid-workspace
+Version: @VERSION@
+Section: web
+Priority: optional
+Architecture: amd64
+Maintainer: NEXUS-GRIDS <support@nexus-grids.invalid>
+Depends: python3 (>= 3.11), python3-venv, nginx, postgresql, openssl, curl, ca-certificates, iproute2, util-linux, systemd
+Recommends: postgresql-contrib
+Homepage: https://github.com/ritss778
+Description: NEXUS-GRID WORKSPACE — one workspace for your organisation's IT and people
+ A single web workspace that brings together the apps your organisation already
+ runs: sign-in, people directory, devices, servers, storage, network, help desk,
+ monitoring and more — plus built-in workplace tools (announcements, calendar,
+ leave, visitors, joiners and leavers).
+ .
+ After installing, open the guided setup: sudo nexus-setup
+ .
+ Property of NEXUS-GRIDS. Author: Ritesh Vyas. Proprietary software.

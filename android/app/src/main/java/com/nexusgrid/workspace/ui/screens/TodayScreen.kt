@@ -1,0 +1,169 @@
+package com.nexusgrid.workspace.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.nexusgrid.workspace.data.Net
+import com.nexusgrid.workspace.data.objs
+import com.nexusgrid.workspace.ui.NativeNav
+import com.nexusgrid.workspace.ui.kit.*
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+
+// Native version of the dashboard's Today page (frontend/src/pages/Today.tsx). Data: GET /app/api/today (backend engage.py).
+private val ACTIONS = listOf(
+    Triple("/notes", Icons.Rounded.Edit, "New note") to Color(0xFFFFD60A), Triple("/bookings", Icons.Rounded.CalendarMonth, "Book a room") to Color(0xFF5AC8FA),
+    Triple("/leave", Icons.Rounded.Schedule, "Request leave") to Color(0xFF30D158), Triple("/kudos", Icons.Rounded.Favorite, "Give a shout-out") to Color(0xFFFF6A88),
+    Triple("/ask", Icons.Rounded.AutoAwesome, "Ask the assistant") to Color(0xFFBF5AF2), Triple("/tickets", Icons.Rounded.ConfirmationNumber, "New ticket") to Color(0xFFFF9F0A))
+
+private fun day(s: String): String = runCatching {
+    val d = if (s.length == 10) LocalDate.parse(s) else OffsetDateTime.parse(s).toLocalDate()
+    d.format(DateTimeFormatter.ofPattern("EEE, d MMM"))
+}.getOrDefault(s)
+private fun hm(s: String): String = runCatching { OffsetDateTime.parse(s).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")) }.getOrDefault("")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TodayScreen(nav: NativeNav) {
+    val data = rememberLoad(every = 60_000) { Net.getObj("/app/api/today") }
+    val scope = rememberCoroutineScope()
+    val d = data.value
+    val p = G.p
+    GPage(title = d?.let { "${it.optString("greeting", "Hello")}, ${it.optString("name")}" } ?: "Today",
+        sub = d?.optString("date")?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")) }.getOrDefault(it) } ?: "",
+        icon = Icons.Rounded.CalendarMonth, colors = Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
+        when {
+            d == null && data.error != null -> GError(data.error, data.reload)
+            d == null -> GSkeleton(4)
+            else -> PullToRefreshBox(isRefreshing = data.loading, onRefresh = data.reload, modifier = Modifier.fillMaxSize()) {
+                LazyVerticalGrid(GridCells.Adaptive(300.dp), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { QuickActions(nav) }
+                    item { NewsCard(d, nav) }
+                    item {
+                        val n = d.optInt("notices")
+                        GSection("Inbox", n, open = { nav.open("/inbox") }) { GFaint(if (n > 0) "$n unread notification${if (n == 1) "" else "s"}" else "No unread notifications.") }
+                    }
+                    item {
+                        val list = d.optJSONArray("bookings")?.objs().orEmpty()
+                        GSection("Meetings & bookings", open = { nav.open("/bookings") }) {
+                            if (list.isEmpty()) GFaint("Nothing booked today or tomorrow.")
+                            list.forEach { b -> GRow(b.optString("title"), "${day(b.optString("start"))} · ${hm(b.optString("start"))}–${hm(b.optString("end"))}") }
+                        }
+                    }
+                    item {
+                        val list = d.optJSONArray("leave")?.objs().orEmpty()
+                        GSection("My leave", open = { nav.open("/leave") }) {
+                            if (list.isEmpty()) GFaint("No upcoming leave.")
+                            list.forEach { l -> GRow("${day(l.optString("start"))} → ${day(l.optString("end"))}", l.optString("kind"),
+                                trailing = { GBadge(l.optString("status"), if (l.optString("status") == "approved") Tone.Ok else Tone.Warn) }) }
+                        }
+                    }
+                    d.optJSONArray("team_out")?.objs()?.takeIf { it.isNotEmpty() }?.let { list ->
+                        item { GSection("Out today in your team") { list.forEach { t -> GRow(t.optString("name"), "back after ${day(t.optString("until"))}") } } }
+                    }
+                    d.optJSONArray("visitors")?.objs()?.takeIf { it.isNotEmpty() }?.let { list ->
+                        item {
+                            GSection("Your visitors", open = { nav.open("/visitors") }) {
+                                list.forEach { v -> GRow(v.optString("name") + (v.optString("company").takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                                    trailing = { GBadge(if (v.optString("state") == "here") "in the building" else "expected", if (v.optString("state") == "here") Tone.Ok else Tone.Info) }) }
+                            }
+                        }
+                    }
+                    d.optJSONArray("birthdays")?.objs()?.takeIf { it.isNotEmpty() }?.let { list ->
+                        item {
+                            GSection("🎂 Birthdays today", open = { nav.open("/birthdays") }) {
+                                list.forEach { b ->
+                                    GRow(b.optString("name"), trailing = {
+                                        if (b.optBoolean("wished")) GBadge("wished", Tone.Ok)
+                                        else GButton("Wish them", small = true) {
+                                            scope.launch { runCatching { Net.post("/app/api/birthdays/${b.optString("username")}/wish", JSONObject().put("message", "Happy birthday! 🎉")) }; data.reload() }
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    d.optJSONArray("coming_up")?.objs()?.takeIf { it.isNotEmpty() }?.let { list ->
+                        item {
+                            GSection("Coming up", open = { nav.open("/calendar") }) {
+                                list.forEach { e ->
+                                    val n = e.optInt("in_days")
+                                    GRow(e.optString("title"), "${if (n == 0) "today" else if (n == 1) "tomorrow" else "in $n days"} · ${e.optString("site")}")
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        GSection("Community") {
+                            val polls = d.optInt("polls_open"); val kudos = d.optInt("kudos_month")
+                            GRow("Polls", if (polls > 0) "$polls waiting for your vote" else "nothing waiting", onClick = { nav.open("/polls") },
+                                trailing = { if (polls > 0) GBadge(polls.toString(), Tone.Warn) })
+                            GRow("Shout-outs", if (kudos > 0) "$kudos thank-you${if (kudos == 1) "" else "s"} for you this month" else "say thanks to a colleague", onClick = { nav.open("/kudos") })
+                            GRow("Notes", "${d.optInt("notes")} saved", onClick = { nav.open("/notes") })
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(80.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActions(nav: NativeNav) {
+    val p = G.p
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ACTIONS.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (a, c) ->
+                    val (to, icon, label) = a
+                    GCard(Modifier.weight(1f), padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), onClick = { nav.open(to) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(c.copy(alpha = .2f)), Alignment.Center) { Icon(icon, null, tint = c, modifier = Modifier.size(20.dp)) }
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, style = G.text(13, FontWeight.SemiBold, p.text), maxLines = 2)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewsCard(d: JSONObject, nav: NativeNav) {
+    val list = d.optJSONArray("announcements")?.objs().orEmpty()
+    GSection("News for you", d.optInt("announcements_unread"), open = { nav.open("/announcements") }) {
+        if (list.isEmpty()) GFaint("You're all caught up.")
+        list.forEach { a ->
+            val lvl = a.optString("level")
+            GRow(a.optString("title"), onClick = { nav.open("/announcements") },
+                trailing = { GBadge(lvl, when (lvl) { "urgent" -> Tone.Crit; "important" -> Tone.Warn; else -> Tone.Info }) })
+        }
+    }
+}
+
+

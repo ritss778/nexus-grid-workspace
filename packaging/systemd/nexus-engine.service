@@ -1,0 +1,28 @@
+# NEXUS-GRID WORKSPACE — console engine (admin-console back ends), loopback only. Property of NEXUS-GRIDS · Author: Ritesh Vyas
+[Unit]
+Description=NEXUS-GRID WORKSPACE console engine
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/nexus-grid/installed
+
+[Service]
+User=nexus
+Group=nexus
+Environment=NEXUS_ETC=/etc/nexus-grid NEXUS_SHARE=/opt/nexus-grid NEXUS_COMMON=/opt/nexus-grid/common
+ExecStart=/opt/nexus-grid/venv/bin/python -I /opt/nexus-grid/engine/engine.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadOnlyPaths=/opt/nexus-grid /etc/nexus-grid
+StateDirectory=nexus-grid-engine
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,356 @@
+import type { TouchEvent as ReactTouchEvent } from "react";
+import { inLauncher, maybeNative, onLauncherEvent } from "../lib/launcher";
+import { markTourSeen, startTour, tourSeen } from "../lib/tours";
+import NextChrome, { type CreateItem } from "../next/NextChrome";
+
+/** Pull down on the top bar (inside the NEXUS-GRID app) opens quick settings - the phone's own pull-down can be switched off by IT. */
+function pullDown(open: () => void) {
+  let y0 = -1, x0 = 0;
+  return {
+    onTouchStart: (e: ReactTouchEvent) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; },
+    onTouchMove: (e: ReactTouchEvent) => {
+      if (y0 < 0) return;
+      const dy = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
+      if (dy > 48 && dy > dx * 1.5) { y0 = -1; open(); }
+    },
+    onTouchEnd: () => { y0 = -1; },
+  };
+}
+import { useEffect, useMemo, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { api, inApp } from "../api";
+import { SPECS } from "../consoles/specs";
+import { breadcrumbFor, buildNavigation, familyFor } from "../core/navigation";
+import FamilyTabs, { rememberFamily } from "./FamilyTabs";
+import {
+  applyThemeTokens,
+  getLocalVisualPrefs,
+  presetById,
+  saveLocalVisualPrefs,
+} from "../core/themes";
+import { installBridge, publishAlerts } from "../legacy/bridge";
+import { useApp, usePoll } from "../store";
+import type { Alerts } from "../types";
+import { APPS } from "./appwin";
+import { Icon } from "./bits";
+import ContextMenu from "./ContextMenu";
+import ControlCentre from "./ControlCentre";
+import Extras from "./Extras";
+import { NoticePopups, useNotices } from "./Inbox";
+import Launcher, { type LConsole, type LItem } from "./Launcher";
+import LiveWallpaper from "./LiveWallpaper";
+import MusicPlayer, { isMusicAllowedUser, MusicTopbarPill } from "./MusicPlayer";
+import Notifications, {
+  dndSummaryText,
+  getVisibleAlerts,
+  isNotifyMutedNow,
+  readNotifyState,
+  saveNotifyState,
+  useNotificationWatcher,
+} from "./Notifications";
+import OverviewDrawer, { trackRecentPlace } from "./OverviewDrawer";
+import Palette from "./Palette";
+import Shortcuts from "./Shortcuts";
+import { Safe, useWindow, WindowHost } from "./ui";
+
+export default function StudioShell() {
+  const { me, can, theme, toast } = useApp();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const { open: openWin } = useWindow();
+
+  const staff = can("feature:estate") || Object.keys(me.consoles).length > 0;
+  const alerts = usePoll<Alerts>(can("feature:alerts") ? "/api/live/alerts" : null, 45000).data;
+  const unread = useNotices().data?.unread || 0;
+  const [hasLine, setHasLine] = useState(false);
+
+  const [sideOpen, setSideOpen] = useState(() => {
+    try { return localStorage.getItem("ga-st-side") !== "0"; } catch { return true; }
+  });
+  const [mobNav, setMobNav] = useState(false);
+  const [closedSecs, setClosedSecs] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("ga-st-closed") || '["hr"]'); } catch { return ["hr"]; }
+  });
+
+  const [presetMode, setPresetMode] = useState<"light" | "dark">(
+    () => presetById(getLocalVisualPrefs().presetId).mode
+  );
+  const [pal, setPal] = useState(false);
+  const [launch, setLaunch] = useState(false);
+  const [cc, setCc] = useState(false);
+  useEffect(() => onLauncherEvent("open-quick-settings", () => setCc(true)), []);
+  const [bell, setBell] = useState(false);
+  const [tel, setTel] = useState(false);
+  const [notifyMuted, setNotifyMuted] = useState(() => isNotifyMutedNow());
+  const [notifyVer, setNotifyVer] = useState(0);
+  const [dismissedNotice, setDismissedNotice] = useState<string>(() => {
+    try { return localStorage.getItem("ga-notice-x") || ""; } catch { return ""; }
+  });
+
+
+  // Sync visual theme tokens & document appearance
+  useEffect(() => {
+    applyThemeTokens(getLocalVisualPrefs(), { accent: theme.accent, accent2: theme.accent2 });
+    const onApp = () => {
+      setPresetMode(presetById(getLocalVisualPrefs().presetId).mode);
+    };
+    window.addEventListener("ga-appearance", onApp);
+    return () => window.removeEventListener("ga-appearance", onApp);
+  }, [theme.accent, theme.accent2]);
+
+  // Sync DND/mute & visible dismissed/snoozed bell state live
+  useEffect(() => {
+    const syncMute = () => {
+      setNotifyMuted(isNotifyMutedNow());
+      setNotifyVer(v => v + 1);
+    };
+    window.addEventListener("ga-notify-sync", syncMute);
+    const id = setInterval(syncMute, 5000);
+    return () => {
+      window.removeEventListener("ga-notify-sync", syncMute);
+      clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    api.get<{ lines: unknown[] }>("/api/billing/mine").then(d => setHasLine(d.lines.length > 0)).catch(() => undefined);
+  }, []);
+
+  const navModel = useMemo(
+    () => buildNavigation({ me, can, unread, hasLine }),
+    [me, can, unread, hasLine]
+  );
+
+  // the page family the open page belongs to (its pages show as tabs at the top; the sidebar entry remembers the last one used)
+  const famHit = useMemo(() => familyFor(navModel.sections, loc.pathname, loc.search), [navModel.sections, loc.pathname, loc.search]);
+  useEffect(() => { if (famHit?.cur) rememberFamily(famHit.fam.id, famHit.cur); }, [famHit]);
+  // keep the open page's entry in view in the sidebar (desktop only: on phones the menu is a closed drawer)
+  useEffect(() => {
+    if (window.innerWidth < 1024) return;
+    const t = window.setTimeout(() => document.querySelector<HTMLElement>(".nx-nav .nx-item.on, .st-rail-scroll .st-nav-item.on")?.scrollIntoView({ block: "nearest" }), 60);
+    return () => window.clearTimeout(t);
+  }, [loc.pathname, loc.search]);
+
+  const lxConsolesAll: LConsole[] = useMemo(
+    () =>
+      Object.keys(me.consoles)
+        .filter(k => SPECS[k])
+        .map(k => ({
+          key: k,
+          title: SPECS[k].title,
+          sub: SPECS[k].sub,
+          icon: SPECS[k].icon,
+          color: SPECS[k].color as string[],
+          group: SPECS[k].group || "",
+        })),
+    [me.consoles]
+  );
+
+  useEffect(() => {
+    window.NEXUS_INAPP = inApp;
+    installBridge(me, to => nav(to), (url, title) => openWin(inApp(url), title));
+    window.GA_PAL = (o: boolean) => setPal(o !== false);
+    // the NEXUS-GRID app's profile menu switches dashboards through this (and reads which one is on)
+    (window as unknown as { GA_UI?: unknown }).GA_UI = { get: () => "next", set: () => undefined };   // one design since 30 Nov; older app versions still call set()
+    // Populate window.GA_NAV so AppCentre, Launcher, and ContextMenu work everywhere in Studio mode
+    (window as unknown as { GA_NAV?: unknown }).GA_NAV = {
+      items: () => navModel.launcherItems,
+      // for the NEXUS-GRID app's native top bar, menu and search (same sections, badges and permissions as this sidebar)
+      sections: () => [{ id: "pinned", title: "", items: navModel.pinned }, ...navModel.sections],
+      search: () => navModel.searchEntries,
+      // page families for the NEXUS-GRID app: its side menu groups them and its native screens show the same tabs
+      families: () => navModel.sections.flatMap(sec => sec.items.filter(i => i.kids?.length).map(f => ({ id: f.id, label: f.label, icon: f.icon, section: sec.title, match: f.match || [],
+        kids: (f.kids || []).map(k => ({ to: k.to, label: k.label, icon: k.icon, ext: !!k.ext })) }))),
+      consoles: () => lxConsolesAll,
+      go: (id: string) => {
+        if (id.startsWith("ext:")) window.open(id.slice(4), "_blank", "noopener");
+        else nav(id);
+      },
+    };
+  }, [me, nav, openWin, navModel.launcherItems, navModel.pinned, navModel.sections, navModel.searchEntries, lxConsolesAll]);
+
+  // Track recent destinations & scroll main pane on route change
+  useEffect(() => {
+    setMobNav(false);
+    document.getElementById("st-main")?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+    maybeNative(loc.pathname);              // NEXUS-GRID app: pages already migrated open as native screens
+    // guided tours: any address with ?tour=<name> starts that tour once the page has drawn (the parameter is then removed)
+    const want = new URLSearchParams(loc.search).get("tour");
+    if (want) {
+      const sp = new URLSearchParams(loc.search); sp.delete("tour");
+      nav({ pathname: loc.pathname, search: sp.toString() ? `?${sp}` : "" }, { replace: true });
+      window.setTimeout(() => { void startTour(want); }, 900);
+    } else if (loc.pathname === "/" && !inLauncher() && !tourSeen("home")) {
+      // first visit to Home on this browser: offer the tour once (never forced)
+      markTourSeen("home");
+      window.setTimeout(() => toast("New here? Take a one-minute tour of the dashboard.", { label: "Start tour", run: () => { void startTour("home"); } }), 2500);
+    }
+    const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs);
+    const label = crumbs[crumbs.length - 1] || "Home";
+    if (loc.pathname !== "/") {
+      trackRecentPlace(loc.pathname + loc.search, label, loc.pathname.startsWith("/consoles/") ? "layout-grid" : "chevron");
+    }
+  }, [loc.pathname, loc.search, me.layout.tabs]);
+
+  // Global keyboard shortcuts (Ctrl+K, Ctrl+Space, Ctrl+Shift+C, [, ], Shift+M)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName || "";
+      const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || !!(e.target as HTMLElement | null)?.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPal(v => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.code === "Space") {
+        e.preventDefault();
+        setLaunch(v => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        setCc(v => !v);
+      } else if (e.key === "Escape") {
+        setMobNav(false);
+      } else if (!typing && e.key === "[") {
+        setSideOpen(s => { try { localStorage.setItem("ga-st-side", s ? "0" : "1"); } catch { /* private */ } return !s; });
+      } else if (!typing && e.key === "]") {
+        setTel(s => !s);
+      } else if (!typing && e.key === "M" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        const st = readNotifyState();
+        const curMuted = isNotifyMutedNow(st);
+        st.dnd = curMuted ? 0 : Date.now() + 3600e3;
+        saveNotifyState(st);
+        toast(isNotifyMutedNow(st) ? `Notifications muted ${dndSummaryText(st)}` : "Notifications back on");
+      }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [toast]);
+
+
+  useEffect(() => {
+    const t = (e: Event) => toast(String((e as CustomEvent).detail));
+    window.addEventListener("nexus-toast", t);
+    return () => window.removeEventListener("nexus-toast", t);
+  }, [toast]);
+
+  useEffect(() => {
+    if (alerts) publishAlerts(alerts);
+  }, [alerts]);
+
+  const { ToastOverlay } = useNotificationWatcher(alerts || null, () => setBell(true));
+
+  const toggleSide = () => {
+    setSideOpen(s => {
+      const n = !s;
+      try { localStorage.setItem("ga-st-side", n ? "1" : "0"); } catch { /* private */ }
+      return n;
+    });
+  };
+
+  const toggleSec = (id: string) => {
+    setClosedSecs(prev => {
+      const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id];
+      try { localStorage.setItem("ga-st-closed", JSON.stringify(next)); } catch { /* private */ }
+      return next;
+    });
+  };
+
+  const quickFlipMode = () => {
+    const next = presetMode === "light" ? "midnight" : "porcelain";
+    saveLocalVisualPrefs({ presetId: next });
+  };
+
+
+  const visibleAlerts = useMemo(() => {
+    void notifyVer;
+    return getVisibleAlerts(alerts);
+  }, [alerts, notifyVer]);
+  const critN = visibleAlerts.critical;
+  const warnN = visibleAlerts.warning;
+  const totalAlertN = visibleAlerts.total;
+  useEffect(() => { (window as unknown as { GA_BELL?: unknown }).GA_BELL = { n: totalAlertN || unread, crit: critN, warn: warnN, unread }; }, [totalAlertN, critN, warnN, unread]);
+  const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs);
+
+  const staffApps = me.user.superadmin || ["admin", "siteadmin", "viewer"].includes(me.user.role);
+  const lxApps = APPS.filter(x => staffApps || !x.admin);
+
+  const noticeText = me.notice || "";
+  const showNotice = Boolean(noticeText && noticeText !== dismissedNotice);
+
+  const createItems: CreateItem[] = [
+    ...(can("tab:tickets") ? [{ to: "/tickets?new=ticket", icon: "ticket", label: "Ticket" }] : []),
+    { to: "/tasks", icon: "tasks", label: "Task or card" },
+    { to: "/bookings", icon: "calendar", label: "Room booking" },
+    { to: "/leave", icon: "clock", label: "Leave request" },
+    { to: "/notes", icon: "pencil", label: "Note" },
+    { to: "/visitors", icon: "user-plus", label: "Expected visitor" },
+    { to: "/documents?new=word", icon: "file-text", label: "Office document" },
+  ];
+
+  const signOut = async () => {
+    await api.post("/auth/logout").catch(() => undefined);
+    location.href = "/signin?bye=1";
+  };
+
+  return (
+    <WindowHost>
+      <LiveWallpaper />
+      <NoticePopups />
+      <ContextMenu />
+      <Shortcuts />
+      <Extras />
+      {isMusicAllowedUser(me.user.username) && <MusicPlayer />}
+      {ToastOverlay}
+
+        <NextChrome
+          me={{ name: me.user.name, first: me.user.first_name || "", role: me.user.role_label || "", email: me.user.email || "", dept: me.user.department_name || "", username: me.user.username, workspace: me.layout.name || "Workspace" }}
+          pinned={navModel.pinned} sections={navModel.sections} crumbs={crumbs}
+          staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher()}
+          sideOpen={sideOpen} mobNav={mobNav} setMobNav={setMobNav} toggleSide={toggleSide} closedSecs={closedSecs} toggleSec={toggleSec}
+          create={createItems} famId={famHit?.fam.id || ""} famCur={famHit?.cur || ""} personal={navModel.personal}
+          openPalette={() => setPal(true)} openLauncher={() => setLaunch(true)} openQuick={() => setCc(true)} openBell={() => setBell(true)} openOverview={() => setTel(true)}
+          flipMode={quickFlipMode} startTour={() => nav("/?tour=home")} signOut={signOut} 
+          musicPill={<MusicTopbarPill />} pullDown={inLauncher() ? pullDown(() => setCc(true)) : {}}
+          notice={showNotice ? (
+            <div className="nx-notice" role="status">
+              <Icon name="alert" size={15} /><b>Notice from IT</b><span>{noticeText}</span>
+              <button type="button" className="nx-ib" onClick={() => { setDismissedNotice(noticeText); try { localStorage.setItem("ga-notice-x", noticeText); } catch { /* private */ } }} aria-label="Hide notice"><Icon name="x" size={13} /></button>
+            </div>
+          ) : null}
+        >
+          <div key={loc.pathname} className="nx-page">
+            {famHit && <FamilyTabs fam={famHit.fam} cur={famHit.cur} />}
+            <Safe label="This page">
+              <Outlet context={{ alerts }} />
+            </Safe>
+          </div>
+        </NextChrome>
+
+      {pal && <Palette onClose={() => setPal(false)} />}
+      {launch && (
+        <Launcher
+          items={navModel.launcherItems as LItem[]}
+          consoles={lxConsolesAll}
+          apps={lxApps}
+          onGo={id => {
+            if (id.startsWith("ext:")) window.open(id.slice(4), "_blank", "noopener");
+            else nav(id);
+          }}
+          onClose={() => setLaunch(false)}
+        />
+      )}
+      {cc && <ControlCentre onClose={() => setCc(false)} />}
+      {bell && <Notifications alerts={alerts} onClose={() => setBell(false)} />}
+      {tel && (
+        <OverviewDrawer
+          alerts={alerts}
+          onOpenNotifications={() => {
+            setTel(false);
+            setBell(true);
+          }}
+          onClose={() => setTel(false)}
+        />
+      )}
+    </WindowHost>
+  );
+}

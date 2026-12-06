@@ -1,0 +1,5 @@
+/* 3D mode (optional, off by default): the live 3D estate sits behind the dashboard; the classic wallpaper steps aside while it is on. */
+#ga-3d-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: #02060f; }
+#ga-3d-bg canvas { display: block; width: 100%; height: 100%; }
+html.ga-3d #ga-live, html.ga-3d #ga-scene, html.ga-3d #ga-theme, html.ga-3d .wall { display: none !important; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) { #ga-3d-bg { display: none; } }

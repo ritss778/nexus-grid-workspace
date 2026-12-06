@@ -1,0 +1,2 @@
+-keepclassmembers class com.nexusgrid.workspace.** { @android.webkit.JavascriptInterface <methods>; }
+-dontwarn okhttp3.internal.platform.**

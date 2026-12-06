@@ -1,0 +1,20 @@
+/* Data Explorer (Graphic Walker) — the chart builder keeps its own styles inside a shadow root; this only frames it in the dashboard look */
+.dx-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.dx-src { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 16px; min-height: 64px; border-radius: var(--st-radius, 18px);
+  border: 1px solid var(--st-line); background: var(--st-card); color: var(--st-text); cursor: pointer; font: inherit;
+  transition: border-color var(--dur-1, .12s), transform var(--dur-1, .12s), box-shadow var(--dur-1, .12s); }
+.dx-src:hover { border-color: var(--st-line-hi, var(--st-accent)); box-shadow: var(--st-shadow-hi); }
+.dx-src.on { border-color: var(--st-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--st-accent) 30%, transparent); }
+.dx-src:disabled { opacity: .7; cursor: progress; }
+.dx-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--st-accent2, #0a84ff), var(--st-accent, #30d158)); }
+.dx-tx { display: grid; gap: 2px; min-width: 0; }
+.dx-tx b { font-size: 14px; }
+.dx-tx small { color: var(--st-muted); font-size: 12px; line-height: 1.35; }
+.dx-hint { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 18px; }
+.dx-hint p { margin: 4px 0 0; }
+.dx-walker { border-radius: var(--st-radius, 18px); border: 1px solid var(--st-line); background: var(--st-card); padding: 10px; overflow: hidden; }
+.dx-meta { font-size: 12px; margin: 2px 4px 8px; font-variant-numeric: tabular-nums; }
+html.st-has-wall .dx-walker, html.st-has-wall .dx-src { background: color-mix(in srgb, var(--st-card) calc(max(var(--st-glass-a, .78), .9) * 100%), transparent); }
+
+.dx-frame { display: block; width: 100%; height: max(640px, calc(100dvh - 260px)); border: 0; border-radius: 12px; background: transparent; }

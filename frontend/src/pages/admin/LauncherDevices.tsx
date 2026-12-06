@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, BASE } from "../../api";
+import { ago, Icon } from "../../components/bits";
+import { Badge, PageHeader, Skeleton } from "../../components/ui";
+import { useApp } from "../../store";
+import { AppRules, ControlsMatrix, LocationMap, RequiredApps, type ControlSpec, type InvApp, type Loc, type ReqApp } from "./LauncherExtras";
+
+interface Perms {
+  allow_wifi: boolean;
+  allow_bluetooth: boolean;
+  allow_brightness: boolean;
+  allow_volume: boolean;
+  allow_rotation: boolean;
+  allow_flashlight: boolean;
+  allow_apps: boolean;
+  allow_settings: boolean;
+  allow_hotspot?: boolean;
+  allow_location?: boolean;
+  block_system_panel?: boolean;
+}
+
+interface Policy {
+  kiosk_mode: boolean;
+  admin_pin: string;
+  permissions: Perms;
+  app_mode?: string;
+  app_rules?: Record<string, string>;
+  required_apps?: ReqApp[];
+  track_location?: boolean;
+  location_interval?: number;
+  controls?: Record<string, string>;
+}
+
+interface LauncherDevice {
+  device_id: string;
+  label: string;
+  manufacturer?: string;
+  model?: string;
+  os_version?: string;
+  app_version?: string;
+  battery?: number;
+  wifi_ssid?: string;
+  is_device_owner?: boolean;
+  is_default_launcher?: boolean;
+  first_seen?: number;
+  last_seen?: number;
+  kiosk_mode: boolean;
+  admin_pin: string;
+  permissions: Perms;
+  app_mode?: string;
+  app_rules?: Record<string, string>;
+  required_apps?: ReqApp[];
+  track_location?: boolean;
+  location_interval?: number;
+  inventory?: InvApp[];
+  controls?: Record<string, string>;
+  mdm?: string;
+  inventory_at?: number;
+  last_location?: Loc;
+}
+
+export default function LauncherDevices() {
+  const { toast } = useApp();
+  const [devices, setDevices] = useState<LauncherDevice[] | null>(null);
+  const [defaults, setDefaults] = useState<Policy | null>(null);
+  const [apkReady, setApkReady] = useState(false);
+  const [hmdmReady, setHmdmReady] = useState(false);
+  const [catalog, setCatalog] = useState<ControlSpec[]>([]);
+  useEffect(() => { api.get<{ controls: ControlSpec[] }>("/api/launcher/catalog").then(d => setCatalog(Array.isArray(d.controls) ? d.controls : [])).catch(() => undefined); }, []);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(() => {
+    api.get<{ devices: LauncherDevice[]; defaults: Policy; apk_ready: boolean; apk_hmdm_ready?: boolean }>("/api/launcher/devices")
+      .then(r => {
+        setDevices(r.devices || []);
+        setDefaults(r.defaults);
+        setApkReady(!!r.apk_ready);
+        setHmdmReady(!!r.apk_hmdm_ready);
+        setErr("");
+      })
+      .catch(e => setErr((e as Error).message));
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const updateDevice = async (dev: LauncherDevice, patch: Partial<LauncherDevice> & Record<string, unknown>) => {
+    setBusy(dev.device_id);
+    try {
+      await api.put(`/api/launcher/devices/${encodeURIComponent(dev.device_id)}`, patch);
+      toast(`Updated ${dev.label || dev.device_id}`);
+      load();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const togglePerm = (dev: LauncherDevice, k: keyof Perms) => {
+    updateDevice(dev, { permissions: { ...dev.permissions, [k]: !dev.permissions[k] } });
+  };
+
+  const updateDefaults = async (patch: Partial<Policy> & Record<string, unknown>) => {
+    setBusy("defaults");
+    try {
+      await api.put("/api/launcher/defaults", patch);
+      toast("Saved default launcher policy");
+      load();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const removeDevice = async (dev: LauncherDevice) => {
+    if (!confirm(`Remove ${dev.label || dev.device_id} from the list?`)) return;
+    setBusy(dev.device_id);
+    try {
+      await api.del(`/api/launcher/devices/${encodeURIComponent(dev.device_id)}`);
+      toast("Removed device");
+      load();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="page">
+      <PageHeader
+        title="Android Launcher & Kiosk"
+        sub="Control which devices can use Wi-Fi, Bluetooth, Brightness, Volume, App Drawer & System Settings inside NEXUS-GRID Launcher"
+        icon="smartphone"
+        color={["#2563eb", "#7c3aed"]}
+        actions={<>
+          {apkReady && (
+            <a className="btn primary" href={`${BASE}/api/launcher/apk`} download="NexusWorkspace.apk" title="NEXUS-GRID is the home screen; can be Device Owner on managed devices">
+              <Icon name="download" size={14} /> Download NEXUS-GRID (standard)
+            </a>
+          )}
+          {hmdmReady && (
+            <a className="btn" href={`${BASE}/api/launcher/apk/hmdm`} download="NexusWorkspace-Headwind.apk" title="For phones managed by Headwind MDM: upload to Headwind > Applications, use as the kiosk app">
+              <Icon name="download" size={14} /> Download NEXUS-GRID for Headwind MDM
+            </a>
+          )}
+        </>}
+      />
+
+      {err && <div className="glass empty err">{err}</div>}
+      {!devices && !err && <Skeleton cards={3} />}
+
+      {defaults && (
+        <section className="panel glass" style={{ marginBottom: 16 }}>
+          <header>
+            <h2>Default policy for new devices</h2>
+            <small>Applied automatically when a phone or tablet first opens NEXUS-GRID Launcher</small>
+          </header>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+            <button
+              type="button"
+              disabled={busy === "defaults"}
+              className={`chip ${defaults.kiosk_mode ? "on" : ""}`}
+              onClick={() => updateDefaults({ kiosk_mode: !defaults.kiosk_mode })}
+            >
+              {defaults.kiosk_mode ? <><Icon name="lock" size={13} /> Kiosk mode: on</> : "Kiosk mode: off"}
+            </button>
+            <button type="button" disabled={busy === "defaults"} className={`chip ${defaults.permissions.block_system_panel ? "on" : ""}`}
+              onClick={() => updateDefaults({ permissions: { ...defaults.permissions, block_system_panel: !defaults.permissions.block_system_panel } })}>
+              {defaults.permissions.block_system_panel ? "✓ " : "✕ "}Block phone's own pull-down (Device Owner only)
+            </button>
+          </div>
+          <details style={{ margin: "6px 0 10px" }}>
+            <summary className="muted" style={{ cursor: "pointer" }}>What people can see and change (quick settings, settings, apps, system)</summary>
+            <ControlsMatrix catalog={catalog} values={defaults.controls || {}} busy={busy === "defaults"} onChange={c => updateDefaults({ controls: c })} />
+          </details>
+          <details style={{ margin: "6px 0 10px" }}>
+            <summary className="muted" style={{ cursor: "pointer" }}>Apps for every device (rules, allow-list, required apps)</summary>
+            <AppRules inventory={(devices || []).flatMap(d => d.inventory || []).filter((a, i, arr) => arr.findIndex(x => x.pkg === a.pkg) === i)}
+              rules={defaults.app_rules || {}} mode={defaults.app_mode} busy={busy === "defaults"}
+              onRules={r => updateDefaults({ app_rules: r })} onMode={m => updateDefaults({ app_mode: m })} />
+            <h4 style={{ margin: "10px 0 4px" }}>Required on every device</h4>
+            <RequiredApps list={defaults.required_apps || []} busy={busy === "defaults"} onSave={l => updateDefaults({ required_apps: l })} />
+          </details>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" disabled={busy === "defaults"} className={`chip ${defaults.track_location ? "on" : ""}`}
+              onClick={() => updateDefaults({ track_location: !defaults.track_location })}><Icon name="pin" size={13} /> Location sharing for new devices: {defaults.track_location ? "on" : "off"}</button>
+            <span className="faint" style={{ fontSize: 12 }}>Default Admin PIN:</span>
+            <input
+              className="input"
+              style={{ width: 110 }}
+              defaultValue={defaults.admin_pin}
+              maxLength={12}
+              onBlur={e => {
+                const v = e.target.value.trim();
+                if (v && v !== defaults.admin_pin) updateDefaults({ admin_pin: v });
+              }}
+            />
+          </div>
+        </section>
+      )}
+
+      {devices && devices.length === 0 && (
+        <section className="panel glass empty">
+          No Android Launcher devices registered yet. Install <b>NexusWorkspace.apk</b> on your phone and open it once — it will appear here automatically.
+        </section>
+      )}
+
+      {devices && devices.length > 0 && (
+        <div style={{ display: "grid", gap: 12 }}>
+          {devices.map(dev => (
+            <section key={dev.device_id} className="panel glass">
+              <header style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                <div style={{ flex: "1 1 240px" }}>
+                  <input
+                    className="input"
+                    style={{ fontWeight: 700, fontSize: 15, marginBottom: 4, maxWidth: 280 }}
+                    defaultValue={dev.label}
+                    onBlur={e => {
+                      const v = e.target.value.trim();
+                      if (v && v !== dev.label) updateDevice(dev, { label: v });
+                    }}
+                  />
+                  <div className="faint" style={{ fontSize: 12 }}>
+                    {dev.manufacturer} {dev.model} · {dev.os_version || "Android"} · ID: <code>{dev.device_id}</code>
+                    {dev.last_seen ? ` · seen ${ago(dev.last_seen)}` : ""}
+                  </div>
+                </div>
+                <div className="chips sm">
+                  {dev.battery != null && dev.battery >= 0 && <Badge>{dev.battery}% battery</Badge>}
+                  {dev.wifi_ssid && <Badge tone="info">Wi-Fi: {dev.wifi_ssid}</Badge>}
+                  {dev.is_default_launcher && <Badge tone="ok">Default Home</Badge>}
+                  {dev.is_device_owner && <Badge tone="ok">Device Owner</Badge>}
+                  {dev.mdm === "headwind" && <Badge tone="info">Headwind build</Badge>}
+                  {dev.mdm === "nexus+headwind" && <Badge tone="warn">Headwind also installed</Badge>}
+                  <button type="button" className="btn sm danger" onClick={() => removeDevice(dev)} disabled={busy === dev.device_id}>
+                    Remove
+                  </button>
+                </div>
+              </header>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                <button
+                  type="button"
+                  disabled={busy === dev.device_id}
+                  className={`chip ${dev.kiosk_mode ? "on" : ""}`}
+                  onClick={() => updateDevice(dev, { kiosk_mode: !dev.kiosk_mode })}
+                >
+                  {dev.kiosk_mode ? <><Icon name="lock" size={13} /> Kiosk mode: on</> : "Kiosk mode: off"}
+                </button>
+                <button type="button" disabled={busy === dev.device_id} className={`chip ${dev.permissions?.block_system_panel ? "on" : ""}`}
+                  onClick={() => togglePerm(dev, "block_system_panel")}>
+                  {dev.permissions?.block_system_panel ? "✓ " : "✕ "}Block phone's own pull-down
+                </button>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: "auto", fontSize: 12 }}>
+                  <span className="faint">Admin PIN</span>
+                  <input
+                    className="input"
+                    style={{ width: 90 }}
+                    defaultValue={dev.admin_pin || "2468"}
+                    maxLength={12}
+                    onBlur={e => {
+                      const v = e.target.value.trim();
+                      if (v && v !== dev.admin_pin) updateDevice(dev, { admin_pin: v });
+                    }}
+                  />
+                </label>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10, alignItems: "center" }}>
+                <button type="button" disabled={busy === dev.device_id} className={`chip ${dev.track_location ? "on" : ""}`}
+                  onClick={() => updateDevice(dev, { track_location: !dev.track_location })}><Icon name="pin" size={13} /> Location sharing: {dev.track_location ? "on" : "off"}</button>
+                {dev.track_location && <select className="input" value={dev.location_interval || 15} disabled={busy === dev.device_id}
+                  onChange={e => updateDevice(dev, { location_interval: +e.target.value })}>
+                  <option value={5}>every 5 min (while NEXUS-GRID is open)</option><option value={15}>every 15 min</option><option value={30}>every 30 min</option><option value={60}>every hour</option>
+                </select>}
+                <span className="faint" style={{ fontSize: 12 }}>{dev.inventory ? `${dev.inventory.length} apps reported ${dev.inventory_at ? ago(dev.inventory_at) : ""}` : "App list not reported yet"}</span>
+              </div>
+              {(dev.track_location || dev.last_location) && (
+                <details style={{ marginTop: 8 }}><summary className="muted" style={{ cursor: "pointer" }}>Location {dev.last_location ? `· ${ago(dev.last_location.t)}` : ""}</summary>
+                  <LocationMap deviceId={dev.device_id} last={dev.last_location} /></details>
+              )}
+              <details style={{ marginTop: 8 }}>
+                <summary className="muted" style={{ cursor: "pointer" }}>What people can see and change on this device</summary>
+                <ControlsMatrix catalog={catalog} values={dev.controls || {}} inherited={defaults?.controls || {}} busy={busy === dev.device_id}
+                  onChange={c => updateDevice(dev, { controls: c })} />
+              </details>
+              <details style={{ marginTop: 8 }}>
+                <summary className="muted" style={{ cursor: "pointer" }}>Apps on this device</summary>
+                <AppRules inventory={dev.inventory || []} rules={dev.app_rules || {}} mode={dev.app_mode} inheritMode busy={busy === dev.device_id}
+                  onRules={r => updateDevice(dev, { app_rules: r })} onMode={m => updateDevice(dev, { app_mode: m })} />
+                <h4 style={{ margin: "10px 0 4px" }}>Required on this device</h4>
+                <RequiredApps list={dev.required_apps || []} busy={busy === dev.device_id} onSave={l => updateDevice(dev, { required_apps: l })} />
+              </details>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

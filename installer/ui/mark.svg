@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="NEXUS-GRID">
+  <title>NEXUS-GRID — Property of NEXUS-GRIDS</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3ee6ff"/>
+      <stop offset="1" stop-color="#5b7cff"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3 57 17.5v29L32 61 7 46.5v-29Z" fill="#0b1018" stroke="url(#g)" stroke-width="3" stroke-linejoin="round"/>
+  <g stroke="url(#g)" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M32 19v26M20.7 25.5l22.6 13M43.3 25.5l-22.6 13"/>
+  </g>
+  <g fill="#e9fbff" stroke="url(#g)" stroke-width="2.2">
+    <circle cx="32" cy="32" r="4.6"/>
+    <circle cx="32" cy="17.5" r="3.4"/><circle cx="32" cy="46.5" r="3.4"/>
+    <circle cx="19.4" cy="24.8" r="3.4"/><circle cx="44.6" cy="24.8" r="3.4"/>
+    <circle cx="19.4" cy="39.2" r="3.4"/><circle cx="44.6" cy="39.2" r="3.4"/>
+  </g>
+</svg>

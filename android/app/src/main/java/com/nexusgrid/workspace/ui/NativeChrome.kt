@@ -1,0 +1,292 @@
+package com.nexusgrid.workspace.ui
+
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nexusgrid.workspace.data.Auth
+import com.nexusgrid.workspace.data.Net
+import com.nexusgrid.workspace.data.objs
+import com.nexusgrid.workspace.ui.kit.*
+import com.nexusgrid.workspace.ui.screens.conIcon
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * The dashboard's shell around every native screen (web components/StudioShell.tsx on a phone): top bar (menu, NEXUS-GRID, New, bell, Ask AI, me),
+ * bottom bar (Home · Today · Search · Inbox · Menu), the side menu (the web sidebar's own sections, badges and permissions — window.GA_NAV.sections()),
+ * search (window.GA_NAV.search() + every menu page) and the New menu. Everything opens through NativeNav, so native pages stay native.
+ */
+private fun norm(p: String) = p.substringBefore('?').trimEnd('/').ifEmpty { "/" }
+
+/** The web menu, kept for the life of the app: every native screen opens with it (and its family tabs) already in place, so nothing
+ *  shifts under a page after it has started drawing (an embedded web page moved mid-draw can be left unpainted). Refreshed in the background. */
+private object NavCache { var sections by mutableStateOf<List<JSONObject>>(emptyList()) }
+
+@Composable
+internal fun NativeChrome(path: String, nav: NativeNav, content: @Composable () -> Unit) {
+    val p = G.p
+    val me = (Net.auth.collectAsState().value as? Auth.SignedIn)?.me
+    var menu by remember { mutableStateOf(false) }; var search by remember { mutableStateOf(false) }
+    var sections by NavCache::sections; var entries by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var bell by remember { mutableStateOf(JSONObject()) }
+    fun parse(r: String?) = runCatching { JSONArray(JSONArray("[$r]").optString(0)).objs() }.getOrDefault(emptyList())
+    LaunchedEffect(Unit) {
+        while (true) {
+            nav.js("JSON.stringify(window.GA_BELL||{})") { r -> bell = runCatching { JSONObject(JSONArray("[$r]").optString(0)) }.getOrDefault(JSONObject()) }
+            if (sections.isEmpty()) nav.js("JSON.stringify(window.GA_NAV&&GA_NAV.sections?GA_NAV.sections():[])") { r -> sections = parse(r) }
+            delay(10_000)
+        }
+    }
+    LaunchedEffect(menu, search) { if (menu || search) {
+        nav.js("JSON.stringify(window.GA_NAV&&GA_NAV.sections?GA_NAV.sections():[])") { r -> parse(r).takeIf { it.isNotEmpty() }?.let { sections = it } }
+        nav.js("JSON.stringify(window.GA_NAV&&GA_NAV.search?GA_NAV.search():[])") { r -> entries = parse(r) } } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val go: (String) -> Unit = { to -> menu = false; search = false
+        when {
+            to.startsWith("ext:") || to.startsWith("http") -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(to.removePrefix("ext:")))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { GToast.show("No app on this phone can open that link") }
+            to == path -> Unit
+            else -> nav.open(to)
+        } }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(me?.name ?: "", me?.username ?: "", bell, onMenu = { menu = true }, nav = nav, go = go)
+            // the page family's tabs (web components/FamilyTabs.tsx) — except on the console hub, whose own group chips already do this
+            famOf(sections, path)?.let { (f, cur) -> if (!(f.optString("id") == "f-consoles" && norm(path) == "/control")) FamilyBar(f, cur, go) }
+            Box(Modifier.weight(1f)) { content() }
+            BottomBar(norm(path), onSearch = { search = true }, onMenu = { menu = true }, go = go)
+        }
+        // ---- side menu (the web sidebar)
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).pointerInput(Unit) { detectTapGestures { menu = false } }) }
+        AnimatedVisibility(menu, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+            SideMenu(sections, norm(path), onClose = { menu = false }, go = go, onWeb = { menu = false; nav.web(path.substringBefore('?')) })
+        }
+        // ---- search
+        AnimatedVisibility(search, enter = slideInVertically { -it / 3 } + fadeIn(), exit = slideOutVertically { -it / 3 } + fadeOut()) {
+            SearchSheet(sections, entries, onClose = { search = false }, go = go)
+        }
+    }
+}
+
+@Composable
+private fun BarIcon(icon: ImageVector, label: String, badge: String = "", tone: Color? = null, onClick: () -> Unit) {
+    val p = G.p
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) {
+        Icon(icon, label, tint = p.text, modifier = Modifier.size(22.dp))
+        if (badge.isNotBlank()) Text(badge, style = G.num(10, FontWeight.Bold, Color.White), modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp)
+            .clip(CircleShape).background(tone ?: p.crit).padding(horizontal = 5.dp, vertical = 1.dp))
+    }
+}
+
+@Composable
+private fun TopBar(name: String, username: String, bell: JSONObject, onMenu: () -> Unit, nav: NativeNav, go: (String) -> Unit) {
+    val p = G.p
+    var plus by remember { mutableStateOf(false) }; var meMenu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().background(p.cardOnWall).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarIcon(Icons.Rounded.Menu, "Menu", onClick = onMenu)
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).clickable { go("/") }, Alignment.Center) { NexusMark(p, 36.dp) }
+        Spacer(Modifier.weight(1f))
+        Box { BarIcon(Icons.Rounded.AddCircle, "New") { plus = true }
+            DropdownMenu(plus, { plus = false }) {
+                listOf(Triple("New ticket", Icons.Rounded.ConfirmationNumber, "/tickets?new=ticket"), Triple("Send a task", Icons.Rounded.TaskAlt, "/tickets?v=tasks&new=task"),
+                    Triple("Book a room", Icons.Rounded.CalendarMonth, "/bookings"), Triple("Request leave", Icons.Rounded.Schedule, "/leave"), Triple("New note", Icons.Rounded.Edit, "/notes"),
+                    Triple("Office document", Icons.Rounded.Description, "/documents"), Triple("Ask NEXUS-GRID AI", Icons.Rounded.AutoAwesome, "/ask")).forEach { (l, ic, to) ->
+                    DropdownMenuItem(text = { Text(l, style = G.text(14)) }, leadingIcon = { Icon(ic, null) }, onClick = { plus = false; go(to) }) }
+            } }
+        val n = bell.optInt("n"); BarIcon(Icons.Rounded.Notifications, "Alerts", if (n > 0) (if (n > 99) "99+" else "$n") else "",
+            if (bell.optInt("crit") > 0) p.crit else if (bell.optInt("warn") > 0) p.warn else p.info) { go(if (bell.optInt("crit") + bell.optInt("warn") > 0) "/alerts" else "/inbox") }
+        BarIcon(Icons.Rounded.AutoAwesome, "Ask NEXUS-GRID AI") { go("/ask") }
+        Box {
+            Box(Modifier.padding(start = 4.dp).clip(CircleShape).clickable { meMenu = true }) { GAvatar(name.ifBlank { "?" }, username, null, 36.dp) }
+            DropdownMenu(meMenu, { meMenu = false }) {
+                DropdownMenuItem(text = { Text(name.ifBlank { "My profile" }, style = G.text(14, FontWeight.SemiBold)) }, leadingIcon = { Icon(Icons.Rounded.Person, null) },
+                    onClick = { meMenu = false; if (username.isNotBlank()) go("/people/${Uri.encode(username)}") })
+                DropdownMenuItem(text = { Text("My equipment") }, leadingIcon = { Icon(Icons.Rounded.Devices, null) }, onClick = { meMenu = false; go("/my-assets") })
+                DropdownMenuItem(text = { Text("Phone alerts") }, leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null) }, onClick = { meMenu = false; go("/push") })
+                DropdownMenuItem(text = { Text("How-to guides") }, leadingIcon = { Icon(Icons.Rounded.MenuBook, null) }, onClick = { meMenu = false; go("/guides") })
+                DropdownMenuItem(text = { Text("Style & wallpaper (full dashboard)") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) },
+                    onClick = { meMenu = false; nav.web("/"); nav.js("setTimeout(()=>window.GA_CC&&GA_CC.toggle&&GA_CC.toggle(),700)") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(cur: String, onSearch: () -> Unit, onMenu: () -> Unit, go: (String) -> Unit) {
+    val p = G.p
+    Row(Modifier.fillMaxWidth().background(p.card).border(width = 0.5.dp, color = p.line).padding(vertical = 4.dp)) {
+        listOf(Triple("Home", Icons.Rounded.Home, "/"), Triple("Today", Icons.Rounded.WbSunny, "/today"), Triple("Search", Icons.Rounded.Search, "search"),
+            Triple("Inbox", Icons.Rounded.Inbox, "/inbox"), Triple("Menu", Icons.Rounded.GridView, "menu")).forEach { (l, ic, to) ->
+            val on = to == cur
+            Column(Modifier.weight(1f).defaultMinSize(minHeight = 56.dp).clip(RoundedCornerShape(16.dp)).clickable { when (to) { "search" -> onSearch(); "menu" -> onMenu(); else -> go(to) } }
+                .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box(Modifier.clip(CircleShape).background(if (on) p.accent.copy(alpha = .18f) else Color.Transparent).padding(horizontal = 16.dp, vertical = 3.dp)) {
+                    Icon(ic, l, tint = if (on) p.ink else p.muted, modifier = Modifier.size(22.dp)) }
+                Text(l, style = G.text(11, FontWeight.SemiBold, if (on) p.ink else p.muted))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideMenu(sections: List<JSONObject>, cur: String, onClose: () -> Unit, go: (String) -> Unit, onWeb: () -> Unit) {
+    val p = G.p
+    var q by remember { mutableStateOf("") }
+    val collapsed = remember { mutableStateMapOf<String, Boolean>() }; val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    Column(Modifier.fillMaxHeight().width(300.dp).background(p.card).pointerInput(Unit) { detectTapGestures { } }) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            NexusMark(p, 34.dp)
+            Spacer(Modifier.width(10.dp)); Text("NEXUS-GRID", style = G.text(17, FontWeight.Bold, p.text), modifier = Modifier.weight(1f))
+            BarIcon(Icons.Rounded.Close, "Close", onClick = onClose)
+        }
+        Box(Modifier.padding(horizontal = 12.dp)) { GSearch(q, { q = it }, "Filter menu…", Modifier.fillMaxWidth()) }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
+            if (sections.isEmpty()) item { Box(Modifier.padding(12.dp)) { GFaint("Loading the menu…") } }
+            sections.forEach { s ->
+                fun kidsOf(it: JSONObject) = it.optJSONArray("kids")?.objs().orEmpty()
+                val items = s.optJSONArray("items")?.objs().orEmpty().filter { q.isBlank() || "${it.optString("label")} ${it.optString("tip")} ${kidsOf(it).joinToString(" ") { k -> k.optString("label") }}".contains(q.trim(), true) }
+                if (items.isEmpty()) return@forEach
+                val title = s.optString("title"); val shut = q.isBlank() && collapsed[title] == true
+                if (title.isNotBlank()) item(key = "h$title") { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { collapsed[title] = !shut }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) { Text(title, style = G.text(12, FontWeight.SemiBold, p.muted), modifier = Modifier.weight(1f))
+                        Icon(if (shut) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null, tint = p.muted, modifier = Modifier.size(18.dp)) } }
+                if (!shut) items(items, key = { s.optString("id") + it.optString("to") + it.optString("label") }) { it ->
+                    val kids = kidsOf(it)
+                    if (kids.isNotEmpty()) {
+                        // a family: one row; its pages unfold under it (open by itself when you are on one of them, or when the filter finds one)
+                        val fid = it.optString("id"); val here = famOf(sections, cur); val inside = here?.first?.optString("id") == fid
+                        val open = q.isNotBlank() || (expanded[fid] ?: inside)
+                        Column {
+                            MenuRow(it.optString("icon"), it.optString("label"), inside, false, it.opt("badge"), it.optString("tone"),
+                                trailing = if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { expanded[fid] = !open }
+                            if (open) kids.filter { k -> q.isBlank() || "${k.optString("label")} ${k.optString("tip")} ${it.optString("label")}".contains(q.trim(), true) }.forEach { k ->
+                                val kto = k.optString("to"); val kon = inside && here?.second == kto
+                                MenuRow("", k.optString("label"), kon, k.optBoolean("ext"), k.opt("badge"), "", indent = true) { go(if (k.optBoolean("ext")) "ext:$kto" else kto) } }
+                        }
+                    } else {
+                        val to = if (it.optBoolean("ext")) "ext:${it.optString("to")}" else it.optString("to")
+                        MenuRow(it.optString("icon"), it.optString("label"), norm(it.optString("to")) == cur, it.optBoolean("ext"), it.opt("badge"), it.optString("tone")) { go(to) }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onWeb).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Language, null, tint = p.muted); Spacer(Modifier.width(12.dp)); Text("Open this page in the full dashboard", style = G.text(13, color = p.muted)) } }
+        }
+    }
+}
+
+@Composable
+private fun SearchSheet(sections: List<JSONObject>, entries: List<JSONObject>, onClose: () -> Unit, go: (String) -> Unit) {
+    val p = G.p
+    var q by remember { mutableStateOf("") }
+    val all = remember(sections, entries) {
+        (sections.flatMap { s -> s.optJSONArray("items")?.objs().orEmpty().flatMap { f -> f.optJSONArray("kids")?.objs()?.takeIf { k -> k.isNotEmpty() } ?: listOf(f) }.map { Triple(it.optString("label"), s.optString("title"), if (it.optBoolean("ext")) "ext:${it.optString("to")}" else it.optString("to")) to it.optString("icon") } } +
+            entries.map { Triple(it.optString("label"), it.optString("hint"), it.optString("to")) to it.optString("icon") }).distinctBy { it.first.third + it.first.first } }
+    Column(Modifier.fillMaxSize().background(p.bg).pointerInput(Unit) { detectTapGestures { } }.padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GSearch(q, { q = it }, "Search pages, people, consoles — or ask NEXUS-GRID AI", Modifier.weight(1f)); BarIcon(Icons.Rounded.Close, "Close", onClick = onClose) }
+        Spacer(Modifier.height(8.dp))
+        val t = q.trim()
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (t.isNotBlank()) {
+                item { GRow("Ask NEXUS-GRID AI: “$t”", "Get an answer, a how-to or a draft", onClick = { go("/ask?q=" + Uri.encode(t.removePrefix("?"))) }, leading = { Icon(Icons.Rounded.AutoAwesome, null, tint = p.ink) }) }
+                item { GRow("Look “$t” up in the people directory", "Company directory", onClick = { go("/people") }, leading = { Icon(Icons.Rounded.Group, null, tint = p.ink) }) }
+            }
+            val hits = all.filter { t.isBlank() || "${it.first.first} ${it.first.second}".contains(t, true) }.take(if (t.isBlank()) 30 else 60)
+            items(hits, key = { it.first.third + it.first.first }) { (e, ic) -> GRow(e.first, e.second, onClick = { go(e.third) }, leading = { Icon(conIcon(ic), null, tint = p.muted) }) }
+            if (all.isEmpty()) item { GFaint("Loading…") }
+        }
+    }
+}
+
+
+/** The page family the open page belongs to (same rules as the web's core/navigation.ts familyFor) and which of its pages is open. */
+internal fun famOf(sections: List<JSONObject>, path: String): Pair<JSONObject, String>? {
+    val bare = norm(path); val cat = Uri.parse("http://x" + (if (path.startsWith("/")) path else "/$path")).getQueryParameter("cat")
+    for (s in sections) for (f in s.optJSONArray("items")?.objs().orEmpty()) {
+        val kids = f.optJSONArray("kids")?.objs().orEmpty(); if (kids.isEmpty()) continue
+        val exact = kids.firstOrNull { k -> val to = k.optString("to")
+            norm(to) == bare && (if (to.contains("cat=")) to.substringAfter("cat=").substringBefore('&') == cat else (cat == null || bare != "/control")) }
+        if (exact != null) return f to exact.optString("to")
+        val prefixes = f.optJSONArray("match")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        if (kids.any { norm(it.optString("to")) == bare } || prefixes.any { bare.startsWith(it) || "$bare/".startsWith(it) })
+            return f to (kids.firstOrNull { norm(it.optString("to")) == bare }?.optString("to") ?: "")
+    }
+    return null
+}
+
+/** The family's pages as a row of tabs under the top bar (the web shows the same tabs at the top of the page). */
+@Composable
+private fun FamilyBar(f: JSONObject, cur: String, go: (String) -> Unit) {
+    val p = G.p
+    val kids = f.optJSONArray("kids")?.objs().orEmpty(); if (kids.size < 2) return
+    Row(Modifier.fillMaxWidth().background(p.cardOnWall).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (p.next) { kids.forEach { k -> val to = k.optString("to"); val on = to == cur        // new design: text tabs with a line under the open one
+            Column(Modifier.clickable { go(if (k.optBoolean("ext")) "ext:$to" else to) }.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.defaultMinSize(minHeight = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(k.optString("label"), style = G.text(13, FontWeight.SemiBold, if (on) p.text else p.muted))
+                    k.opt("badge")?.takeIf { b -> b != JSONObject.NULL && b.toString().isNotBlank() }?.let { b -> Spacer(Modifier.width(5.dp)); Text(b.toString(), style = G.num(11, FontWeight.Medium, p.muted)) }
+                    if (k.optBoolean("ext")) { Spacer(Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = p.muted, modifier = Modifier.size(12.dp)) } }
+                Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) p.text else Color.Transparent))
+            } }
+            return@Row }
+        kids.forEach { k -> val to = k.optString("to"); val on = to == cur
+            Row(Modifier.defaultMinSize(minHeight = 36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.accent else p.text.copy(alpha = .06f))
+                .clickable { go(if (k.optBoolean("ext")) "ext:$to" else to) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(k.optString("label"), style = G.text(13, FontWeight.SemiBold, if (on) p.onAccent else p.text))
+                k.opt("badge")?.takeIf { b -> b != JSONObject.NULL && b.toString().isNotBlank() }?.let { b -> Spacer(Modifier.width(6.dp)); Text(b.toString(), style = G.num(11, FontWeight.Medium, if (on) p.onAccent else p.muted)) }
+                if (k.optBoolean("ext")) { Spacer(Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = p.muted, modifier = Modifier.size(12.dp)) }
+            }
+        }
+    }
+}
+
+/** One row of the side menu: a page, a family (with a fold arrow) or a page inside a family (indented, no icon). */
+@Composable
+private fun MenuRow(icon: String, label: String, on: Boolean, ext: Boolean, badge: Any?, tone: String, indent: Boolean = false, trailing: ImageVector? = null, onClick: () -> Unit) {
+    val p = G.p
+    Row(Modifier.fillMaxWidth().padding(start = if (indent) 34.dp else 0.dp).defaultMinSize(minHeight = if (indent) 40.dp else 46.dp).clip(RoundedCornerShape(12.dp))
+        .background(if (on) p.accent.copy(alpha = .14f) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!indent) { Icon(conIcon(icon), null, tint = if (on) p.ink else p.muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
+        Text(label, style = G.text(if (indent) 13 else 14, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) p.ink else if (indent) p.muted else p.text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (ext) Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = p.muted, modifier = Modifier.size(14.dp))
+        badge?.takeIf { b -> b != JSONObject.NULL && b.toString().isNotBlank() }?.let { b -> GBadge(b.toString(), when (tone) { "crit" -> Tone.Crit; "warn" -> Tone.Warn; "info" -> Tone.Info; else -> Tone.Neutral }) }
+        trailing?.let { Spacer(Modifier.width(4.dp)); Icon(it, null, tint = p.muted, modifier = Modifier.size(18.dp)) }
+    }
+}

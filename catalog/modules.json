@@ -1,0 +1,5531 @@
+{
+ "product": "NEXUS-GRID WORKSPACE",
+ "owner": "NEXUS-GRIDS",
+ "author": "Ritesh Vyas",
+ "schema": 1,
+ "categories": [
+  "Core",
+  "Identity & access",
+  "Devices",
+  "Infrastructure",
+  "Monitoring & operations",
+  "Collaboration",
+  "Workplace",
+  "Facilities"
+ ],
+ "modules": [
+  {
+   "id": "core",
+   "name": "NEXUS-GRID WORKSPACE",
+   "category": "Core",
+   "tier": "required",
+   "description": "The workspace itself: web app, API, console engine, database and web server. Installed automatically.",
+   "providers": [
+    {
+     "id": "nexus",
+     "name": "NEXUS-GRID WORKSPACE",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "Installed by this package.",
+     "links": {
+      "official": "https://github.com/",
+      "docs": "https://github.com/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [
+    "tab:home",
+    "tab:for-you",
+    "tab:help",
+    "feature:alerts",
+    "feature:permissions",
+    "feature:layout_edit"
+   ],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "signin",
+   "name": "Sign-in",
+   "category": "Core",
+   "tier": "required",
+   "description": "How people sign in. Built-in accounts work out of the box; connect a single sign-on provider whenever you are ready.",
+   "providers": [
+    {
+     "id": "local",
+     "name": "Built-in accounts",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "Usernames and passwords stored (hashed) in the workspace database. Always available as a fallback for administrators.",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    },
+    {
+     "id": "authentik",
+     "name": "authentik",
+     "support": "full",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://goauthentik.io/docs/installation/",
+      "docs": "https://goauthentik.io/docs/installation/",
+      "docker": "https://docs.goauthentik.io/docs/install-config/install/docker-compose",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=authentik",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/authentik.sh)\""
+     },
+     "detect": [
+      {
+       "port": 9000,
+       "path": "/-/health/live/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 9443,
+       "path": "/if/flow/initial-setup/",
+       "match": "authentik",
+       "tls": true,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/if/flow/default-authentication-flow/",
+       "match": "authentik",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "OIDC_ISSUER",
+       "label": "Issuer address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "In authentik: Applications → Providers → your OAuth2 provider → 'OpenID Configuration Issuer'.",
+       "placeholder": "https://sso.example.com/application/o/nexus/"
+      },
+      {
+       "key": "OIDC_CLIENT_ID",
+       "label": "Client ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_SECRET",
+       "label": "Client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "AUTHENTIK_ADMIN_TOKEN",
+       "label": "Admin API token (optional, enables the Sign-in admin console)",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "authentik → Directory → Tokens → Create (intent: API).",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "oidc",
+      "url": "OIDC_ISSUER"
+     }
+    },
+    {
+     "id": "keycloak",
+     "name": "Keycloak",
+     "support": "signin",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.keycloak.org/getting-started/getting-started-docker",
+      "docs": "https://www.keycloak.org/getting-started/getting-started-docker",
+      "docker": "https://www.keycloak.org/server/containers",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=keycloak",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/keycloak.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/realms/master",
+       "match": "keycloak",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 8443,
+       "path": "/realms/master",
+       "match": "keycloak",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "OIDC_ISSUER",
+       "label": "Realm issuer address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "Keycloak → Realm settings → Endpoints → OpenID Endpoint Configuration (drop the /.well-known part).",
+       "placeholder": "https://sso.example.com/realms/your-realm"
+      },
+      {
+       "key": "OIDC_CLIENT_ID",
+       "label": "Client ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_SECRET",
+       "label": "Client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "oidc",
+      "url": "OIDC_ISSUER"
+     }
+    },
+    {
+     "id": "authelia",
+     "name": "Authelia",
+     "support": "signin",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.authelia.com/integration/prologue/get-started/",
+      "docs": "https://www.authelia.com/integration/prologue/get-started/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=authelia",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/authelia.sh)\""
+     },
+     "detect": [
+      {
+       "port": 9091,
+       "path": "/api/health",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "OIDC_ISSUER",
+       "label": "Issuer address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "OIDC_CLIENT_ID",
+       "label": "Client ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_SECRET",
+       "label": "Client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "oidc",
+      "url": "OIDC_ISSUER"
+     }
+    },
+    {
+     "id": "zitadel",
+     "name": "ZITADEL",
+     "support": "signin",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://zitadel.com/docs/self-hosting/deploy/overview",
+      "docs": "https://zitadel.com/docs/self-hosting/deploy/overview",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=zitadel",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/zitadel.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "OIDC_ISSUER",
+       "label": "Issuer address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "OIDC_CLIENT_ID",
+       "label": "Client ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_SECRET",
+       "label": "Client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "oidc",
+      "url": "OIDC_ISSUER"
+     }
+    },
+    {
+     "id": "entra",
+     "name": "Microsoft Entra ID",
+     "support": "signin",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://learn.microsoft.com/entra/identity-platform/quickstart-register-app",
+      "docs": "https://learn.microsoft.com/entra/identity-platform/quickstart-register-app",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "OIDC_ISSUER",
+       "label": "Issuer address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://login.microsoftonline.com/<tenant-id>/v2.0"
+      },
+      {
+       "key": "OIDC_CLIENT_ID",
+       "label": "Application (client) ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_SECRET",
+       "label": "Client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "oidc",
+      "url": "OIDC_ISSUER"
+     }
+    },
+    {
+     "id": "google",
+     "name": "Google Workspace",
+     "support": "signin",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://developers.google.com/identity/openid-connect/openid-connect",
+      "docs": "https://developers.google.com/identity/openid-connect/openid-connect",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "OIDC_ISSUER",
+       "label": "Issuer address",
+       "type": "text",
+       "required": true,
+       "default": "https://accounts.google.com",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_ID",
+       "label": "Client ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OIDC_CLIENT_SECRET",
+       "label": "Client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "oidc",
+      "url": "OIDC_ISSUER"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "directory",
+   "name": "People directory (Active Directory / LDAP)",
+   "category": "Identity & access",
+   "tier": "recommended",
+   "description": "Brings people, groups and departments in from your directory every 5 minutes, and adds the AD Manager console (users, groups, computers, OUs, group policy). Without it, people are managed inside the workspace.",
+   "providers": [
+    {
+     "id": "samba-ad",
+     "name": "Samba Active Directory",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://wiki.samba.org/index.php/Setting_up_Samba_as_an_Active_Directory_Domain_Controller",
+      "docs": "https://wiki.samba.org/index.php/Setting_up_Samba_as_an_Active_Directory_Domain_Controller",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 636,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 389,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "LDAP_HOST",
+       "label": "Domain controller host name",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "Must match the name on the controller's certificate.",
+       "placeholder": "dc.corp.example.com"
+      },
+      {
+       "key": "REALM",
+       "label": "Domain (realm)",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "corp.example.com"
+      },
+      {
+       "key": "BASE_DN",
+       "label": "Base DN",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "DC=corp,DC=example,DC=com"
+      },
+      {
+       "key": "LDAP_BIND",
+       "label": "Read-only bind account",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "CN=svc-nexus,CN=Users,DC=corp,DC=example,DC=com"
+      },
+      {
+       "key": "LDAP_PASS",
+       "label": "Bind account password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_CA",
+       "label": "Directory CA certificate file",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "Leave empty to use the system's trusted certificates.",
+       "placeholder": "/etc/nexus-grid/credentials/directory-ca.crt"
+      }
+     ],
+     "test": {
+      "kind": "ldap"
+     }
+    },
+    {
+     "id": "windows-ad",
+     "name": "Windows Server Active Directory",
+     "support": "full",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services--level-100-",
+      "docs": "https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services--level-100-",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 636,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 389,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 88,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "LDAP_HOST",
+       "label": "Domain controller host name",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "dc.corp.example.com"
+      },
+      {
+       "key": "REALM",
+       "label": "Domain (realm)",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "corp.example.com"
+      },
+      {
+       "key": "BASE_DN",
+       "label": "Base DN",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "DC=corp,DC=example,DC=com"
+      },
+      {
+       "key": "LDAP_BIND",
+       "label": "Read-only bind account",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_PASS",
+       "label": "Bind account password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_CA",
+       "label": "Directory CA certificate file",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "ldap"
+     }
+    },
+    {
+     "id": "lldap",
+     "name": "LLDAP",
+     "support": "signin",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/lldap/lldap",
+      "docs": "https://github.com/lldap/lldap",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=lldap",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/lldap.sh)\""
+     },
+     "detect": [
+      {
+       "port": 17170,
+       "path": "/",
+       "match": "lldap",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 3890,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "LDAP_HOST",
+       "label": "LDAP host",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "BASE_DN",
+       "label": "Base DN",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_BIND",
+       "label": "Bind account",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_PASS",
+       "label": "Bind account password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "ldap"
+     }
+    },
+    {
+     "id": "openldap",
+     "name": "OpenLDAP",
+     "support": "signin",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.openldap.org/doc/admin26/quickstart.html",
+      "docs": "https://www.openldap.org/doc/admin26/quickstart.html",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 389,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 636,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "LDAP_HOST",
+       "label": "LDAP host",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "BASE_DN",
+       "label": "Base DN",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_BIND",
+       "label": "Bind account",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LDAP_PASS",
+       "label": "Bind account password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "ldap"
+     }
+    }
+   ],
+   "areas": [
+    "tab:identity",
+    "console:ad",
+    "feature:offboard"
+   ],
+   "engine": [
+    "ad"
+   ],
+   "services": [
+    "nexus-ad-bridge"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "sso-admin",
+   "name": "Sign-in admin console",
+   "category": "Identity & access",
+   "tier": "optional",
+   "description": "Manage your single sign-on server from the workspace: applications, two-factor policy, people's devices.",
+   "providers": [
+    {
+     "id": "authentik",
+     "name": "authentik",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://goauthentik.io/docs/installation/",
+      "docs": "https://goauthentik.io/docs/installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=authentik",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/authentik.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "AUTHENTIK_URL",
+       "label": "authentik address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://sso.example.com"
+      },
+      {
+       "key": "AUTHENTIK_ADMIN_TOKEN",
+       "label": "Admin API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "AUTHENTIK_URL",
+      "path": "/api/v3/core/users/me/",
+      "auth": "bearer:AUTHENTIK_ADMIN_TOKEN"
+     }
+    },
+    {
+     "id": "keycloak",
+     "name": "Keycloak admin",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.keycloak.org/docs/latest/server_admin/",
+      "docs": "https://www.keycloak.org/docs/latest/server_admin/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=keycloak",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/keycloak.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Keycloak admin web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Keycloak admin.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:authentik"
+   ],
+   "engine": [
+    "authentik"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [
+    "signin"
+   ],
+   "builtin": false
+  },
+  {
+   "id": "vault",
+   "name": "Password manager",
+   "category": "Identity & access",
+   "tier": "recommended",
+   "description": "Shared company passwords. With Vaultwarden the workspace also enables/disables people's vault accounts when they join or leave.",
+   "providers": [
+    {
+     "id": "vaultwarden",
+     "name": "Vaultwarden",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/dani-garcia/vaultwarden/wiki",
+      "docs": "https://github.com/dani-garcia/vaultwarden/wiki",
+      "docker": "https://hub.docker.com/r/vaultwarden/server",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=vaultwarden",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/vaultwarden.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8000,
+       "path": "/api/config",
+       "match": "vaultwarden|bitwarden",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 80,
+       "path": "/api/config",
+       "match": "vaultwarden|bitwarden",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/api/config",
+       "match": "vaultwarden|bitwarden",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Vaultwarden web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://vault.example.com"
+      },
+      {
+       "key": "ADMIN_TOKEN",
+       "label": "Admin token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "The ADMIN_TOKEN you set when installing Vaultwarden (admin page).",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL",
+      "path": "/alive"
+     }
+    },
+    {
+     "id": "bitwarden",
+     "name": "Bitwarden",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://bitwarden.com/help/install-on-premise-linux/",
+      "docs": "https://bitwarden.com/help/install-on-premise-linux/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Bitwarden web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Bitwarden.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "passbolt",
+     "name": "Passbolt",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.passbolt.com/docs/hosting/install/",
+      "docs": "https://www.passbolt.com/docs/hosting/install/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Passbolt web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Passbolt.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:vault",
+    "console:vault"
+   ],
+   "engine": [
+    "vault"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "certs",
+   "name": "Certificates",
+   "category": "Identity & access",
+   "tier": "optional",
+   "description": "Keeps an eye on every TLS certificate (expiry) and manages renewals.",
+   "providers": [
+    {
+     "id": "certwarden",
+     "name": "Cert Warden",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.certwarden.com/docs/introduction/",
+      "docs": "https://www.certwarden.com/docs/introduction/",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 4050,
+       "path": "/",
+       "match": "cert ?warden",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "CW_URL",
+       "label": "Cert Warden address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "http://certwarden:4050"
+      },
+      {
+       "key": "CW_USER",
+       "label": "User name",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "CW_PASS",
+       "label": "Password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "CW_URL"
+     }
+    },
+    {
+     "id": "npm",
+     "name": "Nginx Proxy Manager",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://nginxproxymanager.com/setup/",
+      "docs": "https://nginxproxymanager.com/setup/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=nginxproxymanager",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/nginxproxymanager.sh)\""
+     },
+     "detect": [
+      {
+       "port": 81,
+       "path": "/",
+       "match": "nginx proxy manager",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Nginx Proxy Manager web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Nginx Proxy Manager.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "caddy",
+     "name": "Caddy",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://caddyserver.com/docs/install",
+      "docs": "https://caddyserver.com/docs/install",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=caddy",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/caddy.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Caddy web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Caddy.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:certs"
+   ],
+   "engine": [
+    "certs"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [
+    "monitoring"
+   ],
+   "builtin": false
+  },
+  {
+   "id": "vpn",
+   "name": "VPN",
+   "category": "Identity & access",
+   "tier": "optional",
+   "description": "Remote access for staff: see devices, issue sign-up keys, remove lost devices.",
+   "providers": [
+    {
+     "id": "headscale",
+     "name": "Headscale",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://headscale.net/stable/setup/install/official/",
+      "docs": "https://headscale.net/stable/setup/install/official/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=headscale",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/headscale.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/health",
+       "match": "\"status\"\\s*:\\s*\"pass\"",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "HS_URL",
+       "label": "Headscale address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://vpn.example.com"
+      },
+      {
+       "key": "HS_KEY",
+       "label": "API key",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "On the Headscale server: headscale apikeys create",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "HS_URL",
+      "path": "/api/v1/user",
+      "auth": "bearer:HS_KEY"
+     }
+    },
+    {
+     "id": "tailscale",
+     "name": "Tailscale",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://tailscale.com/kb/1017/install",
+      "docs": "https://tailscale.com/kb/1017/install",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Tailscale web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Tailscale.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "netbird",
+     "name": "NetBird",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.netbird.io/selfhosted/selfhosted-quickstart",
+      "docs": "https://docs.netbird.io/selfhosted/selfhosted-quickstart",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=netbird",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/netbird.sh)\"",
+      "proxmox_vm": "https://community-scripts.github.io/ProxmoxVE/scripts?id=netbird-server",
+      "proxmox_vm_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/vm/netbird-server.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "NetBird web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for NetBird.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "wireguard",
+     "name": "WireGuard (wg-easy)",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.wireguard.com/install/",
+      "docs": "https://www.wireguard.com/install/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=wireguard",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/wireguard.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "WireGuard (wg-easy) web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for WireGuard (wg-easy).",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "fortigate-vpn",
+     "name": "FortiClient / FortiGate VPN",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://docs.fortinet.com/product/fortigate",
+      "docs": "https://docs.fortinet.com/product/fortigate",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "FortiClient / FortiGate VPN web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for FortiClient / FortiGate VPN.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:vpn"
+   ],
+   "engine": [
+    "vpn"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "windows-mdm",
+   "name": "Windows device management",
+   "category": "Devices",
+   "tier": "recommended",
+   "description": "Every Windows PC: health, software, policies, and remote control.",
+   "providers": [
+    {
+     "id": "fleet-mesh",
+     "name": "Fleet + MeshCentral",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://fleetdm.com/docs/deploy/deploy-fleet",
+      "docs": "https://fleetdm.com/docs/deploy/deploy-fleet",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=fleet",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/fleet.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/",
+       "match": "<title>Fleet",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/",
+       "match": "<title>Fleet",
+       "tls": true,
+       "title": ""
+      },
+      {
+       "port": 4430,
+       "path": "/",
+       "match": "meshcentral",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "FLEET_URL",
+       "label": "Fleet address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://fleet.example.com"
+      },
+      {
+       "key": "FLEET_TOKEN",
+       "label": "Fleet API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "Fleet → My account → Get API token.",
+       "placeholder": ""
+      },
+      {
+       "key": "MESH_URL",
+       "label": "MeshCentral address",
+       "type": "url",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": "https://remote.example.com"
+      },
+      {
+       "key": "MESH_USER",
+       "label": "MeshCentral admin user",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "MESH_PASS",
+       "label": "MeshCentral password",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "FLEET_URL",
+      "path": "/api/v1/fleet/version",
+      "auth": "bearer:FLEET_TOKEN"
+     }
+    },
+    {
+     "id": "meshcentral",
+     "name": "MeshCentral only",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://meshcentral.com/docs/MeshCentral2InstallGuide.pdf",
+      "docs": "https://meshcentral.com/docs/MeshCentral2InstallGuide.pdf",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=meshcentral",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/meshcentral.sh)\""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/",
+       "match": "meshcentral",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "MeshCentral only web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for MeshCentral only.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "intune",
+     "name": "Microsoft Intune",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://learn.microsoft.com/mem/intune/fundamentals/deployment-guide-intune-setup",
+      "docs": "https://learn.microsoft.com/mem/intune/fundamentals/deployment-guide-intune-setup",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Microsoft Intune web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Microsoft Intune.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:devices",
+    "console:mdm",
+    "console:terminal"
+   ],
+   "engine": [
+    "mdm"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "android-mdm",
+   "name": "Android device management",
+   "category": "Devices",
+   "tier": "optional",
+   "description": "Company phones and tablets: apps, kiosk mode, location, messages.",
+   "providers": [
+    {
+     "id": "headwind",
+     "name": "Headwind MDM (+ Traccar for location)",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://h-mdm.com/download/",
+      "docs": "https://h-mdm.com/download/",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/",
+       "match": "headwind",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/",
+       "match": "headwind",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "HMDM_URL",
+       "label": "Headwind MDM address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://mdm.example.com"
+      },
+      {
+       "key": "HMDM_USER",
+       "label": "Admin user",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "HMDM_PASS",
+       "label": "Admin password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "TRACCAR_URL",
+       "label": "Traccar address (optional)",
+       "type": "url",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "TRACCAR_USER",
+       "label": "Traccar admin",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "TRACCAR_PASS",
+       "label": "Traccar password",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "HMDM_URL"
+     }
+    },
+    {
+     "id": "traccar",
+     "name": "Traccar only (location)",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.traccar.org/install-digitalocean/",
+      "docs": "https://www.traccar.org/install-digitalocean/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=traccar",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/traccar.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8082,
+       "path": "/",
+       "match": "traccar",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Traccar only (location) web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Traccar only (location).",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "android-enterprise",
+     "name": "Google Android Enterprise",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://developers.google.com/android/management/quickstart",
+      "docs": "https://developers.google.com/android/management/quickstart",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Google Android Enterprise web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Google Android Enterprise.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:android",
+    "console:amapi"
+   ],
+   "engine": [
+    "android",
+    "amapi"
+   ],
+   "services": [
+    "nexus-traccar-viewers"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "assets",
+   "name": "Asset register",
+   "category": "Devices",
+   "tier": "recommended",
+   "description": "Every laptop, phone and accessory with who has it; joiners/leavers checklists use it.",
+   "providers": [
+    {
+     "id": "snipeit",
+     "name": "Snipe-IT",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://snipe-it.readme.io/docs/installation",
+      "docs": "https://snipe-it.readme.io/docs/installation",
+      "docker": "https://snipe-it.readme.io/docs/docker",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=snipeit",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/snipeit.sh)\""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/login",
+       "match": "snipe-it",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/login",
+       "match": "snipe-it",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "SNIPE_URL",
+       "label": "Snipe-IT address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://inventory.example.com"
+      },
+      {
+       "key": "SNIPE_TOKEN",
+       "label": "API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "Snipe-IT → your name → Manage API keys.",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "SNIPE_URL",
+      "path": "/api/v1/hardware?limit=1",
+      "auth": "bearer:SNIPE_TOKEN"
+     }
+    },
+    {
+     "id": "glpi",
+     "name": "GLPI",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://glpi-install.readthedocs.io/",
+      "docs": "https://glpi-install.readthedocs.io/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=glpi",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/glpi.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "GLPI web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for GLPI.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:assets",
+    "feature:asset_confirm"
+   ],
+   "engine": [
+    "assets"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "imaging",
+   "name": "PC imaging (network boot)",
+   "category": "Devices",
+   "tier": "optional",
+   "description": "Re-install PCs over the network from saved images.",
+   "providers": [
+    {
+     "id": "fog",
+     "name": "FOG Project",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.fogproject.org/en/latest/installation/server/install-fog-server/",
+      "docs": "https://docs.fogproject.org/en/latest/installation/server/install-fog-server/",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/fog/management/index.php",
+       "match": "FOG Project|fogproject",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "FOG_URL",
+       "label": "FOG address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "http://fog.example.com/fog"
+      },
+      {
+       "key": "FOG_API_TOKEN",
+       "label": "FOG API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "FOG_USER_TOKEN",
+       "label": "FOG user token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "FOG_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:fog"
+   ],
+   "engine": [
+    "fog"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "printers",
+   "name": "Printers",
+   "category": "Devices",
+   "tier": "optional",
+   "description": "Printer status, queues and toner, from your print server.",
+   "providers": [
+    {
+     "id": "cups",
+     "name": "CUPS print server",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://openprinting.github.io/cups/doc/admin.html",
+      "docs": "https://openprinting.github.io/cups/doc/admin.html",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 631,
+       "path": "/",
+       "match": "cups",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "CUPS_URL",
+       "label": "CUPS address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://print.example.com:631"
+      },
+      {
+       "key": "CUPS_USER",
+       "label": "Admin user",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "CUPS_PASS",
+       "label": "Password",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "CUPS_URL"
+     }
+    },
+    {
+     "id": "windows-print",
+     "name": "Windows print server",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://learn.microsoft.com/windows-server/administration/windows-commands/print-command-reference",
+      "docs": "https://learn.microsoft.com/windows-server/administration/windows-commands/print-command-reference",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Windows print server web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Windows print server.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:print"
+   ],
+   "engine": [
+    "print"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "remote-desktops",
+   "name": "Remote desktops (browser)",
+   "category": "Devices",
+   "tier": "optional",
+   "description": "Open office PCs and business applications (RDP) in the browser, without installing anything.",
+   "providers": [
+    {
+     "id": "guacamole",
+     "name": "Apache Guacamole",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://guacamole.apache.org/doc/gug/installing-guacamole.html",
+      "docs": "https://guacamole.apache.org/doc/gug/installing-guacamole.html",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/guacamole/",
+       "match": "<title>[^<]*guacamole|guac-",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "GUAC_URL",
+       "label": "Guacamole address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "http://127.0.0.1:8080/guacamole"
+      },
+      {
+       "key": "GUAC_USER",
+       "label": "Admin user",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "GUAC_PASS",
+       "label": "Admin password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "GUAC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:remote-desktops",
+    "feature:erp_web"
+   ],
+   "engine": [
+    "erp"
+   ],
+   "services": [],
+   "status": "preview",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "workspaces",
+   "name": "Browser workspaces",
+   "category": "Devices",
+   "tier": "optional",
+   "description": "Disposable desktops and browsers streamed to the browser.",
+   "providers": [
+    {
+     "id": "kasm",
+     "name": "Kasm Workspaces",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://kasmweb.com/docs/latest/install/single_server_install.html",
+      "docs": "https://kasmweb.com/docs/latest/install/single_server_install.html",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=kasm",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/kasm.sh)\""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/",
+       "match": "kasm",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "KASM_URL",
+       "label": "Kasm address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "KASM_API_KEY",
+       "label": "API key",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "KASM_API_SECRET",
+       "label": "API secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "KASM_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:kasm"
+   ],
+   "engine": [
+    "kasm"
+   ],
+   "services": [],
+   "status": "preview",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "hypervisor",
+   "name": "Servers & virtual machines",
+   "category": "Infrastructure",
+   "tier": "recommended",
+   "description": "Your virtualisation host: every VM and container with live load, start/stop, consoles and backups.",
+   "providers": [
+    {
+     "id": "proxmox",
+     "name": "Proxmox VE",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.proxmox.com/en/products/proxmox-virtual-environment/get-started",
+      "docs": "https://pve.proxmox.com/wiki/Installation",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 8006,
+       "path": "/",
+       "match": "proxmox",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PVE_HOST",
+       "label": "Proxmox host address",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "pve.example.com"
+      },
+      {
+       "key": "PVE_TOKEN_ID",
+       "label": "API token ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "Datacenter → Permissions → API Tokens → Add (untick 'Privilege separation' or grant PVEAuditor + VM.PowerMgmt).",
+       "placeholder": "nexus@pve!workspace"
+      },
+      {
+       "key": "PVE_TOKEN_SECRET",
+       "label": "API token secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "https://{PVE_HOST}:8006",
+      "path": "/api2/json/version",
+      "auth": "pve"
+     }
+    },
+    {
+     "id": "vmware",
+     "name": "VMware ESXi / vCenter",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://docs.vmware.com/en/VMware-vSphere/index.html",
+      "docs": "https://docs.vmware.com/en/VMware-vSphere/index.html",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/ui/",
+       "match": "vmware|esxi",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "VMware ESXi / vCenter web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for VMware ESXi / vCenter.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "hyperv",
+     "name": "Microsoft Hyper-V",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://learn.microsoft.com/windows-server/virtualization/hyper-v/get-started/install-hyper-v",
+      "docs": "https://learn.microsoft.com/windows-server/virtualization/hyper-v/get-started/install-hyper-v",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Microsoft Hyper-V web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Microsoft Hyper-V.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "xcpng",
+     "name": "XCP-ng / Xen Orchestra",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.xcp-ng.org/installation/install-xcp-ng/",
+      "docs": "https://docs.xcp-ng.org/installation/install-xcp-ng/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "XCP-ng / Xen Orchestra web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for XCP-ng / Xen Orchestra.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:servers",
+    "console:servers",
+    "console:power",
+    "console:terminal"
+   ],
+   "engine": [
+    "servers",
+    "power",
+    "terminal"
+   ],
+   "services": [
+    "nexus-pve-exporter"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "storage",
+   "name": "Storage (NAS)",
+   "category": "Infrastructure",
+   "tier": "recommended",
+   "description": "Your file server / NAS: disks, pools, shares, snapshots, cloud sync — and the people's file browser.",
+   "providers": [
+    {
+     "id": "truenas",
+     "name": "TrueNAS",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.truenas.com/docs/scale/gettingstarted/install/",
+      "docs": "https://www.truenas.com/docs/scale/gettingstarted/install/",
+      "docker": "",
+      "proxmox_vm": "https://community-scripts.github.io/ProxmoxVE/scripts?id=truenas-vm",
+      "proxmox_vm_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/vm/truenas-vm.sh)\""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/ui/",
+       "match": "truenas",
+       "tls": true,
+       "title": ""
+      },
+      {
+       "port": 80,
+       "path": "/ui/",
+       "match": "truenas",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "TRUENAS_URL",
+       "label": "TrueNAS address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://nas.example.com"
+      },
+      {
+       "key": "TRUENAS_KEY",
+       "label": "API key",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "TrueNAS → your user (top right) → API Keys → Add.",
+       "placeholder": ""
+      },
+      {
+       "key": "NAS_SHARE",
+       "label": "Files share for people's folders (SMB)",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": "//nas.example.com/Users"
+      },
+      {
+       "key": "NAS_USER",
+       "label": "Service account for the share",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "NAS_PASS",
+       "label": "Its password",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "TRUENAS_URL",
+      "path": "/api/v2.0/system/info",
+      "auth": "bearer:TRUENAS_KEY"
+     }
+    },
+    {
+     "id": "synology",
+     "name": "Synology DSM",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://kb.synology.com/en-global/DSM/tutorial/How_to_set_up_your_Synology_NAS",
+      "docs": "https://kb.synology.com/en-global/DSM/tutorial/How_to_set_up_your_Synology_NAS",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 5001,
+       "path": "/",
+       "match": "synology",
+       "tls": true,
+       "title": ""
+      },
+      {
+       "port": 5000,
+       "path": "/",
+       "match": "synology",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Synology DSM web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Synology DSM.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "qnap",
+     "name": "QNAP QTS",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://docs.qnap.com/",
+      "docs": "https://docs.qnap.com/",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/cgi-bin/",
+       "match": "qnap",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "QNAP QTS web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for QNAP QTS.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "omv",
+     "name": "OpenMediaVault",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.openmediavault.org/en/stable/installation/index.html",
+      "docs": "https://docs.openmediavault.org/en/stable/installation/index.html",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "OpenMediaVault web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for OpenMediaVault.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:storage",
+    "tab:files",
+    "console:truenas"
+   ],
+   "engine": [
+    "truenas"
+   ],
+   "services": [
+    "nexus-files"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "firewall",
+   "name": "Firewall & router",
+   "category": "Infrastructure",
+   "tier": "recommended",
+   "description": "Your internet gateway: rules, blocked attackers, VPN tunnels, traffic.",
+   "providers": [
+    {
+     "id": "opnsense",
+     "name": "OPNsense",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.opnsense.org/manual/install.html",
+      "docs": "https://docs.opnsense.org/manual/install.html",
+      "docker": "",
+      "proxmox_vm": "https://community-scripts.github.io/ProxmoxVE/scripts?id=opnsense-vm",
+      "proxmox_vm_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/vm/opnsense-vm.sh)\""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/",
+       "match": "opnsense",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "OPN_URL",
+       "label": "OPNsense address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://192.168.1.1"
+      },
+      {
+       "key": "OPN_KEY",
+       "label": "API key",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OPN_SECRET",
+       "label": "API secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "System → Access → Users → your user → API keys (+). A file with key and secret downloads.",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "OPN_URL",
+      "path": "/api/core/firmware/status",
+      "auth": "basic:OPN_KEY:OPN_SECRET"
+     }
+    },
+    {
+     "id": "pfsense",
+     "name": "pfSense",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.netgate.com/pfsense/en/latest/install/index.html",
+      "docs": "https://docs.netgate.com/pfsense/en/latest/install/index.html",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/",
+       "match": "pfsense",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "pfSense web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for pfSense.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "fortigate",
+     "name": "Fortinet FortiGate",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://docs.fortinet.com/product/fortigate",
+      "docs": "https://docs.fortinet.com/product/fortigate",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 443,
+       "path": "/login",
+       "match": "fortigate|fortinet",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Fortinet FortiGate web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Fortinet FortiGate.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "cisco",
+     "name": "Cisco (ASA / Firepower / Meraki MX)",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://www.cisco.com/c/en/us/support/security/index.html",
+      "docs": "https://www.cisco.com/c/en/us/support/security/index.html",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Cisco (ASA / Firepower / Meraki MX) web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Cisco (ASA / Firepower / Meraki MX).",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "sophos",
+     "name": "Sophos Firewall",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://docs.sophos.com/nsg/sophos-firewall/latest/Help/en-us/webhelp/onlinehelp/index.html",
+      "docs": "https://docs.sophos.com/nsg/sophos-firewall/latest/Help/en-us/webhelp/onlinehelp/index.html",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 4444,
+       "path": "/",
+       "match": "sophos",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Sophos Firewall web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Sophos Firewall.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "mikrotik",
+     "name": "MikroTik RouterOS",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://help.mikrotik.com/docs/display/ROS/Getting+started",
+      "docs": "https://help.mikrotik.com/docs/display/ROS/Getting+started",
+      "docker": "",
+      "proxmox_vm": "https://community-scripts.github.io/ProxmoxVE/scripts?id=mikrotik-routeros",
+      "proxmox_vm_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/vm/mikrotik-routeros.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "MikroTik RouterOS web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for MikroTik RouterOS.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "unifi-gw",
+     "name": "UniFi gateway",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://help.ui.com/hc/en-us/categories/6583256751383",
+      "docs": "https://help.ui.com/hc/en-us/categories/6583256751383",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=unifi-os-server",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/unifi-os-server.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "UniFi gateway web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for UniFi gateway.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "netgear-fw",
+     "name": "NETGEAR router / firewall",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://www.netgear.com/support/",
+      "docs": "https://www.netgear.com/support/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "NETGEAR router / firewall web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for NETGEAR router / firewall.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:network",
+    "console:firewall"
+   ],
+   "engine": [
+    "firewall"
+   ],
+   "services": [
+    "nexus-opnsense-exporter"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "wifi",
+   "name": "Wi-Fi & switches",
+   "category": "Infrastructure",
+   "tier": "optional",
+   "description": "Access points, switches and connected clients from your network controller.",
+   "providers": [
+    {
+     "id": "omada",
+     "name": "TP-Link Omada",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.tp-link.com/us/support/download/omada-software-controller/",
+      "docs": "https://www.tp-link.com/us/support/download/omada-software-controller/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=omada",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/omada.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8043,
+       "path": "/",
+       "match": "omada",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "OMADA_URL",
+       "label": "Omada controller address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://omada.example.com:8043"
+      },
+      {
+       "key": "OMADA_CLIENT_ID",
+       "label": "Open API client ID",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "Omada → Global view → Settings → Platform integration → Open API → Add (Client mode).",
+       "placeholder": ""
+      },
+      {
+       "key": "OMADA_CLIENT_SECRET",
+       "label": "Open API client secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "OMADA_ID",
+       "label": "Omada ID (shown on the same page)",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "OMADA_URL",
+      "path": "/api/info"
+     }
+    },
+    {
+     "id": "unifi",
+     "name": "Ubiquiti UniFi",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://help.ui.com/hc/en-us/articles/360012282453",
+      "docs": "https://help.ui.com/hc/en-us/articles/360012282453",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=unifi-os-server",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/unifi-os-server.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8443,
+       "path": "/",
+       "match": "unifi",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Ubiquiti UniFi web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Ubiquiti UniFi.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "netgear",
+     "name": "NETGEAR Insight / smart switches",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://www.netgear.com/business/services/insight/",
+      "docs": "https://www.netgear.com/business/services/insight/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "NETGEAR Insight / smart switches web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for NETGEAR Insight / smart switches.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "meraki",
+     "name": "Cisco Meraki",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://documentation.meraki.com/",
+      "docs": "https://documentation.meraki.com/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Cisco Meraki web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Cisco Meraki.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "aruba",
+     "name": "HPE Aruba Instant On",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://www.arubainstanton.com/",
+      "docs": "https://www.arubainstanton.com/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "HPE Aruba Instant On web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for HPE Aruba Instant On.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "ruckus",
+     "name": "Ruckus Unleashed",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://support.ruckuswireless.com/",
+      "docs": "https://support.ruckuswireless.com/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Ruckus Unleashed web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Ruckus Unleashed.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:wifi"
+   ],
+   "engine": [
+    "wifi"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "ipam",
+   "name": "IP addresses & racks",
+   "category": "Infrastructure",
+   "tier": "optional",
+   "description": "Documentation of networks, IP addresses, racks and cabling.",
+   "providers": [
+    {
+     "id": "netbox",
+     "name": "NetBox",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://netboxlabs.com/docs/netbox/en/stable/installation/",
+      "docs": "https://netboxlabs.com/docs/netbox/en/stable/installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=netbox",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/netbox.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8000,
+       "path": "/login/",
+       "match": "netbox",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/login/",
+       "match": "netbox",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "NETBOX_URL",
+       "label": "NetBox address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "NETBOX_TOKEN",
+       "label": "API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "NETBOX_URL",
+      "path": "/api/status/",
+      "auth": "token:NETBOX_TOKEN"
+     }
+    },
+    {
+     "id": "phpipam",
+     "name": "phpIPAM",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://phpipam.net/documents/installation/",
+      "docs": "https://phpipam.net/documents/installation/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "phpIPAM web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for phpIPAM.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:ipam"
+   ],
+   "engine": [
+    "ipam"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "cloudflare",
+   "name": "Cloudflare",
+   "category": "Infrastructure",
+   "tier": "optional",
+   "description": "Public DNS, tunnels and Zero Trust access rules for your domain.",
+   "providers": [
+    {
+     "id": "cloudflare",
+     "name": "Cloudflare",
+     "support": "full",
+     "default": true,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/",
+      "docs": "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "CF_API_TOKEN",
+       "label": "API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "Cloudflare → My Profile → API Tokens → Create (Zone:Read, DNS:Edit, Cloudflare Tunnel:Read).",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "https://api.cloudflare.com/client/v4",
+      "path": "/user/tokens/verify",
+      "auth": "bearer:CF_API_TOKEN"
+     }
+    }
+   ],
+   "areas": [
+    "console:cloudflare"
+   ],
+   "engine": [
+    "cloudflare"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "hosts",
+   "name": "Linux hosts",
+   "category": "Infrastructure",
+   "tier": "optional",
+   "description": "Services, logs and updates of your Linux servers over SSH (built in, no extra app).",
+   "providers": [
+    {
+     "id": "ssh",
+     "name": "SSH (built in)",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "HOSTS",
+       "label": "Servers to manage",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "Comma-separated names or addresses; the installer prints the public key to add on each.",
+       "placeholder": "192.168.1.20, files01, backup01"
+      }
+     ],
+     "test": null
+    }
+   ],
+   "areas": [
+    "console:hosts",
+    "console:apps"
+   ],
+   "engine": [
+    "hosts",
+    "apps"
+   ],
+   "services": [],
+   "status": "preview",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "lan-tools",
+   "name": "Network tools",
+   "category": "Infrastructure",
+   "tier": "recommended",
+   "description": "IP scanner, new-device watch, ping/port checks and speed tests (built in, no extra app).",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "SCAN_CIDR",
+       "label": "Office network(s) to scan",
+       "type": "cidr",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "192.168.1.0/24"
+      }
+     ],
+     "test": null
+    }
+   ],
+   "areas": [
+    "console:netscan",
+    "console:lanwatch",
+    "feature:speedtest"
+   ],
+   "engine": [
+    "netscan",
+    "lanwatch"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "monitoring",
+   "name": "Monitoring",
+   "category": "Monitoring & operations",
+   "tier": "recommended",
+   "description": "Live numbers for every server, service and site: the Home status panel, alerts and capacity pages run on it.",
+   "providers": [
+    {
+     "id": "prometheus",
+     "name": "Prometheus",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://prometheus.io/docs/prometheus/latest/installation/",
+      "docs": "https://prometheus.io/docs/prometheus/latest/installation/",
+      "docker": "https://hub.docker.com/r/prom/prometheus",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=prometheus",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/prometheus.sh)\""
+     },
+     "detect": [
+      {
+       "port": 9090,
+       "path": "/-/healthy",
+       "match": "prometheus",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PROM_URL",
+       "label": "Prometheus address",
+       "type": "url",
+       "required": true,
+       "default": "http://127.0.0.1:9090",
+       "help": "",
+       "placeholder": "http://127.0.0.1:9090"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PROM_URL",
+      "path": "/api/v1/query?query=up"
+     }
+    },
+    {
+     "id": "zabbix",
+     "name": "Zabbix",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.zabbix.com/documentation/current/en/manual/installation",
+      "docs": "https://www.zabbix.com/documentation/current/en/manual/installation",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=zabbix",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/zabbix.sh)\""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/zabbix/index.php",
+       "match": "Zabbix SIA|zabbix\\.php",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Zabbix web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Zabbix.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "checkmk",
+     "name": "Checkmk",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.checkmk.com/latest/en/intro_setup.html",
+      "docs": "https://docs.checkmk.com/latest/en/intro_setup.html",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=checkmk",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/checkmk.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Checkmk web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Checkmk.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "librenms",
+     "name": "LibreNMS",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.librenms.org/Installation/",
+      "docs": "https://docs.librenms.org/Installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=librenms",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/librenms.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "LibreNMS web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for LibreNMS.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:monitoring",
+    "feature:estate",
+    "console:posture"
+   ],
+   "engine": [
+    "posture"
+   ],
+   "services": [
+    "nexus-app-exporter"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "logs",
+   "name": "Logs",
+   "category": "Monitoring & operations",
+   "tier": "optional",
+   "description": "Search the logs of every server and app in one place.",
+   "providers": [
+    {
+     "id": "loki",
+     "name": "Grafana Loki",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://grafana.com/docs/loki/latest/setup/install/",
+      "docs": "https://grafana.com/docs/loki/latest/setup/install/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=loki",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/loki.sh)\""
+     },
+     "detect": [
+      {
+       "port": 3100,
+       "path": "/ready",
+       "match": "ready",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "LOKI_URL",
+       "label": "Loki address",
+       "type": "url",
+       "required": true,
+       "default": "http://127.0.0.1:3100",
+       "help": "",
+       "placeholder": "http://127.0.0.1:3100"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "LOKI_URL",
+      "path": "/ready"
+     }
+    },
+    {
+     "id": "graylog",
+     "name": "Graylog",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://go2docs.graylog.org/current/downloading_and_installing_graylog/installing_graylog.html",
+      "docs": "https://go2docs.graylog.org/current/downloading_and_installing_graylog/installing_graylog.html",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Graylog web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Graylog.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "wazuh",
+     "name": "Wazuh (security events)",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://documentation.wazuh.com/current/installation-guide/index.html",
+      "docs": "https://documentation.wazuh.com/current/installation-guide/index.html",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=wazuh",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/wazuh.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Wazuh (security events) web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Wazuh (security events).",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "dashboards",
+   "name": "Charts & dashboards",
+   "category": "Monitoring & operations",
+   "tier": "optional",
+   "description": "Detailed charts behind the workspace's own numbers.",
+   "providers": [
+    {
+     "id": "grafana",
+     "name": "Grafana",
+     "support": "link",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/",
+      "docs": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=grafana",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/grafana.sh)\""
+     },
+     "detect": [
+      {
+       "port": 3000,
+       "path": "/api/health",
+       "match": "database",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Grafana web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Grafana.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [
+    "monitoring"
+   ],
+   "builtin": false
+  },
+  {
+   "id": "uptime",
+   "name": "Uptime & status page",
+   "category": "Monitoring & operations",
+   "tier": "optional",
+   "description": "Public or internal status page of your services.",
+   "providers": [
+    {
+     "id": "uptimekuma",
+     "name": "Uptime Kuma",
+     "support": "link",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/louislam/uptime-kuma/wiki/%F0%9F%94%A7-How-to-Install",
+      "docs": "https://github.com/louislam/uptime-kuma/wiki/%F0%9F%94%A7-How-to-Install",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=uptimekuma",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/uptimekuma.sh)\""
+     },
+     "detect": [
+      {
+       "port": 3001,
+       "path": "/",
+       "match": "uptime kuma",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Uptime Kuma web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Uptime Kuma.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "jobs",
+   "name": "Scheduled jobs",
+   "category": "Monitoring & operations",
+   "tier": "optional",
+   "description": "Knows when a backup or nightly job did not run, and tells you.",
+   "providers": [
+    {
+     "id": "healthchecks",
+     "name": "Healthchecks",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://healthchecks.io/docs/self_hosted/",
+      "docs": "https://healthchecks.io/docs/self_hosted/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=healthchecks",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/healthchecks.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8000,
+       "path": "/",
+       "match": "healthchecks",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "HC_URL",
+       "label": "Healthchecks address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "HC_API_KEY",
+       "label": "Project API key",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "HC_API_KEY_RO",
+       "label": "Read-only API key",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "HC_URL",
+      "path": "/api/v3/checks/",
+      "auth": "header:X-Api-Key:HC_API_KEY"
+     }
+    }
+   ],
+   "areas": [
+    "console:jobs"
+   ],
+   "engine": [
+    "jobs"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "push",
+   "name": "Push notifications",
+   "category": "Monitoring & operations",
+   "tier": "recommended",
+   "description": "Alerts and announcements to phones and desktops.",
+   "providers": [
+    {
+     "id": "ntfy",
+     "name": "ntfy",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.ntfy.sh/install/",
+      "docs": "https://docs.ntfy.sh/install/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=ntfy",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/ntfy.sh)\""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/v1/health",
+       "match": "\"healthy\"\\s*:\\s*true",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "NTFY_URL",
+       "label": "ntfy address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "NTFY_TOKEN",
+       "label": "Access token",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "NTFY_URL",
+      "path": "/v1/health"
+     }
+    },
+    {
+     "id": "gotify",
+     "name": "Gotify",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://gotify.net/docs/install",
+      "docs": "https://gotify.net/docs/install",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=gotify",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/gotify.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Gotify web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Gotify.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "automation",
+   "name": "Automation workflows",
+   "category": "Monitoring & operations",
+   "tier": "optional",
+   "description": "Build automations without code; the workspace lists and runs them.",
+   "providers": [
+    {
+     "id": "n8n",
+     "name": "n8n",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.n8n.io/hosting/",
+      "docs": "https://docs.n8n.io/hosting/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=n8n",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/n8n.sh)\""
+     },
+     "detect": [
+      {
+       "port": 5678,
+       "path": "/healthz",
+       "match": "ok",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "N8N_URL",
+       "label": "n8n address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "N8N_API_KEY",
+       "label": "API key",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "n8n → Settings → n8n API → Create an API key.",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "N8N_URL",
+      "path": "/api/v1/workflows?limit=1",
+      "auth": "header:X-N8N-API-KEY:N8N_API_KEY"
+     }
+    }
+   ],
+   "areas": [
+    "console:automation"
+   ],
+   "engine": [
+    "automation"
+   ],
+   "services": [],
+   "status": "preview",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "backups",
+   "name": "Backups",
+   "category": "Monitoring & operations",
+   "tier": "recommended",
+   "description": "Status of your backup jobs on the home page and in alerts.",
+   "providers": [
+    {
+     "id": "pbs",
+     "name": "Proxmox Backup Server",
+     "support": "link",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://pbs.proxmox.com/docs/installation.html",
+      "docs": "https://pbs.proxmox.com/docs/installation.html",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=proxmox-backup-server",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/proxmox-backup-server.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8007,
+       "path": "/",
+       "match": "proxmox",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Proxmox Backup Server web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Proxmox Backup Server.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "veeam",
+     "name": "Veeam",
+     "support": "link",
+     "default": false,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://helpcenter.veeam.com/",
+      "docs": "https://helpcenter.veeam.com/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Veeam web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Veeam.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "tickets",
+   "name": "Help desk & tickets",
+   "category": "Collaboration",
+   "tier": "recommended",
+   "description": "Staff raise IT/HR requests; joiner, leaver and approval forms become tickets.",
+   "providers": [
+    {
+     "id": "zammad",
+     "name": "Zammad",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.zammad.org/en/latest/install/package.html",
+      "docs": "https://docs.zammad.org/en/latest/install/package.html",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=zammad",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/zammad.sh)\""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/",
+       "match": "zammad",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 443,
+       "path": "/",
+       "match": "zammad",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "ZAMMAD_URL",
+       "label": "Zammad address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "ZAMMAD_TOKEN",
+       "label": "Access token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "Zammad → avatar → Profile → Token Access (admin.*, ticket.agent).",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "ZAMMAD_URL",
+      "path": "/api/v1/users/me",
+      "auth": "token:ZAMMAD_TOKEN"
+     }
+    },
+    {
+     "id": "glpi",
+     "name": "GLPI",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://glpi-install.readthedocs.io/",
+      "docs": "https://glpi-install.readthedocs.io/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=glpi",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/glpi.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "GLPI web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for GLPI.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "freescout",
+     "name": "FreeScout",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/freescout-help-desk/freescout/wiki/Installation-Guide",
+      "docs": "https://github.com/freescout-help-desk/freescout/wiki/Installation-Guide",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=freescout",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/freescout.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "FreeScout web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for FreeScout.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "osticket",
+     "name": "osTicket",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.osticket.com/en/latest/Getting%20Started/Installation.html",
+      "docs": "https://docs.osticket.com/en/latest/Getting%20Started/Installation.html",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "osTicket web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for osTicket.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "tab:tickets"
+   ],
+   "engine": [],
+   "services": [
+    "nexus-tickets"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "tasks",
+   "name": "Tasks & boards",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Kanban boards and to-dos for teams.",
+   "providers": [
+    {
+     "id": "vikunja",
+     "name": "Vikunja",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://vikunja.io/docs/installing/",
+      "docs": "https://vikunja.io/docs/installing/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=vikunja",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/vikunja.sh)\""
+     },
+     "detect": [
+      {
+       "port": 3456,
+       "path": "/api/v1/info",
+       "match": "vikunja",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "VIKUNJA_API_URL",
+       "label": "Vikunja address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "VIKUNJA_BROKER_KEY",
+       "label": "Service token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "VIKUNJA_API_URL",
+      "path": "/api/v1/info"
+     }
+    },
+    {
+     "id": "planka",
+     "name": "Planka",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.planka.cloud/docs/welcome/",
+      "docs": "https://docs.planka.cloud/docs/welcome/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=planka",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/planka.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Planka web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Planka.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "openproject",
+     "name": "OpenProject",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.openproject.org/docs/installation-and-operations/",
+      "docs": "https://www.openproject.org/docs/installation-and-operations/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=openproject",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/openproject.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "OpenProject web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for OpenProject.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "wiki",
+   "name": "Wiki & guides",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Company handbook; its pages are searchable from the workspace and by the AI assistant.",
+   "providers": [
+    {
+     "id": "bookstack",
+     "name": "BookStack",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.bookstackapp.com/docs/admin/installation/",
+      "docs": "https://www.bookstackapp.com/docs/admin/installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=bookstack",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/bookstack.sh)\""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/login",
+       "match": "bookstack",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "BookStack address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "WIKI_RO_HOST",
+       "label": "Database host (read-only search)",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "WIKI_RO_USER",
+       "label": "Database user",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "WIKI_RO_PASSWORD",
+       "label": "Database password",
+       "type": "secret",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "WIKI_RO_DB",
+       "label": "Database name",
+       "type": "text",
+       "required": false,
+       "default": "bookstack",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL",
+      "path": "/login"
+     }
+    },
+    {
+     "id": "wikijs",
+     "name": "Wiki.js",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.requarks.io/install",
+      "docs": "https://docs.requarks.io/install",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=wikijs",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/wikijs.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Wiki.js web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Wiki.js.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "outline",
+     "name": "Outline",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.getoutline.com/s/hosting/",
+      "docs": "https://docs.getoutline.com/s/hosting/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=outline",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/outline.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Outline web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Outline.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "documents",
+   "name": "Document archive",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Scanned and filed documents with full-text search.",
+   "providers": [
+    {
+     "id": "paperless",
+     "name": "Paperless-ngx",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.paperless-ngx.com/setup/",
+      "docs": "https://docs.paperless-ngx.com/setup/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=paperless-ngx",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/paperless-ngx.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8000,
+       "path": "/accounts/login/",
+       "match": "paperless",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PAPERLESS_URL",
+       "label": "Paperless address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "PAPERLESS_TOKEN",
+       "label": "API token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "Paperless → your name → My profile → API auth token.",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PAPERLESS_URL",
+      "path": "/api/documents/?page_size=1",
+      "auth": "token:PAPERLESS_TOKEN"
+     }
+    }
+   ],
+   "areas": [
+    "console:paperless"
+   ],
+   "engine": [
+    "paperless"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "office",
+   "name": "Office documents in the browser",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Open and edit Word, Excel and PowerPoint files from the file browser.",
+   "providers": [
+    {
+     "id": "onlyoffice",
+     "name": "ONLYOFFICE Docs",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://helpcenter.onlyoffice.com/installation/docs-community-install-ubuntu.aspx",
+      "docs": "https://helpcenter.onlyoffice.com/installation/docs-community-install-ubuntu.aspx",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=onlyoffice",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/onlyoffice.sh)\""
+     },
+     "detect": [
+      {
+       "port": 80,
+       "path": "/healthcheck",
+       "match": "\\r\\n\\r\\ntrue\\s*$",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 80,
+       "path": "/web-apps/apps/api/documents/api.js",
+       "match": "DocsAPI",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "OFFICE_DS_URL",
+       "label": "ONLYOFFICE address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      },
+      {
+       "key": "OFFICE_JWT_SECRET",
+       "label": "JWT secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "The JWT secret configured in ONLYOFFICE (local.json → services.CoAuthoring.secret).",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "OFFICE_DS_URL",
+      "path": "/healthcheck"
+     }
+    },
+    {
+     "id": "collabora",
+     "name": "Collabora Online",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://sdk.collaboraonline.com/docs/installation/index.html",
+      "docs": "https://sdk.collaboraonline.com/docs/installation/index.html",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Collabora Online web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Collabora Online.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [
+    "storage"
+   ],
+   "builtin": false
+  },
+  {
+   "id": "ai",
+   "name": "AI assistant",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Ask questions about your guides and documents, on your own hardware (no cloud).",
+   "providers": [
+    {
+     "id": "ollama",
+     "name": "Ollama (+ Open WebUI)",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://ollama.com/download/linux",
+      "docs": "https://ollama.com/download/linux",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=ollama",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/ollama.sh)\""
+     },
+     "detect": [
+      {
+       "port": 11434,
+       "path": "/api/tags",
+       "match": "models",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "LLM_URL",
+       "label": "Ollama address",
+       "type": "url",
+       "required": true,
+       "default": "http://127.0.0.1:11434",
+       "help": "",
+       "placeholder": "http://127.0.0.1:11434"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "LLM_URL",
+      "path": "/api/tags"
+     }
+    },
+    {
+     "id": "openwebui",
+     "name": "Open WebUI",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.openwebui.com/getting-started/",
+      "docs": "https://docs.openwebui.com/getting-started/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=openwebui",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/openwebui.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8080,
+       "path": "/health",
+       "match": "true",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Open WebUI web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Open WebUI.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:ai"
+   ],
+   "engine": [
+    "ai"
+   ],
+   "services": [],
+   "status": "preview",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "translate",
+   "name": "Translation",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Translate text and documents privately.",
+   "providers": [
+    {
+     "id": "libretranslate",
+     "name": "LibreTranslate",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.libretranslate.com/guides/installation/",
+      "docs": "https://docs.libretranslate.com/guides/installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=libretranslate",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/libretranslate.sh)\""
+     },
+     "detect": [
+      {
+       "port": 5000,
+       "path": "/languages",
+       "match": "code",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "TRANSLATE_URL",
+       "label": "LibreTranslate address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "TRANSLATE_URL",
+      "path": "/languages"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "pdf-tools",
+   "name": "PDF & file tools",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "Merge, split, sign and convert PDFs and files, privately.",
+   "providers": [
+    {
+     "id": "stirling",
+     "name": "Stirling-PDF",
+     "support": "link",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.stirlingpdf.com/",
+      "docs": "https://docs.stirlingpdf.com/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=stirling-pdf",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/stirling-pdf.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Stirling-PDF web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Stirling-PDF.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "bentopdf",
+     "name": "BentoPDF",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/alam00000/bentopdf",
+      "docs": "https://github.com/alam00000/bentopdf",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=bentopdf",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/bentopdf.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "BentoPDF web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for BentoPDF.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "convertx",
+     "name": "ConvertX",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/C4illin/ConvertX",
+      "docs": "https://github.com/C4illin/ConvertX",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=convertx",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/convertx.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "ConvertX web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for ConvertX.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "pairdrop",
+     "name": "PairDrop (local file sharing)",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://github.com/schlagmichdoch/PairDrop",
+      "docs": "https://github.com/schlagmichdoch/PairDrop",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=pairdrop",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/pairdrop.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "PairDrop (local file sharing) web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for PairDrop (local file sharing).",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "workplace",
+   "name": "Workplace",
+   "category": "Workplace",
+   "tier": "recommended",
+   "description": "Announcements, calendar and room bookings, leave, visitors, polls, kudos, suggestions, birthdays, notes, links, policies.",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [
+    "feature:announce",
+    "feature:links_edit",
+    "feature:leave_admin",
+    "feature:visitors"
+   ],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "people-ops",
+   "name": "Joiners & leavers",
+   "category": "Workplace",
+   "tier": "recommended",
+   "description": "Onboarding and offboarding forms with automatic account set-up and checklists.",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [
+    "feature:offboard"
+   ],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [
+    "directory"
+   ],
+   "builtin": true
+  },
+  {
+   "id": "operations",
+   "name": "IT operations",
+   "category": "Workplace",
+   "tier": "recommended",
+   "description": "Incidents, maintenance windows, runbooks and checklists.",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [
+    "tab:taskmgr",
+    "tab:control-center"
+   ],
+   "engine": [],
+   "services": [
+    "nexus-taskmgr"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "billing",
+   "name": "Phone & data bills",
+   "category": "Workplace",
+   "tier": "optional",
+   "description": "Upload operator bills; see who spent what (built in).",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [
+    "feature:billing"
+   ],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "downloads",
+   "name": "Software downloads",
+   "category": "Workplace",
+   "tier": "optional",
+   "description": "A page where people download approved installers (built in).",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [
+    "console:downloads",
+    "feature:downloads_page"
+   ],
+   "engine": [
+    "downloads"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  },
+  {
+   "id": "cctv",
+   "name": "CCTV",
+   "category": "Facilities",
+   "tier": "optional",
+   "description": "Live camera wall and playback from your recorder (RTSP).",
+   "providers": [
+    {
+     "id": "rtsp-nvr",
+     "name": "Hikvision / Dahua / ONVIF recorder (RTSP)",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.hikvision.com/en/support/",
+      "docs": "https://www.hikvision.com/en/support/",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 554,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      },
+      {
+       "port": 8000,
+       "path": "/",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "NVR_HOST",
+       "label": "Recorder address",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "192.168.1.64"
+      },
+      {
+       "key": "NVR_USER",
+       "label": "Viewer user name",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "NVR_PASSWORD",
+       "label": "Password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "NVR_CHANNELS",
+       "label": "Number of cameras",
+       "type": "number",
+       "required": true,
+       "default": "16",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "tcp",
+      "host": "NVR_HOST",
+      "port": 554
+     }
+    },
+    {
+     "id": "frigate",
+     "name": "Frigate NVR",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.frigate.video/frigate/installation",
+      "docs": "https://docs.frigate.video/frigate/installation",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=frigate",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/frigate.sh)\""
+     },
+     "detect": [
+      {
+       "port": 5000,
+       "path": "/api/version",
+       "match": "",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Frigate NVR web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Frigate NVR.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "shinobi",
+     "name": "Shinobi",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.shinobi.video/installation",
+      "docs": "https://docs.shinobi.video/installation",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=shinobi",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/shinobi.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Shinobi web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Shinobi.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "feature:cctv",
+    "console:cctv"
+   ],
+   "engine": [],
+   "services": [
+    "nexus-cctv"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "phones",
+   "name": "Phone system (PBX)",
+   "category": "Facilities",
+   "tier": "optional",
+   "description": "Extensions, live calls and call history.",
+   "providers": [
+    {
+     "id": "grandstream",
+     "name": "Grandstream UCM",
+     "support": "full",
+     "default": true,
+     "commercial": true,
+     "note": "",
+     "links": {
+      "official": "https://www.grandstream.com/support",
+      "docs": "https://www.grandstream.com/support",
+      "docker": ""
+     },
+     "detect": [
+      {
+       "port": 8089,
+       "path": "/",
+       "match": "grandstream",
+       "tls": true,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PBX_URL",
+       "label": "PBX address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "https://pbx.example.com:8089"
+      },
+      {
+       "key": "PBX_USER",
+       "label": "API user",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "PBX_PASS",
+       "label": "API password",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PBX_URL"
+     }
+    },
+    {
+     "id": "freepbx",
+     "name": "FreePBX",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://wiki.freepbx.org/",
+      "docs": "https://wiki.freepbx.org/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=freepbx",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/freepbx.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "FreePBX web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for FreePBX.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    },
+    {
+     "id": "asterisk",
+     "name": "Asterisk",
+     "support": "link",
+     "default": false,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://docs.asterisk.org/Getting-Started/Installing-Asterisk/",
+      "docs": "https://docs.asterisk.org/Getting-Started/Installing-Asterisk/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=asterisk",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/asterisk.sh)\""
+     },
+     "detect": [],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Asterisk web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Asterisk.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [
+    "console:pbx"
+   ],
+   "engine": [
+    "pbx"
+   ],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "home-automation",
+   "name": "Building automation",
+   "category": "Facilities",
+   "tier": "optional",
+   "description": "Lights, climate and sensors.",
+   "providers": [
+    {
+     "id": "homeassistant",
+     "name": "Home Assistant",
+     "support": "link",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://www.home-assistant.io/installation/",
+      "docs": "https://www.home-assistant.io/installation/",
+      "docker": "",
+      "proxmox_lxc": "https://community-scripts.github.io/ProxmoxVE/scripts?id=homeassistant",
+      "proxmox_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/homeassistant.sh)\"",
+      "proxmox_vm": "https://community-scripts.github.io/ProxmoxVE/scripts?id=haos-vm",
+      "proxmox_vm_cmd": "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/vm/haos-vm.sh)\""
+     },
+     "detect": [
+      {
+       "port": 8123,
+       "path": "/",
+       "match": "home assistant",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "PUBLIC_URL",
+       "label": "Home Assistant web address",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "The address people open in their browser for Home Assistant.",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "PUBLIC_URL"
+     }
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "music",
+   "name": "Office music",
+   "category": "Facilities",
+   "tier": "optional",
+   "description": "A shared music player in the top bar.",
+   "providers": [
+    {
+     "id": "builtin",
+     "name": "Built in (YouTube Music)",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "",
+      "docs": "",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    }
+   ],
+   "areas": [],
+   "engine": [],
+   "services": [
+    "nexus-media"
+   ],
+   "status": "ready",
+   "needs": [],
+   "builtin": true
+  }
+ ]
+}

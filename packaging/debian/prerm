@@ -1,0 +1,7 @@
+#!/bin/sh
+# NEXUS-GRID WORKSPACE — before removal. Your data (database, /etc/nexus-grid) stays unless you purge.
+set -e
+if [ "$1" = remove ]; then
+    systemctl disable --now nexus-setup nexus-app nexus-engine >/dev/null 2>&1 || true
+fi
+exit 0

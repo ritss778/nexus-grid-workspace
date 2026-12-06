@@ -1,0 +1,77 @@
+// Small API client: same-origin cookies, CSRF header on every change, 401 → sign-in page.
+export const BASE = "/app";          // API, helper services and built assets
+// pages live at the root of the site (home.example.com/consoles/android); old /app/<page> links still work (nginx redirects them)
+export const PAGE_RE = /^\/(?:$|\?|t\/|android|control|consoles\/|tickets|erp|downloads|cctv|alerts|manage|signin|explorer|guides|onboarding|taskmanager|sites|billing|asset-confirm|my-assets|inbox|people|devices|birthdays|infrastructure|infra3d|automations|incidents|capacity|checklist|report|runbooks|maintenance|toolbox|documents|doc|gateway|tasks|ecosystem|docs|sso|logs|reliability|push|speed|translate|bookings|leave|visitors|notes|appcenter|policies|suggestions|calendar|today|polls|kudos|offboarding|announcements|links|ask|data-explorer|estate3d|executive|compliance|status)/;
+export const toPage = (to: string): string | null => {
+  if (/^\/app\/(api|svc|assets|auth)\//.test(to)) return null;
+  if (to === "/app" || to.startsWith("/app/") || to.startsWith("/app?")) to = to.slice(4) || "/";
+  to = to.replace(/^\/admin(?=\/|$)/, "/manage");
+  return PAGE_RE.test(to) ? to : null;
+};
+let csrf = "";
+export const setCsrf = (t: string) => { csrf = t; };
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(BASE + path, {
+    method,
+    credentials: "same-origin",
+    headers: { Accept: "application/json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(method !== "GET" ? { "X-CSRF-Token": csrf, ...(path.startsWith("/svc/") ? { "X-GA-Tix": "1" } : {}) } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 401 && !path.startsWith("/auth/")) {
+    if (!location.pathname.startsWith("/signin")) location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
+    throw new ApiError(401, "Not signed in");
+  }
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch { /* not json */ }
+    throw new ApiError(r.status, msg);
+  }
+  if (r.status === 204) return undefined as T;
+  return r.json() as Promise<T>;
+}
+
+export const api = {
+  get: <T,>(p: string) => call<T>("GET", p),
+  post: <T,>(p: string, b?: unknown) => call<T>("POST", p, b ?? {}),
+  put: <T,>(p: string, b?: unknown) => call<T>("PUT", p, b ?? {}),
+  del: <T,>(p: string) => call<T>("DELETE", p),
+};
+
+// old dashboard helpers and consoles keep working at their own paths; the new app reaches the helper services via /app/svc/
+export const svc = (name: string, path: string) => `${BASE}/svc/${name}/${path.replace(/^\//, "")}`;
+
+// links to the old pages open inside the new app instead of leaving it
+const CONSOLE_RE = /^\/admin\/(ad|mdm|android|amapi|vpn|apps|servers|assets|fog|terminal|truenas|downloads|cloudflare|netscan|vault|pbx|print|paperless|wifi|ipam|jobs|ai|automation|lanwatch|kasm|hosts|posture|authentik|certs|firewall)\b/;
+// internal service addresses → published names (same list as /opt/nexus-grid/engine/modules/public_urls.py)
+const PUBLIC: [string, string][] = [];          // internal → public addresses are rewritten by the server (public_urls)
+export const publicUrl = (u: string) => { for (const [a, b] of PUBLIC) if (u === a || u.startsWith(a + "/") || u.startsWith(a + "?")) return b + u.slice(a.length); return u; };
+
+export const inApp = (href: string) => {
+  if (!href) return href;
+  href = publicUrl(href);
+  const m = href.match(CONSOLE_RE);
+  if (m) return `/consoles/${m[1]}`;
+  if (/^\/cctv\/?(\?|$)/.test(href)) return `/cctv`;
+  if (/^\/tickets\/?/.test(href)) return `/tickets`;
+  if (/^\/portal\/guac/.test(href)) return `/erp`;
+  if (/^\/portal\/permissions/.test(href)) return `/manage/rules`;
+  if (/^\/admin\/?$/.test(href)) return `/control`;
+  const w = href.match(/^\/portal\/web\/([a-z]+)(?:\/([a-z-]+))?/);
+  if (w) return `${BASE}/api/erp/web?site=${w[1]}${w[2] ? `&app=${w[2]}` : ""}`;
+  const r = href.match(/^\/portal\/rdp\/([a-z]+)(?:\/([a-z-]+)-(office|remote))?\.rdp/);
+  if (r) return `${BASE}/api/erp/rdp?site=${r[1]}${r[2] ? `&app=${r[2]}&variant=${r[3]}` : ""}`;
+  if (/^\/files\/?(\?|$)/.test(href)) return "/explorer";
+  if (/^\/taskmgr\/?(\?|$)/.test(href)) return "/taskmanager";
+  if (/^\/howto\/?(\?|$)/.test(href)) return "/guides";
+  if (/^\/portal\/onboard\/?(\?|$)/.test(href)) return "/onboarding";
+  if (href === "/" || href.startsWith("/#")) return `/`;
+  return href;
+};
+// open in the app's window (instead of a new browser tab): external sites and the helper pages
+export const winProps = (href: string, title?: string): Record<string, string> =>
+  /^https?:/.test(href) || /^\/(taskmgr|access|guacamole)\b/.test(href) || /\/api\/erp\/web/.test(href) ? { "data-win": title || "" } : {};

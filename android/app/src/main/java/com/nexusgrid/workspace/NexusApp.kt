@@ -1,0 +1,25 @@
+package com.nexusgrid.workspace
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.nexusgrid.workspace.data.Net
+import com.nexusgrid.workspace.policy.Policy
+
+class NexusApp : Application(), SingletonImageLoader.Factory {
+    override fun onCreate() {
+        super.onCreate()
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> runCatching { Failsafe.recordCrash(this) }; old?.uncaughtException(t, e) }
+        Net.init(this)
+        com.nexusgrid.workspace.data.Handoff.init(this)
+        Policy.init(this)
+        com.nexusgrid.workspace.ui.DashTheme.init(this)
+        com.nexusgrid.workspace.ui.NativeRoutes.init(this)
+    }
+
+    // pictures (CCTV snapshots, photos) go through the same signed-in HTTP client as the API
+    override fun newImageLoader(context: android.content.Context): ImageLoader =
+        ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory(callFactory = { Net.client })) }.build()
+}

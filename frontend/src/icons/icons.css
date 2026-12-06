@@ -1,0 +1,69 @@
+/* App icon tiles (icons/AppIcon.tsx). Every colour comes from the theme tokens, so tiles blend into whichever theme is on:
+   --ic-hue = this app's colour, the theme accent, or the muted text colour (Icon menu → "Tile colour"). */
+.ga-ic {
+  --h: var(--ic-hue, var(--st-theme-accent, #2563eb));
+  flex: none; position: relative; display: inline-grid; place-items: center; font-style: normal; overflow: hidden;
+  width: var(--ic-s, 44px); height: var(--ic-s, 44px); border-radius: calc(var(--ic-s, 44px) * .28);
+  color: color-mix(in oklab, var(--h) 82%, var(--st-text, #111));
+  background: color-mix(in oklab, var(--h) 13%, var(--st-card, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--h) 20%, transparent);
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+html[data-appearance="dark"] .ga-ic {
+  color: color-mix(in oklab, var(--h) 70%, #fff);
+  background: color-mix(in oklab, var(--h) 20%, var(--st-card, #111));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--h) 30%, transparent);
+}
+.ga-ic[data-tint="mono"] { color: var(--st-text-2, var(--st-text)); background: var(--st-card-soft, var(--st-bg-2)); box-shadow: inset 0 0 0 1px var(--st-line); }
+.ga-ic svg { display: block; }
+.ga-ic .ga-ic-svg { width: 50%; height: 50%; }
+.ga-ic .ga-ic-mask { width: 54%; height: 54%; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.ga-ic .ga-ic-3d { width: 74%; height: 74%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .22)); }
+.ga-ic .ga-ic-logo { width: 60%; height: 60%; object-fit: contain; }
+/* 3D and full-colour logos carry their own colour: the tile becomes a quiet neutral plate so they don't fight the tint */
+.ga-ic:is([data-k="3d"], [data-k="logo-c"]) { background: color-mix(in oklab, var(--h) 7%, var(--st-card-soft, var(--st-card))); }
+html[data-appearance="dark"] .ga-ic:is([data-k="3d"], [data-k="logo-c"]) { background: radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--h) 26%, var(--st-card)), var(--st-card) 75%); }
+@media (hover: hover) { :is(a, button, .card, .lx-card):hover > .ga-ic, :is(a, button, .card, .lx-card):hover .ga-ic:first-child { transform: translateY(-1px) scale(1.04); } }
+
+/* ── per-theme character ── */
+/* Plasma Glow: black plate, plasma edge, light bleeding out underneath */
+html[data-theme-preset="plasma"] .ga-ic {
+  color: color-mix(in oklab, var(--h) 55%, #fff);
+  background: linear-gradient(var(--st-card), var(--st-card)) padding-box, linear-gradient(135deg, color-mix(in srgb, var(--h) 70%, transparent), transparent 45%, color-mix(in srgb, #2ee6ff 50%, transparent)) border-box;
+  border: 1px solid transparent; box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--h) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+html[data-theme-preset="plasma"] .ga-ic svg, html[data-theme-preset="plasma"] .ga-ic .ga-ic-mask { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--h) 70%, transparent)); }
+/* Neon Cyberpunk: neon outline */
+html[data-theme-preset="cyberpunk"] .ga-ic { background: color-mix(in oklab, var(--h) 10%, var(--st-card)); color: color-mix(in oklab, var(--h) 60%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 70%, transparent), 0 0 12px -3px var(--h); }
+/* Android 17 / Material 3 Expressive: rounder, tonal */
+html.ga-a17 .ga-ic, html[data-theme-preset="android17"] .ga-ic { border-radius: calc(var(--ic-s, 44px) * .36); box-shadow: none; }
+/* paper-like light themes: softer tint, no ring */
+html:is([data-theme-preset="sandstone"], [data-theme-preset="espresso"], [data-theme-preset="sage"]) .ga-ic { box-shadow: none; background: color-mix(in oklab, var(--h) 11%, var(--st-card)); }
+
+@media (prefers-reduced-motion: reduce) { .ga-ic { transition: none; } }
+
+/* hosts that used to paint their own coloured icon backgrounds (old Homepage cards, console/hub tiles) */
+.ga-ic-host:has(> .ga-ic), .service-icon:has(> .ga-ic) { background: none !important; box-shadow: none !important; padding: 0 !important; border: 0 !important; width: auto !important; height: auto !important; }
+.recent-pill > .rp-ic, .cc-qbtn > .qa-ic { margin-right: 2px; }
+.recent-pill:has(> .rp-ic) > span:empty { display: none; }
+
+/* ── icon menu (IconMenu.tsx) ── */
+.ic-settings .ic-sample { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; margin: 4px 0 10px; border-radius: 14px; background: var(--st-bg-2, rgba(127,127,127,.08)); border: 1px solid var(--st-line); }
+.ic-settings .ic-lbl { font-size: 12px; font-weight: 600; color: var(--st-muted); margin: 6px 0 4px; }
+.ic-settings .ic-hint { font-size: 12px; line-height: 1.5; margin: 6px 0 12px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--st-accent-ink, var(--st-accent)); text-decoration: underline; cursor: pointer; font: inherit; }
+.ic-pick-back { position: fixed; inset: 0; z-index: 9800; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .45); }
+.ic-pick { width: min(560px, 100%); max-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px;
+  background: linear-gradient(var(--st-card), var(--st-card)), var(--st-bg) !important; color: var(--st-text); border: 1px solid var(--st-line); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.ic-pick header { display: flex; align-items: center; gap: 12px; } .ic-pick header > div { flex: 1; min-width: 0; display: grid; } .ic-pick header small { color: var(--st-muted); }
+.ic-pick .ic-tabs { align-self: start; } .ic-pick .ic-q { margin: 0; }
+.ic-grid { flex: 1; min-height: 120px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; padding: 2px; }
+.ic-grid.big { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start; }
+.ic-opt { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px; border-radius: 12px; border: 1px solid transparent; background: none; color: inherit; cursor: pointer; font: inherit; text-align: left; }
+.ic-grid.big .ic-opt { justify-content: flex-start; padding: 8px 10px; border-color: var(--st-line); }
+.ic-opt:hover { background: var(--nx-hover, rgba(127,127,127,.1)); } .ic-opt.on { border-color: var(--st-theme-accent, var(--st-accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--st-theme-accent, var(--st-accent)) 30%, transparent); }
+.ic-opt span { font-size: 13px; }
+.ic-pick footer { display: flex; justify-content: flex-end; gap: 8px; }
+/* Apps page edit mode: tiles wiggle-free outline so it's clear a tap edits */
+.lx.ic-edit .lx-card { outline: 1px dashed color-mix(in srgb, var(--st-theme-accent, var(--st-accent)) 60%, transparent); outline-offset: -3px; }
+.lx.ic-edit .lx-card .ga-ic::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--st-theme-accent, var(--st-accent)); box-shadow: 0 0 0 2px var(--st-card); }

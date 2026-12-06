@@ -1,0 +1,3 @@
+#!/bin/bash
+# NEXUS-GRID WORKSPACE — scan this server or your network for apps the workspace can use. Property of NEXUS-GRIDS · Author: Ritesh Vyas
+exec /opt/nexus-grid/venv/bin/python -I /opt/nexus-grid/installer/nexus_scan.py "$@"

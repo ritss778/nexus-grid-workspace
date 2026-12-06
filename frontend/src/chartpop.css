@@ -1,0 +1,60 @@
+/* Chart pop-up: bounces in, closes with a quick shrink. Transform and opacity only. */
+.cpop-back { position: fixed; inset: 0; z-index: 9800; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 16, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: cpop-fade .25s ease-out both; }
+.cpop-back.out { animation: cpop-fade-out .22s ease-in both; }
+.cpop { width: min(1120px, 96vw); max-height: 94vh; overflow: auto; padding: 20px 22px 22px; border-radius: 28px; color: var(--m3-on, var(--text, #eef3ff));
+  background: var(--m3-g-top, var(--glass, rgba(14, 22, 44, .92))); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 30px 80px -20px rgba(0, 0, 0, .75);
+  animation: cpop-in .6s cubic-bezier(.34, 1.56, .64, 1) both; transform-origin: 50% 60%; }
+.cpop-back.out .cpop { animation: cpop-out .22s ease-in both; }
+.cpop header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.cpop header > div { flex: 1; min-width: 0; }
+.cpop h2 { margin: 0; font-size: 1.35rem; line-height: 1.15; }
+.cpop header small { color: var(--m3-on-v, var(--muted, #b9c6e0)); }
+.cpop-x { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; font-size: 1rem; color: inherit; background: rgba(255, 255, 255, .08); transition: background-color .15s, transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.cpop-x:hover { background: rgba(255, 255, 255, .16); transform: rotate(90deg) scale(1.08); }
+.cpop-x:focus-visible, .cpop-ranges button:focus-visible { outline: 2px solid var(--m3-p, var(--accent, #64d2ff)); outline-offset: 2px; }
+.cpop-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.cpop-stats > div { padding: 10px 14px; border-radius: 16px; background: rgba(255, 255, 255, .06); animation: cpop-pop .55s cubic-bezier(.34, 1.56, .64, 1) both; animation-delay: calc(var(--i, 0) * 60ms + 160ms); }
+.cpop-stats small { display: block; color: var(--m3-on-v, var(--muted, #b9c6e0)); font-size: .76rem; }
+.cpop-stats b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.cpop-ranges { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, .06); margin-bottom: 10px; }
+.cpop-ranges button { min-width: 44px; height: 32px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer; color: inherit; background: transparent; font-weight: 600; transition: background-color .15s, color .15s, transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+.cpop-ranges button:hover { background: rgba(255, 255, 255, .1); }
+.cpop-ranges button:active { transform: scale(.94); }
+.cpop-ranges button.on { background: var(--m3-p, var(--accent, #64d2ff)); color: var(--m3-on-p, #04121c); }
+.cpop-chart { position: relative; width: 100%; min-height: 240px; }
+.cpop-chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.cpop-chart .g { stroke: rgba(255, 255, 255, .09); stroke-width: 1; }
+.cpop-chart .t { fill: var(--m3-on-v, #b9c6e0); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cpop-chart .avg { stroke: rgba(255, 255, 255, .3); stroke-dasharray: 4 5; }
+.cpop-chart .ln { stroke-dasharray: 1; stroke-dashoffset: 1; animation: cpop-draw 1.1s cubic-bezier(.3, .9, .3, 1) .15s forwards; }
+.cpop-chart .area { opacity: 0; animation: cpop-fade .8s ease-out .5s forwards; }
+.cpop-chart .cross { stroke: rgba(255, 255, 255, .45); stroke-width: 1; }
+.cpop-chart .dot { stroke: rgba(0, 0, 0, .35); stroke-width: 2; }
+.cpop-tip { position: absolute; transform: translateX(-50%); pointer-events: none; padding: 6px 12px; border-radius: 12px; background: var(--m3-top, #1d2a48); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); white-space: nowrap; transition: opacity .12s; }
+.cpop-tip b { display: block; font-variant-numeric: tabular-nums; }
+.cpop-tip small { color: var(--m3-on-v, #b9c6e0); }
+.cpop-bars { font-size: 1.05rem; }
+.cpop-bars .bar { margin-block: 8px; }
+.cpop .viz { width: 100%; margin: 0; box-shadow: none; background: transparent; }
+@keyframes cpop-in { 0% { opacity: 0; transform: scale(.96) translateY(12px); } 100% { opacity: 1; transform: none; } }
+@keyframes cpop-out { to { opacity: 0; transform: scale(.97) translateY(8px); } }
+@keyframes cpop-pop { from { opacity: 0; transform: scale(.96) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes cpop-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cpop-fade-out { to { opacity: 0; } }
+@keyframes cpop-draw { to { stroke-dashoffset: 0; } }
+.gx-chart, .gx-meta, .panel .bars, .viz > div:not(.viz-legend):not(.viz-table) { cursor: zoom-in; }
+@media (max-width: 640px) { .cpop { padding: 14px; border-radius: 22px; } .cpop-stats { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .cpop, .cpop-back, .cpop-stats > div, .cpop-chart .ln, .cpop-chart .area { animation: none !important; opacity: 1; stroke-dashoffset: 0; } .cpop-x, .cpop-ranges button { transition: none; } }
+
+/* TV scroll buttons: big, focusable with a remote, kept off the content */
+#tv-scroll { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); z-index: 9900; display: grid; gap: 14px; }
+#tv-scroll button { width: 76px; height: 76px; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; color: var(--m3-on, #eef3ff);
+  background: var(--m3-g-top, rgba(20, 32, 60, .92)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 10px 30px -8px rgba(0, 0, 0, .7); transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), background-color .15s; }
+#tv-scroll button svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#tv-scroll button.top { width: 56px; height: 56px; justify-self: center; }
+#tv-scroll button.top svg { width: 28px; height: 28px; }
+#tv-scroll button:hover, #tv-scroll button:focus-visible { background: var(--m3-p, #64d2ff); color: var(--m3-on-p, #04121c); transform: scale(1.12); }
+#tv-scroll button:focus-visible { outline: 4px solid var(--m3-on, #fff); outline-offset: 3px; }
+#tv-scroll button:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { #tv-scroll button { transition: none; } }
+@media print { #tv-scroll { display: none; } }

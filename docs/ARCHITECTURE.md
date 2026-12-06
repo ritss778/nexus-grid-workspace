@@ -1,0 +1,76 @@
+# NEXUS-GRID WORKSPACE — architecture, status and roadmap
+
+NEXUS-GRID WORKSPACE · Property of NEXUS-GRIDS · Author: Ritesh Vyas
+
+## How it fits together
+
+```
+ browser ──HTTPS──▶ nginx (443) ──┬──▶ web app (React, /opt/nexus-grid/frontend/dist)
+                                  └──▶ /app/* ──▶ backend API (FastAPI, 127.0.0.1:8200) ──▶ PostgreSQL (database "nexus")
+                                                        │
+                                                        └──▶ console engine (127.0.0.1:8201) ──▶ your apps' APIs
+ setup:  nexus-setup ──▶ setup wizard (HTTPS :9443, one-time code) ──▶ writes /etc/nexus-grid ──▶ starts the services
+```
+
+| Part | Where | What |
+|---|---|---|
+| `catalog/catalog.py` → `modules.json` | single source of truth | every module: tier (required / recommended / optional), providers (alternatives), support level, settings, install links, scan fingerprints, permission areas, console back ends |
+| `common/nexus_settings.py` | shared by everything | reads `/etc/nexus-grid/settings.json`, `nexus.env`, `credentials/<module>.env`; decides which modules and areas are on |
+| `backend/` | API | sign-in (built-in accounts, any OIDC provider, directory passwords), permissions, people, workplace features |
+| `engine/` | console back ends | one module per integration; only enabled, fully supported modules are loaded |
+| `frontend/` | web app | menus and tiles come from the permissions (modules off ⇒ areas off ⇒ hidden) and `/api/product` (addresses) |
+| `installer/` | setup | `setup_server.py` (wizard API), `setup_apply.py` (writes config, database, nginx, services), `nexus_scan.py` (host + network scan), `ui/` (wizard) |
+| `packaging/` | Debian package | `build-deb.sh`, maintainer scripts, systemd units, nginx template, commands (`nexus-setup`, `nexus-scan`, `nexus-ctl`) |
+| `android/` | Android app | the companion launcher / app (package `com.nexusgrid.workspace`) |
+| `tools/` | release tools | `check-clean.py` (gate), `check-links.py`, `gen-docs.py`, `gen-notice.py` |
+
+### Modularity in one rule
+A module that is switched off (or whose chosen product is "link only") makes every permission **area** it owns
+answer *none* — for everyone, superadmins included. Pages, menu entries, tiles and API calls of that module disappear
+together, and the console engine does not load its back end. Turning a module on is a setting, not a code change.
+
+### Alternatives
+Each module lists several providers. *Full* providers have a console; *sign-in* providers are used to sign people in
+(any OpenID Connect server works: authentik, Keycloak, Authelia, ZITADEL, Entra ID, Google); *link* providers get a
+tile that opens their own page and a health check (FortiGate, Cisco, NETGEAR, UniFi, Synology, Zabbix …).
+Adding a provider = one entry in `catalog/catalog.py` (+ a console module for *full* support).
+
+### Configuration files (written by the installer)
+| File | Mode | Holds |
+|---|---|---|
+| `/etc/nexus-grid/settings.json` | 0644 | organisation, web address, modules on/off + provider, structure (divisions, departments, locations), role groups |
+| `/etc/nexus-grid/nexus.env` | 0640 root:nexus | database password, session key, engine key … (generated) |
+| `/etc/nexus-grid/credentials/<module>.env` | 0640 root:nexus | addresses and keys of each connected app |
+| `/etc/nexus-grid/installed` | 0644 | marks a configured server (services start only when present) |
+
+Optional keys in `settings.json` (advanced; edit by hand, then `nexus-ctl restart`): `structure.locations`,
+`known_devices`, `app_servers`, `alert_exclude_vms`, `hidden_guests`, `guests`, `service_hosts`, `public_urls`,
+`never_block`, `mail_domains`, `onboarding_groups`, `onboarding_ous`, `onboarding_software`, `backup_exempt`.
+
+## Status of release 0.9.0
+
+Installs from the `.deb` on a fresh Debian 13 (tested end to end: wizard → install → sign-in) and offline.
+Ready: core, sign-in (built-in + OIDC), directory sync, permissions/modularity, workplace features, and the consoles
+of: AD, password manager, certificates, VPN, Windows MDM, Android MDM, assets, imaging, printers, Proxmox (servers,
+power), TrueNAS, OPNsense, Wi-Fi (Omada), NetBox, Cloudflare, IP scanner, monitoring, scheduled jobs, help desk,
+documents, phone system, downloads.
+
+### Still to port (next releases) — listed in the wizard as "Coming in an update"
+| Area | What remains |
+|---|---|
+| Remote desktops | the browser RDP gateway and business-app sessions |
+| Browser workspaces, automation, AI | the API gateway service they go through |
+| Linux hosts, Docker hosts, web terminal | the SSH helper and terminal websocket service |
+| Security self-test | checks generated from the configured public addresses |
+| Helper services | file browser, CCTV wall, music, ticket helper, task manager, alerts, exporters |
+| Automation runners | joiners/leavers account runner, identity sync, nightly backup + restore test |
+| Per-module reverse proxies | nginx blocks generated per enabled module (wiki, NetBox, n8n, office …) |
+| Android app | new signing key (NEXUS-GRIDS), server address set at first start |
+
+## Roadmap
+1. **Docker** (next): one image per service (web app, API, engine) + `docker-compose.yml` with PostgreSQL; the same
+   settings files mounted from a volume; the wizard runs in a first-start container.
+2. **Proxmox VE community script**: an `ct/nexus-grid-workspace.sh` that creates a Debian 13 container and installs the
+   `.deb` — to be proposed to the community-scripts project (needs a public download URL for the package).
+3. Port the components above, one module at a time; each lands as "ready" in the catalogue when it reads all its
+   settings from the installer and passes the release gate.
