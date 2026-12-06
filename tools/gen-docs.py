@@ -55,9 +55,61 @@ def main():
                 for n, c2 in cmds:
                     L += [f"**{n}**", "", "```bash", c2, "```", ""]
                 L += ["</details>"]
+    readme(cat)
     out = os.path.join(ROOT, "docs", "DEPENDENCIES.md")
     open(out, "w", encoding="utf-8").write("\n".join(L) + "\n")
     print(out, "written")
+
+
+def _get(p):
+    ln = p["links"]
+    parts = []
+    if ln.get("proxmox_lxc"):
+        parts.append(f"[Proxmox LXC]({ln['proxmox_lxc']})")
+    if ln.get("proxmox_vm"):
+        parts.append(f"[Proxmox VM]({ln['proxmox_vm']})")
+    if ln.get("docker"):
+        parts.append(f"[Docker]({ln['docker']})")
+    if ln.get("official"):
+        parts.append(f"[Guide]({ln['official']})")
+    return " · ".join(parts)
+
+
+def readme(cat):
+    """The dependency overview on the repository's front page (between the DEPS markers of README.md)."""
+    L = ["The workspace **does not include or install** any third-party app: each one below is made by its own publisher.",
+         "Install the ones you use (the setup wizard finds those already running on your network). Full details, every",
+         "alternative and the one-line Proxmox installers: **[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)**.", "",
+         "**Labels:** 🔴 strictly required · 🔵 recommended · ⚪ optional. **Support:** ● full console · ◐ sign-in only · ○ link + health check.", "",
+         "### 🔴 Strictly required — installed automatically with the package", "",
+         "| Software | Why | Where it comes from |", "|---|---|---|",
+         "| Debian 12 or 13 (64-bit) | the server — a VM or a Proxmox LXC container | [Proxmox LXC script](https://community-scripts.github.io/ProxmoxVE/scripts?id=debian) · [Debian](https://www.debian.org/download) |",
+         "| nginx | web server (HTTPS) | Debian package, pulled in by `apt` |",
+         "| PostgreSQL | database | Debian package, pulled in by `apt` |",
+         "| Python 3 + venv, OpenSSL, curl | runtime, certificates | Debian packages, pulled in by `apt` |",
+         "| Sign-in | built-in accounts work out of the box; single sign-on is optional (below) | part of the workspace |", ""]
+    sym = {"full": "●", "signin": "◐", "link": "○"}
+    for tier, title in (("recommended", "### 🔵 Recommended — most organisations want these"), ("optional", "### ⚪ Optional — only if you use that kind of app")):
+        L += [title, "", "| Area | Default product | Alternatives you can use instead | Get the default |", "|---|---|---|---|"]
+        for m in cat["modules"]:
+            if m["tier"] != tier:
+                continue
+            d = next(p for p in m["providers"] if p["default"])
+            alts = ", ".join(f"{p['name']} {sym[p['support']]}" for p in m["providers"] if p is not d) or "—"
+            name = m["name"] + (" *(coming in an update)*" if m["status"] == "preview" else "")
+            dn = d["name"] + " " + sym[d["support"]] + (" *(built in — nothing to install)*" if not _get(d) and d["support"] == "full" else "")
+            L.append(f"| {name} | {dn} | {alts} | {_get(d) or '—'} |")
+        L.append("")
+    # the single sign-on choices, since they replace a required piece
+    sso = next(m for m in cat["modules"] if m["id"] == "signin")
+    L += ["### Single sign-on (optional, replaces nothing — adds to built-in accounts)", "",
+          "| Product | Support | Get it |", "|---|---|---|"]
+    L += [f"| {p['name']} | {sym[p['support']]} | {_get(p) or 'built in'} |" for p in sso["providers"]]
+    path = os.path.join(ROOT, "README.md")
+    s = open(path, encoding="utf-8").read()
+    a, b = s.index("<!-- DEPS:START -->") + len("<!-- DEPS:START -->"), s.index("<!-- DEPS:END -->")
+    open(path, "w", encoding="utf-8").write(s[:a] + "\n" + "\n".join(L) + "\n" + s[b:])
+    print(path, "dependency overview written")
 
 
 if __name__ == "__main__":
