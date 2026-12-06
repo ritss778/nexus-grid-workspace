@@ -204,7 +204,7 @@ def guests(metric: str = Query("cpu", pattern="^(cpu|mem)$"), p: authz.Principal
     q = 'topk(9, 100 * pve_memory_usage_bytes{type=~"lxc|qemu"} / pve_memory_size_bytes{type=~"lxc|qemu"})' if metric == "mem" \
         else 'topk(9, 100 * pve_cpu_usage_ratio{type=~"lxc|qemu"})'
     rows = [{"label": r["metric"].get("name") or r["metric"].get("vmid"), "v": float(r["value"][1])} for r in (prom(q) or [])]
-    rows = [r for r in rows if math.isfinite(r["v"]) and r["label"] not in ("infected-steel", "ERP-Steel0")]
+    rows = [r for r in rows if math.isfinite(r["v"]) and r["label"] not in set(S.data.get("hidden_guests", []))]
     return sorted(rows, key=lambda r: -r["v"])
 
 

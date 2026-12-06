@@ -723,8 +723,8 @@ export function mount() {
         return { site, sql, nas, cloud, run, prog, uns, rb, nx }; };
       return Promise.all((window.GA_DIVISIONS || []).map(s));
     },
-    async storage() { const pools = [["NAS pool", "max(app_nas_pool_used_pct)", "sum(app_nas_pool_size_bytes) / 1e9", "#5ef0e0"], ...[["Win-Data", "#ff453a"], ["Win-OS-Drives", "#ff9f0a"], ["local-lvm", "#64d2ff"], ["TrueNAS-Backup-Pool", "#5cf08a"], ["local", "#bf5af2"]]
-        .map(([s, c]) => [s.replace("TrueNAS-Backup-Pool", "Backup pool").replace("-Drives", ""), `100 * pve_storage_used_bytes{storage="${s}"} / pve_storage_size_bytes{storage="${s}"}`, `pve_storage_size_bytes{storage="${s}"} / 1e9`, c])];
+    async storage() { const pools = [["NAS pool", "max(app_nas_pool_used_pct)", "sum(app_nas_pool_size_bytes) / 1e9", "#5ef0e0"], ...(window.GA_STORAGE_POOLS || [["local-lvm", "#64d2ff"], ["local", "#bf5af2"]])
+        .map(([s, c]) => [s, `100 * pve_storage_used_bytes{storage="${s}"} / pve_storage_size_bytes{storage="${s}"}`, `pve_storage_size_bytes{storage="${s}"} / 1e9`, c])];
       return (await Promise.all(pools.map(async p => ({ l: p[0], v: await one(p[1]), size: await one(p[2]), col: p[3] })))).filter(p => p.v != null); },
     async signins() { const [ok, bad] = await Promise.all([rng("sum(ad:logons_ok:5m) or vector(0)", 86400, 300), rng("sum(ad:logons_failed:5m) or vector(0)", 86400, 300)]);
       const hours = Array.from({ length: 24 }, (_, i) => ({ h: new Date(Date.now() - (23 - i) * 3600e3).getHours(), ok: 0, bad: 0 })), now = Date.now() / 1000;

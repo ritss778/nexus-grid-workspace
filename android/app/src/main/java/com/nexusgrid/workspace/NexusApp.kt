@@ -13,6 +13,9 @@ class NexusApp : Application(), SingletonImageLoader.Factory {
         val old = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e -> runCatching { Failsafe.recordCrash(this) }; old?.uncaughtException(t, e) }
         Net.init(this)
+        com.nexusgrid.workspace.data.Demo.init(this)
+        if (com.nexusgrid.workspace.data.Demo.enabled)
+            android.widget.Toast.makeText(this, "NEXUS-GRID demo — all data is fictional", android.widget.Toast.LENGTH_LONG).show()
         com.nexusgrid.workspace.data.Handoff.init(this)
         Policy.init(this)
         com.nexusgrid.workspace.ui.DashTheme.init(this)

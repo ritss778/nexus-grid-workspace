@@ -42,6 +42,8 @@ internal fun DashWebPane(url: String, modifier: Modifier) {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) =
+                    com.nexusgrid.workspace.data.Demo.intercept(r) ?: super.shouldInterceptRequest(v, r)
                 override fun shouldOverrideUrlLoading(v: WebView?, r: WebResourceRequest?): Boolean {
                     val u = r?.url ?: return false
                     if (u.scheme == "https" && u.host == Net.HOST) return false

@@ -13,3 +13,5 @@ packaging/out/
 frontend/public/assets/app-catalog.json
 packaging/wheels/
 packaging/.buildvenv/
+android/app/src/demo/assets/
+!demo/build/

@@ -23,10 +23,15 @@ android {
     // and "hmdm" (for phones managed by Headwind MDM: Headwind stays Device Owner / kiosk host, NEXUS-GRID runs as its kiosk or work app)
     flavorDimensions += "mdm"
     productFlavors {
-        create("standard") { dimension = "mdm"; buildConfigField("boolean", "HMDM", "false") }
+        create("standard") { dimension = "mdm"; buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "false") }
         create("hmdm") {
             dimension = "mdm"; applicationIdSuffix = ".hmdm"; versionNameSuffix = "-headwind"
-            buildConfigField("boolean", "HMDM", "true")
+            buildConfigField("boolean", "HMDM", "true"); buildConfigField("boolean", "DEMO", "false")
+        }
+        // showcase edition: no server needed, fictional data built in (demo/build/build-apk.sh fills src/demo/assets)
+        create("demo") {
+            dimension = "mdm"; applicationIdSuffix = ".demo"; versionNameSuffix = "-demo"
+            buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "true")
         }
     }
 

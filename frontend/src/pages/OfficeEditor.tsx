@@ -24,7 +24,9 @@ export default function OfficeEditor() {
     (async () => {
       try {
         const o = await api.post<Opened>("/api/office/open", { place, path, mode });
-        if (dead) return; setInfo(o); rememberDoc({ place, path, name: o.name });
+        if (dead) return;
+        if (!o || !o.server) throw new Error("Opening Word, Excel and PowerPoint files here needs a document server (ONLYOFFICE). Connect it in nexus-setup → Office documents in the browser.");
+        setInfo(o); rememberDoc({ place, path, name: o.name });
         await load(o.server + "/web-apps/apps/api/documents/api.js");
         if (dead || !window.DocsAPI) return;
         ed.current = new window.DocsAPI.DocEditor("oo-editor", { ...o.config, events: { onAppReady: () => setReady(true), onError: (e: { data?: { errorDescription?: string } }) => setErr(e?.data?.errorDescription || "The editor reported a problem.") } });

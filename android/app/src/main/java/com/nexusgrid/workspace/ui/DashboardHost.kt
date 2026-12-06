@@ -67,6 +67,8 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) =
+                    com.nexusgrid.workspace.data.Demo.intercept(r) ?: super.shouldInterceptRequest(v, r)
                 private fun signInPage(u: Uri) = u.host == "sso.example.com" || u.host?.endsWith("cloudflareaccess.com") == true ||
                     (u.host == Net.HOST && (u.path ?: "").startsWith("/signin"))
                 override fun onPageStarted(v: WebView?, url: String?, f: android.graphics.Bitmap?) {

@@ -47,7 +47,9 @@ object Net {
                     val now = System.currentTimeMillis()
                     cookies.values.filter { it.expiresAt > now && it.matches(url) }
                 }
-            }).build()
+            })
+            .apply { if (Demo.enabled) addInterceptor(Demo.interceptor) }     // demo edition: answered from the built-in dataset
+            .build()
     }
 
     fun init(ctx: Context) {

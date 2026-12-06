@@ -57,6 +57,10 @@ fun CctvScreen(nav: NativeNav) {
                     AndroidView(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.Black), factory = {
                         WebView(it).apply {
                             settings.javaScriptEnabled = false; settings.allowFileAccess = false; setBackgroundColor(android.graphics.Color.BLACK)
+                            webViewClient = object : android.webkit.WebViewClient() {
+                                override fun shouldInterceptRequest(v: WebView?, r: android.webkit.WebResourceRequest?) =
+                                    com.nexusgrid.workspace.data.Demo.intercept(r) ?: super.shouldInterceptRequest(v, r)
+                            }
                             loadDataWithBaseURL(Net.BASE + "/", "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>html,body{margin:0;background:#000;height:100%}" +
                                 "img{width:100%;height:100%;object-fit:contain}</style><img src='/app/svc/cctv/mjpeg/$ch?q=${if (hd) "main" else "sub"}&t=${System.currentTimeMillis()}'>", "text/html", "utf-8", null)
                         }

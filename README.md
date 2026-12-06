@@ -13,6 +13,11 @@ rooms, leave, visitors, joiners and leavers, IT operations).
 It is **modular**: switch on only what you use, and pick the product you have — authentik *or* Keycloak, OPNsense
 *or* FortiGate, Samba AD *or* Windows AD, and so on. The guided setup finds the apps already running on your network.
 
+## See it first — demo
+
+**[demo/](demo/)** holds a ready-to-install **Android demo app** (`NEXUS-GRID-Workspace-Demo.apk`) and a web demo:
+every screen, filled with a fictional company (*Aurora Trading Group*), no server and no internet needed.
+
 ## What you need
 
 | | |

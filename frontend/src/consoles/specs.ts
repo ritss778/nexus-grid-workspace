@@ -899,7 +899,7 @@ export const SPECS: Record<string, Spec> = {
           { label: "Switch on", route: "set_active", icon: "play", need: "full", when: it => !it.active && !it.protected, body: it => ({ id: it.id, active: true }) },
           { label: "Send recovery link", route: "recovery", icon: "key", need: "full", when: it => !it.protected, confirm: "yes", confirmName: it => it.username, body: it => ({ id: it.id }) },
           { label: "Sign out everywhere", route: "sign_out", icon: "out", need: "full", when: it => !it.protected, confirm: "yes", confirmName: it => it.username, body: it => ({ id: it.id }) },
-          { label: "Add to a group", route: "group_add", icon: "plus", need: "full", when: it => !it.protected, form: [{ key: "group", label: "Group name", required: true, placeholder: "Pharma_Users" }], body: (it, f) => ({ id: it.id, ...f }) },
+          { label: "Add to a group", route: "group_add", icon: "plus", need: "full", when: it => !it.protected, form: [{ key: "group", label: "Group name", required: true, placeholder: "Sales_Users" }], body: (it, f) => ({ id: it.id, ...f }) },
           { label: "Remove from a group", route: "group_remove", icon: "trash", need: "full", when: it => !it.protected, form: [{ key: "group", label: "Group name", required: true, init: it => (it?.groups || [])[0] }], body: (it, f) => ({ id: it.id, ...f }) }],
         empty: "No people found." },
       { key: "mfa_policy", label: "2FA policy", icon: "shield-check", route: "mfa", pick: d => d.settings || [], id: it => it.id, title: it => it.name, subtitle: it => it.note,
