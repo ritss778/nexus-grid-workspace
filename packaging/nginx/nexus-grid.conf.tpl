@@ -22,8 +22,10 @@ server {
     ssl_certificate     @CERT@;
     ssl_certificate_key @KEY@;
     ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-CHACHA20-POLY1305;
     ssl_prefer_server_ciphers off;
     ssl_session_cache shared:nx_tls:10m;
+    ssl_session_tickets off;
 
     client_max_body_size 64m;
     gzip on; gzip_proxied any; gzip_comp_level 5; gzip_min_length 512; gzip_vary on;
@@ -31,37 +33,42 @@ server {
 
     # security headers (repeated in locations that add their own, because nginx would drop them there)
     set $nx_csp "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' data: blob: wss: https:; frame-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https:; frame-ancestors 'self'; report-uri /app/api/csp-report";
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy same-origin always;
-    add_header X-Frame-Options SAMEORIGIN always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=()" always;
-    add_header Cross-Origin-Opener-Policy same-origin-allow-popups always;
+    include @SHARE@/packaging/nginx/sec-headers.conf;
     add_header Content-Security-Policy $nx_csp always;
-    add_header X-Powered-By-Owner "NEXUS-GRIDS" always;
 
     root @SHARE@/frontend/dist;
 
     # the single-page app: every page path answers with index.html (never cached, so updates show at once)
     location / {
         try_files $uri /index.html;
+        include @SHARE@/packaging/nginx/sec-headers.conf;
         add_header Cache-Control "no-cache" always;
-        add_header Strict-Transport-Security "max-age=31536000" always;
-        add_header X-Content-Type-Options nosniff always;
-        add_header Referrer-Policy same-origin always;
-        add_header X-Frame-Options SAMEORIGIN always;
         add_header Content-Security-Policy $nx_csp always;
     }
     # hashed build files: cache for a year
     location ^~ /app/assets/ {
         alias @SHARE@/frontend/dist/assets/;
-        expires 1y; add_header Cache-Control "public, immutable" always; access_log off;
+        expires 1y;
+        include @SHARE@/packaging/nginx/sec-headers.conf;
+        add_header Cache-Control "public, immutable" always;
+        access_log off;
         gzip_static on;
     }
-    location ^~ /app/icons/ { alias @SHARE@/frontend/dist/icons/; expires 7d; access_log off; }
-    location = /app/favicon.svg { alias @SHARE@/frontend/dist/favicon.svg; expires 1d; }
-    location = /app/app.webmanifest { alias @SHARE@/frontend/dist/app.webmanifest; default_type application/manifest+json; }
-    location = /app/gw.html { alias @SHARE@/frontend/dist/gw.html; add_header Cache-Control "no-cache" always; }
+    location ^~ /app/icons/ {
+        alias @SHARE@/frontend/dist/icons/;
+        expires 7d;
+        include @SHARE@/packaging/nginx/sec-headers.conf;
+        add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" always;
+        access_log off;
+    }
+    location = /app/favicon.svg { alias @SHARE@/frontend/dist/favicon.svg; expires 1d; include @SHARE@/packaging/nginx/sec-headers.conf; }
+    location = /app/app.webmanifest { alias @SHARE@/frontend/dist/app.webmanifest; default_type application/manifest+json; include @SHARE@/packaging/nginx/sec-headers.conf; }
+    location = /app/gw.html {
+        alias @SHARE@/frontend/dist/gw.html;
+        include @SHARE@/packaging/nginx/sec-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; worker-src blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" always;
+    }
     location = /app { return 301 /; }
 
     # sign-in, password and console unlock: 10 a minute per address
