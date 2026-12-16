@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 import { animate, motion } from "motion/react";
 
 export const reducedMotion = () =>
-  (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) || document.documentElement.dataset.effects === "light";
+  (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) || document.documentElement.dataset.effects === "light" || document.documentElement.dataset.perf === "lite";
 
 export function CountUp({ value, decimals = 0, suffix = "" }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null), last = useRef<number | null>(null);

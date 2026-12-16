@@ -434,7 +434,7 @@ export default function Explorer({ onDevice, active = true, initPlace, initPath,
       {netDlg && <Modal title={netDlg.add ? "Add a network location" : netDlg.label} onClose={() => setNetDlg(null)} width={560}
         footer={netDlg.add ? <><button className="btn" onClick={() => setNetDlg(null)}>Cancel</button><button className="btn primary" disabled={!netDlg.label.trim() || !netDlg.addr.trim()} onClick={() => { setNets(x => [...x, { label: netDlg.label.trim(), addr: netDlg.addr.trim() }]); setNetDlg(null); }}>Add</button></> : <button className="btn" onClick={() => setNetDlg(null)}>Close</button>}>
         {netDlg.add ? <div style={{ display: "grid", gap: 12 }}>
-          <div className="field"><label>Name</label><input className="input" autoFocus placeholder="e.g. Steel shared drive" value={netDlg.label} onChange={e => setNetDlg({ ...netDlg, label: e.target.value })} /></div>
+          <div className="field"><label>Name</label><input className="input" autoFocus placeholder="e.g. Finance shared drive" value={netDlg.label} onChange={e => setNetDlg({ ...netDlg, label: e.target.value })} /></div>
           <div className="field"><label>Address</label><input className="input mono" placeholder="\\192.168.1.10\Share  ·  smb://server/share  ·  https://…" value={netDlg.addr} onChange={e => setNetDlg({ ...netDlg, addr: e.target.value })} /></div>
           <small className="faint">Saved in this browser. Web addresses open directly; network shares show how to connect from each kind of computer.</small></div>
           : <NetHelp addr={netDlg.addr} smb={netDlg.smb} onCopy={t => navigator.clipboard?.writeText(t).then(() => toast("Copied")).catch(() => toast("Copy failed"))} />}
@@ -523,7 +523,7 @@ function NetHelp({ addr, smb, onCopy }: { addr: string; smb?: string; onCopy: (t
   const unc = web ? "" : addr.startsWith("smb://") ? "\\\\" + addr.slice(6).replace(/\//g, "\\") : addr;
   const smbUrl = web ? "" : smb || (addr.startsWith("smb://") ? addr : "smb://" + addr.replace(/^\\\\/, "").replace(/\\/g, "/"));
   const [os, setOs] = useState(() => (/Mac/.test(navigator.platform) ? "mac" : /Android/.test(navigator.userAgent) ? "android" : /Linux/.test(navigator.platform) ? "linux" : "windows"));
-  if (web) return <div style={{ display: "grid", gap: 10 }}><pre className="code">{addr}</pre><div className="row-flex"><a className="btn sm primary" href={addr} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open</a><button className="btn sm" onClick={() => onCopy(addr)}><Icon name="copy" size={14} />Copy</button></div></div>;
+  if (web) return <div style={{ display: "grid", gap: 10 }}><pre className="code">{addr}</pre><div className="row-flex"><a className="btn sm primary" href={addr} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Open</a><button className="btn sm" onClick={() => onCopy(addr)}><Icon name="copy" size={14} />Copy</button></div></div>;
   const steps: Record<string, [string, string[]]> = {
     windows: [unc, ["Press Win+E (File Explorer).", "Paste the address into the address bar and press Enter — or right-click This PC → Map network drive… and paste it as the folder.", "Sign in with your company user name and password if asked (CORP\\username)."]],
     mac: [smbUrl, ["In Finder press Cmd+K (Go → Connect to Server).", "Paste the address and press Connect.", "Choose Registered User and sign in with your company user name and password."]],

@@ -46,91 +46,131 @@ const SKIP_ESTATE_TABS = new Set([
   "howto", "files", "remote-desktops", "help", "vault",
 ]);
 
-export function breadcrumbFor(path: string, search: string, tabs: Tab[]): string[] {
+export function breadcrumbFor(path: string, search: string, tabs: Tab[], sections?: NavSection[]): string[] {
   const clean = path.replace(/^\/+/, "");
   if (!clean) return ["Home"];
   const [a, b] = clean.split("/");
+  const MAP: Record<string, string> = {
+    control: "Consoles",
+    executive: "Executive",
+    compliance: "Compliance",
+    tickets: "Tickets",
+    tasks: "Boards",
+    erp: "Remote desktops",
+    notes: "Notes",
+    today: "Today",
+    inbox: "Inbox",
+    appcenter: "App centre",
+    explorer: "Files",
+    documents: "Documents",
+    doc: "Office editor",
+    translate: "Translate",
+    downloads: "Downloads",
+    people: "Directory",
+    bookings: "Rooms & cars",
+    leave: "Leave",
+    requests: "Requests",
+    "my-hr": "My HR",
+    attendance: "Attendance",
+    team: "My team",
+    hr: "HR desk",
+    stores: "Stores & inventory",
+    expiry: "Expiry register",
+    training: "Training",
+    meetings: "Meetings & actions",
+    fleet: "Fleet & drivers",
+    shift: "Shift handover",
+    visitors: "Visitors",
+    calendar: "Calendar",
+    sites: "Sites & plants",
+    announcements: "Announcements",
+    birthdays: "Birthdays",
+    kudos: "Shout-outs",
+    polls: "Polls",
+    suggestions: "Suggestions",
+    links: "Links",
+    onboarding: "Joiners",
+    offboarding: "Leavers",
+    "asset-confirm": "Equipment forms",
+    billing: "Phone bills",
+    "my-assets": "My equipment",
+    push: "Phone alerts",
+    ask: "Ask NEXUS-GRID AI",
+    docs: "Wiki",
+    guides: "How-to guides",
+    policies: "Policies",
+    status: "Service status",
+    alerts: "Alerts",
+    cctv: "CCTV",
+    infrastructure: "Map",
+    estate3d: "Estate 3D",
+    infra3d: "3D stack",
+    "data-explorer": "Data explorer",
+    devices: "Devices",
+    reliability: "Backups & safety",
+    incidents: "Incidents",
+    logs: "Logs",
+    capacity: "Capacity",
+    speed: "Internet speed",
+    taskmanager: "Task manager",
+    maintenance: "Maintenance",
+    runbooks: "Runbooks",
+    checklist: "Checklist",
+    report: "Estate report",
+    toolbox: "Toolbox",
+    automations: "Automations",
+    gateway: "API gateway",
+    sso: "Single sign-on",
+    ecosystem: "Ecosystem",
+    manage: "Manage",
+    admin: "Manage",
+    android: "Apps on this phone",
+  };
+  const SUB: Record<string, string> = {
+    users: "People & access",
+    layouts: "Department designs",
+    rules: "Permissions",
+    access: "Access groups",
+    launcher: "Android launcher",
+    workflows: "Workflows",
+    system: "Sessions & audit",
+  };
+  if (a === "consoles") {
+    const s = SPECS[b || ""];
+    const vKey = new URLSearchParams(search).get("v");
+    const vLabel = vKey ? s?.views.find(v => v.key === vKey)?.label : undefined;
+    const base = sections?.some(sec => sec.id === "it") ? ["IT", "Consoles"] : ["Consoles"];
+    return vLabel ? [...base, s?.title || b, vLabel] : [...base, s?.title || b];
+  }
+  if (sections?.length) {
+    const hit = familyFor(sections, path, search);
+    if (hit) {
+      const sec = sections.find(s => s.items.some(i => i.id === hit.fam.id));
+      const kid = hit.fam.kids?.find(k => k.to === hit.cur);
+      if (sec) {
+        if (kid) {
+          const trail = kid.label === hit.fam.label ? [sec.title, kid.label] : [sec.title, hit.fam.label, kid.label];
+          if (b && (a === "people" || a === "devices" || a === "requests")) return [...trail, b];
+          return trail;
+        }
+        const sub = b ? (a === "manage" ? SUB[b] || (b[0].toUpperCase() + b.slice(1)) : b) : "";
+        return sub ? [sec.title, hit.fam.label, sub] : [sec.title, hit.fam.label];
+      }
+    }
+    for (const sec of sections) {
+      const direct = sec.items.find(i => !i.kids?.length && (i.to.split("?")[0] === path || (b && i.to === `/${a}`)));
+      if (direct) {
+        if (b && a === "manage") return [sec.title, direct.label, SUB[b] || (b[0].toUpperCase() + b.slice(1))];
+        if (b) return [sec.title, direct.label, b];
+        return [sec.title, direct.label];
+      }
+    }
+  }
   if (a === "t") {
     const t = tabs.find(x => x.key === b);
     const g = new URLSearchParams(search).get("g");
     return g ? [t?.label || b, g] : ["Department", t?.label || b];
   }
-  if (a === "consoles") {
-    const s = SPECS[b || ""];
-    const vKey = new URLSearchParams(search).get("v");
-    const vLabel = vKey ? s?.views.find(v => v.key === vKey)?.label : undefined;
-    return vLabel ? ["Control Center", s?.title || b, vLabel] : ["Control Center", s?.title || b];
-  }
-  const MAP: Record<string, string> = {
-    control: "Control Center",
-    executive: "Executive Overview",
-    compliance: "Compliance & Audit",
-    tickets: "Tickets",
-    tasks: "Tasks & Boards",
-    erp: "Remote Desktops",
-    notes: "Notes & Focus",
-    today: "Today",
-    inbox: "Inbox",
-    appcenter: "App Centre",
-    explorer: "My Files",
-    documents: "Office Suite",
-    doc: "Office Editor",
-    translate: "Translate",
-    downloads: "Downloads",
-    people: "People Directory",
-    bookings: "Room Booking",
-    leave: "Leave Planner",
-    visitors: "Visitors",
-    calendar: "Company Calendar",
-    sites: "Sites & Plants",
-    announcements: "Announcements",
-    birthdays: "Birthdays",
-    kudos: "Shout-outs",
-    polls: "Polls",
-    suggestions: "Suggestion Box",
-    links: "Company Links",
-    onboarding: "Onboarding",
-    offboarding: "Leaving",
-    "asset-confirm": "Asset Confirmation",
-    billing: "Mobile Billing",
-    "my-assets": "My Equipment",
-    push: "Phone Alerts",
-    ask: "Ask AI Assistant",
-    docs: "Wiki",
-    guides: "How-To Guides",
-    policies: "Policies",
-    status: "Service Status",
-    alerts: "Alerts Center",
-    cctv: "CCTV Live",
-    infrastructure: "Infrastructure Map",
-    estate3d: "Estate 3D",
-    infra3d: "Infrastructure 3D",
-    "data-explorer": "Data Explorer",
-    devices: "Devices 360",
-    reliability: "Reliability & Backups",
-    incidents: "Incidents",
-    logs: "Logs",
-    capacity: "Capacity Planner",
-    speed: "Internet Speed",
-    taskmanager: "Task Manager",
-    maintenance: "Maintenance",
-    runbooks: "Runbooks",
-    checklist: "IT Checklist",
-    report: "Estate Report",
-    toolbox: "IT Toolbox",
-    automations: "Automations",
-    gateway: "API Gateway",
-    sso: "Single Sign-On",
-    ecosystem: "Ecosystem",
-    manage: "Manage",
-    admin: "Manage",
-  };
-  const SUB: Record<string, string> = {
-    users: "People & Access",
-    layouts: "Department Designs",
-    rules: "Permissions",
-    system: "Sessions & Audit",
-  };
   const tail = b ? [SUB[b] || (b[0].toUpperCase() + b.slice(1))] : [];
   return [MAP[a] || a, ...tail];
 }
@@ -147,10 +187,10 @@ export function buildNavigation(opts: {
   const consolesCount = Object.keys(me.consoles).filter(k => SPECS[k]).length;
   const staff = can("feature:estate") || consolesCount > 0;
   const isHr = Boolean((me.user as unknown as { hr?: boolean }).hr);
+  const isWfAdmin = Boolean(me.user.superadmin || can("feature:workflows_admin", "full"));
 
-  // ── Information architecture (Impeccable "distill" + "clarify"): five plain groups, one entry per job; related pages are a FAMILY —
-  // one sidebar entry, its pages as tabs at the top of each page (components/FamilyTabs) and in the NEXUS-GRID app. Nothing was removed:
-  // every page keeps its address, permissions decide what is listed, and a family with one visible page is a plain link.
+  // Single source of truth for navigation: related pages form a family (one sidebar entry, its pages as tabs at the top).
+  // Every permission/role condition from before is preserved; empty families and sections are omitted automatically.
   const fam = (id: string, label: string, icon: string, tip: string, kids: NavEntry[], match?: string[]): NavEntry[] => {
     const k = kids.filter(Boolean);
     if (!k.length) return [];
@@ -168,99 +208,125 @@ export function buildNavigation(opts: {
     ...(inLauncher() ? [{ to: "/android", label: "Apps on this phone", icon: "smartphone", tip: "Apps on this phone or tablet" }] : []),
   ];
 
-  const sections: NavSection[] = [];
+  const rawSections: NavSection[] = [];
 
-  sections.push({ id: "work", title: "Work", items: [
-    ...fam("f-tickets", "Tickets & boards", "ticket", "Support tickets, tasks people send you, and project boards", [
+  rawSections.push({ id: "my-work", title: "My work", items: [
+    ...fam("f-requests", "Requests", "clipboard-check", "Submit requests and approve what is waiting for you", [
+      { to: "/requests", label: "Requests", icon: "clipboard-check", tip: "Submit requests and approve what is waiting for you" },
+      ...when(isWfAdmin, { to: "/manage/workflows", label: "Workflow designer", icon: "sliders", tip: "Request forms, approval chains and webhooks" }),
+    ], isWfAdmin ? ["/requests/"] : undefined),
+    ...fam("f-tasks", "Tasks", "tasks", "Support tickets, project boards and personal notes", [
       ...when(hasTab("tickets"), { to: "/tickets", label: "Tickets", icon: "ticket", tip: "IT and company support tickets, and tasks" }),
       { to: "/tasks", label: "Boards", icon: "tasks", tip: "Project boards and lists" },
+      { to: "/meetings", label: "Meetings & actions", icon: "clipboard-list", tip: "Minutes, decisions and the actions you owe" },
+      { to: "/notes", label: "Notes", icon: "pencil", tip: "Private notes, checklists and the focus timer" },
     ]),
-    { to: "/notes", label: "Notes", icon: "pencil", tip: "Private notes, checklists and the focus timer" },
-    ...fam("f-calendar", "Calendar & rooms", "calendar", "Company calendar, room and car booking, leave and visitors", [
+    ...fam("f-calendar", "Calendar", "calendar", "Company calendar, rooms, pool cars and visitors", [
       { to: "/calendar", label: "Calendar", icon: "calendar", tip: "Holidays, milestones and deadlines" },
       { to: "/bookings", label: "Rooms & cars", icon: "calendar", tip: "Meeting rooms, projector and pool vehicles" },
-      { to: "/leave", label: "Leave", icon: "clock", tip: "Request leave and see who is away" },
       { to: "/visitors", label: "Visitors", icon: "user-plus", tip: "Reception log and expected guests" },
     ]),
-    ...fam("f-files", "Files & documents", "folder", "Your files, Office documents and published downloads", [
+    ...fam("f-files", "Files", "folder", "Your files, Office documents, downloads, passwords and remote desktops", [
       ...when(can("tab:files"), { to: "/explorer", label: "Files", icon: "folder", tip: "NAS folders and this device" }),
       { to: "/documents", label: "Documents", icon: "file-text", tip: "Create and edit Word, Excel and PowerPoint files" },
       ...when(can("feature:downloads_page"), { to: "/downloads", label: "Downloads", icon: "download", tip: "Published software, forms and installers" }),
+      ...when(hasTab("vault"), { to: "/t/vault", label: "Passwords", icon: "shield", tip: "Shared company passwords (Password manager)" }),
+      ...when(can("feature:erp_web"), { to: "/erp", label: "Remote desktops", icon: "monitor", tip: "ERP sessions in the browser or as .rdp" }),
     ]),
-    ...when(hasTab("vault"), { to: "/t/vault", label: "Passwords", icon: "shield", tip: "Shared company passwords (Vault)" }),
-    ...when(can("feature:erp_web"), { to: "/erp", label: "Remote desktops", icon: "monitor", tip: "ERP sessions in the browser or as .rdp" }),
   ] });
 
-  sections.push({ id: "company", title: "Company", items: [
-    ...fam("f-people", "People", "users", "Who is who, birthdays and shout-outs", [
+  rawSections.push({ id: "people-hr", title: "People & HR", items: [
+    ...fam("f-me", "Me", "user", "Your HR record, attendance, leave, equipment and phone alerts", [
+      { to: "/my-hr", label: "My HR", icon: "user", tip: "Your profile, attendance, leave, payslips and HR documents" },
+      { to: "/attendance", label: "Attendance", icon: "clock", tip: "Your daily check-ins, hours and attendance log" },
+      { to: "/leave", label: "Leave", icon: "calendar-clock", tip: "Request leave and see who is away" },
+      { to: "/training", label: "My training", icon: "book-open", tip: "Courses you must take, certificates and renewals" },
+      { to: "/my-assets", label: "My equipment", icon: "laptop", tip: "Review and confirm the IT equipment you hold" },
+      ...when(!can("feature:billing") && hasLine, { to: "/billing", label: "My phone bill", icon: "phone", tip: "Your SIM usage and bills" }),
+      { to: "/push", label: "Phone alerts", icon: "send", tip: "Alerts to the ntfy app on your phone" },
+    ]),
+    ...fam("f-team", "My team", "users", "Team attendance, leave schedule, HR desk and people lifecycle", [
+      { to: "/team", label: "My team", icon: "users", tip: "Your team's attendance, leave calendar and birthdays" },
+      { to: "/attendance?tab=sheet", label: "Team attendance", icon: "clipboard-list", tip: "Monthly attendance sheet for your team" },
+      ...when(isHr || can("feature:leave_admin", "full") || me.user.role === "viewer", { to: "/hr", label: "HR desk", icon: "badge", tip: "HR analytics, people records and monthly payslips" }),
+      ...when(isHr || can("feature:training_admin", "full"), { to: "/training?tab=admin", label: "Training admin", icon: "book-open", tip: "Courses, assignments, verification and compliance matrix" }),
+      { to: "/expiry", label: "Expiry register", icon: "calendar-clock", tip: "Passports, visas, licences, contracts and renewal reminders" },
+      ...when(isHr, { to: "/onboarding", label: "Joiners", icon: "user-plus", tip: "New joiner setup and account requests" }),
+      ...when(isHr, { to: "/offboarding", label: "Leavers", icon: "leave", tip: "Leaving checklists and access removal" }),
+      ...when(can("feature:asset_confirm"), { to: "/asset-confirm", label: "Equipment forms", icon: "check", tip: "Send and audit staff equipment forms" }),
+    ]),
+    ...fam("f-people", "Directory", "users", "Who is who, birthdays and shout-outs", [
       ...when(consolesCount > 0, { to: "/people", label: "Directory", icon: "users", tip: "Everyone, with their account, devices, SIMs and equipment" }),
       { to: "/birthdays", label: "Birthdays", icon: "cake", tip: "Colleagues celebrating this month" },
       { to: "/kudos", label: "Shout-outs", icon: "star", tip: "Thank and recognise colleagues" },
     ], ["/people/"]),
-    ...fam("f-news", "News & feedback", "bell", "Announcements, polls and the suggestion box", [
+  ] });
+
+  rawSections.push({ id: "operations", title: "Operations", items: [
+    ...fam("f-plant", "Plant floor", "factory", "Shift handover, stores & inventory, and sites & plants", [
+      { to: "/shift", label: "Shift handover", icon: "clipboard-list", tip: "Shift handover logs, safety and production numbers" },
+      { to: "/stores", label: "Stores & inventory", icon: "package", tip: "Stock catalogue, movements, counts and reorder" },
+      { to: "/sites", label: "Sites & plants", icon: "globe", tip: "Head office, plants and branches: local time, weather, devices" },
+    ]),
+    { to: "/fleet", label: "Fleet & drivers", icon: "car", tip: "Trips, vehicles, fuel, checks and defects" },
+    ...when(can("feature:billing"), { to: "/billing", label: "Phone bills", icon: "phone", tip: "e& and du SIM bills and analytics" }),
+  ] });
+
+  rawSections.push({ id: "co", title: "Company", items: [
+    ...fam("f-news", "News", "bell", "Announcements, polls and the suggestion box", [
       { to: "/announcements", label: "Announcements", icon: "bell", tip: "Company notices and urgent bulletins" },
       { to: "/polls", label: "Polls", icon: "chart", tip: "Anonymous votes and surveys" },
       { to: "/suggestions", label: "Suggestions", icon: "message", tip: "Ideas and feedback for management" },
     ]),
-    { to: "/sites", label: "Sites", icon: "globe", tip: "Your offices and sites: local time, weather and health" },
-    ...fam("f-hr", "HR & equipment", "user-plus", "Joiners, leavers, equipment forms and phone bills", [
-      ...(isHr ? [
-        { to: "/onboarding", label: "Joiners", icon: "user-plus", tip: "New joiner setup and account requests" },
-        { to: "/offboarding", label: "Leavers", icon: "leave", tip: "Leaving checklists and access removal" },
-      ] : []),
-      ...when(can("feature:asset_confirm"), { to: "/asset-confirm", label: "Equipment forms", icon: "check", tip: "Send and audit staff equipment forms" }),
-      ...when(can("feature:billing"), { to: "/billing", label: "Phone bills", icon: "phone", tip: "e& and du SIM bills and analytics" }),
-    ]),
-  ] });
-
-  sections.push({ id: "knowledge", title: "Knowledge", items: [
-    { to: "/ask", label: "Ask NEXUS-GRID AI", icon: "sparkles", tip: "The company's private AI assistant" },
-    ...fam("f-wiki", "Wiki & guides", "book-open", "Knowledge base, how-to guides, policies and useful links", [
+    ...fam("f-knowledge", "Knowledge", "book-open", "Ask NEXUS-GRID AI, wiki, how-to guides, policies and useful links", [
+      { to: "/ask", label: "Ask NEXUS-GRID AI", icon: "sparkles", tip: "The organisation's private AI assistant" },
       { to: "/docs", label: "Wiki", icon: "book-open", tip: "Company and IT knowledge base" },
       { to: "/guides", label: "How-to guides", icon: "book-open", tip: "Step-by-step manuals" },
       { to: "/policies", label: "Policies", icon: "shield", tip: "Company policies and acknowledgements" },
       { to: "/links", label: "Links", icon: "link", tip: "Essential internal and external sites" },
     ]),
-    ...fam("f-tools", "Tools", "wrench", "Charts on your data, translation, file and PDF tools", [
+    ...fam("f-tools", "Tools", "wrench", "Charts on your data, translation, file and PDF tools, and service status", [
       { to: "/data-explorer", label: "Data explorer", icon: "chart", tip: "Drag-and-drop charts on dashboard data or your own file" },
       { to: "/translate", label: "Translate", icon: "message", tip: "Private translator" },
       { to: "/convert/", label: "File converter", icon: "refresh", ext: true, tip: "Convert documents, audio, video and images" },
       { to: "https://pdf.example.com/", label: "PDF tools", icon: "file-text", ext: true, tip: "Merge, split, sign and compress PDFs" },
+      { to: "/status", label: "Service status", icon: "activity", tip: "Is everything up? Live service status" },
     ]),
-    { to: "/status", label: "Service status", icon: "activity", tip: "Is everything up? Live service status" },
   ] });
 
   if (staff) {
     const estateTabs = tabs.filter(t => !SKIP_ESTATE_TABS.has(t.key) && t.groups.length > 0);
     const conGroups = CONSOLE_GROUPS.filter(([g]) => Object.keys(me.consoles).some(k => SPECS[k]?.group === g));
-    sections.push({ id: "ops", title: "IT operations", items: [
-      ...fam("f-overview", "Overview", "gauge", "Estate SLA, the printable report and the service map", [
+    rawSections.push({ id: "it", title: "IT", items: [
+      ...fam("f-overview", "Overview", "gauge", "Estate SLA, printable report and service ecosystem", [
         { to: "/executive", label: "Executive", icon: "gauge", tip: "SLA, site health and risk" },
         { to: "/report", label: "Estate report", icon: "file-text", tip: "Printable infrastructure summary" },
         { to: "/ecosystem", label: "Ecosystem", icon: "grid", tip: "How all 40+ services fit together" },
       ]),
-      ...fam("f-alerts", "Alerts & incidents", "bell", "Live alerts, the incident timeline and maintenance windows", [
+      ...fam("f-monitoring", "Monitoring", "bell", "Live alerts, incidents, maintenance, capacity, internet speed and logs", [
         ...when(can("feature:alerts"), { to: "/alerts", label: "Alerts", icon: "bell", tip: "Active monitoring alerts" }),
         { to: "/incidents", label: "Incidents", icon: "danger", tip: "Downtime and recovery timeline" },
         { to: "/maintenance", label: "Maintenance", icon: "wrench", tip: "Planned windows that silence alerts" },
+        { to: "/capacity", label: "Capacity", icon: "trend-up", tip: "Disk growth and exhaustion forecasts" },
+        { to: "/speed", label: "Internet speed", icon: "zap", tip: "WAN and LAN benchmarks" },
+        { to: "/logs", label: "Logs", icon: "file-text", tip: "Search system and app logs" },
       ]),
-      ...fam("f-infra", "Infrastructure", "network", "Maps, 3D views, capacity, speed and live servers", [
+      ...fam("f-maps", "Maps", "network", "Infrastructure topology and 3D views", [
         { to: "/infrastructure", label: "Map", icon: "network", tip: "Topology and by-purpose map" },
         { to: "/infra3d", label: "3D stack", icon: "layers", tip: "The estate as an exploded 3D stack" },
         { to: "/estate3d", label: "Estate 3D", icon: "globe", tip: "Interactive 3D scenes" },
-        { to: "/capacity", label: "Capacity", icon: "trend-up", tip: "Disk growth and exhaustion forecasts" },
-        { to: "/speed", label: "Internet speed", icon: "zap", tip: "WAN and LAN benchmarks" },
-        ...when(can("tab:taskmgr"), { to: "/taskmanager", label: "Task manager", icon: "activity", tip: "Live sessions, processes and services" }),
       ]),
-      { to: "/devices", label: "Devices", icon: "laptop", tip: "Every computer, phone and tablet: Fleet, MeshCentral, Headwind and Snipe-IT" },
-      ...fam("f-security", "Security", "shield-check", "Cameras, compliance and single sign-on", [
+      ...fam("f-devices", "Devices", "laptop", "Devices, CCTV cameras and live task manager", [
+        { to: "/devices", label: "Devices", icon: "laptop", tip: "Every computer, phone and tablet: Fleet, MeshCentral, Headwind and Snipe-IT" },
         ...when(can("feature:cctv"), { to: "/cctv", label: "CCTV", icon: "camera", tip: "Live cameras and motion events" }),
+        ...when(can("tab:taskmgr"), { to: "/taskmanager", label: "Task manager", icon: "activity", tip: "Live sessions, processes and services" }),
+      ], ["/devices/"]),
+      ...fam("f-security", "Security", "shield-check", "Compliance, single sign-on and backups & safety", [
         { to: "/compliance", label: "Compliance", icon: "shield-check", tip: "Certificate expiry and audit log" },
         { to: "/sso", label: "Single sign-on", icon: "key", tip: "Sign-in service health" },
-      ]),
-      ...fam("f-reliability", "Reliability", "shield-check", "Backups, logs, daily checks, runbooks and IT tools", [
         { to: "/reliability", label: "Backups & safety", icon: "shield-check", tip: "SQL, NAS and OneDrive backups and the safety score" },
-        { to: "/logs", label: "Logs", icon: "file-text", tip: "Search system and app logs" },
+      ]),
+      ...fam("f-runbooks", "Runbooks", "book-open", "Daily IT checks, runbooks and IT toolbox", [
         { to: "/checklist", label: "Checklist", icon: "check", tip: "Daily, weekly and monthly IT checks" },
         { to: "/runbooks", label: "Runbooks", icon: "book-open", tip: "Standard operating procedures" },
         { to: "/toolbox", label: "Toolbox", icon: "sliders", tip: "Ping, port scan, DNS lookup and subnet calculator" },
@@ -275,8 +341,8 @@ export function buildNavigation(opts: {
     ] });
 
     if (admin || designer) {
-      sections.push({ id: "admin", title: "Admin", items: [
-        ...fam("f-admin", "Dashboard admin", "settings", "Who can do what, department designs, the Android launcher and the audit log", [
+      rawSections.push({ id: "admin", title: "Admin", items: [
+        ...fam("f-admin", "Manage", "settings", "Who can do what, department designs, the Android launcher and the audit log", [
           ...(admin ? [
             { to: "/manage/users", label: "People & access", icon: "users", tip: "AD users, groups and what they can open" },
             { to: "/manage/rules", label: "Permissions", icon: "lock", tip: "Grant or restrict consoles, pages and features" },
@@ -285,6 +351,7 @@ export function buildNavigation(opts: {
           ...when(designer, { to: "/manage/layouts", label: "Department designs", icon: "layout-grid", tip: "Tabs, panels and colours per department" }),
           ...(admin ? [
             { to: "/manage/launcher", label: "Android launcher", icon: "smartphone", tip: "Quick settings and kiosk control per device" },
+            { to: "/manage/workflows", label: "Workflows", icon: "clipboard-check", tip: "Request forms, approval chains and webhooks" },
             { to: "/manage/system", label: "Sessions & audit", icon: "settings", tip: "Active sessions, break-glass switches and the audit log" },
           ] : []),
           ...(me.user.superadmin ? [
@@ -296,49 +363,71 @@ export function buildNavigation(opts: {
     }
   }
 
-  // personal pages live in the profile menu; they stay searchable and in the launcher
+  const sections = rawSections.filter(s => s.items.length > 0);
+
+  // My profile lives in the bottom user menu; keep personal items available for NextChrome and search/launcher without duplicating sidebar entries
+  const profileEntry: NavEntry = { to: `/people/${me.user.username}`, label: "My profile", icon: "user", tip: "Your account, devices, equipment and tickets" };
   const personal: NavEntry[] = [
-    { to: `/people/${me.user.username}`, label: "My profile", icon: "user", tip: "Your account, devices, equipment and tickets" },
+    profileEntry,
     { to: "/my-assets", label: "My equipment", icon: "laptop", tip: "Review and confirm the IT equipment you hold" },
     ...when(!can("feature:billing") && hasLine, { to: "/billing", label: "My phone bill", icon: "phone", tip: "Your SIM usage and bills" }),
     { to: "/push", label: "Phone alerts", icon: "send", tip: "Alerts to the ntfy app on your phone" },
   ];
 
+  const createItems: { to: string; icon: string; label: string }[] = [
+    ...(can("tab:tickets") ? [{ to: "/tickets?new=ticket", icon: "ticket", label: "Ticket" }] : []),
+    { to: "/tasks", icon: "tasks", label: "Task or card" },
+    { to: "/bookings", icon: "calendar", label: "Room booking" },
+    { to: "/leave", icon: "clock", label: "Leave request" },
+    { to: "/notes", icon: "pencil", label: "Note" },
+    { to: "/visitors", icon: "user-plus", label: "Expected visitor" },
+    { to: "/documents?new=word", icon: "file-text", label: "Office document" },
+  ];
+
   // Deduplicate & build flat catalog for Search Palette, App Launcher & App Centre
-  const seenRoutes = new Set<string>();
+  const seenLauncherRoutes = new Set<string>();
   const launcherItems: { id?: string; sep?: string; label?: string; icon?: string; c?: string; tip?: string }[] = [];
 
   const flat = (xs: NavEntry[]) => xs.flatMap(x => (x.kids?.length ? x.kids : [x]));
-  for (const s of [...sections, { id: "me", title: "Me", items: personal }]) {
-    if (s.id === "control") continue; // Consoles are passed separately to Launcher
-    launcherItems.push({ sep: s.title });
-    for (const it of flat(s.items)) {
-      if (seenRoutes.has(it.to)) continue;
-      seenRoutes.add(it.to);
-      launcherItems.push({
+  const catalogSections = [{ id: "pinned", title: "Pinned", items: pinned }, ...sections];
+  for (const s of catalogSections) {
+    const entries = s.id === "people-hr" ? [...flat(s.items), profileEntry] : flat(s.items);
+    const chunk: { id: string; label: string; icon: string; tip?: string; cat: string }[] = [];
+    for (const it of entries) {
+      if (seenLauncherRoutes.has(it.to)) continue;
+      seenLauncherRoutes.add(it.to);
+      chunk.push({
         id: it.ext ? `ext:${it.to}` : it.to,
         label: it.label,
         icon: it.icon,
         tip: it.tip,
         cat: s.title,
-      } as never);
+      });
+    }
+    if (chunk.length) {
+      launcherItems.push({ sep: s.title });
+      for (const c of chunk) launcherItems.push(c as never);
     }
   }
 
+  const seenSearchRoutes = new Set<string>();
+  const seenSearchKeys = new Set<string>();
   const searchEntries: SearchEntry[] = [];
-  const pushSearch = (e: SearchEntry) => {
-    if (!seenRoutes.has(e.to + "|" + e.label)) {
-      seenRoutes.add(e.to + "|" + e.label);
-      searchEntries.push(e);
-    }
+  const pushSearch = (e: SearchEntry, uniqueRoute = false) => {
+    if (uniqueRoute && seenSearchRoutes.has(e.to)) return;
+    const key = e.to + "|" + e.label;
+    if (seenSearchKeys.has(key)) return;
+    seenSearchRoutes.add(e.to);
+    seenSearchKeys.add(key);
+    searchEntries.push(e);
   };
 
   for (const p of pinned) {
-    pushSearch({ label: p.label, hint: p.tip || "Pinned", icon: p.icon, to: p.to, cat: "Pinned", kind: "Page" });
+    pushSearch({ label: p.label, hint: p.tip || "Pinned", icon: p.icon, to: p.to, cat: "Pinned", kind: "Page" }, true);
   }
-  for (const sec of [...sections, { id: "me", title: "Me", items: personal }]) {
-    if (sec.id === "control") continue;
-    for (const it of flat(sec.items)) {
+  for (const sec of sections) {
+    const entries = sec.id === "people-hr" ? [...flat(sec.items), profileEntry] : flat(sec.items);
+    for (const it of entries) {
       pushSearch({
         label: it.label,
         hint: `${sec.title}${it.tip ? ` · ${it.tip}` : ""}`,
@@ -347,15 +436,15 @@ export function buildNavigation(opts: {
         external: it.ext,
         cat: sec.title,
         kind: it.ext ? "Window" : "Page",
-      });
+      }, true);
     }
   }
   for (const [k, c] of Object.entries(me.consoles)) {
     const sp = SPECS[k];
     if (!sp) continue;
-    pushSearch({ label: sp.title, hint: `Console · ${sp.sub}`, icon: sp.icon, to: `/consoles/${k}`, color: sp.color, cat: "Control Center", kind: "Console" });
+    pushSearch({ label: sp.title, hint: `Console · ${sp.sub}`, icon: sp.icon, to: `/consoles/${k}`, color: sp.color, cat: "IT", kind: "Console" });
     for (const v of sp.views) {
-      pushSearch({ label: `${sp.title} › ${v.label}`, hint: "Console view", icon: v.icon || sp.icon, to: `/consoles/${k}?v=${v.key}`, color: sp.color, cat: "Control Center", kind: "Console" });
+      pushSearch({ label: `${sp.title} › ${v.label}`, hint: "Console view", icon: v.icon || sp.icon, to: `/consoles/${k}?v=${v.key}`, color: sp.color, cat: "IT", kind: "Console" });
       if (c.level !== "read") {
         for (const a of v.toolbar || []) {
           pushSearch({
@@ -396,17 +485,33 @@ export function buildNavigation(opts: {
   pushSearch({ label: "Take the dashboard tour", hint: "One-minute guided tour of Home and the menus", icon: "sparkles", to: "/?tour=home", cat: "Help", kind: "Page" });
   pushSearch({ label: "Data Explorer tour", hint: "How to build a chart in three steps", icon: "sparkles", to: "/data-explorer?tour=explorer", cat: "Help", kind: "Page" });
 
-  return { pinned, sections, searchEntries, launcherItems, personal };
+  return { pinned, sections, searchEntries, launcherItems, personal, createItems };
 }
 
 
 /** The family the current page belongs to (for the tabs at the top of a page), and which of its pages is open. */
 export function familyFor(sections: NavSection[], path: string, search: string): { fam: NavEntry; cur: string } | null {
   const sp = new URLSearchParams(search);
+  const matchKid = (k: NavEntry, requireQuery: boolean): boolean => {
+    const [kp, kq] = k.to.split("?");
+    if (kp !== path) return false;
+    if (requireQuery) {
+      if (!kq) return false;
+      const want = new URLSearchParams(kq);
+      return [...want].every(([a, b]) => sp.get(a) === b);
+    }
+    if (kq) return false;
+    return !(path === "/control" && sp.get("cat"));
+  };
+  for (const requireQuery of [true, false]) {
+    for (const sec of sections) for (const f of sec.items) {
+      if (!f.kids?.length) continue;
+      const exact = f.kids.find(k => matchKid(k, requireQuery));
+      if (exact) return { fam: f, cur: exact.to };
+    }
+  }
   for (const sec of sections) for (const f of sec.items) {
     if (!f.kids?.length) continue;
-    const exact = f.kids.find(k => { const [kp, kq] = k.to.split("?"); if (kp !== path) return false; if (!kq) return !(path === "/control" && sp.get("cat")); const want = new URLSearchParams(kq); return [...want].every(([a, b]) => sp.get(a) === b); });
-    if (exact) return { fam: f, cur: exact.to };
     const owns = f.kids.some(k => k.to.split("?")[0] === path) || (f.match || []).some(m => path.startsWith(m));
     if (owns) {
       const con = path.match(/^\/consoles\/([a-z0-9_]+)/)?.[1], grp = con ? SPECS[con]?.group : undefined;   // a console page lights its group's tab

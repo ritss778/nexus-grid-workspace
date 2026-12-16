@@ -7,6 +7,7 @@ import { PageHeader, Skeleton } from "../components/ui";
 import { Icon } from "../components/bits";
 import { usePoll } from "../store";
 import { StackMap, TIERS, readTheme, tierOf, type IData, type INode, type LinkMode, type TierKey, type View } from "../lib/stack3d";
+import { safeHref } from "../lib/safe";
 import "./infra3d.css";
 
 type N = INode & { link?: string | null; tags?: string[]; meta?: Record<string, string>; maint?: string };
@@ -69,9 +70,12 @@ export default function Infra3D() {
   const toggle = (k: LinkMode) => setModes(m => (m.includes(k) ? m.filter(x => x !== k) : [...m, k]));
   const view = (v: View) => st.current?.view(v);
   const statusText = (n: N) => (n.status === "up" ? "Working" : n.status === "down" ? "Not responding" : "No data");
-  const open = (n: N) => n.link ? (INTERNAL.test(n.link) || n.link === "/"
-    ? <Link className="btn primary" to={n.link}>Open</Link>
-    : <a className="btn primary" href={n.link} target="_blank" rel="noopener noreferrer">Open</a>) : null;
+  const open = (n: N) => {
+    const ext = safeHref(n.link);
+    return ext ? (INTERNAL.test(ext) || ext === "/"
+      ? <Link className="btn primary" to={ext}>Open</Link>
+      : <a className="btn primary" href={ext} target="_blank" rel="noopener noreferrer">Open</a>) : null;
+  };
 
   return (
     <div className="page i3">

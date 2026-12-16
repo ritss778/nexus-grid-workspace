@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Confirm, Drawer, Modal, PageHeader, Safe, Skeleton, Tile, UnlockPrompt, useWindow } from "../components/ui";
 import { useApp } from "../store";
+import { csvCell, localDateIso } from "../lib/safe";
 import { SPECS } from "./specs";
 import type { Action, Field, Item, Spec, Suggest, Toggle, View } from "./types";
 import { lazy, Suspense } from "react";
@@ -123,20 +124,21 @@ function OverviewPanel({ spec, call, onOpen }: { spec: Spec; call: Call; onOpen:
   const { open } = useWindow();
   const [n, setN] = useState(0), [stampO, setStampO] = useState(Date.now());
   useEffect(() => {                                   // live: the overview refreshes itself every 15 s while the tab is visible
-    const run = () => { if (!document.hidden) call<Item>("GET", spec.overview!.route).then(x => { setD(x); setStampO(Date.now()); }).catch(() => undefined); };
+    let alive = true;
+    const run = () => { if (!document.hidden) call<Item>("GET", spec.overview!.route).then(x => { if (!alive) return; setD(x); setStampO(Date.now()); }).catch(() => undefined); };
     const t = setInterval(run, 15000), v = () => { if (!document.hidden) run(); };
     document.addEventListener("visibilitychange", v);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", v); };
+    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", v); };
   }, [spec, call]);
   useEffect(() => {
-    let alive = true, tries = 0;
+    let alive = true, tries = 0, retryTimer = 0;
     setErr("");
     const go = () => call<Item>("GET", spec.overview!.route).then(d => { if (alive) { setD(d); setStampO(Date.now()); } }).catch(e => {
       if (!alive) return;
-      if ((e.status === undefined || e.status >= 500) && tries++ < 3) setTimeout(go, 1500 * tries); else setErr(e.message);
+      if ((e.status === undefined || e.status >= 500) && tries++ < 3) retryTimer = window.setTimeout(() => { if (alive) go(); }, 1500 * tries); else setErr(e.message);
     });
     go();
-    return () => { alive = false; };
+    return () => { alive = false; window.clearTimeout(retryTimer); };
   }, [spec, call, n]);
   if (err) return <div className="glass empty err">{err}<div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setN(x => x + 1)}><Icon name="refresh" size={14} />Try again</button></div></div>;
   if (!d) return <><Skeleton cards={6} /><Slow /></>;
@@ -225,7 +227,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
     let alive = true;
     const t = setInterval(() => {
       if (document.hidden) return;
-      call<Item>("GET", route).then(d => { if (alive) { setData(d); setStamp(Date.now()); } }).catch(() => undefined);
+      call<Item>("GET", route).then(d => { if (alive) { setData(d); setOver({}); setStamp(Date.now()); } }).catch(() => undefined);
     }, 15000);
     return () => { alive = false; clearInterval(t); };
   }, [live, route, call, view.tree]);
@@ -233,7 +235,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
     if (view.tree) { setData({}); return; }
     let alive = true, tries = 0, retryTimer = 0;
     setData(null); setErr("");
-    const go = () => call<Item>("GET", route).then(d => { if (alive) { setData(d); setStamp(Date.now()); } }).catch(e => {
+    const go = () => call<Item>("GET", route).then(d => { if (alive) { setData(d); setOver({}); setStamp(Date.now()); } }).catch(e => {
       if (!alive) return;
       if ((e.status === undefined || e.status >= 500) && tries++ < 3) {
         retryTimer = window.setTimeout(() => { if (alive) go(); }, 1500 * tries);
@@ -338,7 +340,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
               </article></Safe>
             );
           })}
-        </div></section>)
+        </div>{rows.length > 300 && <div className="faint small" style={{ marginTop: 8 }}>Showing first 300 of {rows.length} — use search or switch to Table view to see more.</div>}</section>)
       )}
       {(() => { const a = (view.toolbar || []).find(canDo); return a ? createPortal(<button className="fab" style={{ ["--c1" as string]: spec.color[0], ["--c2" as string]: spec.color[1] }} onClick={() => setAct({ a, items: [] })} aria-label={a.label}><Icon name={a.icon || "plus"} size={20} /><span>{a.label}</span></button>, document.body) : null; })()}
       {sel && <Safe label="Details"><Detail spec={spec} view={view.tree ? selView : view} item={sel} call={call} canDo={canDo} onClose={() => setSel(null)} onAction={a => { setAct({ a, items: [sel] }); }}
@@ -354,7 +356,7 @@ function Detail({ spec, view, item, call, canDo, onClose, onAction, onStep, pos 
   const { toast } = useApp();
   useEffect(() => {          // ← → step through the list without closing
     if (!onStep) return;
-    const h = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.closest?.("input, textarea, select")) return; if (e.key === "ArrowLeft") onStep(-1); if (e.key === "ArrowRight") onStep(1); };
+    const h = (e: KeyboardEvent) => { if (document.querySelector(".modal") || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return; if (e.key === "ArrowLeft") onStep(-1); if (e.key === "ArrowRight") onStep(1); };
     addEventListener("keydown", h); return () => removeEventListener("keydown", h);
   }, [onStep]);
   const copyAll = () => {
@@ -403,11 +405,11 @@ function Detail({ spec, view, item, call, canDo, onClose, onAction, onStep, pos 
 function exportCsv(spec: Spec, view: View, rows: Item[]) {
   const cols: [string, (it: Item) => unknown][] = [["Name", it => view.title(it)], ["Details", it => view.subtitle?.(it) || ""], ...(view.status ? [["Status", (it: Item) => view.status?.(it)?.[0] || ""] as [string, (it: Item) => unknown]] : []),
     ...(view.fields || []).map(f => [f.label, (it: Item) => fmtVal(get(it, f), f.fmt)] as [string, (it: Item) => unknown])];
-  const q = (v: unknown) => { const t = String(v ?? "").replace(/\r?\n/g, " "); return /[",;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const q = (v: unknown) => csvCell(String(v ?? "").replace(/\r?\n/g, " "));
   const csv = "\ufeff" + [cols.map(c => q(c[0])).join(","), ...rows.map(it => cols.map(c => q(c[1](it))).join(","))].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `${spec.title} - ${view.label} - ${new Date().toISOString().slice(0, 10)}.csv`.replace(/[\\/:*?"<>|]/g, "-");
+  a.download = `${spec.title} - ${view.label} - ${localDateIso()}.csv`.replace(/[\\/:*?"<>|]/g, "-");
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
@@ -456,14 +458,28 @@ function ActionForm({ spec, data, action, items, call, onClose, onDone }: { spec
   const { open } = useWindow();
   const it = items[0];
   const [form, setForm] = useState<Item>(() => Object.fromEntries((action.form || []).map(f => [f.key, f.initData ? f.initData(data) : f.init ? f.init(it) : f.type === "checkbox" ? false : ""])));
+  const [pending, setPending] = useState<Item[]>(() => (items.length ? items : [{}]));
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const run = async (typed = "") => {
-    const targets = items.length ? items : [{}];
+    const targets = pending.length ? pending : [{}];
     let last: Item = {};
+    const failed: Item[] = [], reasons: string[] = [];
     for (const t of targets) {
       const b = action.body ? action.body(t, form) : { ...form };
       if (action.confirm === "type") b.confirm = typed;
-      last = action.route ? await call<Item>("POST", action.route, b) : {};
+      try {
+        last = action.route ? await call<Item>("POST", action.route, b) : {};
+      } catch (e) {
+        failed.push(t);
+        reasons.push((e as Error).message);
+      }
+    }
+    if (failed.length) {
+      const okCount = targets.length - failed.length;
+      if (targets.length === 1) throw new Error(reasons[0] || "Action failed");
+      setPending(failed);
+      SUGGEST_CACHE.clear();
+      throw new Error(`${okCount} of ${targets.length} done — ${failed.length} failed: ${reasons[0] || "error"}`);
     }
     const url = action.open?.(last, it);
     if (url) open(url, `${spec.title} · ${it ? (action.confirmName?.(it) || "") : ""}`);
@@ -475,6 +491,7 @@ function ActionForm({ spec, data, action, items, call, onClose, onDone }: { spec
       document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 5000);
     }
     toast(typeof last.message === "string" && last.message ? last.message : `${action.label} — done${targets.length > 1 ? ` for ${targets.length}` : ""}.`);
+    SUGGEST_CACHE.clear();
     onDone();
   };
   // no form, no confirmation: just do it
@@ -487,8 +504,9 @@ function ActionForm({ spec, data, action, items, call, onClose, onDone }: { spec
     return <Confirm title={action.label} danger={action.danger} name={name} onClose={onClose} onYes={run}
       text={<>{action.label} {items.length > 1 ? `${items.length} items` : <b>{it ? action.confirmName?.(it) || "" : ""}</b>}?{action.danger && " This cannot be undone."}</>} />;
   }
+  const wideForm = (action.form || []).some(f => f.suggest || f.type === "textarea") || (action.form || []).length >= 3;
   return (
-    <Modal title={action.label} onClose={onClose} width={520} footer={<>
+    <Modal title={action.label} onClose={onClose} width={wideForm ? 640 : 560} footer={<>
       <button className="btn" onClick={onClose}>Cancel</button>
       <button className={"btn " + (action.danger ? "danger" : "primary")} disabled={busy || (action.form || []).some(f => f.required && !form[f.key])}
         onClick={async () => { setBusy(true); setErr(""); try { await run(); } catch (e) { setErr((e as Error).message); setBusy(false); } }}>{busy ? "Working…" : action.label}</button></>}>
@@ -512,24 +530,65 @@ function ActionForm({ spec, data, action, items, call, onClose, onDone }: { spec
 }
 
 // a text box that suggests matching people, groups, folders… as you type; the form gets the picked item's value
-const SUGGEST_CACHE = new Map<string, Promise<Item>>();
+const SUGGEST_CACHE = new Map<string, { ts: number; p: Promise<Item> }>();
+// one cache per console: two consoles can share a route name ("tree", "list?…") but not their data
+const CALL_IDS = new WeakMap<Call, number>();
+let callSeq = 0;
+const callKey = (call: Call, route: string) => { if (!CALL_IDS.has(call)) CALL_IDS.set(call, ++callSeq); return `${CALL_IDS.get(call)}:${route}`; };
 function SuggestInput({ s, call, value, onChange }: { s: Suggest; call: Call; value: string; onChange: (v: string) => void }) {
   const [items, setItems] = useState<Item[]>([]), [q, setQ] = useState(""), [open, setOpen] = useState(false), [hi, setHi] = useState(0);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number }>({ left: 0, top: 0, width: 320, maxH: 280 });
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!SUGGEST_CACHE.has(s.route)) SUGGEST_CACHE.set(s.route, call<Item>("GET", s.route).catch(e => { SUGGEST_CACHE.delete(s.route); throw e; }));
-    SUGGEST_CACHE.get(s.route)!.then(d => setItems(s.pick(d) || [])).catch(() => setItems([]));
+    const now = Date.now(), key = callKey(call, s.route);
+    const cached = SUGGEST_CACHE.get(key);
+    if (!cached || now - cached.ts > 10_000) {
+      const p = call<Item>("GET", s.route).catch(e => { SUGGEST_CACHE.delete(key); throw e; });
+      SUGGEST_CACHE.set(key, { ts: now, p });
+    }
+    SUGGEST_CACHE.get(key)!.p.then(d => setItems(s.pick(d) || [])).catch(() => setItems([]));
   }, [s, call]);
+  const updatePos = useCallback(() => {
+    const r = boxRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const goUp = below < 180 && above > below;
+    const maxH = Math.max(140, Math.min(340, goUp ? above : below));
+    // opening upwards: anchor the list's bottom to the input so a short list doesn't leave a gap
+    setPos(goUp ? { left: r.left, bottom: innerHeight - r.top + 4, width: r.width, maxH } : { left: r.left, top: r.bottom + 4, width: r.width, maxH });
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    addEventListener("resize", updatePos);
+    addEventListener("scroll", updatePos, true);
+    return () => { removeEventListener("resize", updatePos); removeEventListener("scroll", updatePos, true); };
+  }, [open, updatePos]);
   const cur = items.find(x => s.value(x) === value);
-  const ql = q.toLowerCase();
-  const hits = items.filter(x => !ql || `${s.label(x)} ${s.sub?.(x) || ""} ${s.value(x)}`.toLowerCase().includes(ql)).slice(0, 30);
+  const ql = q.trim().toLowerCase();
+  const seen = new Set<string>();
+  const hits = items.filter(x => {
+    const v = String(s.value(x) || "");
+    if (!v || seen.has(v)) return false;
+    if (ql && !`${s.label(x)} ${s.sub?.(x) || ""} ${v}`.toLowerCase().includes(ql)) return false;
+    seen.add(v);
+    return true;
+  }).slice(0, 100);
   const pick = (x: Item) => { onChange(s.value(x)); setQ(""); setOpen(false); };
   return (
-    <div className="ac">
+    <div className="ac" ref={boxRef}>
       <input className="input" value={open ? q : cur ? s.label(cur) : value || ""} placeholder={items.length ? "Type to search…" : "Loading suggestions…"}
-        onFocus={() => { setOpen(true); setQ(""); setHi(0); }} onBlur={() => setTimeout(() => setOpen(false), 160)}
-        onChange={e => { setQ(e.target.value); setHi(0); if (!items.length) onChange(e.target.value); }}
-        onKeyDown={e => { if (e.key === "ArrowDown") { e.preventDefault(); setHi(h => Math.min(h + 1, hits.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); } else if (e.key === "Enter" && hits[hi]) { e.preventDefault(); pick(hits[hi]); } }} />
-      {open && hits.length > 0 && <div className="ac-list glass">{hits.map((x, i) => <button key={s.value(x) + i} type="button" className={i === hi ? "hi" : ""} onMouseDown={() => pick(x)}><span><b>{s.label(x)}</b>{s.sub?.(x) && <small className="faint"> {s.sub(x)}</small>}</span></button>)}</div>}
+        onFocus={() => { setOpen(true); setQ(""); setHi(0); updatePos(); }} onBlur={() => setTimeout(() => setOpen(false), 160)}
+        onChange={e => { setQ(e.target.value); setHi(0); if (!items.length || !e.target.value) onChange(e.target.value); }}
+        onKeyDown={e => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } else if (e.key === "ArrowDown") { e.preventDefault(); setHi(h => Math.min(h + 1, hits.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); } else if (e.key === "Enter" && hits[hi]) { e.preventDefault(); pick(hits[hi]); } }} />
+      {open && createPortal(
+        <div className="ac-list glass portal" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }} onMouseDown={e => e.preventDefault()}>
+          {hits.length > 0 ? hits.map((x, i) => <button key={s.value(x) + i} type="button" className={i === hi ? "hi" : ""} onMouseDown={() => pick(x)}><span><b>{s.label(x)}</b>{s.sub?.(x) && <small className="faint"> {s.sub(x)}</small>}</span></button>)
+            : <div className="faint small" style={{ padding: "8px 10px" }}>{items.length ? "No matching folder or item." : "Loading…"}</div>}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -551,7 +610,7 @@ function Activity({ call }: { call: Call }) {
         {people.length > 1 && <label className="selwrap"><Icon name="users" size={14} /><select value={who} onChange={e => setWho(e.target.value)}><option value="">Everyone</option>{people.map(p => <option key={p}>{p}</option>)}</select></label>}
       </div>
       {shown.length === 0 ? <div className="faint">No changes{q || who ? " match" : " yet"}.</div> : (
-        <div className="tl">{Object.entries(byDay).map(([d, list]) => <div key={d}><h4 className="tl-day">{d === new Date().toISOString().slice(0, 10) ? "Today" : d}</h4>
+        <div className="tl">{Object.entries(byDay).map(([d, list]) => <div key={d}><h4 className="tl-day">{d === localDateIso() ? "Today" : d}</h4>
           {list.slice(0, 200).map((r, i) => <div key={i} className={"tl-row " + tone(r.action)}><span className="tl-dot" /><div className="tl-b"><b>{nice(r.action)}</b> <span className="tl-t">{r.target}</span>
             <small>{String(r.ts || "").slice(11, 16)} · {r.actor}{r.ip ? ` · ${r.ip}` : ""}{Object.entries(r).filter(([k]) => !["ts", "actor", "ip", "action", "target"].includes(k)).slice(0, 3).map(([k, v]) => ` · ${k}: ${typeof v === "object" ? JSON.stringify(v).slice(0, 60) : v}`).join("")}</small></div></div>)}</div>)}</div>
       )}

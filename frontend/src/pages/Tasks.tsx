@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { localDateIso } from "../lib/safe";
 import { PageHeader, Skeleton } from "../components/ui";
 import "./infra.css";
 
@@ -76,14 +77,15 @@ export default function Tasks() {
     api.get<PD>("/api/tasks/project/" + pid).then(d => { if (alive) setPd(d); }).catch(e => { if (alive) setErr((e as Error).message); });
     return () => { alive = false; };
   }, [pid]);
+  const [busy, setBusy] = useState(false);
   const refresh = () => { loadOv(); loadP(); };
-  const save = async (id: number, b: Record<string, unknown>) => { try { await api.post("/api/tasks/task/" + id, b); refresh(); } catch (e) { setErr((e as Error).message); } };
-  const del = async (t: Task) => { try { await api.del("/api/tasks/task/" + t.id); setSel(null); refresh(); } catch (e) { setErr((e as Error).message); } };
+  const save = async (id: number, b: Record<string, unknown>) => { if (busy) return; setBusy(true); try { await api.post("/api/tasks/task/" + id, b); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const del = async (t: Task) => { if (busy) return; setBusy(true); try { await api.del("/api/tasks/task/" + t.id); setSel(null); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   const toggle = (t: Task) => save(t.id, { done: !t.done });
-  const add = async (e: React.FormEvent) => { e.preventDefault(); const pr = pid || ov?.projects[0]?.id; if (!title.trim() || !pr) return; try { await api.post("/api/tasks/task", { project_id: pr, title }); setTitle(""); refresh(); } catch (x) { setErr((x as Error).message); } };
-  const newProject = async () => { const n = prompt("Name of the new project"); if (!n?.trim()) return; try { const r = await api.post<{ id: number }>("/api/tasks/project", { title: n.trim() }); await loadOv(); setSp({ p: String(r.id) }); } catch (x) { setErr((x as Error).message); } };
+  const add = async (e: React.FormEvent) => { e.preventDefault(); const pr = pid || ov?.projects[0]?.id; if (busy || !title.trim() || !pr) return; setBusy(true); try { await api.post("/api/tasks/task", { project_id: pr, title }); setTitle(""); refresh(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
+  const newProject = async () => { if (busy) return; const n = prompt("Name of the new project"); if (!n?.trim()) return; setBusy(true); try { const r = await api.post<{ id: number }>("/api/tasks/project", { title: n.trim() }); await loadOv(); setSp({ p: String(r.id) }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
   if (!ov) return <div className="page">{err ? <p className="bad">{err}</p> : <Skeleton cards={3} />}</div>;
-  const now = new Date(), today = now.toISOString().slice(0, 10);
+  const today = localDateIso();
   const ovTasks = ov.tasks || [], ovProjects = ov.projects || [], counts = ov.counts || { open: 0, late: 0, today: 0, projects: 0 };
   const smartList = ovTasks.filter(t => smart === "late" ? isLate(t) : smart === "today" ? t.due?.slice(0, 10) === today : true);
   const groups: [string, Task[]][] = smart === "all" ? [["Overdue", smartList.filter(isLate)], ["Today", smartList.filter(t => !isLate(t) && t.due?.slice(0, 10) === today)], ["Upcoming", smartList.filter(t => !isLate(t) && t.due && t.due.slice(0, 10) > today)], ["No date", smartList.filter(t => !t.due)]] : [["", smartList]];
@@ -94,7 +96,7 @@ export default function Tasks() {
   return (
     <div className="page im tk">
       <PageHeader title="Tasks & boards" sub={pd ? pd.title : `${counts.open} open · ${counts.late} overdue · ${counts.today} due today`} icon="layout-grid" color={["#5ac8fa", "#007aff"]}
-        actions={<button className="btn" onClick={() => window.open("https://tasks.example.com/", "_blank", "noopener")}>Open in Vikunja</button>} />
+        actions={<button className="btn" onClick={() => window.open("https://tasks.example.com/", "_blank", "noopener,noreferrer")}>Open in Vikunja</button>} />
       {err && <section className="panel glass"><p className="bad">{err}</p></section>}
       <div className="tk-grid">
         <nav className="panel glass tk-side" aria-label="Lists and projects">

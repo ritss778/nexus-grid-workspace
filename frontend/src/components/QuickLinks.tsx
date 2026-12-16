@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "./bits";
+import { safeHref } from "../lib/safe";
 import "./quicklinks.css";
 
 type QL = { n: string; u: string; c?: string; f?: string; s?: string; i?: string };
@@ -64,7 +65,7 @@ export default function QuickLinks() {
   }, []);
   if (!links) return null;
   const save = (l: QL[]) => { store()?.set(l); setLinks(l); };
-  const open = (q: QL) => { if (q.u.startsWith("/") && !q.u.startsWith("//")) nav(q.u); else if (/^https?:\/\//i.test(q.u)) window.open(q.u, "_blank", "noopener"); };
+  const open = (q: QL) => { const u = safeHref(q.u); if (!u) return; if (u.startsWith("/")) nav(u); else window.open(u, "_blank", "noopener,noreferrer"); };
   const folders = [...new Set(links.map(l => l.f).filter(Boolean))] as string[];
   const groups: [string, number[]][] = [["", links.map((l, i) => (l.f ? -1 : i)).filter(i => i >= 0)], ...folders.map(f => [f, links.map((l, i) => (l.f === f ? i : -1)).filter(i => i >= 0)] as [string, number[]])];
   const card = (i: number) => { const q = links[i]; return (

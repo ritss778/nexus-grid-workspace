@@ -1,5 +1,6 @@
 // Active Directory: the step-by-step new-user wizard and the Group Policy manager.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../components/bits";
 import { Badge, Modal, Skeleton } from "../components/ui";
 import { useApp } from "../store";
@@ -7,32 +8,69 @@ import type { Item } from "./types";
 
 type Call = <T>(m: "GET" | "POST", r: string, b?: Item) => Promise<T>;
 interface Node { dn: string; name: string; kind: string; parent: string }
-const ouPath = (dn: string) => dn.replace(/,DC=.*$/i, "").split(",").map(p => p.split("=")[1]).reverse().join(" / ") || "Domain root";
+const ouPath = (dn: string) => dn.replace(/(^|,)DC=.*$/i, "").split(",").filter(Boolean).map(p => p.split("=")[1]).reverse().join(" / ") || "Domain root";
 
 // ------------------------------------------------------------------ pickers with suggestions as you type
+function useAnchorPos(open: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number }>({ left: 0, top: 0, width: 320, maxH: 280 });
+  const update = useCallback(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const goUp = below < 180 && above > below;
+    const maxH = Math.max(140, Math.min(340, goUp ? above : below));
+    setPos(goUp ? { left: r.left, bottom: innerHeight - r.top + 4, width: r.width, maxH } : { left: r.left, top: r.bottom + 4, width: r.width, maxH });
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    update();
+    addEventListener("resize", update);
+    addEventListener("scroll", update, true);
+    return () => { removeEventListener("resize", update); removeEventListener("scroll", update, true); };
+  }, [open, update]);
+  return { ref, pos, update };
+}
+
 export function OuPicker({ call, value, onChange, label = "Folder (OU)" }: { call: Call; value: string; onChange: (dn: string) => void; label?: string }) {
   const [nodes, setNodes] = useState<Node[]>([]), [q, setQ] = useState(""), [open, setOpen] = useState(false);
+  const { ref, pos, update } = useAnchorPos(open);
   useEffect(() => { call<{ root: string; nodes: Node[] }>("GET", "tree").then(t => setNodes([{ dn: t.root, name: "Domain root", kind: "domain", parent: "" }, ...t.nodes.filter(n => n.kind === "ou" || n.kind === "container")])).catch(() => undefined); }, [call]);
-  const hits = useMemo(() => nodes.filter(n => !q || ouPath(n.dn).toLowerCase().includes(q.toLowerCase())).slice(0, 40), [nodes, q]);
+  const hits = useMemo(() => nodes.filter(n => !q || ouPath(n.dn).toLowerCase().includes(q.toLowerCase())).slice(0, 100), [nodes, q]);
   return (
-    <div className="field ac">
+    <div className="field ac" ref={ref}>
       <label>{label}</label>
-      <input className="input" value={open ? q : value ? ouPath(value) : ""} placeholder="Type to search folders…" onFocus={() => { setOpen(true); setQ(""); }} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={e => setQ(e.target.value)} />
-      {open && <div className="ac-list glass">{hits.map(n => <button key={n.dn} type="button" onMouseDown={() => { onChange(n.dn); setOpen(false); }}><Icon name="folder" size={14} /><span>{ouPath(n.dn)}</span></button>)}{!hits.length && <span className="faint">No folder matches.</span>}</div>}
+      <input className="input" value={open ? q : value ? ouPath(value) : ""} placeholder="Type to search folders…" onFocus={() => { setOpen(true); setQ(""); update(); }} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={e => setQ(e.target.value)} />
+      {open && createPortal(
+        <div className="ac-list glass portal" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }} onMouseDown={e => e.preventDefault()}>
+          {hits.map(n => <button key={n.dn} type="button" onMouseDown={() => { onChange(n.dn); setOpen(false); }}><Icon name="folder" size={14} /><span>{ouPath(n.dn)}</span></button>)}
+          {!hits.length && <span className="faint">No folder matches.</span>}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
 
 function GroupPicker({ call, value, onChange }: { call: Call; value: Item[]; onChange: (g: Item[]) => void }) {
-  const [all, setAll] = useState<Item[]>([]), [q, setQ] = useState("");
+  const [all, setAll] = useState<Item[]>([]), [q, setQ] = useState(""), [open, setOpen] = useState(false);
   useEffect(() => { call<{ items: Item[] }>("GET", "list?kind=group&sub=1").then(r => setAll(r.items || [])).catch(() => undefined); }, [call]);
-  const hits = useMemo(() => (q ? all.filter(g => !value.some(v => v.dn === g.dn) && `${g.name} ${g.description || ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 12) : []), [all, q, value]);
+  const hits = useMemo(() => (q ? all.filter(g => !value.some(v => v.dn === g.dn) && `${g.name} ${g.description || ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 16) : []), [all, q, value]);
+  const shown = open && hits.length > 0;
+  const { ref, pos, update } = useAnchorPos(shown);
   return (
-    <div className="field ac">
+    <div className="field ac" ref={ref}>
       <label>Groups</label>
       <div className="chips">{value.map(g => <span key={g.dn} className="chip-x">{g.name}<button type="button" onClick={() => onChange(value.filter(x => x.dn !== g.dn))} aria-label={`Remove ${g.name}`}><Icon name="x" size={12} /></button></span>)}</div>
-      <input className="input" placeholder="Type a group name — suggestions appear" value={q} onChange={e => setQ(e.target.value)} />
-      {hits.length > 0 && <div className="ac-list glass">{hits.map(g => <button key={g.dn} type="button" onMouseDown={() => { onChange([...value, g]); setQ(""); }}><Icon name="users" size={14} /><span><b>{g.name}</b> <small className="faint">{g.description || ouPath(g.dn)}</small></span></button>)}</div>}
+      <input className="input" placeholder="Type a group name — suggestions appear" value={q} onFocus={() => { setOpen(true); update(); }} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={e => { if (e.key === "Escape" && shown) { e.stopPropagation(); setOpen(false); } }} onChange={e => { setQ(e.target.value); setOpen(true); update(); }} />
+      {shown && createPortal(
+        <div className="ac-list glass portal" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }} onMouseDown={e => e.preventDefault()}>
+          {hits.map(g => <button key={g.dn} type="button" onMouseDown={() => { onChange([...value, g]); setQ(""); }}><Icon name="users" size={14} /><span><b>{g.name}</b> <small className="faint">{g.description || ouPath(g.dn)}</small></span></button>)}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -203,7 +241,7 @@ export function GpoManager({ call, level }: { call: Call; level: string }) {
           </>}
         </>}
       </section>
-      {dlg && <Modal title={{ create: "New policy", copy: "Duplicate policy", rename: "Rename policy", delete: "Delete policy", custom: "Add a registry setting", quick: form.title, link: "Link to a folder" }[dlg] as string} onClose={() => setDlg(null)} width={520}
+      {dlg && <Modal title={{ create: "New policy", copy: "Duplicate policy", rename: "Rename policy", delete: "Delete policy", custom: "Add a registry setting", quick: form.title, link: "Link to a folder" }[dlg] as string} onClose={() => setDlg(null)} width={600}
         footer={<><button className="btn" onClick={() => setDlg(null)}>Cancel</button><button className={"btn " + (dlg === "delete" ? "danger" : "primary")} disabled={dlg === "delete" ? form.confirm !== g?.name : dlg === "link" ? !form.dn : false} onClick={async () => {
           const okd = dlg === "create" ? await run("gpo/create", { name: form.name, link: form.link || undefined }, "Policy created")
             : dlg === "copy" ? await run("gpo/copy", { guid: g!.guid, name: form.name }, "Duplicated — settings copied; link it where it should apply")
@@ -343,7 +381,7 @@ export function PasswordReset({ call, user, onClose, onDone }: { call: Call; use
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Modal title={`Reset password · ${name}`} onClose={onClose} width={540} footer={done ? <><button className="btn" onClick={copy}><Icon name="copy" size={14} />Copy password</button><button className="btn primary" onClick={onClose}>Done</button></>
+    <Modal title={`Reset password · ${name}`} onClose={onClose} width={600} footer={done ? <><button className="btn" onClick={copy}><Icon name="copy" size={14} />Copy password</button><button className="btn primary" onClick={onClose}>Done</button></>
       : <><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || pw.length < 8} onClick={go}><Icon name="key" size={14} />{busy ? "Resetting…" : "Reset password"}</button></>}>
       {done ? <div style={{ display: "grid", gap: 12 }}>
         <div className="pw-what"><Icon name="circle-check" size={18} /><span>The password of <b>{name}</b> ({user.sam}) was reset{unlock ? " and the account unlocked" : ""}.{must ? " They must choose a new one at their next sign-in." : ""}</span></div>

@@ -2,6 +2,7 @@
 // Backend: board.py /api/links.
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { safeHref } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp, usePoll } from "../store";
@@ -30,7 +31,7 @@ export default function Links() {
         : groups.map(([cat, list]) => (
           <section key={cat} className="panel glass"><header><h2>{cat}</h2><small>{list.length}</small></header>
             <div className="lk-grid">{list.map(l => (
-              <a key={l.id} className="lk-card" href={l.url} target="_blank" rel="noopener noreferrer">
+              <a key={l.id} className="lk-card" href={safeHref(l.url) || undefined} target="_blank" rel="noopener noreferrer">
                 <i aria-hidden>{l.emoji || l.title.slice(0, 1).toUpperCase()}</i><span><b>{l.title}</b><small>{l.note || host(l.url)}</small></span>
                 {d.editor && <button className="ib" title="Edit" aria-label={"Edit " + l.title} onClick={e => { e.preventDefault(); setEdit(l); }}><Icon name="pencil" size={13} /></button>}
               </a>))}</div></section>))}

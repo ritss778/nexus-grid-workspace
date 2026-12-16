@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Icon, Ring } from "../components/bits";
 import { getVisibleAlerts, readNotifyState, saveNotifyState } from "../components/Notifications";
 import { Badge, PageHeader, Skeleton } from "../components/ui";
+import { safeInternalPath } from "../lib/safe";
 import { useApp, usePoll } from "../store";
 import type { Alerts as StoreAlerts } from "../types";
 
@@ -122,7 +123,7 @@ export function ExecutiveOverview() {
               ) : (
                 <div style={{ display: "grid", gap: 8 }}>
                   {topAlerts.map(a => (
-                    <Link key={a.key} to={a.link || "/alerts"} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--st-card-soft)", border: "1px solid var(--st-line)", textDecoration: "none", color: "inherit" }}>
+                    <Link key={a.key} to={safeInternalPath(a.link, "/alerts")} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--st-card-soft)", border: "1px solid var(--st-line)", textDecoration: "none", color: "inherit" }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.title}</div>
                         <div className="muted" style={{ fontSize: 11.5 }}>{a.cat}</div>

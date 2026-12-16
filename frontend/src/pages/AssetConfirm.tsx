@@ -1,8 +1,10 @@
 // Asset confirmation: IT sends a form to people; each person ticks the equipment Snipe-IT says they have and adds anything
 // missing; IT gets a notification and a review pop-up that updates Snipe-IT (check in, check out, fix serials, notes).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { localDateOffsetIso } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
 import { HBars, SERIES } from "../components/charts";
 import { type Hit, MultiPicker } from "../components/pickers";
@@ -26,17 +28,99 @@ export function itemIcon(it: Item) {
 }
 const t = (s: string | null) => (s ? ago(new Date(s).getTime() / 1000) : "");
 
+interface ItemReq { id: number; username: string; name: string; submitted_by: string; action: string; category: string; item_id: string; payload: Item; status: string; created_at: string; reviewed_at: string | null; reviewed_by: string; review_note: string }
+
+function guessType(cat: string) {
+  const c = cat.toLowerCase();
+  if (/laptop|notebook/.test(c)) return "Laptop";
+  if (/desktop|pc|workstation/.test(c)) return "Desktop";
+  if (/monitor|display|screen/.test(c)) return "Monitor";
+  if (/phone|mobile/.test(c)) return "Mobile phone";
+  if (/tablet|ipad/.test(c)) return "Tablet";
+  if (/headset|audio/.test(c)) return "Headset";
+  if (/dock/.test(c)) return "Docking station";
+  if (/keyboard|mouse/.test(c)) return "Keyboard / mouse";
+  if (/printer/.test(c)) return "Printer";
+  if (/sim/.test(c)) return "SIM card";
+  return "";
+}
+
+export function AssetSuggestInput({ value, placeholder, disabled, noSuggest, onChange, onPick }: { value: string; placeholder: string; disabled?: boolean; noSuggest?: boolean; onChange: (v: string) => void; onPick: (a: Item) => void }) {
+  const [hits, setHits] = useState<Item[]>([]), [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number }>({ left: 0, top: 0, width: 320, maxH: 260 });
+  const ref = useRef<HTMLDivElement>(null);
+  const updatePos = useCallback(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const goUp = below < 180 && above > below;
+    const maxH = Math.max(140, Math.min(280, goUp ? above : below));
+    const left = Math.min(r.left, Math.max(8, innerWidth - Math.max(r.width, 320) - 8)), width = Math.max(r.width, 320);
+    setPos(goUp ? { left, bottom: innerHeight - r.top + 4, width, maxH } : { left, top: r.bottom + 4, width, maxH });
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    addEventListener("resize", updatePos);
+    addEventListener("scroll", updatePos, true);
+    return () => { removeEventListener("resize", updatePos); removeEventListener("scroll", updatePos, true); };
+  }, [open, updatePos]);
+  useEffect(() => {
+    if (disabled || !open || noSuggest) { setHits([]); return; }
+    const q = value.trim();
+    if (q.length < 3) { setHits([]); return; }
+    let alive = true;
+    const id = window.setTimeout(() => {
+      api.get<{ assets: Item[] }>(`/api/my-assets/suggest?q=${encodeURIComponent(q)}`).then(d => { if (alive) { setHits(d.assets || []); updatePos(); } }).catch(() => { if (alive) setHits([]); });
+    }, 200);
+    return () => { alive = false; window.clearTimeout(id); };
+  }, [value, open, disabled, noSuggest, updatePos]);
+  return (
+    <div className="ac" ref={ref}>
+      <input className="input" disabled={disabled} placeholder={placeholder} value={value}
+        onFocus={() => { setOpen(true); updatePos(); }} onBlur={() => setTimeout(() => setOpen(false), 160)}
+        onKeyDown={e => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}
+        onChange={e => { onChange(e.target.value); setOpen(true); updatePos(); }} />
+      {open && hits.length > 0 && createPortal(
+        <div className="ac-list glass portal" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }} onMouseDown={e => e.preventDefault()}>
+          {hits.map(a => (
+            <button key={a.id} type="button" onMouseDown={() => { onPick(a); setOpen(false); }}>
+              <span><b>{a.tag ? `${a.tag} · ` : ""}{a.name || a.model || "Asset"}</b><small className="faint"> {[a.model, a.serial && `S/N ${a.serial}`, a.category, a.assigned && `assigned: ${a.assigned}`].filter(Boolean).join(" · ")}</small></span>
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ admin page
 export default function AssetConfirm() {
-  const { can } = useApp();
+  const { can, toast } = useApp();
   const [sp, setSp] = useSearchParams();
   const [d, setD] = useState<{ requests: Req[]; can_edit: boolean } | null>(null), [err, setErr] = useState("");
+  const [itemReqs, setItemReqs] = useState<ItemReq[]>([]);
   const [send, setSend] = useState(!!sp.get("to")), [st, setSt] = useState("submitted"), [q, setQ] = useState("");
   const allowed = can("feature:asset_confirm");
   const load = useCallback(() => {
     if (!allowed) return Promise.resolve();
-    return api.get<{ requests: Req[]; can_edit: boolean }>("/api/asset-confirm").then(setD).catch(e => setErr((e as Error).message));
+    return Promise.all([
+      api.get<{ requests: Req[]; can_edit: boolean }>("/api/asset-confirm").then(setD),
+      api.get<{ requests: ItemReq[] }>("/api/item-requests?status=pending").then(x => setItemReqs(x.requests || [])).catch(() => setItemReqs([])),
+    ]).catch(e => setErr((e as Error).message));
   }, [allowed]);
+  const [deciding, setDeciding] = useState(0);
+  const decideItemReq = async (id: number, decision: "approved" | "rejected", checkoutSnipe = false) => {
+    if (deciding) return;
+    setDeciding(id);
+    try {
+      await api.post(`/api/item-requests/${id}/decide`, { decision, checkout_snipe: checkoutSnipe });
+      toast(`Request ${decision}`);
+      load();
+    } catch (e) { toast((e as Error).message); load(); } finally { setDeciding(0); }
+  };
   useEffect(() => { if (allowed) load(); }, [load, allowed]);
   const review = sp.get("review");
   if (!allowed) return <div className="page"><PageHeader title="Asset confirmation" icon="clipboard-check" /><div className="empty">You don't have access to this.</div></div>;
@@ -47,6 +131,30 @@ export default function AssetConfirm() {
     <div className="page">
       <PageHeader title="Asset confirmation" sub="Ask people to confirm the IT equipment they hold · review their answers and update Snipe-IT" icon="clipboard-check" color={["#22a86a", "#1797c8"]}
         actions={d?.can_edit && <button className="btn primary" onClick={() => setSend(true)}><Icon name="send" size={15} />Send a form</button>} />
+      {itemReqs.length > 0 && (
+        <section className="glass" style={{ padding: 16 }}>
+          <h3 style={{ margin: "0 0 10px" }}>Profile equipment, SIM &amp; software changes <Badge tone="warn">{itemReqs.length} pending</Badge></h3>
+          <div className="ac-list">
+            {itemReqs.map(ir => {
+              const p = ir.payload || {};
+              const title = p.title || p.make_model || p.number || p.license || p.tag || ir.category;
+              const sub = [ir.category, ir.action, p.serial && `S/N ${p.serial}`, p.tag && `Tag ${p.tag}`, p.number, p.license, p.note, p.snipe && `Snipe-IT record: ${[p.snipe.tag, p.snipe.name, p.snipe.serial && `S/N ${p.snipe.serial}`].filter(Boolean).join(" ")} — ${p.snipe.assigned ? `with ${p.snipe.assigned}` : "free"}`].filter(Boolean).join(" · ");
+              return (
+                <div key={ir.id} className="ac-row" style={{ cursor: "default" }}>
+                  <span className="grow"><PersonLink username={ir.username} name={ir.name || ir.username} /> · <b>{title}</b><small>{sub} · requested {t(ir.created_at)}</small></span>
+                  {d?.can_edit && (
+                    <span className="row-flex">
+                      {p.snipe_id ? <button className="btn xs primary" disabled={!!deciding} onClick={() => decideItemReq(ir.id, "approved", true)}>Approve &amp; assign</button> : null}
+                      <button className="btn xs primary" disabled={!!deciding} onClick={() => decideItemReq(ir.id, "approved", false)}>Approve</button>
+                      <button className="btn xs danger" disabled={!!deciding} onClick={() => decideItemReq(ir.id, "rejected", false)}>Decline</button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {err ? <div className="empty err">{err}</div> : !d ? <Skeleton rows={6} /> : <>
         <section className="tiles bill-tiles anim-stagger">
           {[["submitted", "To review", "warn"], ["sent", "Waiting for answers", "info"], ["reviewed", "Done", "ok"]].map(([k, l]) => <button key={k} className={"kpi-tile glass" + (st === k ? " on" : "")} onClick={() => setSt(k)}><small>{l}</small><b>{n(k)}</b><em>{k === "submitted" ? "answers to check" : k === "sent" ? "people yet to reply" : "updated in Snipe-IT"}</em></button>)}
@@ -85,7 +193,7 @@ export default function AssetConfirm() {
 function SendForm({ initial, onClose, onDone }: { initial?: string; onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [who, setWho] = useState<Hit[]>(initial ? [{ kind: "user", key: initial, label: initial, sub: "" }] : []), [everyone, setEveryone] = useState(false), [busy, setBusy] = useState(false);
-  const due0 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const due0 = localDateOffsetIso(7);
   const [msg, setMsg] = useState("IT is updating the equipment register. Please check the list below, tick what you have with you, and add anything that is missing (laptop, phone, monitor, headset, dock…)."), [due, setDue] = useState(due0);
   const go = async () => {
     setBusy(true);
@@ -240,15 +348,26 @@ export function MyAssets() {
             ))}
           </div>
           <h4 className="sec">Anything else company-owned with you?</h4>
-          {extra.map((x, i) => (
-            <div key={i} className="ma-extra">
-              <select className="input" disabled={!open} value={x.type} onChange={e => setExtra(v => v.map((y, j) => (j === i ? { ...y, type: e.target.value } : y)))}>{["Laptop", "Desktop", "Monitor", "Mobile phone", "Tablet", "Headset", "Docking station", "Keyboard / mouse", "Printer", "SIM card", "Other"].map(o => <option key={o}>{o}</option>)}</select>
-              <input className="input" disabled={!open} placeholder="Make & model" value={x.make_model} onChange={e => setExtra(v => v.map((y, j) => (j === i ? { ...y, make_model: e.target.value } : y)))} />
-              <input className="input" disabled={!open} placeholder="Serial no. (on the label)" value={x.serial} onChange={e => setExtra(v => v.map((y, j) => (j === i ? { ...y, serial: e.target.value } : y)))} />
-              <input className="input" disabled={!open} placeholder="Asset tag (if any)" value={x.tag} onChange={e => setExtra(v => v.map((y, j) => (j === i ? { ...y, tag: e.target.value } : y)))} />
-              {open && <button className="ib" title="Remove" onClick={() => setExtra(v => v.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>}
-            </div>
-          ))}
+          {extra.map((x, i) => {
+            const fillAsset = (a: Item) => setExtra(v => v.map((y, j) => (j === i ? {
+              ...y,
+              type: guessType(String(a.category || "")) || y.type,
+              make_model: [a.manufacturer, a.model].filter(Boolean).join(" ") || a.name || y.make_model,
+              serial: a.serial || y.serial,
+              tag: a.tag || y.tag,
+            } : y)));
+            const ph1 = x.type === "SIM card" ? "Operator & plan (type to search)" : x.type === "Software" ? "Software / license name" : "Make & model (type to search)";
+            const ph2 = x.type === "SIM card" ? "Mobile / SIM number" : x.type === "Software" ? "License key (optional)" : "Serial no. (on the label)";
+            return (
+              <div key={i} className="ma-extra">
+                <select className="input" disabled={!open} value={x.type} onChange={e => setExtra(v => v.map((y, j) => (j === i ? { ...y, type: e.target.value } : y)))}>{["Laptop", "Desktop", "Monitor", "Mobile phone", "Tablet", "Headset", "Docking station", "Keyboard / mouse", "Printer", "SIM card", "Software", "Other"].map(o => <option key={o}>{o}</option>)}</select>
+                <AssetSuggestInput disabled={!open} placeholder={ph1} value={x.make_model} onChange={val => setExtra(v => v.map((y, j) => (j === i ? { ...y, make_model: val } : y)))} onPick={fillAsset} />
+                <AssetSuggestInput disabled={!open} noSuggest={x.type === "Software"} placeholder={ph2} value={x.serial} onChange={val => setExtra(v => v.map((y, j) => (j === i ? { ...y, serial: val } : y)))} onPick={fillAsset} />
+                <AssetSuggestInput disabled={!open} placeholder="Asset tag (optional)" value={x.tag} onChange={val => setExtra(v => v.map((y, j) => (j === i ? { ...y, tag: val } : y)))} onPick={fillAsset} />
+                {open && <button className="ib" title="Remove" onClick={() => setExtra(v => v.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>}
+              </div>
+            );
+          })}
           {open && <button className="btn sm" onClick={() => setExtra(v => [...v, { type: "Laptop", make_model: "", serial: "", tag: "", note: "" }])}><Icon name="plus" size={14} />Add an item</button>}
           <div className="form-grid" style={{ marginTop: 12 }}>
             <div className="field"><label>Where do you usually work?</label><input className="input" disabled={!open} value={loc} onChange={e => setLoc(e.target.value)} placeholder="Office, floor, site…" /></div>

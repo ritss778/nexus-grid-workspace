@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, svc as svcUrl } from "../api";
+import { localDateOffsetIso } from "../lib/safe";
 import { ago, Icon, initials } from "../components/bits";
 import { Badge, Modal, PageHeader, Safe, Skeleton, Tile } from "../components/ui";
 import { useApp } from "../store";
@@ -126,7 +127,7 @@ function Thread({ id, me, onChanged, onClose }: { id: number; me: Me; onChanged:
             <div key={m.id} className={"bubble anim-in" + (mine ? " me" : "") + (m.internal ? " internal" : "")}>
               <div className="bubble-h"><span className="avatar sm">{initials(m.from.replace(/<.*>/, ""))}</span><b>{m.from.replace(/<.*>/, "").trim()}</b>{m.internal && <Badge tone="warn">internal note</Badge>}<small className="faint">{new Date(m.time).toLocaleString()}</small></div>
               <div className="bubble-b">{m.text}</div>
-              {m.files.length > 0 && <div className="chips sm">{m.files.map(f => <a key={f.id} className="chip" href={svcUrl("tickets", f.url.replace(/^\/tickets\//, ""))} target="_blank" rel="noreferrer"><Icon name="clip" size={12} /> {f.name}</a>)}</div>}
+              {m.files.length > 0 && <div className="chips sm">{m.files.map(f => <a key={f.id} className="chip" href={svcUrl("tickets", f.url.replace(/^\/tickets\//, ""))} target="_blank" rel="noopener noreferrer"><Icon name="clip" size={12} /> {f.name}</a>)}</div>}
             </div>
           );
         })}
@@ -257,7 +258,7 @@ function NewTask({ me, to = "", onClose }: { me: Me; to?: string; onClose: () =>
   const tts = me.task_templates || [];
   const groups = useMemo(() => { const g: Record<string, TaskTpl[]> = {}; for (const t of tts) if (!tq || `${t.name} ${t.group}`.toLowerCase().includes(tq.toLowerCase())) (g[t.group] ||= []).push(t); return g; }, [tts, tq]);
   const use = (t: TaskTpl | null) => {
-    if (t) { const d = t.due_days == null ? "" : new Date(Date.now() + t.due_days * 864e5).toISOString().slice(0, 10); setF({ ...f, title: t.title, body: t.body, due: d, priority: t.priority }); setCl(t.checklist); }
+    if (t) { const d = t.due_days == null ? "" : localDateOffsetIso(t.due_days); setF({ ...f, title: t.title, body: t.body, due: d, priority: t.priority }); setCl(t.checklist); }
     setPick(false);
   };
   const send = async () => { setBusy(true); setErr(""); try { await api.post(T("task"), { ...f, checklist: cl }); toast("Task sent"); setSp({ v: "tasks" }); } catch (e) { setErr((e as Error).message); setBusy(false); } };

@@ -41,6 +41,7 @@ export function AppProvider({ children }: { children: (state: "loading" | "error
           home_panels: m.layout?.home_panels || [],
         },
         prefs: m.prefs || {},
+        home_layout_default: m.home_layout_default && Array.isArray(m.home_layout_default.left) && Array.isArray(m.home_layout_default.right) ? m.home_layout_default : null,
       };
       setCsrf(norm.csrf || "");
       setMe(norm);

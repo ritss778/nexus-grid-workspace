@@ -2,6 +2,7 @@
 // Remembers the last page used in each family, so the sidebar entry reopens it. Same tabs in both dashboards and in the NEXUS-GRID app.
 import { Link } from "react-router-dom";
 import type { NavEntry } from "../core/navigation";
+import { safeHref } from "../lib/safe";
 import { Icon } from "./bits";
 
 const KEY = (id: string) => `ga-fam:${id}`;
@@ -20,7 +21,7 @@ export default function FamilyTabs({ fam, cur }: { fam: NavEntry; cur: string })
       <span className="fam-name"><Icon name={fam.icon} size={14} />{fam.label}</span>
       <div className="fam-list" role="tablist">
         {fam.kids.map(k => k.ext
-          ? <a key={k.to} href={k.to} target="_blank" rel="noopener" role="tab" aria-selected={false} title={k.tip}>{k.label}<Icon name="external" size={11} /></a>
+          ? <a key={k.to} href={safeHref(k.to) || undefined} target="_blank" rel="noopener noreferrer" role="tab" aria-selected={false} title={k.tip}>{k.label}<Icon name="external" size={11} /></a>
           : <Link key={k.to} to={k.to} role="tab" aria-selected={k.to === cur} className={k.to === cur ? "on" : ""} title={k.tip} onClick={() => rememberFamily(fam.id, k.to)}>{k.label}{k.badge != null && <i className="fam-n">{k.badge}</i>}</Link>)}
       </div>
     </nav>

@@ -52,9 +52,28 @@ export default function Reliability() {
           <div className="rel-card"><h3><Icon name="database" size={15} />ERP databases (SQL Server → NAS)</h3>
             {[...new Set<string>((b.erp || []).map((x: Item) => String(x.site)))].map(site => { const e = (b.erp || []).find((x: Item) => x.site === site); return (
               <div key={site} className="rel-row"><span><b>{site[0].toUpperCase() + site.slice(1)}</b><small>{e ? `last full ${e.full_age_h != null ? e.full_age_h.toFixed(0) + " h ago" : "?"}` : "no backup files on the NAS"}</small></span>
-                {e ? <Badge tone={e.age_h > 14 ? "crit" : e.age_h > 8 ? "warn" : "ok"}>newest {e.age_h} h ago</Badge> : <Badge tone="crit">No backups</Badge>}</div>); })}
+                {e ? <Badge tone={e.age_h > 8 ? "crit" : e.age_h > 3 ? "warn" : "ok"}>newest {e.age_h} h ago</Badge> : <Badge tone="crit">No backups</Badge>}</div>); })}
             <h3 style={{ marginTop: 14 }}><Icon name="cloud" size={15} />Off-site copy (NAS → OneDrive)</h3>
-            {(b.cloud || []).map((c: Item) => <div key={c.task} className="rel-row"><span><b>{c.task}</b><small>{c.unsynced_bytes ? `${gb(c.unsynced_bytes)} waiting` : "in sync"}</small></span><Badge tone={c.ok ? "ok" : "crit"}>{c.ok ? `OK · ${c.age_h} h ago` : "Failing"}</Badge></div>)}
+            {(b.cloud || []).map((c: Item) => {
+              const okH: number | null = c.last_ok_h ?? c.age_h ?? null;
+              const tone = c.running ? "info" : !c.ok ? "crit" : okH != null && okH > 8 ? "crit" : okH != null && okH > 3 ? "warn" : "ok";
+              const label = c.running
+                ? `uploading ${Math.round(c.progress ?? 0)}%`
+                : !c.ok
+                  ? "failed"
+                  : okH == null
+                    ? "no upload yet"
+                    : `last upload ${okH < 1 ? "under an hour" : `${okH} h`} ago`;
+              return (
+                <div key={c.task} className="rel-row">
+                  <span>
+                    <b>{c.task}</b>
+                    <small>{c.unsynced_bytes ? `${gb(c.unsynced_bytes)} waiting` : "in sync"}{c.interval_h ? ` · every ${c.interval_h === 1 ? "hour" : `${c.interval_h} h`}` : ""}</small>
+                  </span>
+                  <Badge tone={tone}>{label}</Badge>
+                </div>
+              );
+            })}
           </div>
           <div className="rel-card"><h3><Icon name="hard-drive" size={15} />NAS &amp; dashboard</h3>
             <div className="rel-row"><span><b>NAS snapshots</b><small>point-in-time copies on TrueNAS</small></span><Badge tone={b.nas_snapshots ? "ok" : "warn"}>{b.nas_snapshots ?? "—"}</Badge></div>
@@ -67,7 +86,7 @@ export default function Reliability() {
         <section className="panel glass" id="capacity">
           <header><h2>Storage</h2><small>fullest first</small></header>
           <div className="rows">{(d.storage || []).map((s: Item) => <div key={s.name} className="rel-bar">
-            <div className="rel-bar-h"><b>{s.name}</b><small>{s.source}{s.overcommit ? ` · disks promised ${s.overcommit}× its size` : ""}</small><em>{s.used_pct}%</em></div>
+            <div className="rel-bar-h"><b>{s.name}</b><small>{s.source}{s.used_gb != null ? ` · ${s.used_gb} GB of ${s.size_gb} GB used` : ""}{s.overcommit ? ` · disks promised ${s.overcommit}× its size` : ""}</small><em>{s.used_pct}%</em></div>
             <i><span style={{ width: `${Math.min(100, s.used_pct)}%`, background: s.used_pct > 90 ? "#ff453a" : s.used_pct > 80 ? "#ff9f0a" : "#30d158" }} /></i></div>)}</div>
         </section>
         <section className="panel glass" id="certs">

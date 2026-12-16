@@ -231,6 +231,24 @@ class AssetRequest(Base):
     review: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class ProfileItemRequest(Base):
+    """Employee-submitted addition or modification of equipment, SIM, software, etc. on their profile, awaiting IT approval."""
+    __tablename__ = "profile_item_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(128), index=True)
+    name: Mapped[str] = mapped_column(String(256), default="")
+    submitted_by: Mapped[str] = mapped_column(String(128), default="")
+    action: Mapped[str] = mapped_column(String(16), default="add")            # add | modify | remove
+    category: Mapped[str] = mapped_column(String(32), default="equipment")    # equipment | sim | software | phone | tablet | other
+    item_id: Mapped[str] = mapped_column(String(128), default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending | approved | rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[str] = mapped_column(String(128), default="")
+    review_note: Mapped[str] = mapped_column(Text, default="")
+
+
 class Birthday(Base):
     """A person's birthday (day and month; the year only if they want their age shown)."""
     __tablename__ = "birthdays"

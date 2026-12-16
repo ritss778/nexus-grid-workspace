@@ -18,14 +18,14 @@ export default function Bookings() {
   const { toast } = useApp();
   const [start] = useState(() => day0(new Date()));
   const { data: d, error: err, refresh } = usePoll<Item>(`/api/bookings?start=${iso(start)}&days=14`, 60000);
-  const [day, setDay] = useState(() => day0(new Date())), [form, setForm] = useState<Item | null>(null), [res, setRes] = useState<Item | null>(null);
+  const [day, setDay] = useState(() => day0(new Date())), [form, setForm] = useState<Item | null>(null), [res, setRes] = useState<Item | null>(null), [busyAct, setBusyAct] = useState(false);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const x = new Date(start); x.setDate(x.getDate() + i); return x; }), [start]);
   if (err && !d) return <div className="page"><PageHeader title="Room booking" icon="calendar" /><div className="glass empty err">{err}</div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const rs = (d.resources || []) as Item[], bs = (d.bookings || []) as Item[];
   const onDay = (b: Item) => day0(new Date(b.start)).getTime() === day.getTime();
   const pct = (s: string) => { const t = new Date(s); return Math.max(0, Math.min(100, ((t.getHours() + t.getMinutes() / 60 - H0) / (H1 - H0)) * 100)); };
-  const act = async (path: string, ok: string) => { try { await api.post(path); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } };
+  const act = async (path: string, ok: string) => { if (busyAct) return; setBusyAct(true); try { await api.post(path); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusyAct(false); } };
   const pending = bs.filter(b => b.status === "pending");
   return (
     <div className="page bk">
@@ -101,10 +101,11 @@ function BookForm({ f, rs, onClose, onDone }: { f: Item; rs: Item[]; onClose: ()
 function ResForm({ r, onClose, onDone }: { r: Item; onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [v, setV] = useState<Item>({ name: "", kind: "room", site: "Main office", capacity: 0, features: "", color: "#0a84ff", needs_approval: false, active: true, ...r });
+  const [busy, setBusy] = useState(false);
   const set = (k: string, x: unknown) => setV(s => ({ ...s, [k]: x }));
-  const go = async () => { try { await api.post(`/api/bookings/resources?id=${r.id || 0}`, { ...v, capacity: +v.capacity || 0 }); toast("Saved"); onDone(); } catch (e) { toast((e as Error).message); } };
+  const go = async () => { if (busy) return; const cap = Number(v.capacity); setBusy(true); try { await api.post(`/api/bookings/resources?id=${r.id || 0}`, { ...v, capacity: Number.isFinite(cap) && cap >= 0 ? Math.round(cap) : 0 }); toast("Saved"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title={r.id ? `Edit ${r.name}` : "Add a room or item"} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!v.name.trim()} onClick={go}>Save</button></>}>
+    <Modal title={r.id ? `Edit ${r.name}` : "Add a room or item"} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !v.name.trim()} onClick={go}>Save</button></>}>
       <div className="bk-form">
         <label className="field"><span>Name</span><input autoFocus value={v.name} onChange={e => set("name", e.target.value)} placeholder="Board room" /></label>
         <div className="bk-3"><label className="field"><span>Type</span><select value={v.kind} onChange={e => set("kind", e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

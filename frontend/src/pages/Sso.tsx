@@ -28,7 +28,7 @@ export default function Sso() {
   return (
     <div className="page im sso">
       <PageHeader title="Single sign-on" sub={`single sign-on ${d.version || ""}${d.outdated ? " — an update is available" : " — up to date"}. Who signs in, to what, and what failed.`} icon="key" color={["#8e8cff", "#4a3cff"]}
-        actions={<button className="btn" onClick={() => window.open("https://sso.example.com/if/admin/", "_blank", "noopener")}>Open SSO admin</button>} />
+        actions={<button className="btn" onClick={() => window.open("https://sso.example.com/if/admin/", "_blank", "noopener,noreferrer")}>Open SSO admin</button>} />
       <div className="im-kpis">
         <div><b>{k.d1}</b><small>People signed in, last 24 h</small></div>
         <div><b>{k.d7}</b><small>Last 7 days · {k.d30} in 30 days</small></div>

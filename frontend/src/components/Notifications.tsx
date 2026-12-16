@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, BASE, inApp } from "../api";
+import { safeHref } from "../lib/safe";
 import { useApp, usePoll } from "../store";
 import type { Alert, Alerts } from "../types";
 import { useNotices } from "./Inbox";
@@ -715,7 +716,7 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
                       </div>
                     )}
                     <footer className="gn-acts">
-                      {a.link && <a className="btn xs" href={inApp(a.link)} target="_blank" rel="noreferrer">Open ↗</a>}
+                      {a.link && safeHref(inApp(a.link)) && <a className="btn xs" href={safeHref(inApp(a.link))} target="_blank" rel="noopener noreferrer">Open ↗</a>}
                       <button type="button" className="btn xs" onClick={() => patch(x => { x.snooze[a.key] = Date.now() + 3600e3; })}>Hide 1h</button>
                       <button type="button" className="btn xs" onClick={() => patch(x => { x.snooze[a.key] = Date.now() + 86400e3; })}>Hide 24h</button>
                       <button type="button" className="btn xs" onClick={() => patch(x => { x.dismiss[a.key] = 1; })}>Dismiss</button>
@@ -753,7 +754,7 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
                       {a.detail && <p>{a.detail}</p>}
                       {a.example && <code className="gn-ex">{a.example}</code>}
                       <div className="gn-acts">
-                        {a.link && <a className="btn xs primary" href={inApp(a.link)} target="_blank" rel="noreferrer">Open ↗</a>}
+                        {a.link && safeHref(inApp(a.link)) && <a className="btn xs primary" href={safeHref(inApp(a.link))} target="_blank" rel="noopener noreferrer">Open ↗</a>}
                         <button type="button" className="btn xs" onClick={() => patch(x => { x.snooze[a.key] = Date.now() + 3600e3; })}>1h</button>
                         <button type="button" className="btn xs" onClick={() => patch(x => { x.snooze[a.key] = Date.now() + 86400e3; })}>24h</button>
                         <button type="button" className="btn xs" onClick={() => patch(x => { x.dismiss[a.key] = 1; })}>Dismiss</button>

@@ -5,6 +5,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { safeInternalPath } from "../lib/safe";
 import { Icon } from "../components/bits";
 import DeskStrip from "../components/DeskStrip";
 import Interactive3DStudio from "../components/Interactive3DStudio";
@@ -15,15 +16,23 @@ import QuickLinks from "../components/QuickLinks";
 import { SPECS } from "../consoles/specs";
 import { ForYou, KpiCards, SpeedTest } from "../pages/Home";
 import { AlertTriageCard, Card, CompanyPulseCard, FocusAndNotesCard, greet, MyTasksCard, RequestsCard, YourDayCard, type Alerts, type Estate, type Today } from "../pages/HomeStudio";
+import { WfHomeCard } from "../pages/Requests";
+import { MyHrHomeCard } from "../pages/MyHr";
+import { AttendanceHomeCard } from "../pages/Attendance";
+import { MyTripsHomeCard } from "../pages/Fleet";
+import { StoresHomeCard } from "../pages/Stores";
+import { ExpiryHomeCard } from "../pages/Expiry";
 import { useApp, usePoll } from "../store";
 import { CountUp, PulseTile, UnderlineTabs, useTilt } from "./motion";
 import HeroStack from "./HeroStack";
+import { ArrangeGrid, builtin, normalise, sameLayout, type Slot } from "./HomeArrange";
+import type { HomeLayout } from "../types";
 
 const LegacyHomeLazy = lazy(() => import("../pages/HomeInsights"));
 type View = "all" | "focus" | "3d" | "ops";
 
 export default function HomeNext({ staff }: { staff: boolean }) {
-  const { me, can, toast } = useApp();
+  const { me, can, toast, prefs, savePrefs, reload } = useApp();
   const nav = useNavigate();
   const { data: today } = usePoll<Today>("/api/today", 90000);
   const alerts = usePoll<Alerts>(staff && can("feature:alerts") ? "/api/live/alerts" : null, 45000).data;
@@ -32,6 +41,8 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const { data: sw, refresh: reloadSw } = usePoll<{ switches?: { key: string; label: string; on: boolean; text?: string }[] }>(isSuper ? "/api/switches" : null, 90000);
   const actsRef = useRef<HTMLElement>(null), kpiRef = useRef<HTMLElement>(null);
   useTilt(actsRef); useTilt(kpiRef);
+  const [editing, setEditing] = useState(false), [draft, setDraft] = useState<HomeLayout | null>(null);
+  useEffect(() => { if (!editing) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setDraft(null); setEditing(false); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [editing]);
   const [view, setView] = useState<View>("all"), [q, setQ] = useState(""), [ins, setIns] = useState(false), [nSync, setNSync] = useState(0);
   useEffect(() => { const f = () => setNSync(v => v + 1); addEventListener("ga-notify-sync", f); return () => removeEventListener("ga-notify-sync", f); }, []);
 
@@ -47,7 +58,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const muted = Math.max(0, (alerts?.items || []).filter(a => a.sev === "critical" || a.sev === "warning").length - (c + w));
   // staff: the alert story lives in the status panel beside the greeting, so this line carries the other two facts people check
   const svcDown = estate?.services_total != null ? estate.services_total - (estate.services_up ?? 0) : 0;
-  const lineTone = !staff ? "calm" : svcDown > 0 || (estate?.backup_age_h ?? 0) > 8 ? "warn" : "ok";
+  const lineTone = !staff ? "calm" : svcDown > 0 || (estate?.backup_age_h ?? 0) > 3 ? "warn" : "ok";
   const statusLine = staff
     ? estate
       ? [estate.services_total != null ? `${estate.services_up} of ${estate.services_total} services online` : "",
@@ -57,14 +68,17 @@ export default function HomeNext({ staff }: { staff: boolean }) {
       ? [meetings ? `${meetings} meeting${meetings > 1 ? "s" : ""} today` : "", today.announcements_unread ? `${today.announcements_unread} unread announcement${today.announcements_unread > 1 ? "s" : ""}` : "", today.notices ? `${today.notices} inbox item${today.notices > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "Nothing urgent today"
       : "";
 
+  const [swBusy, setSwBusy] = useState<string | null>(null);
   const go = (mode: "ask" | "web" | "find") => {
     const t = q.trim();
-    if (mode === "web") window.open("https://www.google.com/search?q=" + encodeURIComponent(t), "_blank", "noopener");
+    if (mode === "web") window.open("https://www.google.com/search?q=" + encodeURIComponent(t), "_blank", "noopener,noreferrer");
     else if (mode === "ask") nav("/ask" + (t ? "?q=" + encodeURIComponent(t.replace(/^\?\s*/, "")) : ""));
     else (window as unknown as { GA_PAL?: (o?: boolean) => void }).GA_PAL?.(true);
   };
   const flip = async (s: { key: string; label: string; on: boolean; text?: string }) => {
-    try { await api.post("/api/switches", { key: s.key, on: !s.on, text: s.text }); reloadSw(); toast(`${s.label} ${!s.on ? "on" : "off"}`); } catch (e) { toast((e as Error).message); }
+    if (swBusy === s.key) return;
+    setSwBusy(s.key);
+    try { await api.post("/api/switches", { key: s.key, on: !s.on, text: s.text }); reloadSw(); toast(`${s.label} ${!s.on ? "on" : "off"}`); } catch (e) { toast((e as Error).message); } finally { setSwBusy(null); }
   };
 
   const acts: [string, string, string][] = [
@@ -82,7 +96,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     {staff ? <>
       <div className="nxp-h"><span>Estate</span>{estate && <span>Health <CountUp value={estate.score ?? 0} />/100</span>}</div>
       <b className="nxp-state">{!(estate || alerts) ? "Checking…" : c ? `${c} critical alert${c > 1 ? "s" : ""}` : w ? `${w} warning${w > 1 ? "s" : ""} to review` : muted ? `Nothing new · ${muted} muted` : "All systems working"}</b>
-      {topIssues.length > 0 && <ul className="nxp-list">{topIssues.map(a => <li key={a.key}><Link to={a.link && a.link.startsWith("/") ? a.link : "/alerts"}><i className={a.sev} />{a.title}</Link></li>)}</ul>}
+      {topIssues.length > 0 && <ul className="nxp-list">{topIssues.map(a => <li key={a.key}><Link to={safeInternalPath(a.link, "/alerts")}><i className={a.sev} />{a.title}</Link></li>)}</ul>}
       <Link className="nxp-go" to="/alerts">Open alerts<Icon name="arrow-right" size={13} /></Link>
     </> : <>
       <div className="nxp-h"><span>Today</span><span>{dateStr.split(",")[0]}</span></div>
@@ -92,8 +106,65 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     </>}
   </>);
 
+  // every Home card, in its built-in place; `show` keeps today's permission and view rules, the order comes from the layout
+  const slots: Slot[] = [
+    { id: "wf", label: "Requests & approvals", col: "left", show: show("all", "focus"), node: <WfHomeCard /> },
+    { id: "my-hr", label: "My HR", col: "right", show: show("all", "focus"), node: <MyHrHomeCard /> },
+    { id: "attendance", label: "Attendance", col: "right", show: show("all", "focus"), node: <AttendanceHomeCard /> },
+    { id: "trips", label: "My trips", col: "left", show: show("all", "focus"), node: <MyTripsHomeCard /> },
+    { id: "stores", label: "Stores", col: "right", show: show("all", "focus"), node: <StoresHomeCard /> },
+    { id: "expiry", label: "Expiring documents", col: "right", show: show("all", "focus"), node: <ExpiryHomeCard /> },
+    { id: "studio3d", label: "3D studio", col: "left", show: staff && show("ops"), node: <Interactive3DStudio staff={staff} /> },
+    { id: "alerts", label: "Alert triage", col: "left", show: staff && show("all", "ops") && can("feature:alerts"), node: <AlertTriageCard alerts={alerts || null} /> },
+    { id: "requests", label: "Requests", col: "left", show: staff && show("all", "ops"), node: <RequestsCard /> },
+    { id: "your-day", label: "Your day", col: "left", show: show("all", "focus"), node: <YourDayCard d={today || null} /> },
+    { id: "my-tasks", label: "My tasks", col: "left", show: show("all", "focus") && can("tab:tickets"), node: <MyTasksCard /> },
+    { id: "desk", label: "Desk and overnight", col: "left", show: staff && show("all", "ops"), node: <><DeskStrip /><Overnight /></> },
+    { id: "now-playing", label: "Now playing", col: "right", show: show("all", "focus") && isMusicAllowedUser(me.user.username), node: <NowPlayingHomeCard /> },
+    { id: "focus-notes", label: "Focus and notes", col: "right", show: show("all", "focus"), node: <FocusAndNotesCard /> },
+    { id: "pulse", label: "Company Pulse", col: "right", show: show("all", "focus"), node: <CompanyPulseCard d={today || null} /> },
+    { id: "consoles", label: "Pinned & recent consoles", col: "right", show: staff && jump.length > 0, node: (
+      <Card title="Pinned & recent consoles" icon="layout-grid" to="/control" action="All consoles">
+        <ul className="nx-list">{jump.map(k => <li key={k}><Link to={`/consoles/${k}`}><Icon name={SPECS[k].icon} size={15} /><span>{SPECS[k].title}</span>{pins.includes(k) && <Icon name="star" size={12} />}</Link></li>)}</ul>
+      </Card>) },
+    { id: "dept", label: "Department workspaces", col: "right", show: deptTabs.length > 0, node: (
+      <Card title="Department workspaces" icon="layers" extra={<small className="faint">{me.layout.name}</small>}>
+        <ul className="nx-list">{deptTabs.map(t => <li key={t.key}><Link to={`/t/${t.key}`}><Icon name={t.icon || "layers"} size={15} /><span>{t.label}</span></Link></li>)}</ul>
+      </Card>) },
+    { id: "switches", label: "Company switches", col: "right", show: isSuper && !!sw?.switches && sw.switches.length > 0, node: (
+      <Card title="Company switches" icon="shield">
+        <div className="st-sw-mini">{(sw?.switches || []).map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} onChange={() => flip(s)} /></label>)}</div>
+      </Card>) },
+    { id: "tools", label: "Workplace tools", col: "right", show: !staff || me.layout.home_panels.includes("for-you"), node: <Card title="Workplace tools" icon="sparkles"><ForYou /></Card> },
+    { id: "quick-links", label: "Quick links", col: "right", show: true, node: <QuickLinks /> },
+    { id: "kpi", label: "Key numbers", col: "right", show: !staff, node: <Card title="Key numbers" icon="activity"><KpiCards /></Card> },
+    { id: "speed", label: "Connection speed", col: "right", show: !staff, node: <Card title="Connection speed" icon="zap"><SpeedTest /></Card> },
+  ];
+  const companyDefault = normalise(me.home_layout_default || builtin(slots), slots);
+  const saved = normalise(prefs.home_layout || me.home_layout_default || builtin(slots), slots);
+  const shown = editing && draft ? normalise(draft, slots) : saved;
+  function beginEdit() { setDraft(saved); setEditing(true); }
+  function cancelEdit() { setDraft(null); setEditing(false); }
+  function saveMine() {
+    if (draft) savePrefs({ home_layout: sameLayout(normalise(draft, slots), companyDefault) ? null : normalise(draft, slots) });
+    setDraft(null); setEditing(false); toast("Home layout saved");
+  }
+  function resetMine() {
+    savePrefs({ home_layout: null }); setDraft(null); setEditing(false);
+    toast(me.home_layout_default ? "Back to the company layout" : "Back to the standard layout");
+  }
+  async function saveForAll() {
+    if (!draft) return;
+    if (!window.confirm("Make this the Home layout for everyone? People who arranged their own Home keep theirs until they press Reset.")) return;
+    try {
+      await api.put("/api/admin/home-layout-default", normalise(draft, slots));
+      savePrefs({ home_layout: null }); setDraft(null); setEditing(false);
+      await reload(); toast("Saved as everyone's Home layout");
+    } catch (e) { toast((e as Error).message); }
+  }
+
   return (
-    <div className="nx-home">
+    <div className={`nx-home${editing ? " nxa-on" : ""}`}>
       <section className="nxh-head" data-tour="welcome">
         <div className="nxh-intro">
           <h1>{greet()}, {me.user.first_name || me.user.name}</h1>
@@ -122,51 +193,34 @@ export default function HomeNext({ staff }: { staff: boolean }) {
           {estate && <Link to="/reliability"><small>Estate SLA</small><b><CountUp value={estate.score ?? 0} /><span className="u">%</span></b><em>{(estate.parts || []).slice(0, 2).map(p => `${p.label} ${p.pct}%`).join(" · ") || "Composite score"}</em></Link>}
           {can("feature:alerts") && <Link to="/alerts" className={c ? "crit" : w ? "warn" : ""}><small>Active alerts</small><b><CountUp value={c + w} /></b><em>{c ? `${c} critical · ${w} warning${w === 1 ? "" : "s"}` : w ? `${w} warning${w === 1 ? "" : "s"}` : muted ? `${muted} muted on this device` : "All clear"}</em></Link>}
           {estate?.services_total != null && <Link to="/infrastructure" className={estate.services_up === estate.services_total ? "" : "warn"}><small>Services online</small><b><CountUp value={estate.services_up ?? 0} /><span className="u">/{estate.services_total}</span></b><em>{estate.targets_down ? `${estate.targets_down} target${estate.targets_down > 1 ? "s" : ""} down` : "All targets reachable"}</em></Link>}
-          {estate?.backup_age_h != null && <Link to="/reliability" className={estate.backup_age_h <= 8 ? "" : "warn"}><small>Newest SQL backup</small><b>{estate.backup_age_h < 1 ? "<1" : <CountUp value={Math.round(estate.backup_age_h)} />}<span className="u"> h ago</span></b><em>{estate.backup_age_h <= 8 ? "On schedule" : "Check the backup job"}</em></Link>}
+          {estate?.backup_age_h != null && <Link to="/reliability" className={estate.backup_age_h <= 3 ? "" : "warn"}><small>Newest SQL backup</small><b>{estate.backup_age_h < 1 ? "<1" : <CountUp value={Math.round(estate.backup_age_h)} />}<span className="u"> h ago</span></b><em>{estate.backup_age_h <= 3 ? "On schedule" : "Check the backup job"}</em></Link>}
         </section>
       )}
 
-      <div data-tour="home-views">
-        <UnderlineTabs label="Home view" value={view} onChange={setView}
+      <div className="nxa-tabsrow" data-tour="home-views">
+        <UnderlineTabs label="Home view" value={view} onChange={v => { if (editing) cancelEdit(); setView(v); }}
           tabs={[{ k: "all", name: "Overview" }, { k: "focus", name: "My day" }, ...(staff ? [{ k: "ops" as View, name: "Live operations" }] : []), { k: "3d", name: "3D explorer" }]} />
+        {view !== "3d" && (
+          <button type="button" className={`nxa-pencil${editing ? " on" : ""}`} aria-label={editing ? "Stop arranging cards" : "Edit layout"} aria-pressed={editing}
+            title={editing ? "Stop arranging (changes are not saved)" : "Move cards"} onClick={() => (editing ? cancelEdit() : beginEdit())}>
+            <Icon name="pencil" size={16} />
+          </button>
+        )}
       </div>
 
-      {view === "3d" ? <Interactive3DStudio staff={staff} /> : (
-        <div className="nxh-grid">
-          <div className="nxh-col">
-            {staff && show("ops") && <Interactive3DStudio staff={staff} />}
-            {staff && show("all", "ops") && can("feature:alerts") && <AlertTriageCard alerts={alerts || null} />}
-            {staff && show("all", "ops") && <RequestsCard />}
-            {show("all", "focus") && <YourDayCard d={today || null} />}
-            {show("all", "focus") && can("tab:tickets") && <MyTasksCard />}
-            {staff && show("all", "ops") && <><DeskStrip /><Overnight /></>}
-          </div>
-          <div className="nxh-col">
-            {show("all", "focus") && isMusicAllowedUser(me.user.username) && <NowPlayingHomeCard />}
-            {show("all", "focus") && <FocusAndNotesCard />}
-            {show("all", "focus") && <CompanyPulseCard d={today || null} />}
-            {staff && jump.length > 0 && (
-              <Card title="Pinned & recent consoles" icon="layout-grid" to="/control" action="All consoles">
-                <ul className="nx-list">{jump.map(k => <li key={k}><Link to={`/consoles/${k}`}><Icon name={SPECS[k].icon} size={15} /><span>{SPECS[k].title}</span>{pins.includes(k) && <Icon name="star" size={12} />}</Link></li>)}</ul>
-              </Card>
-            )}
-            {deptTabs.length > 0 && (
-              <Card title="Department workspaces" icon="layers" extra={<small className="faint">{me.layout.name}</small>}>
-                <ul className="nx-list">{deptTabs.map(t => <li key={t.key}><Link to={`/t/${t.key}`}><Icon name={t.icon || "layers"} size={15} /><span>{t.label}</span></Link></li>)}</ul>
-              </Card>
-            )}
-            {isSuper && sw?.switches && sw.switches.length > 0 && (
-              <Card title="Company switches" icon="shield">
-                <div className="st-sw-mini">{sw.switches.map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} onChange={() => flip(s)} /></label>)}</div>
-              </Card>
-            )}
-            {(!staff || me.layout.home_panels.includes("for-you")) && <Card title="Workplace tools" icon="sparkles"><ForYou /></Card>}
-            <QuickLinks />
-            {!staff && <Card title="Key numbers" icon="activity"><KpiCards /></Card>}
-            {!staff && <Card title="Connection speed" icon="zap"><SpeedTest /></Card>}
-          </div>
+      {editing && view !== "3d" && (
+        <div className="nxa-toolbar" role="toolbar" aria-label="Arrange Home cards">
+          <span className="nxa-hint"><Icon name="grip" size={14} />Drag a card by its bar, or use the arrows</span>
+          <span className="nxa-acts">
+            <button type="button" className="nx-btn ghost" onClick={cancelEdit}>Cancel</button>
+            <button type="button" className="nx-btn ghost" onClick={resetMine}>Reset</button>
+            {me.user.manager && <button type="button" className="nx-btn ghost" onClick={saveForAll}>Save for everyone</button>}
+            <button type="button" className="nx-btn primary" onClick={saveMine}><Icon name="check" size={14} />Done</button>
+          </span>
         </div>
       )}
+
+      {view === "3d" ? <Interactive3DStudio staff={staff} /> : <ArrangeGrid slots={slots} layout={shown} editing={editing} onChange={setDraft} />}
 
       {staff && (
         <section className="nxh-more">

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode, type TouchEvent as RTouch 
 import { Link, NavLink } from "react-router-dom";
 import { Icon, initials } from "../components/bits";
 import { familyTarget, rememberFamily } from "../components/FamilyTabs";
+import { safeHref } from "../lib/safe";
 import type { NavEntry, NavSection } from "../core/navigation";
 
 export type CreateItem = { to: string; icon: string; label: string };
@@ -47,12 +48,12 @@ export default function NextChrome(c: NextCtx) {
         </Link>
         {(c.famId === it.id || fq) && <div className="nx-kids">
           {it.kids.filter(k => !fq || `${k.label} ${k.tip || ""} ${it.label}`.toLowerCase().includes(fq)).map(k => k.ext
-            ? <a key={k.to} href={k.to} target="_blank" rel="noopener" className="nx-kid">{k.label}<Icon name="external" size={11} /></a>
+            ? <a key={k.to} href={safeHref(k.to) || undefined} target="_blank" rel="noopener noreferrer" className="nx-kid">{k.label}<Icon name="external" size={11} /></a>
             : <Link key={k.to} to={k.to} className={"nx-kid" + (c.famCur === k.to ? " on" : "")} onClick={() => rememberFamily(it.id, k.to)}>{k.label}</Link>)}
         </div>}
       </div>
     : it.ext
-    ? <a key={it.to} href={it.to} target="_blank" rel="noopener" className="nx-item" title={it.tip || it.label}><Icon name={it.icon} size={size} /><span>{it.label}</span><Icon name="external" size={12} /></a>
+    ? <a key={it.to} href={safeHref(it.to) || undefined} target="_blank" rel="noopener noreferrer" className="nx-item" title={it.tip || it.label}><Icon name={it.icon} size={size} /><span>{it.label}</span><Icon name="external" size={12} /></a>
     : <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => "nx-item" + (isActive ? " on" : "")} title={it.tip || it.label}>
         <Icon name={it.icon} size={size} /><span>{it.label}</span>{it.badge != null && <em className={`nx-badge ${it.tone || ""}`}>{it.badge}</em>}
       </NavLink>;

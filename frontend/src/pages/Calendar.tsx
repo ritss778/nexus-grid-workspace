@@ -56,7 +56,7 @@ function Form({ v: init, sites, onClose, onDone }: { v: Item; sites: string[]; o
   const [v, setV] = useState<Item>(init), [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); try { await api.post("/api/calendar", { title: v.title, day: v.day, end_day: v.end_day || null, kind: v.kind, site: v.site, note: v.note }); toast("Added"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="Add to the calendar" onClose={onClose} width={480} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || v.title.trim().length < 2} onClick={go}>Add</button></>}>
+    <Modal title="Add to the calendar" onClose={onClose} width={540} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || v.title.trim().length < 2} onClick={go}>Add</button></>}>
       <div className="bk-form">
         <label className="field"><span>What</span><input autoFocus value={v.title} onChange={e => setV({ ...v, title: e.target.value })} placeholder="Eid al-Fitr, audit deadline, town hall…" /></label>
         <div className="bk-3"><label className="field"><span>From</span><input type="date" value={v.day} onChange={e => setV({ ...v, day: e.target.value })} /></label><label className="field"><span>To (optional)</span><input type="date" value={v.end_day} onChange={e => setV({ ...v, end_day: e.target.value })} /></label></div>

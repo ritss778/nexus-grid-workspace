@@ -63,10 +63,18 @@ def _build():
         e["full_age_h"] = erp_full.get(e["site"])
     cloud = [{"task": r["metric"].get("task"), "ok": _v(r) == 1} for r in _q("app_nas_cloudsync_ok")]
     cage = {r["metric"].get("task"): _v(r) for r in _q("app_nas_cloudsync_age_seconds")}
+    clast = {r["metric"].get("task"): _v(r) for r in _q("app_nas_cloudsync_last_success_age_seconds")}
+    crun = {r["metric"].get("task"): _v(r) == 1 for r in _q("app_nas_cloudsync_running")}
+    cprog = {r["metric"].get("task"): _v(r) for r in _q("app_nas_cloudsync_progress_pct")}
+    civ = {r["metric"].get("task"): _v(r) for r in _q("app_nas_cloudsync_interval_seconds")}
     unsynced = {r["metric"].get("task"): _v(r) for r in _q("app_nas_cloudsync_unsynced_bytes")}
     for c in cloud:
         c["age_h"] = round(cage[c["task"]] / 3600, 1) if cage.get(c["task"]) is not None else None
         c["unsynced_bytes"] = unsynced.get(c["task"])
+        c["running"] = crun.get(c["task"], False)
+        c["progress"] = round(cprog[c["task"]]) if c["running"] and cprog.get(c["task"]) is not None else None
+        c["last_ok_h"] = round(clast[c["task"]] / 3600, 1) if clast.get(c["task"]) is not None else None
+        c["interval_h"] = round(civ[c["task"]] / 3600, 1) if civ.get(c["task"]) else None
     snaps = _v((_q("app_nas_snapshots") or [{}])[0]) if _q("app_nas_snapshots") else None
     gb = {k: _v((_q(f"nexus_backup_{k}") or [{}])[0]) if _q(f"nexus_backup_{k}") else None for k in ("success", "last_success_timestamp_seconds", "bytes", "disk_free_bytes")}
     # ---------------- capacity
@@ -77,6 +85,10 @@ def _build():
         storage.append({"name": n, "type": r["metric"].get("type"), "used_pct": round(100 * _v(r), 1), "overcommit": _v(oc[0]) if oc else None, "source": "Proxmox"})
     for r in _q("app_nas_pool_used_pct"):
         storage.append({"name": "NAS pool " + (r["metric"].get("pool") or ""), "type": "zfs", "used_pct": round(_v(r), 1), "overcommit": None, "source": "TrueNAS"})
+    odq, odu = _q("app_onedrive_quota_bytes"), _q("sum(app_nas_cloudsync_remote_bytes)")
+    if odq and odu and _v(odq[0]):
+        storage.append({"name": "OneDrive (SQL backups)", "type": "cloud", "used_pct": round(100 * _v(odu[0]) / _v(odq[0]), 1), "overcommit": None, "source": "OneDrive 1 TB",
+                        "used_gb": round(_v(odu[0]) / 1024 ** 3), "size_gb": round(_v(odq[0]) / 1024 ** 3)})
     storage.sort(key=lambda s: -s["used_pct"])
     # ---------------- score & headline risks
     risks = []
@@ -93,12 +105,15 @@ def _build():
             risks.append(("crit", f"{s['name']} is {s['used_pct']}% full", s["source"], "capacity"))
         elif s["overcommit"] and s["overcommit"] > 1 and s["used_pct"] > 60:
             risks.append(("warn", f"{s['name']}: disks promised {s['overcommit']}× its size, {s['used_pct']}% used", "can fill up and freeze VMs", "capacity"))
+    for s in storage:
+        if s["type"] == "cloud" and 60 < s["used_pct"] <= 90:
+            risks.append(("crit" if s["used_pct"] > 80 else "warn", f"{s['name']} at {s['used_pct']}% of 1 TB", "uploads fail when it is full", "capacity"))
     for c in certs:
         if c["days"] < 21:
             risks.append(("crit" if c["days"] < 7 else "warn", f"Certificate for {c['name']} expires in {c['days']:.0f} days", c["expires"], "certs"))
-    for e in erp:          # same thresholds as the bell: newest copy on the NAS > 8 h (warn) / > 14 h (critical); last full > 30 h
-        if e["age_h"] and e["age_h"] > 8:
-            risks.append(("crit" if e["age_h"] > 14 else "warn", f"ERP SQL backup ({e['site']}) on the NAS is {e['age_h']:.0f} h old", "copies normally land every few hours", "backups"))
+    for e in erp:          # same thresholds as the bell: copies land hourly; newest on the NAS > 3 h (warn) / > 8 h (critical); last full > 30 h
+        if e["age_h"] and e["age_h"] > 3:
+            risks.append(("crit" if e["age_h"] > 8 else "warn", f"ERP SQL backup ({e['site']}) on the NAS is {e['age_h']:.0f} h old", "copies normally land every hour", "backups"))
         if e.get("full_age_h") and e["full_age_h"] > 30:
             risks.append(("warn", f"Last full ERP SQL backup ({e['site']}) is {e['full_age_h']:.0f} h old", "expected daily", "backups"))
     files = {r["metric"].get("site"): _v(r) for r in _q("app_erp_backup_files")}
@@ -108,6 +123,8 @@ def _build():
     for c in cloud:
         if not c["ok"]:
             risks.append(("crit", f"Cloud copy failing: {c['task']}", "NAS → OneDrive", "backups"))
+        elif c["last_ok_h"] is not None and c["last_ok_h"] > 8:
+            risks.append(("warn", f"Last good OneDrive upload {c['last_ok_h']:.0f} h ago: {c['task']}", "runs hourly" + (" · uploading now" if c["running"] else ""), "backups"))
     if gb["success"] == 0:
         risks.append(("crit", "Dashboard backup failed last night", "/debian-disk/data/backups", "backups"))
     down = [s for s in services if not s["up"]]

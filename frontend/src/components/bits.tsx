@@ -7,7 +7,7 @@ import {
   Cake, Link2, Bug, User, Factory, TriangleAlert, UserMinus, ArrowLeftRight, Mail, CreditCard, Receipt, Wallet, ChartColumn, ChartPie, TrendingUp, TrendingDown, ClipboardCheck, ClipboardList, FileUp, Package, Barcode, Wrench as WrenchIc, CalendarClock, SmartphoneNfc, Signal, BadgeCheck, Inbox, Undo2, Archive, ChevronLeft,
   ShoppingCart, Coins, Handshake, Calculator, Ship, Stamp, Landmark, Truck, Warehouse, Forklift, FlaskConical, Pill, HardHat, HeartPulse, Car, Utensils, Gavel, Scale, GraduationCap, Pickaxe, Fuel, Megaphone,
   MailOpen, Reply, ReplyAll, Forward, PenSquare, Flag, Mails, AtSign, CornerUpLeft, Sun, Moon, Volume2, VolumeX,
-  Bluetooth, Flashlight, RotateCw, BatteryCharging, Plane, Cast, Radio,
+  Bluetooth, Flashlight, RotateCw, BatteryCharging, Plane, Cast, Radio, GripVertical, ArrowDown,
   type LucideIcon,
 } from "lucide-react";
 
@@ -21,7 +21,7 @@ const ICONS: Record<string, LucideIcon> = {
   external: ExternalLink, maximize: Maximize2, minimize: Minimize2, plus: Plus, filter: Filter, more: MoreHorizontal, check: Check,
   unlock: Unlock, video: Video, globe: Globe, router: Router, building: Building2, wrench: Wrench, dashboard: LayoutDashboard,
   message: MessageSquare, clip: Paperclip, star: Star, tasks: ListChecks, "chevron-down": ChevronDown, play: Play, power: Power,
-  trash: Trash2, pencil: Pencil, eye: Eye, download: Download, upload: Upload, clock: Clock,
+  grip: GripVertical, "arrow-down": ArrowDown, trash: Trash2, pencil: Pencil, eye: Eye, download: Download, upload: Upload, clock: Clock,
   "skip-back": SkipBack, "skip-forward": SkipForward, rewind: Rewind, "fast-forward": FastForward, pause: Pause, square: Square, calendar: Calendar,
   qr: QrCode, copy: Copy, "file-text": FileText, "folder-plus": FolderPlus, "folder-open": FolderOpen, file: File, "file-image": FileImage,
   "file-video": FileVideo, "file-archive": FileArchive, "file-code": FileCode, music: Music, "arrow-up": ArrowUp, "arrow-right": ArrowRight,
@@ -32,7 +32,7 @@ const ICONS: Record<string, LucideIcon> = {
   bluetooth: Bluetooth, flashlight: Flashlight, rotate: RotateCw, battery: BatteryCharging, plane: Plane, cast: Cast, hotspot: Radio,
   cake: Cake, link: Link2, bug: Bug, user: User, me: User, plant: Factory, factory: Factory, danger: TriangleAlert, alert: TriangleAlert, join: UserPlus, leave: UserMinus,
   swap: ArrowLeftRight, chat: MessageSquare, mail: Mail, card: CreditCard, receipt: Receipt, wallet: Wallet, chart: ChartColumn, pie: ChartPie,
-  "trend-up": TrendingUp, "trend-down": TrendingDown, "clipboard-check": ClipboardCheck, clipboard: ClipboardList, "file-up": FileUp,
+  "trend-up": TrendingUp, "trend-down": TrendingDown, "clipboard-check": ClipboardCheck, clipboard: ClipboardList, "clipboard-list": ClipboardList, "file-up": FileUp,
   package: Package, barcode: Barcode, maintenance: WrenchIc, "calendar-clock": CalendarClock, sim: SmartphoneNfc, signal: Signal, badge: BadgeCheck,
   inbox: Inbox, undo: Undo2, archive: Archive, "chevron-left": ChevronLeft,
   "shopping-cart": ShoppingCart, coins: Coins, handshake: Handshake, calculator: Calculator, ship: Ship, stamp: Stamp, landmark: Landmark, truck: Truck,

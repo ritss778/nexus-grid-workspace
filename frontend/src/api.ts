@@ -1,7 +1,7 @@
 // Small API client: same-origin cookies, CSRF header on every change, 401 → sign-in page.
 export const BASE = "/app";          // API, helper services and built assets
 // pages live at the root of the site (home.example.com/consoles/android); old /app/<page> links still work (nginx redirects them)
-export const PAGE_RE = /^\/(?:$|\?|t\/|android|control|consoles\/|tickets|erp|downloads|cctv|alerts|manage|signin|explorer|guides|onboarding|taskmanager|sites|billing|asset-confirm|my-assets|inbox|people|devices|birthdays|infrastructure|infra3d|automations|incidents|capacity|checklist|report|runbooks|maintenance|toolbox|documents|doc|gateway|tasks|ecosystem|docs|sso|logs|reliability|push|speed|translate|bookings|leave|visitors|notes|appcenter|policies|suggestions|calendar|today|polls|kudos|offboarding|announcements|links|ask|data-explorer|estate3d|executive|compliance|status)/;
+export const PAGE_RE = /^\/(?:$|\?|t\/|android|control|consoles\/|tickets|erp|downloads|cctv|alerts|manage|signin|explorer|guides|onboarding|taskmanager|sites|billing|asset-confirm|my-assets|inbox|people|devices|birthdays|infrastructure|infra3d|automations|incidents|capacity|checklist|report|runbooks|maintenance|toolbox|documents|doc|gateway|tasks|ecosystem|docs|sso|logs|reliability|push|speed|translate|bookings|leave|requests|my-hr|attendance|training|meetings|team|hr|expiry|fleet|shift|stores|visitors|notes|appcenter|policies|suggestions|calendar|today|polls|kudos|offboarding|announcements|links|ask|data-explorer|estate3d|executive|compliance|status)/;
 export const toPage = (to: string): string | null => {
   if (/^\/app\/(api|svc|assets|auth)\//.test(to)) return null;
   if (to === "/app" || to.startsWith("/app/") || to.startsWith("/app?")) to = to.slice(4) || "/";
@@ -39,6 +39,7 @@ export const api = {
   get: <T,>(p: string) => call<T>("GET", p),
   post: <T,>(p: string, b?: unknown) => call<T>("POST", p, b ?? {}),
   put: <T,>(p: string, b?: unknown) => call<T>("PUT", p, b ?? {}),
+  patch: <T,>(p: string, b?: unknown) => call<T>("PATCH", p, b ?? {}),
   del: <T,>(p: string) => call<T>("DELETE", p),
 };
 

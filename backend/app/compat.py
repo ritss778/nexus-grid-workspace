@@ -38,7 +38,7 @@ def whoami(req: Request, p: authz.Principal = Depends(current)):
              "it": p.department == "it", "audit": p.department == "internal-audit", "accounts": p.department == "accounts", "erp": p.department == "erp",
              "trade": p.department == "import-export", "operations": p.department == "operations", "field": p.department == "field-guinea",
              "company_admin": p.role in ("admin", "siteadmin")}
-    return {"user": p.username, "name": p.name, "role": OLD_ROLE.get(p.role, p.division or "general"), "role_label": authz.ROLE_LABELS.get(p.role, ""),
+    return {"user": p.username, "name": p.name, "role": OLD_ROLE.get(p.role, p.division or "general"), "role_label": authz.role_label(p),
             "csrf": s.csrf, "ad": [], "consoles": {k: {"read": "ro", "modify": "rm", "full": "rw"}[v["level"]] for k, v in consoles_for(p).items() if k != "cctv"},
             "sites": erp_sites(p), "cctv": switches.on("cctv") and lv.get("feature:cctv") != "none", "notice": switches.notice(),
             "perm_admin": authz.is_manager(p), "hidden_tabs": [label for k, label in OLD_TABS.items() if lv.get(f"tab:{k}") == "none"],

@@ -149,10 +149,10 @@ def _health():
     tdown, ttot = one("count(up == 0) or vector(0)"), one("count(up)")
     fire = one('sum(grafana_alerting_alerts{state="alerting"}) or vector(0)')
     bk = one("max(app_erp_backup_age_seconds) / 3600")
-    uns = one("(sum(app_nas_cloudsync_failed) or vector(0)) + (count((app_nas_cloudsync_unsynced_files > 0) and on(task) (app_nas_cloudsync_age_seconds > 25200)) or vector(0))")
+    uns = one("(sum(app_nas_cloudsync_failed) or vector(0)) + (count((app_nas_cloudsync_unsynced_files > 0) and on(task) (app_nas_cloudsync_last_success_age_seconds > 10800)) or vector(0))")
     parts = [["Services", up / tot if up is not None and tot else 0, 40], ["Targets", 1 - (tdown or 0) / ttot if ttot else 0, 15],
              ["Alerts", .5 if fire is None else max(0, 1 - fire / 8), 15],
-             ["Backups", .5 if bk is None else 1 if bk <= 8 else .5 if bk <= 16 else 0, 15],
+             ["Backups", .5 if bk is None else 1 if bk <= 3 else .5 if bk <= 8 else 0, 15],
              ["Cloud copy", .5 if uns is None else 1 if uns == 0 else .4, 15]]
     return {"score": round(sum(v * w for _, v, w in parts)), "parts": [{"label": l, "pct": round(v * 100)} for l, v, _ in parts],
             "services_up": up, "services_total": tot, "targets_down": tdown, "grafana_firing": fire, "backup_age_h": bk}
@@ -322,6 +322,8 @@ def mdm_qr(key: str, p: authz.Principal = Depends(need("console:android"))):
 
 
 # ---------------------------------------------------------------- sites (offices, plants, branches): weather, local time
+GROUP = {}                  # optional: {"name", "holding", "web", "note"} of the group the sites belong to (Sites page header)
+KINDS = ("office", "plant", "mine", "trading")
 DEFAULT_SITES = []          # the organisation's offices and sites are added on the Sites page
 
 
@@ -346,9 +348,9 @@ def _weather(lat, lon):
 def sites(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     from concurrent.futures import ThreadPoolExecutor
     lst = _sites(db)
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(8) as ex:
         wx = list(ex.map(lambda s: _weather(s["lat"], s["lon"]), lst))
-    return {"sites": [{**s, "weather": w} for s, w in zip(lst, wx)], "can_edit": authz.is_manager(p)}
+    return {"sites": [{**s, "weather": w} for s, w in zip(lst, wx)], "can_edit": authz.is_manager(p), "group": GROUP, "kinds": KINDS}
 
 
 @router.put("/sites")
@@ -361,7 +363,9 @@ def sites_save(body: dict, p: authz.Principal = Depends(current), db: DB = Depen
         try:
             out.append({"key": str(s.get("key") or f"site{i}")[:40], "name": str(s.get("name") or "Site")[:80], "country": str(s.get("country") or "")[:60],
                         "tz": str(s.get("tz") or "UTC")[:60], "lat": float(s["lat"]), "lon": float(s["lon"]), "hours": str(s.get("hours") or "08:00-17:00")[:20],
-                        "days": str(s.get("days") or "Mon-Fri")[:20], "kind": "plant" if s.get("kind") == "plant" else "office", "note": str(s.get("note") or "")[:300]})
+                        "days": str(s.get("days") or "Mon-Fri")[:20], "kind": s.get("kind") if s.get("kind") in KINDS else "office", "note": str(s.get("note") or "")[:400],
+                        "company": str(s.get("company") or "")[:120], "business": str(s.get("business") or "")[:160], "products": str(s.get("products") or "")[:240],
+                        "approx": bool(s.get("approx"))})
         except (KeyError, TypeError, ValueError):
             raise HTTPException(400, f"Site {i + 1}: latitude and longitude must be numbers.")
     st = db.get(Setting, "sites") or Setting(key="sites", value={})

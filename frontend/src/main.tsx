@@ -19,6 +19,7 @@ import "./adaptive.css";
 import "./unify.css";
 import "./next/next.css";          // the redesigned dashboard; inert unless <html data-ui="next">
 import "./next/plasma.css";        // "Plasma Glow" theme preset — inert unless data-theme-preset="plasma"
+import "./polish3.css";           // motion/UX polish (Claude + Antigravity, 15 Dec 2026) — last so it wins
 import "./lib/uimode";            // sets <html data-ui> before the first paint
 import { installChartPop } from "./lib/chartpop";
 installChartPop();
@@ -113,6 +114,19 @@ import { installTilt } from "./components/fx";
 installTilt();
 const TaskManager = lazy(retry(() => import("./pages/TaskManager")));
 const AndroidApps = lazy(retry(() => import("./pages/AndroidApps")));
+const Requests = lazy(retry(() => import("./pages/Requests")));
+const RequestDetail = lazy(retry(() => import("./pages/RequestDetail")));
+const MyHr = lazy(retry(() => import("./pages/MyHr")));
+const Attendance = lazy(retry(() => import("./pages/Attendance")));
+const Team = lazy(retry(() => import("./pages/Team")));
+const HrDesk = lazy(retry(() => import("./pages/HrDesk")));
+const Expiry = lazy(retry(() => import("./pages/Expiry")));
+const Training = lazy(retry(() => import("./pages/Training")));
+const Meetings = lazy(retry(() => import("./pages/Meetings")));
+const Fleet = lazy(retry(() => import("./pages/Fleet")));
+const Shift = lazy(retry(() => import("./pages/Shift")));
+const Stores = lazy(retry(() => import("./pages/Stores")));
+const Workflows = lazy(retry(() => import("./pages/admin/Workflows")));
 
 type GuardRule = { area?: string | string[]; staff?: boolean; su?: boolean; hr?: boolean };  // su = superadmins only (no other rule matches)
 // Pages whose data the server only gives to some people: show a clear "not part of your access" page instead of empty cards.
@@ -175,6 +189,18 @@ function Signed() {
             <Route path="translate" element={<Wait><Translate /></Wait>} />
             <Route path="bookings" element={<Wait><Bookings /></Wait>} />
             <Route path="leave" element={<Wait><Leave /></Wait>} />
+            <Route path="requests" element={<Wait><Requests /></Wait>} />
+            <Route path="requests/:id" element={<Wait><RequestDetail /></Wait>} />
+            <Route path="my-hr" element={<Wait><MyHr /></Wait>} />
+            <Route path="attendance" element={<Wait><Attendance /></Wait>} />
+            <Route path="team" element={<Wait><Team /></Wait>} />
+            <Route path="hr" element={<Wait><HrDesk /></Wait>} />
+            <Route path="expiry" element={<Wait><Expiry /></Wait>} />
+            <Route path="training" element={<Wait><Training /></Wait>} />
+            <Route path="meetings" element={<Wait><Meetings /></Wait>} />
+            <Route path="fleet" element={<Wait><Fleet /></Wait>} />
+            <Route path="shift" element={<Wait><Shift /></Wait>} />
+            <Route path="stores" element={<Wait><Stores /></Wait>} />
             <Route path="ask" element={<Wait><Assistant /></Wait>} />
             <Route path="status" element={<Wait><Status /></Wait>} />
             <Route path="automations" element={<Guard su><Wait><Automations /></Wait></Guard>} />
@@ -215,6 +241,7 @@ function Signed() {
             <Route path="taskmanager" element={<Guard area="tab:taskmgr"><Wait><TaskManager /></Wait></Guard>} />
             <Route path="android" element={<Wait><AndroidApps /></Wait>} />
             <Route path="manage" element={<Wait><Admin /></Wait>} />
+            <Route path="manage/workflows" element={<Wait><Workflows /></Wait>} />
             <Route path="manage/:page" element={<Wait><Admin /></Wait>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

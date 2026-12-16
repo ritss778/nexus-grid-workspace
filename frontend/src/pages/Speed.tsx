@@ -1,4 +1,4 @@
-// Internet speed — tests to Etisalat Dubai every 3 hours (nexus-speedtest), history + "Run now". Backend: extras.py /api/speed.
+// Internet speed — tests to a nearby server every 3 hours (nexus-speedtest), history + "Run now". Backend: extras.py /api/speed.
 import { useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";

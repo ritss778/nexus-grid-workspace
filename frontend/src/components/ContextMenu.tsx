@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { safeHref } from "../lib/safe";
 import { useApp } from "../store";
 import "./ctxmenu.css";
 
@@ -41,7 +42,7 @@ export default function ContextMenu() {
 
   const copy = useCallback(async (t: string, ok = "Copied") => { try { await navigator.clipboard.writeText(t); say(ok); } catch { say("Copy is blocked here"); } }, []);   // eslint-disable-line
   const abs = (u: string) => { try { return new URL(u, location.href).href; } catch { return u; } };
-  const goto = useCallback((u: string, blank = false) => { if (blank) window.open(abs(u), "_blank", "noopener"); else if (u.startsWith("/") && !u.startsWith("//")) nav(u); else window.open(u, "_blank", "noopener"); }, [nav]);
+  const goto = useCallback((u: string, blank = false) => { const target = safeHref(blank ? abs(u) : u, { allowHash: !blank }); if (!target) return; if (blank) window.open(target, "_blank", "noopener,noreferrer"); else if (target.startsWith("/")) nav(target); else window.open(target, "_blank", "noopener,noreferrer"); }, [nav]);
 
   const pin = (name: string, url: string) => {
     const s = w.GA_QL; if (!s) return say("Quick links aren't ready yet");
@@ -78,7 +79,7 @@ export default function ContextMenu() {
       items.push({ label: "Copy", icon: "copy", kbd: "Ctrl+C", run: () => copy(sel) },
         { label: `Ask the assistant: “${short}”`, icon: "ask", run: () => nav("/ask?q=" + encodeURIComponent(sel.slice(0, 300))) },
         { label: "Translate", icon: "tr", run: () => nav("/translate?text=" + encodeURIComponent(sel.slice(0, 1000))) },
-        { label: "Search the web", icon: "search", run: () => window.open("https://www.google.com/search?q=" + encodeURIComponent(sel.slice(0, 200)), "_blank", "noopener") }, { sep: true });
+        { label: "Search the web", icon: "search", run: () => window.open("https://www.google.com/search?q=" + encodeURIComponent(sel.slice(0, 200)), "_blank", "noopener,noreferrer") }, { sep: true });
     }
     if (a && okUrl(a.getAttribute("href") || "") && !a.getAttribute("href")!.startsWith("#")) {
       const href = a.getAttribute("href")!, label = (a.textContent || href).trim().replace(/\s+/g, " ").slice(0, 40);
@@ -88,7 +89,7 @@ export default function ContextMenu() {
       const label = (card.textContent || "").trim().replace(/\s+/g, " ").slice(0, 36);
       items.push({ label: `Open “${label.length > 22 ? label.slice(0, 22) + "…" : label}”`, icon: "open", run: () => card.click() }, { sep: true });
     }
-    if (img && img.src) items.push({ label: "Open image in new tab", icon: "img", run: () => window.open(img.src, "_blank", "noopener") }, { label: "Copy image address", icon: "link", run: () => copy(img.src, "Address copied") }, { sep: true });
+    if (img && img.src && safeHref(img.src)) items.push({ label: "Open image in new tab", icon: "img", run: () => window.open(safeHref(img.src), "_blank", "noopener,noreferrer") }, { label: "Copy image address", icon: "link", run: () => copy(img.src, "Address copied") }, { sep: true });
 
     const path = loc.pathname + loc.search;
     items.push({ label: "Back", icon: "back", kbd: "Alt+←", run: () => history.back() }, { label: "Forward", icon: "fwd", kbd: "Alt+→", run: () => history.forward() }, { label: "Reload", icon: "reload", kbd: "F5", run: () => location.reload() }, { sep: true });

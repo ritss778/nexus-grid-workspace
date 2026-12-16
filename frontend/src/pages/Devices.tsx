@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
+import { safeHref } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
 import { CountUp, Orbit } from "../components/fx";
 import { Badge, PageHeader, Skeleton } from "../components/ui";
@@ -119,11 +120,11 @@ function Device({ id }: { id: string }) {
               <div><dt>{v.kind === "android" ? "Battery" : "Disk free"}</dt><dd>{v.kind === "android" ? `${v.battery ?? "—"}%` : v.disk_free_pct != null ? `${v.disk_free_pct}% · ${v.disk_free_gb} GB` : "—"}</dd></div>
             </dl>
             <div className="row-flex p360-acts">
-              {v.links?.desktop && <a className="btn sm primary" href={v.links.desktop} target="_blank" rel="noreferrer"><Icon name="monitor" size={14} />Remote desktop</a>}
-              {v.links?.terminal && <a className="btn sm" href={v.links.terminal} target="_blank" rel="noreferrer"><Icon name="terminal" size={14} />Terminal</a>}
+              {safeHref(v.links?.desktop) && <a className="btn sm primary" href={safeHref(v.links?.desktop)} target="_blank" rel="noopener noreferrer"><Icon name="monitor" size={14} />Remote desktop</a>}
+              {safeHref(v.links?.terminal) && <a className="btn sm" href={safeHref(v.links?.terminal)} target="_blank" rel="noopener noreferrer"><Icon name="terminal" size={14} />Terminal</a>}
               {v.kind === "windows" && <Link className="btn sm" to={`/consoles/mdm?q=${encodeURIComponent(v.name)}`}><Icon name="arrow-right" size={14} />Windows MDM</Link>}
               {v.kind === "android" && <Link className="btn sm" to={`/consoles/android?q=${encodeURIComponent(v.name)}`}><Icon name="arrow-right" size={14} />Android MDM</Link>}
-              {a && <a className="btn sm" href={a.url} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Snipe-IT</a>}
+              {a && safeHref(a.url) && <a className="btn sm" href={safeHref(a.url)} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Snipe-IT</a>}
               {!a && (v.kind === "windows" || v.kind === "android") && <Link className="btn sm" to="/consoles/assets?v=unregistered"><Icon name="plus" size={14} />Register in Snipe-IT</Link>}
               <Link className="btn sm" to={`/tickets?new=ticket`}><Icon name="ticket" size={14} />New ticket</Link>
             </div>

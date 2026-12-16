@@ -273,7 +273,7 @@ export default function TaskManager() {
             <button type="button" className="btn sm" onClick={() => loadSnap(true)} disabled={loadingSnap}>
               <Icon name="refresh" size={14} /> Refresh
             </button>
-            <a className="btn sm" href="/taskmgr/" target="_blank" rel="noreferrer" title="Open standalone Task Manager">
+            <a className="btn sm" href="/taskmgr/" target="_blank" rel="noopener noreferrer" title="Open standalone Task Manager">
               <Icon name="external" size={14} /> Standalone
             </a>
           </div>

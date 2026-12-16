@@ -44,12 +44,12 @@ function NewPoll({ onClose, onDone }: { onClose: () => void; onDone: () => void 
   const [q, setQ] = useState(""), [opts, setOpts] = useState(["", ""]), [multi, setMulti] = useState(false), [days, setDays] = useState(7), [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); try { await api.post("/api/polls", { question: q, options: opts.filter(o => o.trim()), multi, days }); toast("Poll published"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="New poll" onClose={onClose} width={480} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || q.trim().length < 3 || opts.filter(o => o.trim()).length < 2} onClick={go}>Publish</button></>}>
+    <Modal title="New poll" onClose={onClose} width={540} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || q.trim().length < 3 || opts.filter(o => o.trim()).length < 2} onClick={go}>Publish</button></>}>
       <div className="bk-form">
         <label className="field"><span>Question</span><input autoFocus value={q} onChange={e => setQ(e.target.value)} /></label>
         {opts.map((o, i) => <label key={i} className="field"><span>Option {i + 1}</span><input value={o} onChange={e => setOpts(opts.map((x, k) => k === i ? e.target.value : x))} /></label>)}
         {opts.length < 10 && <button className="btn sm" type="button" onClick={() => setOpts([...opts, ""])}>+ add an option</button>}
-        <div className="bk-3"><label className="field"><span>Closes after (days, 0 = never)</span><input type="number" min={0} max={90} value={days} onChange={e => setDays(+e.target.value || 0)} /></label>
+        <div className="bk-3"><label className="field"><span>Closes after (days, 0 = never)</span><input type="number" min={0} max={90} value={days} onChange={e => setDays(Math.max(0, Math.min(90, Number(e.target.value) || 0)))} /></label>
           <label className="field"><span>Allow several answers</span><input type="checkbox" checked={multi} onChange={e => setMulti(e.target.checked)} /></label></div>
       </div>
     </Modal>

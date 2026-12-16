@@ -5,6 +5,7 @@ import { mdiToLine } from "../icons/mdiMap";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, inApp, winProps } from "../api";
+import { safeHref } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { PageHeader, Safe } from "../components/ui";
 import { useApp } from "../store";
@@ -167,7 +168,7 @@ export default function TabPage() {
                   <div className="service-card">
                     <div className="service-title">
                       {c.ext ? (
-                        <a href={c.to} target="_blank" rel="noreferrer" className="service-icon" style={{ color: "#fff" }} aria-label={c.name}>
+                        <a href={safeHref(c.to) || undefined} target="_blank" rel="noopener noreferrer" className="service-icon" style={{ color: "#fff" }} aria-label={c.name}>
                           <Icon name={c.icon} size={20} />
                         </a>
                       ) : (
@@ -176,7 +177,7 @@ export default function TabPage() {
                         </Link>
                       )}
                       {c.ext ? (
-                        <a href={c.to} target="_blank" rel="noreferrer" className="service-title-text">
+                        <a href={safeHref(c.to) || undefined} target="_blank" rel="noopener noreferrer" className="service-title-text">
                           <div className="service-name">
                             {c.name}
                             <p className="service-description">{c.desc}</p>

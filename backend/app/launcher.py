@@ -280,14 +280,17 @@ def _store_report(db: DB, cur: dict, req: "RegisterReq"):
                 inv.append({"pkg": pkg, "label": str(a.get("label", ""))[:80], "version": str(a.get("version", ""))[:40], "system": bool(a.get("system"))})
         cur["inventory"], cur["inventory_at"] = inv, int(time.time())
     loc = req.location or {}
+    now = time.time()
     try:
         lat, lon = float(loc.get("lat")), float(loc.get("lon"))
         acc = float(loc.get("acc") or 0)
-    except (TypeError, ValueError):
+        ts = float(loc.get("t")) if loc.get("t") is not None else now
+    except (TypeError, ValueError, OverflowError):
         return
-    if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(acc)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(acc) and math.isfinite(ts)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return
-    point = {"lat": round(lat, 6), "lon": round(lon, 6), "acc": round(acc, 1), "t": int(loc.get("t") or time.time())}
+    ts = max(now - 86400, min(now + 86400, ts))
+    point = {"lat": round(lat, 6), "lon": round(lon, 6), "acc": round(acc, 1), "t": int(ts)}
     cur["last_location"] = point
     key = f"launcher_loc:{cur['device_id']}"
     row = db.get(Setting, key)
@@ -376,7 +379,7 @@ def list_devices(p: authz.Principal = Depends(_viewer), db: DB = Depends(get_db)
 
 @router.put("/devices/{device_id}")
 def update_device(device_id: str, body: DeviceUpdate, p: authz.Principal = Depends(_staff), db: DB = Depends(get_db)):
-    data = _get(db)
+    data = _get(db, lock=True)
     dev = data["devices"].get(device_id)
     if not dev:
         raise HTTPException(404, "Device not found")
@@ -401,7 +404,7 @@ def update_device(device_id: str, body: DeviceUpdate, p: authz.Principal = Depen
 
 @router.delete("/devices/{device_id}")
 def delete_device(device_id: str, p: authz.Principal = Depends(_staff), db: DB = Depends(get_db)):
-    data = _get(db)
+    data = _get(db, lock=True)
     if device_id not in data["devices"]:
         raise HTTPException(404, "Device not found")
     del data["devices"][device_id]          # removing the record also revokes the device token
@@ -415,7 +418,7 @@ def delete_device(device_id: str, p: authz.Principal = Depends(_staff), db: DB =
 
 @router.put("/defaults")
 def update_defaults(body: DefaultsUpdate, p: authz.Principal = Depends(_staff), db: DB = Depends(get_db)):
-    data = _get(db)
+    data = _get(db, lock=True)
     defs = data["defaults"]
     if body.kiosk_mode is not None:
         defs["kiosk_mode"] = bool(body.kiosk_mode)

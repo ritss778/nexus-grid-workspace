@@ -1,8 +1,9 @@
 // Mobile & data billing: every company SIM (e& and du), the monthly bill per line, PDF bills, charts, and "publish" which
-// sends each person their own bill. Ritesh and Vaibhav edit; owners read; everyone sees their own lines under "My bills".
+// sends each person their own bill. Superadmins edit; owners read; everyone sees their own lines under "My bills".
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, BASE } from "../api";
+import { csvCell } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { HBars, SERIES, StackedColumns, Trend } from "../components/charts";
 import { fileToB64, PersonPicker } from "../components/pickers";
@@ -65,17 +66,28 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
   const byPlan = Object.entries(linesList.reduce((a: Record<string, number>, l) => { const v = amt(cur, l); if (v) a[l.plan || "Other"] = (a[l.plan || "Other"] || 0) + v; return a; }, {})).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
 
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     try { const r = await api.put<{ entries: number }>(`/api/billing/month/${month}`, { entries: draft }); toast(`Saved ${r.entries} line(s) for ${mlabel(month, true)}`); setEdit(false); reload(); }
     catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
-  const setE = (id: number, k: keyof Entry, v: string) => setDraft(x => ({ ...x, [id]: { ...(x[id] || { amount: null, usage: "", remark: "" }), [k]: k === "amount" ? (v === "" ? null : Number(v)) : v } }));
+  const setE = (id: number, k: keyof Entry, v: string) => setDraft(x => {
+    let val: string | number | null = v;
+    if (k === "amount") {
+      if (v === "") val = null;
+      else {
+        const n = Number(v);
+        val = Number.isFinite(n) && n >= 0 ? n : null;
+      }
+    }
+    return { ...x, [id]: { ...(x[id] || { amount: null, usage: "", remark: "" }), [k]: val } };
+  });
   const fillPlans = () => setDraft(x => { const n = { ...x }; for (const l of d.lines) if (l.active && n[l.id]?.amount == null) n[l.id] = { ...(n[l.id] || { usage: "", remark: "" }), amount: l.price_vat }; return n; });
   const copyPrev = () => prev && setDraft(x => { const n = { ...x }; for (const l of d.lines) if (n[l.id]?.amount == null && prev.entries[l.id]?.amount != null) n[l.id] = { amount: prev.entries[l.id].amount, usage: "", remark: "" }; return n; });
   const csv = () => {
     const rows = [["Number", "Operator", "Name", "Person", "Plan", "Plan incl VAT", ...chartMonths.map(m => mlabel(m))]];
     for (const l of d.lines) rows.push([l.number, l.operator, l.label, l.username, l.plan, l.price_vat.toFixed(2), ...chartMonths.map(m => String(amt(d.months.find(x => x.month === m), l) ?? ""))]);
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" })); a.download = `mobile-bills-${month}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `mobile-bills-${month}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
 
   return (
@@ -185,7 +197,7 @@ function LineEditor({ line, onClose, onDone }: { line: Line | null; onClose: () 
   const [f, setF] = useState<Item>(line ? { ...line } : { operator: "e&", active: true, price: 0 });
   const [del, setDel] = useState(false), [busy, setBusy] = useState(false);
   const set = (k: string, v: unknown) => setF(x => ({ ...x, [k]: v }));
-  const save = async () => { setBusy(true); try { await api.post("/api/billing/line", { ...f, price: Number(f.price) || 0, id: line?.id }); toast("Line saved"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const save = async () => { if (busy) return; const p = Number(f.price); setBusy(true); try { await api.post("/api/billing/line", { ...f, price: Number.isFinite(p) && p >= 0 ? p : 0, id: line?.id }); toast("Line saved"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
     <Modal title={line ? `Line ${fmtNum(line.number)}` : "Add a line"} onClose={onClose} width={560}
       footer={<>{line && <button className="btn danger" disabled={busy} onClick={() => setDel(true)}><Icon name="trash" size={14} />Remove</button>}<span style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></>}>
@@ -212,6 +224,8 @@ function Upload({ month, lines, onClose, onApply, onImported }: { month: string;
   const { toast } = useApp();
   const [op, setOp] = useState("e&"), [busy, setBusy] = useState(false), [res, setRes] = useState<Item | null>(null), [drag, setDrag] = useState(false);
   const send = async (file: File) => {
+    if (busy) return;
+    if (file.size > 25 * 1024 * 1024) { toast("File is too large (max 25 MB)."); return; }
     setBusy(true);
     try {
       const r = await api.post<Item>(`/api/billing/month/${month}/file`, { name: file.name, operator: op, data: await fileToB64(file) });
@@ -247,7 +261,7 @@ function Files({ month }: { month: string; canEdit?: boolean }) {
   if (!f || !f.length) return null;
   return (
     <section className="glass bill-files"><h3><Icon name="receipt" size={15} /> Bills on file · {mlabel(month, true)}</h3>
-      <div className="chips">{f.map(x => <a key={x.id} className="chip" href={`${BASE}/api/billing/file/${x.id}`} target="_blank" rel="noreferrer"><Icon name="file-text" size={13} />{x.operator && <b>{x.operator}</b>}{x.name}<small>{Math.round(x.size / 1024)} KB</small></a>)}</div>
+      <div className="chips">{f.map(x => <a key={x.id} className="chip" href={`${BASE}/api/billing/file/${x.id}`} target="_blank" rel="noopener noreferrer"><Icon name="file-text" size={13} />{x.operator && <b>{x.operator}</b>}{x.name}<small>{Math.round(x.size / 1024)} KB</small></a>)}</div>
     </section>
   );
 }

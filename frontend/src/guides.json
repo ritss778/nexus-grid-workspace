@@ -408,7 +408,7 @@
   "summary": "Pools, snapshots, shares and OneDrive copies.",
   "steps": [
    "Control centre → <b>TrueNAS</b>: pool health, disk temperatures, snapshots.",
-   "Cloud sync tasks copy the ERP SQL backups to OneDrive every 6 hours — check last run and failures.",
+   "Cloud sync tasks copy the ERP SQL backups to OneDrive hourly — check last run and failures.",
    "Use snapshots to restore an older version of a share."
   ],
   "tip": ""

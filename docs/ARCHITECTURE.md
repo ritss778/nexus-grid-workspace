@@ -47,10 +47,18 @@ Optional keys in `settings.json` (advanced; edit by hand, then `nexus-ctl restar
 `known_devices`, `app_servers`, `alert_exclude_vms`, `hidden_guests`, `guests`, `service_hosts`, `public_urls`,
 `never_block`, `mail_domains`, `onboarding_groups`, `onboarding_ous`, `onboarding_software`, `backup_exempt`.
 
-## Status of release 0.9.0
+Teams and roles for requests & approvals, HR, registers, training and stores (all optional; defaults match job titles):
+`teams` (e.g. `{"HR": {"groups": ["HR staff"], "group_templates": ["HR {division}"], "titles": ["HR"]}, "Accounts": {...}}` —
+team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, Safety, Maintenance, Security, Transport),
+`roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
+`<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
+
+## Status of release 0.10.0
 
 Installs from the `.deb` on a fresh Debian 13 (tested end to end: wizard → install → sign-in) and offline.
-Ready: core, sign-in (built-in + OIDC), directory sync, permissions/modularity, workplace features, and the consoles
+Ready: core, sign-in (built-in + OIDC), directory sync, permissions/modularity, workplace features (incl. requests &
+approvals engine with 31 built-in forms, fleet & drivers, shift handover, expiry register, HR self-service and HR desk,
+stores & inventory, attendance, training & certifications, meetings & actions), and the consoles
 of: AD, password manager, certificates, VPN, Windows MDM, Android MDM, assets, imaging, printers, Proxmox (servers,
 power), TrueNAS, OPNsense, Wi-Fi (Omada), NetBox, Cloudflare, IP scanner, monitoring, scheduled jobs, help desk,
 documents, phone system, downloads.

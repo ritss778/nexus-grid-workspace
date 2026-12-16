@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { buildNavigation } from "../core/navigation";
+import { safeHref } from "../lib/safe";
 import { useApp } from "../store";
 import { Icon } from "./bits";
 import { useNotices } from "./Inbox";
@@ -101,7 +102,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
     if (item.openWindow) {
       open(item.to, item.label);
     } else if (item.external) {
-      window.open(item.to, "_blank", "noopener");
+      const u = safeHref(item.to);
+      if (u) window.open(u, "_blank", "noopener,noreferrer");
     } else {
       nav(item.to);
     }

@@ -14,17 +14,8 @@ export type LConsole = { key: string; title: string; sub: string; icon: string; 
 type Card = { id: string; label: string; tip: string; cat: string; svg?: string; icon?: string; c1: string; c2: string; kind: "Page" | "Window" | "Console"; up: boolean | null };
 type Eco = { apps: { route: string; up: boolean | null }[] };
 
-// the launcher's own, finer grouping (by what you want to do); anything unknown keeps the sidebar heading it already had
-const CAT: Record<string, string> = {};
-const put = (cat: string, ...labels: string[]) => labels.forEach(l => { CAT[l] = cat; });
-put("Work & productivity", "Ticket system", "Remote desktops", "Vault", "My files", "Downloads", "Tasks & boards", "Notes & focus", "Today", "Room booking", "Leave planner", "Visitors", "PDF tools", "File converter", "Word", "Excel", "PowerPoint", "Translate", "App centre");
-put("Company life", "Inbox", "Announcements", "Company calendar", "Polls", "Shout-outs", "Suggestion box", "Birthdays", "Company links");
-put("People & places", "People", "Sites & plants", "Onboarding", "Leaving", "Asset confirmation", "Mobile billing", "My equipment", "My phone bill");
-put("Knowledge & AI", "Ask the assistant", "How to", "Wiki", "Policies", "Help");
-put("Monitoring & operations", "Service status", "Phone alerts", "Infrastructure map", "Ecosystem", "Incidents", "Reliability & backups", "Devices", "Internet speed", "Automations", "Maintenance", "Runbooks", "Estate report", "IT checklist", "Capacity planner", "Logs", "CCTV Live");
-put("IT tools", "IT toolbox", "Server admin", "Single sign-on", "API gateway", "Workflows (n8n)");
-put("Manage the dashboard", "Permissions", "Department designs", "People & access", "Sessions & audit");
-const ORDER = ["Work & productivity", "Company life", "People & places", "Knowledge & AI", "Monitoring & operations", "IT tools"];
+// the launcher follows the navigation categories from core/navigation.ts
+const ORDER = ["Pinned", "My work", "People & HR", "Operations", "Company", "IT", "Admin"];
 const CGROUP: Record<string, string> = { people: "Identity & access", devices: "Devices & endpoints", infra: "Servers & storage", network: "Network", content: "Office services" };
 const norm = (id: string) => id.replace(/^ext:/, "");
 const read = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } };
@@ -42,10 +33,10 @@ export default function Launcher({ items, consoles, apps = [], inline = false, o
       if (x.sep !== undefined) { sec = x.sep; continue; }
       if (!x.id || !x.label || x.id === "/" || x.id === "/control" || x.id.startsWith("cg:")) continue;
       const [c1, c2] = (x.c || "#64d2ff,#5e5ce6").split(",");
-      out.push({ id: x.id, label: x.label, tip: x.tip || "", cat: CAT[x.label] || sec || "More", svg: x.icon, c1, c2: c2 || c1, kind: /^(ext:|win:)/.test(x.id) ? "Window" : "Page", up: null });
+      out.push({ id: x.id, label: x.label, tip: x.tip || "", cat: sec || "More", svg: x.icon, c1, c2: c2 || c1, kind: /^(ext:|win:)/.test(x.id) ? "Window" : "Page", up: null });
     }
     const have = new Set(out.map(c => norm(c.id)));
-    const WCAT: Record<string, string> = { Office: "Work & productivity", Monitoring: "Monitoring & operations", Automation: "IT tools" };
+    const WCAT: Record<string, string> = { Office: "My work", Monitoring: "IT", Automation: "IT", "Servers & network": "IT", Devices: "IT" };
     for (const a of apps) { if (have.has(a.url) || have.has(a.url.replace(/\/$/, ""))) continue; const [c1, c2] = a.color.split(","); out.push({ id: "ext:" + a.url, label: a.title, tip: a.desc, cat: WCAT[a.cat] || "Web apps · " + a.cat, icon: a.icon, c1, c2: c2 || c1, kind: "Window", up: null }); }
     for (const c of consoles) out.push({ id: "/consoles/" + c.key, label: c.title, tip: c.sub, cat: "Control centres · " + (CGROUP[c.group] || "Other"), icon: c.icon, c1: c.color[0], c2: c.color[1] || c.color[0], kind: "Console", up: null });
     return out.map(c => ({ ...c, up: eco[norm(c.id)] ?? null }));

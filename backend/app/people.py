@@ -168,7 +168,7 @@ def person(username: str, p: authz.Principal = Depends(current), db: DB = Depend
     return {"user": {"username": u.username, "name": u.display_name or u.username, "first_name": u.first_name, "email": u.email, "title": u.title,
                      "department": u.department.name if u.department else "", "division": u.division, "ou": u.ou_path, "enabled": u.enabled,
                      "photo": photos.versions(db).get(u.username), "in_ad": u.in_ad, "last_login": u.last_login.isoformat() if u.last_login else None, "groups": groups,
-                     "role": authz.ROLE_LABELS.get(authz.principal(db, u).role, "")},
+                     "role": authz.role_label(authz.principal(db, u))},
             "sources": sources, "ms": int((time.time() - t0) * 1000), "is_me": p.username.lower() == username}
 
 

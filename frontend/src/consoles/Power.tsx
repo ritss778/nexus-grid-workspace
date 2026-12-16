@@ -1,4 +1,4 @@
-// Power manager (Ritesh and Vaibhav only): the Proxmox host, every VM and container, TrueNAS and the Windows PCs.
+// Power manager (superadmins only): the Proxmox host, every VM and container, TrueNAS and the Windows PCs.
 // Each action opens a confirmation that says exactly what will happen to which machine, and asks for its name.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/bits";

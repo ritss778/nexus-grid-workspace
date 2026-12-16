@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { PageHeader, Skeleton } from "../components/ui";
 import { usePoll } from "../store";
 import { GLStage, TIER_NAMES, type PNode, type Quality, type SceneData, type SceneKind, type Stats } from "../lib/gl3d";
+import { safeHref } from "../lib/safe";
 import "./estate3d.css";
 
 type N = { id: string; label: string; kind: string; group: string; status: string; desc?: string; ip?: string; link?: string | null; vmid?: string; metrics: Record<string, number | null | undefined> };
@@ -88,9 +89,9 @@ export default function Estate3D() {
             {S.desc && <p>{S.desc}</p>}
             {S.ip && <p className="mono">{S.ip}</p>}
             {(["cpu", "mem", "disk"] as const).map(k => S.metrics[k] != null && <div className="e3-m" key={k}><span>{k === "cpu" ? "CPU" : k === "mem" ? "Memory" : "Disk"}</span><i><b className={(S.metrics[k] || 0) > 0.9 ? "bad" : (S.metrics[k] || 0) > 0.75 ? "warn" : ""} style={{ width: Math.min(100, (S.metrics[k] || 0) * 100) + "%" }} /></i><em>{pc(S.metrics[k])}</em></div>)}
-            {S.link && (/^\/(consoles|sites|reliability|alerts|status|devices|people|tickets|bookings|tasks|automations|push|manage|explorer|files)\b/.test(S.link)
-              ? <Link className="btn primary" to={S.link}>Open</Link>
-              : <a className="btn primary" href={S.link} target={S.link.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">Open</a>)}
+            {S.link && safeHref(S.link) && (/^\/(consoles|sites|reliability|alerts|status|devices|people|tickets|bookings|tasks|automations|push|manage|explorer|files)\b/.test(S.link)
+              ? <Link className="btn primary" to={safeHref(S.link)}>Open</Link>
+              : <a className="btn primary" href={safeHref(S.link)} target={S.link.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">Open</a>)}
           </section> : <>
             {!!down.length && <section><h3>Needs attention</h3>{down.slice(0, 8).map(n => <button key={n.id} className="e3-row bad" onClick={() => setSel(n.id)}><i />{n.label}<small>{G[n.group]?.name}</small></button>)}</section>}
             <section><h3>Busiest servers</h3>{top.map(n => <button key={n.id} className="e3-row" onClick={() => setSel(n.id)} style={{ ["--gc" as string]: G[n.group]?.color }}><i />{n.label}<em>{pc(n.metrics.cpu)}</em></button>)}</section>

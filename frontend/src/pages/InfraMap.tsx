@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PageHeader, Skeleton } from "../components/ui";
 import { usePoll } from "../store";
 import { Link } from "react-router-dom";
+import { safeHref } from "../lib/safe";
 import "./infra.css";
 
 type N = { id: string; label: string; kind: string; group: string; status: string; desc?: string; ip?: string; tags?: string[]; domain?: string; maint?: string; windows?: boolean; link?: string | null; vmid?: string; metrics: Record<string, number | null | undefined>; meta: Record<string, string> };
@@ -140,9 +141,9 @@ export default function InfraMap() {
             {(() => { const s = svcOf(S.id); return s.length ? <><h4>Services it runs</h4><div className="im-svcs">{s.map(x => <button key={x.id} className={x.status} onClick={() => setSel(x.id)}><i className={`im-dot ${x.status}`} />{x.label}</button>)}</div></> : null; })()}
             {(() => { const rel = d.edges.filter(e => (e.a === S.id || e.b === S.id) && e.kind !== "serves").map(e => ({ n: by[e.a === S.id ? e.b : e.a], k: e.kind, out: e.a === S.id })).filter(r => r.n); return rel.length ? <><h4>Connected to</h4><div className="im-svcs">{rel.slice(0, 30).map((r, i) => <button key={i} className={r.n.status} onClick={() => setSel(r.n.id)}><i className={`im-dot ${r.n.status}`} />{r.n.label}<small>{r.k === "runs" ? (r.out ? "runs" : "runs on") : r.k.startsWith("auth") ? "AD login" : r.k}</small></button>)}</div></> : null; })()}
             {(() => { const r = (rb?.runbooks || []).filter(x => x.targets.includes(S.id)); return r.length ? <><h4>Runbooks</h4><div className="im-svcs">{r.map(x => <Link key={x.id} to={`/runbooks?open=${x.id}`} className="im-link"><Icon name="book-open" size={13} /> {x.title}</Link>)}</div></> : null; })()}
-            {S.link && (/^\/(consoles|sites|reliability|alerts|status|devices|people|tickets|bookings|tasks|automations|push|manage|explorer|files)\b/.test(S.link)
-              ? <Link className="btn primary" to={S.link}>Open</Link>
-              : <a className="btn primary" href={S.link} target={S.link.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">Open</a>)}
+            {S.link && safeHref(S.link) && (/^\/(consoles|sites|reliability|alerts|status|devices|people|tickets|bookings|tasks|automations|push|manage|explorer|files)\b/.test(S.link)
+              ? <Link className="btn primary" to={safeHref(S.link)}>Open</Link>
+              : <a className="btn primary" href={safeHref(S.link)} target={S.link.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">Open</a>)}
           </> : <div className="im-hint"><b>Pick anything on the map</b><p className="faint">Its connections light up and the details appear here. Esc clears the selection.</p>
             <h4>Storage pools</h4>{(d.pools || []).map(p => <Bar key={p.name} v={p.pct == null ? null : p.pct / 100} label={p.name} />)}
             <h4>Legend</h4><div className="im-leg"><span><i className="im-dot up" />Working</span><span><i className="im-dot down" />Down</span><span><i className="im-dot unknown" />No data</span></div></div>}

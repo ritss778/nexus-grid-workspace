@@ -159,7 +159,8 @@ async def call(area: str, route: str, req: Request, p: authz.Principal = Depends
     body = await req.body() if req.method == "POST" else None
     if req.method == "POST":
         try:
-            detail = {k: v for k, v in (json.loads(body or b"{}") or {}).items() if not any(x in k.lower() for x in ("pass", "secret", "token", "_tmp", "contents"))}
+            raw = json.loads(body or b"{}")
+            detail = {k: v for k, v in raw.items() if not any(x in k.lower() for x in ("pass", "secret", "token", "_tmp", "contents"))} if isinstance(raw, dict) else {}
         except ValueError:
             detail = {}
         audit(db, p.username, f"console.{area}.{route}", str(detail.get("id") or detail.get("dn") or detail.get("name") or "")[:500],

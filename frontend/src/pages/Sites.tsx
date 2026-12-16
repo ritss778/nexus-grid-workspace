@@ -5,12 +5,24 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { escHtml } from "../core/sanitize";
+import { safeHref } from "../lib/safe";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type GroupInfo = { name?: string; holding?: string; web?: string; note?: string };
+type SitesResp = { sites: Item[]; can_edit: boolean; group?: GroupInfo; kinds?: string[] };
+
+const KINDS: Record<string, { icon: string; grad: string; label: string; pin: string }> = {
+  office:  { icon: "building", grad: "linear-gradient(135deg,#64d2ff,#5e5ce6)", label: "Office",         pin: "🏢" },
+  plant:   { icon: "zap",      grad: "linear-gradient(135deg,#ff9f0a,#ff6a3d)", label: "Factory / plant", pin: "🏭" },
+  mine:    { icon: "pickaxe",  grad: "linear-gradient(135deg,#a2845e,#ff9f0a)", label: "Mine / quarry",  pin: "⛏️" },
+  trading: { icon: "truck",    grad: "linear-gradient(135deg,#30d158,#0a84ff)", label: "Trading office", pin: "🚚" },
+};
+const kindOf = (k?: string) => KINDS[k || ""] || KINDS.office;
+
 const WX: Record<number, [string, string]> = { 0: ["☀️", "Clear"], 1: ["🌤️", "Mostly clear"], 2: ["⛅", "Partly cloudy"], 3: ["☁️", "Cloudy"], 45: ["🌫️", "Fog"], 48: ["🌫️", "Fog"], 51: ["🌦️", "Drizzle"], 53: ["🌦️", "Drizzle"], 55: ["🌦️", "Drizzle"],
   61: ["🌧️", "Rain"], 63: ["🌧️", "Rain"], 65: ["🌧️", "Heavy rain"], 80: ["🌦️", "Showers"], 81: ["🌧️", "Showers"], 82: ["⛈️", "Violent showers"], 95: ["⛈️", "Thunderstorm"], 96: ["⛈️", "Thunderstorm, hail"], 99: ["⛈️", "Thunderstorm, hail"] };
 const wx = (c?: number) => WX[c ?? -1] || ["🌡️", "—"];
@@ -29,10 +41,10 @@ function openNow(s: Item, now: Date) {
 
 export default function Sites() {
   const { toast } = useApp();
-  const [d, setD] = useState<{ sites: Item[]; can_edit: boolean } | null>(null), [err, setErr] = useState("");
-  const [now, setNow] = useState(new Date()), [tabs, setTabs] = useState<Item[]>([]), [edit, setEdit] = useState<Item[] | null>(null), [sel, setSel] = useState("");
+  const [d, setD] = useState<SitesResp | null>(null), [err, setErr] = useState("");
+  const [now, setNow] = useState(new Date()), [tabs, setTabs] = useState<Item[]>([]), [edit, setEdit] = useState<Item[] | null>(null), [sel, setSel] = useState(""), [country, setCountry] = useState("");
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>();
-  const load = () => api.get<{ sites: Item[]; can_edit: boolean }>("/api/live/sites").then(setD).catch(e => setErr(e.message));
+  const load = () => api.get<SitesResp>("/api/live/sites").then(setD).catch(e => setErr(e.message));
   useEffect(() => { load(); const t = setInterval(() => setNow(new Date()), 30000), w = setInterval(load, 600000); return () => { clearInterval(t); clearInterval(w); }; }, []); // weather every 10 min
   useEffect(() => { api.get<{ rows: Item[] }>("/api/console/android/locations").then(r => setTabs(r.rows || [])).catch(() => undefined); }, []);   // only works when the consoles are unlocked
   useEffect(() => {
@@ -44,42 +56,94 @@ export default function Sites() {
       if (!light) L.tileLayer("/tiles/darklabels/{z}/{x}/{y}", { maxZoom: 18 }).addTo(map.current);
     }
     const g = L.layerGroup().addTo(map.current);
-    const sites = d.sites || [];
-    sites.forEach(s => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: "site-pin", html: `<span class="${escHtml(s.kind)}">${s.kind === "plant" ? "🏭" : "🏢"}</span>`, iconSize: [34, 34] }) }).bindTooltip(`<b>${escHtml(s.name)}</b><br>${escHtml(s.country)}`).on("click", () => setSel(s.key)).addTo(g));
+    const allSites = d.sites || [];
+    const active = country && allSites.some(s => s.country === country) ? country : "";
+    const sites = active ? allSites.filter(s => s.country === active) : allSites;
+    sites.forEach(s => {
+      const k = kindOf(s.kind);
+      L.marker([s.lat, s.lon], { icon: L.divIcon({ className: "site-pin", html: `<span class="${escHtml(s.kind)}">${k.pin}</span>`, iconSize: [34, 34] }) })
+        .bindTooltip(`<b>${escHtml(s.name)}</b><br>${escHtml(s.country)}`).on("click", () => setSel(s.key)).addTo(g);
+    });
     tabs.filter(t => t.lat && t.lon).forEach(t => L.circleMarker([t.lat, t.lon], { radius: 4, color: "#64d2ff", fillOpacity: .9 }).bindTooltip(escHtml(t.name || t.number)).addTo(g));
-    if (sites.length) map.current.fitBounds(L.latLngBounds(sites.map(s => [s.lat, s.lon] as L.LatLngTuple)).pad(0.25));
+    if (sites.length) map.current.fitBounds(L.latLngBounds(sites.map(s => [s.lat, s.lon] as L.LatLngTuple)).pad(0.25), { maxZoom: 12 });
     const ro = new ResizeObserver(() => map.current?.invalidateSize()); ro.observe(el.current);
     return () => { ro.disconnect(); g.remove(); };
-  }, [d, tabs]);
+  }, [d, tabs, country]);
   useEffect(() => () => { map.current?.remove(); map.current = undefined; }, []);
-  if (err) return <div className="page"><PageHeader title="Sites" icon="building" /><div className="glass empty err">{err}</div></div>;
-  if (!d) return <div className="page"><PageHeader title="Sites" icon="building" /><Skeleton cards={3} /></div>;
+  if (err) return <div className="page"><PageHeader title="Sites & plants" icon="building" /><div className="glass empty err">{err}</div></div>;
+  if (!d) return <div className="page"><PageHeader title="Sites & plants" icon="building" /><Skeleton cards={3} /></div>;
   const near = (s: Item) => tabs.filter(t => t.lat && t.lon && km([s.lat, s.lon], [t.lat, t.lon]) < 60);
+  const allSites = d.sites || [];
+  const countryMap = new Map<string, number>();
+  const tzMap = new Map<string, Item[]>();
+  for (const s of allSites) {
+    const c = String(s.country || "");
+    if (c) countryMap.set(c, (countryMap.get(c) || 0) + 1);
+    const k = String(s.tz || "UTC");
+    const list = tzMap.get(k);
+    if (list) list.push(s); else tzMap.set(k, [s]);
+  }
+  const countries = Array.from(countryMap.entries());
+  const activeCountry = country && countryMap.has(country) ? country : "";
+  const shown = activeCountry ? allSites.filter(s => s.country === activeCountry) : allSites;
+  const clocks = Array.from(tzMap.entries()).map(([tz, list]) => {
+    const cs = Array.from(new Set(list.map(x => String(x.country || "")).filter(Boolean)));
+    return { tz, country: cs[0] || "", label: cs.join(" / ") || tz, count: list.length, open: list.some(x => openNow(x, now)) };
+  });
+  const grp = d.group && (d.group.name || d.group.holding || d.group.web || d.group.note) ? d.group : null;
+  const webHref = grp ? safeHref(grp.web) : "";
+  const upd = (i: number, patch: Partial<Item>) => setEdit(prev => (prev ? prev.map((x, j) => (j === i ? { ...x, ...patch } : x)) : prev));
   return (
     <div className="page">
-      <PageHeader title="Sites" sub="Your offices, plants and branches — local time, working hours, weather and devices" icon="building" color={["#30d158", "#ff9f0a"]}
-        actions={d.can_edit ? <button className="btn sm" onClick={() => setEdit((d.sites || []).map(s => ({ ...s })))}><Icon name="pencil" size={14} />Edit sites</button> : null} />
+      <PageHeader title="Sites & plants" sub="Your offices, plants and branches — local time, working hours, weather and devices" icon="building" color={["#30d158", "#ff9f0a"]}
+        actions={d.can_edit ? <button className="btn sm" onClick={() => setEdit(allSites.map(s => ({ ...s })))}><Icon name="pencil" size={14} />Edit sites</button> : null} />
+      {grp && (
+        <div className="row-flex muted" style={{ fontSize: 12.5, padding: "0 4px" }}>
+          {(grp.name || grp.holding) && <span>{grp.name}{grp.holding ? ` · holding ${grp.holding}` : ""}</span>}
+          {webHref && <a href={webHref} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>{String(grp.web).replace(/^https?:\/\//, "")}</a>}
+          {grp.note && <span className="faint">{grp.note}</span>}
+        </div>
+      )}
       <div className="sites-top">
         <div className="map glass sites-map" ref={el} />
-        <div className="sites-clocks glass">{(d.sites || []).map(s => { const o = openNow(s, now); return (
-          <button key={s.key} className={"sclock" + (sel === s.key ? " on" : "")} onClick={() => { setSel(s.key); map.current?.setView([s.lat, s.lon], 11); document.getElementById(`site-${s.key}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>
-            <b>{now.toLocaleTimeString([], { timeZone: s.tz, hour: "2-digit", minute: "2-digit" })}</b><span>{s.name}</span><small>{now.toLocaleDateString([], { timeZone: s.tz, weekday: "short", day: "numeric", month: "short" })} · <i className={o ? "t-ok" : "faint"}>{o ? "open" : "closed"}</i></small></button>); })}</div>
+        <div className="sites-clocks glass">{clocks.map(c => (
+          <button key={c.tz} className={"sclock" + (activeCountry && activeCountry === c.country ? " on" : "")} onClick={() => setCountry(c.country)}>
+            <b>{now.toLocaleTimeString([], { timeZone: c.tz, hour: "2-digit", minute: "2-digit" })}</b>
+            <span>{c.label}{c.count > 1 ? ` · ${c.count} sites` : ""}</span>
+            <small>{now.toLocaleDateString([], { timeZone: c.tz, weekday: "short", day: "numeric", month: "short" })} · <i className={c.open ? "t-ok" : "faint"}>{c.open ? "open" : "closed"}</i></small>
+          </button>
+        ))}</div>
+      </div>
+      <div className="chips" style={{ marginBottom: 0 }}>
+        <button type="button" className={"chip" + (!activeCountry ? " on" : "")} onClick={() => setCountry("")}>All ({allSites.length})</button>
+        {countries.map(([c, n]) => (
+          <button type="button" key={c} className={"chip" + (activeCountry === c ? " on" : "")} onClick={() => setCountry(c)}>{c} ({n})</button>
+        ))}
       </div>
       <div className="cards sites anim-stagger">
-        {(d.sites || []).map(s => {
-          const w = s.weather || {}, c = w.current || {}, dl = w.daily || {}, [ic, txt] = wx(c.weather_code), o = openNow(s, now), nb = near(s);
+        {shown.map(s => {
+          const w = s.weather || {}, c = w.current || {}, dl = w.daily || {}, [ic, txt] = wx(c.weather_code), o = openNow(s, now), nb = near(s), k = kindOf(s.kind);
           const hot = (c.temperature_2m ?? 0) >= 38, storm = [95, 96, 99, 82].includes(c.weather_code);
           return (
             <article key={s.key} id={`site-${s.key}`} className={"card site" + (sel === s.key ? " picked" : "")}>
-              <div className="row"><span className="mdi" style={{ background: s.kind === "plant" ? "linear-gradient(135deg,#ff9f0a,#ff6a3d)" : "linear-gradient(135deg,#64d2ff,#5e5ce6)" }}><Icon name={s.kind === "plant" ? "zap" : "building"} size={20} /></span>
-                <div style={{ flex: 1, minWidth: 0 }}><b>{s.name}</b><small>{[s.country, s.kind === "plant" ? "Factory / plant" : "Office"].join(" · ")}</small></div>
+              <div className="row"><span className="mdi" style={{ background: k.grad }}><Icon name={k.icon} size={20} /></span>
+                <div style={{ flex: 1, minWidth: 0 }}><b>{s.name}</b><small>{[s.country, k.label].filter(Boolean).join(" · ")}</small></div>
                 <Badge tone={o ? "ok" : ""}>{o ? "Open" : "Closed"}</Badge></div>
+              {(s.company || s.business || s.products || s.approx) && (
+                <div className="site-meta">
+                  {s.company && <div className="site-co">{s.company}</div>}
+                  {s.business && <div>{s.business}</div>}
+                  {s.products && <div><span className="faint">Products: </span>{s.products}</div>}
+                  {s.approx && <div className="chips sm"><Badge title="Pin is town-level — a manager can set the exact spot in Edit sites">Approx. location</Badge></div>}
+                </div>
+              )}
               <div className="site-now"><span className="site-ic">{ic}</span><div><b>{c.temperature_2m != null ? `${Math.round(c.temperature_2m)}°` : "—"}</b><small>{txt} · feels {c.apparent_temperature != null ? Math.round(c.apparent_temperature) + "°" : "—"}</small></div>
                 <div className="kvs" style={{ flex: 1 }}><div><span>Humidity</span><b>{c.relative_humidity_2m ?? "—"}%</b></div><div><span>Wind km/h</span><b>{c.wind_speed_10m != null ? Math.round(c.wind_speed_10m) : "—"}</b></div><div><span>Rain now</span><b>{c.precipitation ?? 0} mm</b></div><div><span>UV today</span><b>{dl.uv_index_max?.[0] ?? "—"}</b></div></div></div>
               {(hot || storm) && <div className="chips sm">{hot && <Badge tone="warn">Heat — check staff breaks & cooling</Badge>}{storm && <Badge tone="crit">Storm — power and network may drop</Badge>}</div>}
               <div className="site-fc">{(dl.time || []).slice(0, 4).map((t: string, i: number) => <div key={t}><span>{i === 0 ? "Today" : DAYS[new Date(t + "T12:00").getDay()]}</span><i>{wx(dl.weather_code?.[i])[0]}</i><b>{Math.round(dl.temperature_2m_max?.[i])}°</b><small>{Math.round(dl.temperature_2m_min?.[i])}° · {dl.precipitation_probability_max?.[i] ?? 0}%</small></div>)}</div>
               <div className="kvs"><div><span>Local time</span><b>{now.toLocaleTimeString([], { timeZone: s.tz, hour: "2-digit", minute: "2-digit" })} ({s.tz.split("/")[1]?.replace("_", " ")})</b></div><div><span>Hours</span><b>{s.days} · {s.hours}</b></div>
                 <div><span>Sunrise / sunset</span><b>{dl.sunrise?.[0]?.slice(11) || "—"} / {dl.sunset?.[0]?.slice(11) || "—"}</b></div><div><span>Tablets nearby</span><b>{tabs.length ? nb.length : "—"}</b></div></div>
+              {s.note && <div className="site-note">{s.note}</div>}
               <div className="cfoot"><button className="btn xs" onClick={() => { setSel(s.key); map.current?.setView([s.lat, s.lon], 12); }}><Icon name="pin" size={13} /><span>On the map</span></button>
                 {nb.length > 0 && <Link className="btn xs" to="/consoles/android?v=locations"><Icon name="smartphone" size={13} /><span>{nb.length} tablets</span></Link>}
                 <Link className="btn xs" to="/tickets?new=ticket"><Icon name="help" size={13} /><span>Report an issue</span></Link></div>
@@ -87,21 +151,34 @@ export default function Sites() {
           );
         })}
       </div>
-      {edit && <Modal title="Sites" onClose={() => setEdit(null)} width={760} footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
+      {edit && <Modal title="Sites & plants" onClose={() => setEdit(null)} width={760} footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
         <button className="btn primary" onClick={async () => { try { await api.put("/api/live/sites", { sites: edit }); toast("Sites saved"); setEdit(null); load(); } catch (e) { toast((e as Error).message); } }}>Save</button></>}>
         <div style={{ display: "grid", gap: 10 }}>
-          {edit.map((s, i) => <div key={i} className="site-edit">
-            <input className="input" placeholder="Name" value={s.name} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-            <input className="input" placeholder="Country" value={s.country} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, country: e.target.value } : x)))} />
-            <select className="input" value={s.kind} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, kind: e.target.value } : x)))}><option value="office">Office</option><option value="plant">Factory / plant</option></select>
-            <input className="input mono" placeholder="Latitude" value={s.lat} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, lat: e.target.value } : x)))} />
-            <input className="input mono" placeholder="Longitude" value={s.lon} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, lon: e.target.value } : x)))} />
-            <input className="input" placeholder="Time zone e.g. Europe/London" value={s.tz} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, tz: e.target.value } : x)))} />
-            <input className="input" placeholder="Hours 07:00-17:00" value={s.hours} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, hours: e.target.value } : x)))} />
-            <input className="input" placeholder="Days Mon-Sat" value={s.days} onChange={e => setEdit(edit.map((x, j) => (j === i ? { ...x, days: e.target.value } : x)))} />
-            <button className="ib sm" title="Remove" onClick={() => setEdit(edit.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>
+          {edit.map((s, i) => <div key={s.key || i} className="site-edit">
+            <div className="site-edit-top">
+              <input className="input" placeholder="Name" value={s.name || ""} onChange={e => upd(i, { name: e.target.value })} />
+              <input className="input" placeholder="Country" value={s.country || ""} onChange={e => upd(i, { country: e.target.value })} />
+              <select className="input" value={s.kind || "plant"} onChange={e => upd(i, { kind: e.target.value })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+              <button className="ib sm" title="Remove" onClick={() => setEdit(edit.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>
+            </div>
+            <div className="site-edit-g">
+              <input className="input mono" placeholder="Latitude" value={s.lat ?? ""} onChange={e => upd(i, { lat: e.target.value })} />
+              <input className="input mono" placeholder="Longitude" value={s.lon ?? ""} onChange={e => upd(i, { lon: e.target.value })} />
+              <input className="input" placeholder="Time zone e.g. Europe/London" value={s.tz || ""} onChange={e => upd(i, { tz: e.target.value })} />
+              <input className="input" placeholder="Hours 07:00-17:00" value={s.hours || ""} onChange={e => upd(i, { hours: e.target.value })} />
+              <input className="input" placeholder="Days Mon-Sat" value={s.days || ""} onChange={e => upd(i, { days: e.target.value })} />
+            </div>
+            <div className="site-edit-g">
+              <input className="input" placeholder="Company" value={s.company || ""} onChange={e => upd(i, { company: e.target.value })} />
+              <input className="input" placeholder="Business" value={s.business || ""} onChange={e => upd(i, { business: e.target.value })} />
+              <input className="input" placeholder="Products" value={s.products || ""} onChange={e => upd(i, { products: e.target.value })} />
+            </div>
+            <div className="site-edit-foot">
+              <textarea className="input" rows={2} placeholder="Note" value={s.note || ""} onChange={e => upd(i, { note: e.target.value })} />
+              <label className="site-edit-chk"><input type="checkbox" checked={!!s.approx} onChange={e => upd(i, { approx: e.target.checked })} />Approximate location</label>
+            </div>
           </div>)}
-          <button className="btn sm" onClick={() => setEdit([...edit, { key: `site${Date.now()}`, name: "", country: "", kind: "office", lat: 0, lon: 0, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, hours: "07:00-17:00", days: "Mon-Sat" }])}><Icon name="plus" size={14} />Add a site</button>
+          <button className="btn sm" onClick={() => setEdit([...edit, { key: `site${Date.now()}`, name: "", company: "", country: "", kind: "office", business: "", products: "", note: "", approx: false, lat: 0, lon: 0, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, hours: "07:00-17:00", days: "Mon-Sat" }])}><Icon name="plus" size={14} />Add a site</button>
           <small className="faint">Tip: right-click a place in Google Maps to copy its latitude and longitude.</small>
         </div>
       </Modal>}

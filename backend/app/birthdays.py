@@ -190,7 +190,7 @@ def loop():
                 if n:
                     log.info("birthdays imported from onboarding: %s", n)
             now = datetime.now(TZ)
-            if now.hour >= 7:                           # greetings go out from 07:00 Dubai time
+            if now.hour >= 7:                           # greetings go out from 07:00 local time
                 with session_scope() as db:
                     k = celebrate(db, now.date())
                     if k:

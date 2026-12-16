@@ -6,6 +6,7 @@ import { ago, Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton, useWindow } from "../components/ui";
 import { CONSOLE_GROUPS, SPECS } from "../consoles/specs";
 import { useApp, usePoll } from "../store";
+import { safeHref } from "../lib/safe";
 import { CCToolbar, QuickActions, StatusStrip, useCCPrefs } from "../components/CCExtras";
 
 type Vals = Record<string, { label: string; value: string }[] | null>;
@@ -351,7 +352,7 @@ export function Cctv() {
                 <Icon name="pencil" size={14} /> Rename
               </button>
             )}
-            <a className="btn sm" href="/cctv/" target="_blank" rel="noreferrer" title="Open full-screen TV wall">
+            <a className="btn sm" href="/cctv/" target="_blank" rel="noopener noreferrer" title="Open full-screen TV wall">
               <Icon name="external" size={14} /> TV Wall
             </a>
           </div>
@@ -515,7 +516,7 @@ export function Downloads() {
           <div className="group-title">{c} <small>{list.length}</small></div>
           <div className="cards anim-stagger">
             {list.map(f => (
-              <a key={f.id} className="card xcard" href={f.url} download>
+              <a key={f.id} className="card xcard" href={safeHref(f.url) || undefined} download>
                 <div className="row"><AppIcon id={`dl:${f.id}`} label={`${f.title} ${f.filename}`} icon={c === "Remote desktop" ? "monitor" : "download"} hue="#f59e0b" size={42} />
                   <div style={{ minWidth: 0, flex: 1 }}><b>{f.title}</b><small>{f.description}</small></div></div>
                 <div className="chips sm"><Badge>{f.filename}</Badge>{f.size > 0 && <Badge>{size(f.size)}</Badge>}{f.builtin && <Badge tone="info">made for you</Badge>}</div>

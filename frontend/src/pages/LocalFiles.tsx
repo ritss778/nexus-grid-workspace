@@ -5,6 +5,7 @@
 // Nothing on the device leaves it unless you press "Send to NAS".
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { isSafeImageMime } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Confirm, Modal } from "../components/ui";
 import { useApp } from "../store";
@@ -18,8 +19,13 @@ const FSA = typeof window !== "undefined" && "showDirectoryPicker" in window;
 const size = (n: number) => { if (!n) return "—"; const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${n.toFixed(n >= 100 || i === 0 ? 0 : 1)} ${u[i]}`; };
 const kind = (e: Ent) => e.dir ? "folder" : /^image\//.test(e.type) ? "file-image" : /^video\//.test(e.type) ? "file-video" : /^audio\//.test(e.type) ? "music" : /pdf$/.test(e.type) ? "file-text" : /zip|rar|7z|tar|gz/.test(e.name) ? "file-archive" : /\.(txt|md|csv|json|log|xml|ini|ps1|bat|py|js|ts|html|css)$/i.test(e.name) ? "file-code" : "file";
 const COL: Record<string, string> = { folder: "#ffcc4d", "file-image": "#5ef0b0", "file-video": "#ff6ad5", music: "#bf5af2", "file-text": "#ff6a5c", "file-archive": "#ff9f0a", "file-code": "#64d2ff", file: "#9fb0cf" };
-const MIME: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", txt: "text/plain" };
+const MIME: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", txt: "text/plain" };
 const guess = (n: string, t: string) => t || MIME[n.split(".").pop()?.toLowerCase() || ""] || "";
+const safeBlobMime = (m: string) => {
+  const clean = (m || "").split(";")[0].trim().toLowerCase();
+  if (isSafeImageMime(clean) || /^video\/(mp4|webm|ogg)$/.test(clean) || /^audio\/(mpeg|wav|ogg|webm)$/.test(clean) || clean === "application/pdf" || clean === "text/plain") return clean;
+  return "application/octet-stream";
+};
 
 // remembered folders (Chrome / Edge keep the permission handle in IndexedDB on this device only)
 const idb = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open("nexus-local-files", 1); r.onupgradeneeded = () => r.result.createObjectStore("roots"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -31,7 +37,7 @@ async function saveRoot(id: string, h: H | null) { try { const db = await idb();
 
 export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string }) => void }) {
   const { toast, me } = useApp();
-  const superadmin = !!me.user.superadmin;          // browsing company PCs is for Ritesh and Vaibhav only
+  const superadmin = !!me.user.superadmin;          // browsing company PCs is for superadmins only
   const [roots, setRoots] = useState<Root[]>([]), [root, setRoot] = useState<Root | null>(null), [path, setPath] = useState<string[]>([]);
   const [items, setItems] = useState<Ent[] | null>(null), [err, setErr] = useState(""), [need, setNeed] = useState(false);
   const [q, setQ] = useState(""), [view, setView] = useState<"list" | "icons">("list"), [sort, setSort] = useState<"name" | "size" | "mod">("name");
@@ -160,8 +166,9 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
       return;
     }
     const f = e.file || (e.handle ? await (e.handle as FileSystemFileHandle).getFile() : null); if (!f) return;
-    const url = URL.createObjectURL(new Blob([f], { type: guess(f.name, f.type) || "application/octet-stream" }));
-    const text = /file-code/.test(kind(e)) && f.size < 512e3 ? await f.text() : undefined;
+    const rawMime = guess(f.name, f.type);
+    const url = URL.createObjectURL(new Blob([f], { type: safeBlobMime(rawMime) }));
+    const text = (/file-code/.test(kind(e)) || /\.svg$/i.test(e.name)) && f.size < 512e3 ? await f.text() : undefined;
     setPrev({ e, url, text });
   };
   const sendToNas = async () => {
@@ -248,14 +255,17 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
           </div>
         </>}
       </section>
-      {prev && <Modal title={prev.e.name} width={900} onClose={() => { if (prev.url.startsWith("blob:")) URL.revokeObjectURL(prev.url); setPrev(null); }} footer={<>{prev.dl && <a className="btn" href={prev.dl}><Icon name="download" size={14} />Download</a>}<a className="btn" href={prev.url} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open in a new tab</a></>}>
-        {/^image\//.test(prev.e.type) ? <img src={prev.url} alt="" style={{ maxWidth: "100%", maxHeight: "calc(var(--vh1, 100vh) * 0.7)", display: "block", margin: "auto" }} />
+      {prev && (() => {
+        const canNewTab = isSafeImageMime(prev.e.type) || /^video\/(mp4|webm|ogg)$/.test(prev.e.type) || /^audio\/(mpeg|wav|ogg|webm)$/.test(prev.e.type) || /pdf$/.test(prev.e.type);
+        return <Modal title={prev.e.name} width={900} onClose={() => { if (prev.url.startsWith("blob:")) URL.revokeObjectURL(prev.url); setPrev(null); }} footer={<>{prev.dl && <a className="btn" href={prev.dl}><Icon name="download" size={14} />Download</a>}{canNewTab && <a className="btn" href={prev.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Open in a new tab</a>}</>}>
+        {isSafeImageMime(prev.e.type) ? <img src={prev.url} alt="" style={{ maxWidth: "100%", maxHeight: "calc(var(--vh1, 100vh) * 0.7)", display: "block", margin: "auto" }} />
           : /^video\//.test(prev.e.type) ? <video src={prev.url} controls style={{ width: "100%", maxHeight: "calc(var(--vh1, 100vh) * 0.7)" }} />
           : /^audio\//.test(prev.e.type) ? <audio src={prev.url} controls style={{ width: "100%" }} />
           : /pdf$/.test(prev.e.type) ? <iframe title={prev.e.name} src={prev.url} style={{ width: "100%", height: "calc(var(--vh1, 100vh) * 0.7)", border: 0, borderRadius: 12 }} />
           : prev.text != null ? <pre className="lf-text">{prev.text}</pre>
           : <div className="empty">No preview for this kind of file — {size(prev.e.size)}.</div>}
-      </Modal>}
+      </Modal>;
+      })()}
       {del && <Confirm danger title={`Delete ${del.length} item(s) from this computer?`} text={<>This removes them from <b>{root?.name}</b> on this device (not from the NAS). It can't be undone here — check your Recycle Bin is not involved: the browser deletes directly.</>} onYes={() => remove(del)} onClose={() => setDel(null)} />}
       {pcPick && <Modal title="Choose your PC" onClose={() => setPcPick(false)} width={560}>
         <div className="search2"><Icon name="search" size={14} /><input autoFocus placeholder="PC name or user…" value={pcQ} onChange={e => setPcQ(e.target.value)} /></div>

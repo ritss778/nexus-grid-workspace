@@ -694,9 +694,9 @@ export function mount() {
   const LOAD = {
     async health() {
       const [up, tot, tdown, ttot, crit, bk, uns] = await Promise.all([one("sum(probe_success)"), one("count(probe_success)"), one("count(up == 0) or vector(0)"), one("count(up)"),
-        one('sum(grafana_alerting_alerts{state="alerting"}) or vector(0)'), one("max(app_erp_backup_age_seconds) / 3600"), one("(sum(app_nas_cloudsync_failed) or vector(0)) + (count((app_nas_cloudsync_unsynced_files > 0) and on(task) (app_nas_cloudsync_age_seconds > 25200)) or vector(0))")]);
+        one('sum(grafana_alerting_alerts{state="alerting"}) or vector(0)'), one("max(app_erp_backup_age_seconds) / 3600"), one("(sum(app_nas_cloudsync_failed) or vector(0)) + (count((app_nas_cloudsync_unsynced_files > 0) and on(task) (app_nas_cloudsync_last_success_age_seconds > 10800)) or vector(0))")]);
       const parts = [["Services", up != null && tot ? up / tot : 0, 40], ["Targets", ttot ? 1 - (tdown || 0) / ttot : 0, 15], ["Alerts", crit == null ? .5 : Math.max(0, 1 - crit / 8), 15],
-        ["Backups", bk == null ? .5 : bk <= 8 ? 1 : bk <= 16 ? .5 : 0, 15], ["Cloud copy", uns == null ? .5 : uns === 0 ? 1 : .4, 15]];
+        ["Backups", bk == null ? .5 : bk <= 3 ? 1 : bk <= 8 ? .5 : 0, 15], ["Cloud copy", uns == null ? .5 : uns === 0 ? 1 : .4, 15]];
       return { score: Math.round(parts.reduce((a, p) => a + p[1] * p[2], 0)), parts, up, tot, crit };
     },
     async kpis() {
@@ -717,7 +717,7 @@ export function mount() {
       return [["Windows PCs", "#64d2ff"], ["Tablets", "#5cf08a"], ["GPS units", "#ffd60a"], ["VPN nodes", "#bf5af2"], ["On-site gear", "#ff9f0a"]].map((x, i) => ({ l: x[0], col: x[1], v: v[i] || 0 })); },
     async pipeline() {
       const s = async site => { const [sql, nas, cloud, run, prog, uns, rb, nx] = await Promise.all([
-        one(`app_erp_backup_age_seconds{site="${site}"} / 3600`), one(`app_erp_backup_files{site="${site}"}`), one(`min(app_nas_cloudsync_age_seconds{site="${site}"}) / 3600`),
+        one(`app_erp_backup_age_seconds{site="${site}"} / 3600`), one(`app_erp_backup_files{site="${site}"}`), one(`min(app_nas_cloudsync_last_success_age_seconds{site="${site}"}) / 3600`),
         one(`sum(app_nas_cloudsync_running{site="${site}"})`), one(`max(app_nas_cloudsync_progress_pct{site="${site}"})`), one(`sum(app_nas_cloudsync_unsynced_files{site="${site}"})`),
         one(`sum(app_nas_cloudsync_remote_bytes{site="${site}"}) / 1e9`), one(`min(app_nas_cloudsync_next_run_seconds{site="${site}"}) / 3600`)]);
         return { site, sql, nas, cloud, run, prog, uns, rb, nx }; };
@@ -762,8 +762,8 @@ export function mount() {
       b.querySelector(".gh3-score small").textContent = d.score >= 85 ? "Healthy" : d.score >= 65 ? "Needs a look" : "Attention";
       b.querySelector(".gh3-score").style.color = col;
       b.querySelector(".gh3-parts").innerHTML = d.parts.map(p => `<span class="${p[1] >= .99 ? "ok" : p[1] >= .5 ? "warn" : "bad"}"><i></i>${p[0]}<b>${Math.round(p[1] * 100)}%</b></span>`).join(""); },
-    kpis(b) { const d = D.kpis; if (!d) return;
-      if (!b.querySelector(".gh3-k")) b.innerHTML = `<div class="gh3-kg">${d.map((k, i) => `<a class="gh3-k" ${k.link ? `href="${esc(k.link)}" target="_blank" rel="noopener"` : ""} style="--k:${KC[i]};--i:${i}"><span>${esc(k.l)}</span><b>—</b><em></em><i></i></a>`).join("")}</div>`;
+    kpis(b) { const d = D.kpis; if (!d) return; const safeUrl = u => (typeof u === "string" && /^(https?:\/\/|\/(?![\/\\]))/i.test(u.trim()) ? u.trim() : "");
+      if (!b.querySelector(".gh3-k")) b.innerHTML = `<div class="gh3-kg">${d.map((k, i) => { const lu = safeUrl(k.link); return `<a class="gh3-k" ${lu ? `href="${esc(lu)}" target="_blank" rel="noopener noreferrer"` : ""} style="--k:${KC[i]};--i:${i}"><span>${esc(k.l)}</span><b>—</b><em></em><i></i></a>`; }).join("")}</div>`;
       b.querySelectorAll(".gh3-k").forEach((t, i) => { const k = d[i]; t.querySelector("b").textContent = fv(k.v, k.f);
         const d0 = k.pts.length > 1 && k.v != null ? k.v - k.pts[0] : 0, bad = (k.good === "low" && d0 > 0) || (k.good === "high" && d0 < 0);
         t.querySelector("em").innerHTML = !d0 ? "steady · 24 h" : `<u class="${k.good ? (bad ? "bad" : "good") : ""}">${d0 > 0 ? "▲" : "▼"} ${fv(Math.abs(d0), k.f)}</u> vs 24 h`;
@@ -791,11 +791,11 @@ export function mount() {
       anim(t => { const { c, W, H } = stage(cv), rx = Math.min(W * .46, H * .82); const test = donut3D(c, W / 2, H / 2 - 8, rx, 18, .5, d.map(x => ({ v: x.v, col: x.col, l: x.l })), t);
         tipper(cv, (x, y) => { const s = test(x, y); return s ? `<b>${s.l}</b><span>${Math.round(s.v)} online · ${Math.round(100 * s.v / (tot || 1))}%</span>` : null; }); }); },
     pipeline(b) { const d = D.pipeline; if (!d) return; const age = h => h == null ? "—" : h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? h.toFixed(1) + " h ago" : Math.round(h / 24) + " d ago";
-      const st = (h, lim) => h == null ? "" : h <= lim ? "ok" : h <= lim * 2 ? "warn" : "bad";
+      const st = h => h == null ? "" : h <= 3 ? "ok" : h <= 8 ? "warn" : "bad";
       b.innerHTML = d.map(s => `<div class="gh3-pl" data-site="${s.site}"><span class="gh3-site">${s.site[0].toUpperCase() + s.site.slice(1)}</span>
-        <div class="gh3-node ${st(s.sql, 8)}"><i>${NI.db}</i><b>SQL Server</b><small>diff every 15 min</small></div><u class="gh3-flow ${st(s.sql, 8)}"><em></em></u>
-        <div class="gh3-node ${st(s.sql, 8)}"><i>${NI.nas}</i><b>TrueNAS</b><small>${s.nas ?? "—"} files · newest ${age(s.sql)}</small></div><u class="gh3-flow ${s.run ? "run" : st(s.cloud, 7)}"><em></em></u>
-        <div class="gh3-node ${s.uns ? "warn" : st(s.cloud, 7)}"><i>${NI.cloud}</i><b>OneDrive</b><small>${s.run ? `uploading ${Math.round(s.prog || 0)}%` : s.uns ? `${s.uns} file(s) waiting` : "in sync"} · ${s.rb == null ? "—" : F.gb(s.rb)} · synced ${age(s.cloud)}${s.nx != null ? ` · next in ${F.h(s.nx)}` : ""}</small></div>
+        <div class="gh3-node ${st(s.sql)}"><i>${NI.db}</i><b>SQL Server</b><small>diff every 15 min</small></div><u class="gh3-flow ${st(s.sql)}"><em></em></u>
+        <div class="gh3-node ${st(s.sql)}"><i>${NI.nas}</i><b>TrueNAS</b><small>${s.nas ?? "—"} files · newest ${age(s.sql)}</small></div><u class="gh3-flow ${s.run > 0 ? "run" : st(s.cloud)}"><em></em></u>
+        <div class="gh3-node ${s.run > 0 ? (s.cloud != null && s.cloud > 8 ? "bad" : "ok") : (s.uns ? "warn" : st(s.cloud))}"><i>${NI.cloud}</i><b>OneDrive</b><small>${s.run > 0 ? `uploading ${Math.round(s.prog || 0)}%` : s.uns ? `${s.uns} file(s) waiting` : "in sync"} · ${s.rb == null ? "—" : F.gb(s.rb)} · synced ${age(s.cloud)}${s.nx != null ? ` · next in ${F.h(s.nx)}` : ""}</small></div>
         <button class="gh3-win" data-card="${s.site[0].toUpperCase() + s.site.slice(1)} Cloud Backup" title="Open the ${s.site} cloud card in a window">${WINI}</button></div>`).join(""); },
     storage(b, big) { const d = (D.storage || []).map(p => Object.assign({}, p, { off: !Number.isFinite(+p.v), v: Number.isFinite(+p.v) ? Math.max(0, Math.min(100, +p.v)) : 0 })); if (!d.length) return; const cv = canvas(b, big ? 420 : 230);
       anim(t => { const { c, W, H } = stage(cv), n = d.length, gap = W / n, rx = Math.min(gap * .3, 38), base = H - 50, h = H - 104; const hits = [];
@@ -821,8 +821,8 @@ export function mount() {
           gauge(c, cw * k + cw / 2, H * .5, r, (v || 0) / 100 * t, col, l, v == null ? "—" : Math.round(v * t) + "%"); }));
         c.fillStyle = "rgba(235,235,245,.75)"; c.font = "700 11px system-ui"; c.textAlign = "center"; d.forEach((s, i) => c.fillText(s.h.replace("erp-", "ERP-").replace(/-(\w)/, (m, x) => "-" + x.toUpperCase()), cw * (i * 2 + 1), H - 8)); }); },
     alerts(b) { const a = window.GA_ALERTS; if (!a) { b.innerHTML = `<div class="gh3-empty">Waiting for the notification centre…</div>`; return; }
-      const items = (Array.isArray(a) ? a : a.items || []).slice(0, 7);
-      b.innerHTML = items.length ? `<ul class="gh3-al">${items.map(i => `<li class="${esc(i.sev)}"><i></i><span><b>${esc(i.title)}</b><small>${esc(i.detail || i.cat || "")}</small></span>${i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">↗</a>` : ""}</li>`).join("")}</ul>` : `<div class="gh3-empty ok">✓ No active alerts</div>`; },
+      const items = (Array.isArray(a) ? a : a.items || []).slice(0, 7); const safeUrl = u => (typeof u === "string" && /^(https?:\/\/|\/(?![\/\\]))/i.test(u.trim()) ? u.trim() : "");
+      b.innerHTML = items.length ? `<ul class="gh3-al">${items.map(i => { const lu = safeUrl(i.link); return `<li class="${esc(i.sev)}"><i></i><span><b>${esc(i.title)}</b><small>${esc(i.detail || i.cat || "")}</small></span>${lu ? `<a href="${esc(lu)}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="gh3-empty ok">✓ No active alerts</div>`; },
     pins(b) { const d = D.pins || [];
       b.innerHTML = d.length ? `<div class="gh3-pins">${d.map((p, i) => `<div class="gh3-pin" data-card="${esc(p.n)}" title="Open ${esc(p.n)} in a window"><button data-unpin="${esc(p.n)}" title="Unpin">✕</button><span>${esc(p.n)}</span><b>${p.v == null ? "—" : fv(p.v, p.f === "p" ? "p" : p.f === "ms" ? "n" : p.f)}</b><small>${esc(p.m || "")}</small><i>${spark(p.pts, KC[i % KC.length], "ghp" + i)}</i></div>`).join("")}</div>`
         : `<div class="gh3-empty">Nothing pinned yet — hover any card and press its pin toggle (top-right) to keep it here.</div>`; },

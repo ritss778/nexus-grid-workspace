@@ -1,4 +1,5 @@
 import type { FormField, Item, Spec, Tone } from "./types";
+import { localDateIso } from "../lib/safe";
 
 // helpers
 const on = (b: unknown): [string, Tone] => (b ? ["Online", "ok"] : ["Offline", "crit"]);
@@ -22,7 +23,13 @@ const netCat = (it: Item): string => {
 };
 const byStr = (f: (it: Item) => unknown) => (a: Item, b: Item) => String(f(a) ?? "").localeCompare(String(f(b) ?? ""), undefined, { numeric: true });
 const byNum = (f: (it: Item) => unknown, desc = true) => (a: Item, b: Item) => (desc ? -1 : 1) * ((Number(f(a)) || 0) - (Number(f(b)) || 0));
-const ouOf = (dn: string) => String(dn || "").split(",").filter(p => p.startsWith("OU=")).map(p => p.slice(3)).reverse().join(" / ") || "Domain root";
+const ouOf = (dn: string) => {
+  const s = String(dn || "");
+  const ous = s.split(",").filter(p => p.startsWith("OU=")).map(p => p.slice(3)).reverse();
+  if (ous.length) return ous.join(" / ");
+  const cn = s.match(/^CN=([^,]+)/i)?.[1];
+  return cn ? `${cn} (container)` : "Domain root";
+};
 const USERS_SUGGEST = { route: "list?kind=user&sub=1", pick: (d: Item) => d.items || [], value: (u: Item) => u.dn, label: (u: Item) => u.display || u.name, sub: (u: Item) => [u.sam, u.department].filter(Boolean).join(" · ") };
 const OU_SUGGEST = { route: "tree", pick: (d: Item) => [{ dn: d.root, kind: "ou" }, ...(d.nodes || [])].filter((n: Item) => n.kind === "ou" || n.kind === "container"), value: (n: Item) => n.dn, label: (n: Item) => ouOf(n.dn), sub: () => "" };
 const DELEG_TASKS: [string, string][] = [["reset_pw", "Reset passwords & unlock"], ["enable_users", "Enable & disable users"], ["edit_contact", "Edit contact details"], ["read_users", "Read all user information"],
@@ -110,7 +117,7 @@ export const SPECS: Record<string, Spec> = {
             body: (it, f) => ({ dn: it.dn, attrs: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null && v !== "")) }) },   // blank = leave as it is
           { label: "Add to group", route: "user/groups", icon: "users", multi: true, form: [{ key: "group", label: "Group", required: true, suggest: GROUPS_SUGGEST }], body: (it, f) => ({ dn: it.dn, add: [f.group] }) },
           { label: "Remove from group", route: "user/groups", icon: "x", form: [{ key: "group", label: "Group", required: true, suggest: GROUPS_SUGGEST }], body: (it, f) => ({ dn: it.dn, remove: [f.group] }) },
-          { label: "Move to folder", route: "move", icon: "folder", need: "full", form: [{ key: "target", label: "Destination folder (OU)", required: true, suggest: { route: "tree", pick: (d: Item) => (d.nodes || []).filter((n: Item) => n.kind === "ou" || n.kind === "container"), value: (n: Item) => n.dn, label: (n: Item) => ouOf(n.dn), sub: () => "" } }], body: (it, f) => ({ dn: it.dn, target: f.target }) },
+          { label: "Move to folder", route: "move", icon: "folder", need: "full", form: [{ key: "target", label: "Destination folder (OU)", required: true, suggest: OU_SUGGEST }], body: (it, f) => ({ dn: it.dn, target: f.target }) },
           { label: "Delete", route: "delete", icon: "trash", danger: true, need: "full", confirm: "type", confirmName: it => it.name, body: it => ({ dn: it.dn }) },
         ],
         toolbar: [{ label: "New user", route: "user/create", icon: "user-plus", custom: "aduser" }],
@@ -119,8 +126,8 @@ export const SPECS: Record<string, Spec> = {
       {
         key: "groups", label: "Groups", icon: "users", section: "Directory", route: "list?kind=group&sub=1", pick: d => d.items, id: it => it.dn,
         title: it => it.name, subtitle: it => it.description || "", badges: it => [it.mail, it.gid ? `gid ${it.gid}` : ""].filter(Boolean),
-        sorts: [["Name", byStr(it => it.name)], ["Most members", byNum(it => it.members ?? it.member_count ?? 0)]], groupBy: [["Folder", it => ouOf(it.dn)], ["Kind", it => (/^SG-(Dept|Div)-/i.test(it.name) ? "Departments & divisions" : /^SG-/i.test(it.name) ? "Dashboard & access" : "Other")]],
-        filters: [["Dashboard", it => /^SG-(Dashboard|Owners|CCTV|Console)/i.test(it.name)], ["Departments", it => /^SG-(Dept|Div)-/i.test(it.name)]],
+        sorts: [["Name", byStr(it => it.name)], ["Most members", byNum(it => it.members ?? it.member_count ?? 0)]], groupBy: [["Folder", it => ouOf(it.dn)], ["Kind", it => (/^(Dept|Div)-/i.test(it.name) ? "Departments & divisions" : /^(Dashboard|Access|Admins|Console)/i.test(it.name) ? "Dashboard & access" : "Other")]],
+        filters: [["Dashboard", it => /^(Dashboard|Owners|CCTV|Console|Access)/i.test(it.name)], ["Departments", it => /^(Dept|Div)-/i.test(it.name)]],
         detail: "object", detailParam: it => ({ dn: it.dn }),
         actions: [
           { label: "Add member", route: "group/members", icon: "user-plus", quick: true, form: [{ key: "member", label: "Person", required: true, suggest: USERS_SUGGEST }], body: (it, f) => ({ dn: it.dn, add: [f.member] }) },
@@ -496,7 +503,7 @@ export const SPECS: Record<string, Spec> = {
         sorts: [["Most traffic", byNum(it => (it.down || 0) + (it.up || 0))], ["Weakest signal", byNum(it => it.rssi ?? 0, false)], ["Longest connected", byNum(it => it.uptime || 0)]],
         panels: [{ title: "Connections (7 days)", route: it => `client_history?site_id=${it.site_id}&mac=${it.mac}`, pick: d => (d as Item).history, cols: ["when", "until", "minutes", "event", "where"] }],
         actions: [
-          { label: "Name it", route: "client", icon: "pencil", need: "modify", form: [{ key: "name", label: "Name (e.g. Ritesh's laptop)", required: true, init: it => it?.name }], body: (it, f) => ({ do: "rename", site_id: it.site_id, mac: it.mac, name: f.name }) },
+          { label: "Name it", route: "client", icon: "pencil", need: "modify", form: [{ key: "name", label: "Name (e.g. Alex Smith's laptop)", required: true, init: it => it?.name }], body: (it, f) => ({ do: "rename", site_id: it.site_id, mac: it.mac, name: f.name }) },
           { label: "Reconnect", route: "client", icon: "refresh", need: "modify", when: it => !!it.wireless, body: it => ({ do: "reconnect", site_id: it.site_id, mac: it.mac, name: it.name }) },
           { label: "Speed limit", route: "client", icon: "gauge", need: "full", form: [{ key: "down", label: "Download limit (Mbps, 0 = none)", type: "number", init: () => 0 }, { key: "up", label: "Upload limit (Mbps, 0 = none)", type: "number", init: () => 0 }], body: (it, f) => ({ do: "limit", site_id: it.site_id, mac: it.mac, ...f }) },
           { label: "Disconnect", route: "client", icon: "x", need: "full", when: it => !!it.wireless, body: it => ({ do: "disconnect", site_id: it.site_id, mac: it.mac, name: it.name }) },
@@ -894,6 +901,7 @@ export const SPECS: Record<string, Spec> = {
         fields: [{ key: "username", label: "Username" }, { key: "email", label: "Email" }, { key: "last_login", label: "Last sign-in", fmt: "date" }, { key: (it: Item) => (it.groups || []).slice(0, 8).join(", "), label: "Groups" }],
         groupBy: [["Status", it => (it.active ? "Active" : "Switched off")]],
         panels: [{ title: "Signed-in sessions", route: it => `user_sessions?id=${it.id}`, pick: d => (d as Item).sessions, cols: ["started", "from", "browser", "device"] }],
+        toolbar: [{ label: "Sync AD → SSO", route: "ldap_sync", icon: "refresh", need: "full", body: () => ({}) }],
         actions: [
           { label: "Switch off", route: "set_active", icon: "pause", need: "full", danger: true, when: it => !!it.active && !it.protected, confirm: "yes", confirmName: it => it.username, body: it => ({ id: it.id, active: false }) },
           { label: "Switch on", route: "set_active", icon: "play", need: "full", when: it => !it.active && !it.protected, body: it => ({ id: it.id, active: true }) },
@@ -908,7 +916,7 @@ export const SPECS: Record<string, Spec> = {
         toolbar: [{ label: "Change policy", route: "mfa_policy", icon: "shield-check", need: "full", form: [
           { key: "mode", label: "Who must use two-factor", type: "select", options: () => [["everyone", "Everyone"], ["groups", "Only the groups below"], ["optional", "Nobody — optional"]], initData: d => d.policy?.mode || "everyone",
             hint: "People without two-factor set it up at their next sign-in. Nobody is ever locked out by this setting." },
-          { key: "groups", label: "Groups (when “Only the groups below”)", placeholder: "SG-Dashboard-Admins, SG-Dept-IT", initData: d => (d.policy?.groups || []).join(", "),
+          { key: "groups", label: "Groups (when “Only the groups below”)", placeholder: "Dashboard-Admins, Dept-IT", initData: d => (d.policy?.groups || []).join(", "),
             hint: "Single sign-on group names, separated by commas." },
           { key: "m_totp", label: "Authenticator app (Google / Microsoft Authenticator…)", type: "checkbox", initData: d => (d.policy?.methods || []).includes("totp") },
           { key: "m_webauthn", label: "Passkey / security key (Face ID, fingerprint, YubiKey)", type: "checkbox", initData: d => (d.policy?.methods || []).includes("webauthn") },
@@ -956,7 +964,7 @@ export const SPECS: Record<string, Spec> = {
         meter: it => [pct(it.allocated, it.size), `${gb(it.allocated)} used of ${gb(it.size)}`], actions: [{ label: "Start scrub", route: "scrub", icon: "play", confirm: "yes", confirmName: it => it.name, body: it => ({ id: it.id, name: it.name }) }] },
       { key: "datasets", label: "Datasets", section: "Storage", icon: "folder", route: "overview", pick: d => d.datasets, id: it => it.id, title: it => it.name, subtitle: it => `${it.compression} · ratio ${it.ratio}`,
         badges: it => [it.encrypted ? "Encrypted" : "", `${it.snapshots} snapshots`].filter(Boolean), meter: it => [pct(it.used, it.used + it.available), `${gb(it.used)} used · ${gb(it.available)} free`],
-        actions: [{ label: "Take snapshot", route: "snapshot_create", icon: "plus", form: [{ key: "name", label: "Snapshot name", init: () => `manual-${new Date().toISOString().slice(0, 10)}` }, { key: "recursive", label: "Include child datasets", type: "checkbox" }], body: (it, f) => ({ dataset: it.id, ...f }) }] },
+        actions: [{ label: "Take snapshot", route: "snapshot_create", icon: "plus", form: [{ key: "name", label: "Snapshot name", init: () => `manual-${localDateIso()}` }, { key: "recursive", label: "Include child datasets", type: "checkbox" }], body: (it, f) => ({ dataset: it.id, ...f }) }] },
       { key: "disks", label: "Disks", section: "Storage", icon: "hard-drive", route: "overview", pick: d => d.disks, id: it => it.name, title: it => `${it.name} · ${it.model}`, subtitle: it => `${it.type} · ${gb(it.size)} · serial ${it.serial}`,
         status: it => (it.temp ? [`${Math.round(it.temp)} °C`, it.temp > 50 ? "crit" : it.temp > 42 ? "warn" : "ok"] : null) },
       { key: "shares", label: "Shares", section: "Sharing & access", icon: "folder", route: "overview", pick: d => d.shares, id: it => String(it.id), title: it => it.name, subtitle: it => it.path, toggles: [{ label: "Shared", route: "share", on: it => !!it.enabled, body: (it, v) => ({ id: it.id, enabled: v }), confirmOff: "Turn off the {name} share? People lose access to it." }], status: it => (it.enabled ? ["On", "ok"] : ["Off", "warn"]), badges: it => [it.purpose, it.comment].filter(Boolean),

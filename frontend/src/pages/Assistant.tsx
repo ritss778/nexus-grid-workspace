@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import { safeHref, safeInternalPath } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { PageHeader } from "../components/ui";
 
@@ -50,7 +51,7 @@ export default function Assistant() {
               color: m.role === "user" ? "#fff" : "var(--st-text)",
               background: m.role === "user" ? "linear-gradient(135deg,#0a84ff,#5e5ce6)" : "var(--st-card-soft)" }}>
               {render(m.content)}
-              {!!m.sources?.length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{m.sources.map(s => s.url.startsWith("/wiki/") || s.url.startsWith("/app/api/") ? <a key={s.url} className="btn sm" href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> : <Link key={s.url} className="btn sm" to={s.url}>{s.title}</Link>)}</div>}
+              {!!m.sources?.length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{m.sources.map((s, idx) => { const ext = safeHref(s.url); return s.url.startsWith("/wiki/") || s.url.startsWith("/app/api/") ? (ext ? <a key={`${s.url}-${idx}`} className="btn sm" href={ext} target="_blank" rel="noopener noreferrer">{s.title}</a> : null) : <Link key={`${s.url}-${idx}`} className="btn sm" to={safeInternalPath(s.url)}>{s.title}</Link>; })}</div>}
             </div>))}
         <div ref={end} />
         <form onSubmit={e => { e.preventDefault(); ask(q); }} style={{ display: "flex", gap: 8, marginTop: "auto" }}>

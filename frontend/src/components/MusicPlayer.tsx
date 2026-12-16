@@ -760,7 +760,7 @@ class MusicController {
         }
         saveLS(this.persist);
       } else if (cmd === "ytlink" && this.now.id) {
-        window.open(`https://www.youtube.com/watch?v=${this.now.id}${this.persist.src?.type === "playlist" ? `&list=${this.persist.src.id}` : ""}`, "_blank", "noopener");
+        window.open(`https://www.youtube.com/watch?v=${this.now.id}${this.persist.src?.type === "playlist" ? `&list=${this.persist.src.id}` : ""}`, "_blank", "noopener,noreferrer");
       }
     } catch {
       /* ignore */
@@ -1205,7 +1205,7 @@ export default function MusicPlayer() {
             const vid = mc.now.id || mc.persist.src?.v;
             const list = mc.persist.src?.type === "playlist" ? mc.persist.src.id : "";
             const url = vid ? `https://www.youtube.com/watch?v=${vid}${list ? `&list=${list}` : ""}` : `https://www.youtube.com/playlist?list=${list}`;
-            window.open(url, "_blank", "noopener");
+            window.open(url, "_blank", "noopener,noreferrer");
           }} title="Open on YouTube">
             <Icon name="external" size={12} />
           </button>

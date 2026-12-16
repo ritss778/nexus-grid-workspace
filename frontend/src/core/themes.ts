@@ -222,7 +222,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "frost",
     name: "Glacier Slate",
-    subtitle: "Deep steel blue dark",
+    subtitle: "Deep slate blue dark",
     mode: "dark",
     bg: "#09131d",
     bg2: "#0e1b29",
@@ -336,7 +336,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   { id: "amber", name: "Warm Amber", accent: "#d97706", accent2: "#ea580c" },
   { id: "rose", name: "Ruby Rose", accent: "#e11d48", accent2: "#db2777" },
   { id: "sage", name: "Botanical Sage", accent: "#15803d", accent2: "#0d9488" },
-  { id: "slate", name: "Steel Slate", accent: "#475569", accent2: "#334155" },
+  { id: "slate", name: "Cool Slate", accent: "#475569", accent2: "#334155" },
 ];
 
 export const WALLPAPERS: WallpaperDef[] = [

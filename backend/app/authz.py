@@ -7,6 +7,8 @@ Who someone is
     department one department (from its group, or the OU when not yet in one)
     superadmin the installer's first administrator and anyone listed in roles.superadmins: complete access to
               everything, never limited by a rule
+    junior admin anyone listed in roles.junior_admins: the Administrator role, but never superadmin-only areas and only
+              read on permissions (cannot promote themselves)
 
 Modules: an area that belongs to a module which is switched off (catalog/modules.json + settings.json) is "none"
 for everyone, superadmins included — so its pages, menus and API calls disappear together.
@@ -63,7 +65,8 @@ SUPERADMIN_ONLY = {"console:power", "console:automation", "console:certs"}      
 FEATURES = {"cctv": "CCTV cameras", "erp_web": "Business apps in the browser / .rdp files", "downloads_page": "Downloads page",
             "alerts": "Notification centre", "estate": "Estate status & live numbers", "speedtest": "Speed test",
             "layout_edit": "Edit department layouts", "permissions": "Manage permissions",
-            "billing": "Mobile & data billing", "asset_confirm": "Asset confirmation forms", "visitors": "Visitor log (reception)", "leave_admin": "Approve leave for everyone", "announce": "Post company announcements", "links_edit": "Edit the company links board", "offboard": "Manage people leaving (offboarding)"}
+            "billing": "Mobile & data billing", "asset_confirm": "Asset confirmation forms", "visitors": "Visitor log (reception)", "leave_admin": "Approve leave for everyone", "announce": "Post company announcements", "links_edit": "Edit the company links board", "offboard": "Manage people leaving (offboarding)",
+            "workflows_admin": "Design request & approval workflows", "fleet_admin": "Transport desk (vehicles, drivers, trips)", "stores_admin": "Stores & inventory (catalogue, stores, costs)", "training_admin": "Training & certifications (courses, verify, matrix)"}
 OWNER_READ = {"feature:billing", "feature:asset_confirm"}   # superadmins full, owners read-only, nobody else unless a rule says so
 
 
@@ -74,7 +77,7 @@ def areas():
     for k, v in CONSOLES.items():
         out[f"console:{k}"] = {"label": v, "section": "Admin consoles", "levels": LEVELS}
     for k, v in FEATURES.items():
-        out[f"feature:{k}"] = {"label": v, "section": "Features", "levels": ["none", "read", "full"] if k in ("billing", "asset_confirm") else ["none", "read"] if k not in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard") else ["none", "full"]}
+        out[f"feature:{k}"] = {"label": v, "section": "Features", "levels": ["none", "read", "full"] if k in ("billing", "asset_confirm") else ["none", "read"] if k not in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard", "workflows_admin", "fleet_admin", "stores_admin", "training_admin") else ["none", "full"]}
     return out
 
 
@@ -89,6 +92,10 @@ def ad_delegates():
 
 def superadmins():
     return {u.lower() for u in S.roles.get("superadmins", [])}
+
+
+def junior_admins():
+    return {u.lower() for u in S.roles.get("junior_admins", [])}
 
 
 @dataclass
@@ -181,7 +188,7 @@ def _default(p: Principal, area: str) -> str:
             return "read" if r in ("staff", "general", "siteadmin") else "none"
         if key in ("layout_edit", "permissions") and r == "viewer":
             return "read"                     # owners may look at permissions and designs (view-only); changing needs "full"
-        if key in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard"):
+        if key in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard", "workflows_admin", "fleet_admin", "stores_admin", "training_admin"):
             return "none"
         if key == "visitors":
             return "read" if r in STAFF_ROLES else "none"
@@ -217,8 +224,22 @@ def explain(p: Principal, area: str):
     return _default(p, area), f"default for {ROLE_LABELS.get(p.role, p.role)}"
 
 
+JUNIOR_CAPS = {"feature:permissions": "read"}       # a junior admin can look at permissions but not change them (no self-promotion)
+
+
 def level(p: Principal, area: str) -> str:
-    return explain(p, area)[0]
+    lv = explain(p, area)[0]
+    if p.username.lower() in junior_admins() and area in JUNIOR_CAPS and RANK[lv] > RANK[JUNIOR_CAPS[area]]:
+        return JUNIOR_CAPS[area]
+    return lv
+
+
+def role_label(p: Principal) -> str:
+    if p.superadmin:
+        return "Superadmin"
+    if p.username.lower() in junior_admins():
+        return "Junior admin"
+    return ROLE_LABELS.get(p.role, p.role)
 
 
 def can(p: Principal, area: str, need: str = "read") -> bool:

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/bits";
 import { Badge, Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
+import { csvCell } from "../lib/safe";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BASE = "/portal/onboard/api";
@@ -11,7 +12,6 @@ const STAGES: [string, string, string][] = [["invited", "Invited", "send"], ["su
 const TONE: Record<string, string> = { invited: "info", submitted: "warn", final: "info", running: "info", done: "ok", failed: "crit", cancelled: "" };
 const LABEL: Record<string, string> = { invited: "Waiting for the joiner", submitted: "Needs HR review", final: "Queued", running: "Setting up", done: "Ready", failed: "Failed", cancelled: "Cancelled", ready: "Ready to approve" };
 const FIELD_LABEL: Record<string, string> = { first_name: "First name", last_name: "Last name", preferred_name: "Preferred name", personal_email: "Personal e-mail", mobile: "Mobile", date_of_birth: "Date of birth", nationality: "Nationality", address: "Address", emergency_name: "Emergency contact", emergency_phone: "Emergency phone", start_date: "Start date", notes: "Notes", emergency_relation: "Emergency relationship", blood_group: "Blood group", education: "Qualification", previous_employer: "Previous employer", languages: "Languages", shirt_size: "Shirt size", shoe_size: "Safety shoe size", dietary: "Dietary needs", request_company: "Asked for: company / site", request_department: "Asked for: department", request_title: "Job title (their words)", request_manager: "Their manager (their words)", request_access: "Needs access to" };
-const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 const PRESET_KEYS = ["dept", "title", "dash", "groups", "access", "devices", "software", "extras", "email", "ou"] as const;
 const applyPreset = (hr: Item, p: Item): Item => { const n: Item = { ...hr }; for (const k of PRESET_KEYS) { if (p[k] === undefined || p[k] === "" || (Array.isArray(p[k]) && !p[k].length)) continue; if (k === "title" && hr.title) continue; n[k] = Array.isArray(p[k]) ? [...p[k]] : p[k]; } return n; };
 function printWelcome(w: Item) {
@@ -174,7 +174,7 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
         <fieldset disabled={!editable} className="ob-form form2">
           <div className="field" style={{ gridColumn: "1/-1" }}><label>Start from a role preset <span className="faint">— fills the department, groups, access, devices and software in one go</span></label>
             <div className="row-flex"><select className="input" style={{ flex: 1 }} value="" onChange={e => { const p = (lookups.presets || []).find((x: Item) => x.id === e.target.value); if (p) { setHr(h => applyPreset(h, p)); toast(`Preset “${p.name}” applied — check it and adjust`); } }}><option value="">Choose a preset…</option>{(lookups.presets || []).map((p: Item) => <option key={p.id} value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>)}</select>
-              {me.user.superadmin && <button type="button" className="btn sm" onClick={async () => { const n = prompt("Name for this preset (for example “Steel store clerk”):"); if (n) await act("preset_save", { name: n, preset: hr }, "Preset saved"); }}>Save these as a preset</button>}</div></div>
+              {me.user.superadmin && <button type="button" className="btn sm" onClick={async () => { const n = prompt("Name for this preset (for example “Warehouse store clerk”):"); if (n) await act("preset_save", { name: n, preset: hr }, "Preset saved"); }}>Save these as a preset</button>}</div></div>
           <div className="field"><label>Company *</label><select className="input" value={hr.company} onChange={e => setHr({ ...hr, company: e.target.value })}><option value="">— pick —</option>{Object.entries(lookups.companies || {}).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></div>
           <div className="field"><label>Department *</label><select className="input" value={hr.dept} onChange={e => setHr({ ...hr, dept: e.target.value })}><option value="">— pick —</option>{(lookups.depts || []).map(([k, v]: string[]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Job title</label><input className="input" value={hr.title} onChange={e => setHr({ ...hr, title: e.target.value })} /></div>
@@ -228,7 +228,7 @@ function ShareLinks({ links, lookups, post, reload, onClose }: { links: Item[]; 
     <Modal title="Sharable link" onClose={onClose} width={720} footer={<button className="btn" onClick={onClose}>Close</button>}>
       <p className="faint" style={{ marginTop: 0 }}>One link for anyone — e-mail it or send it on WhatsApp. Every person who fills the form in shows up here as a request. <b>Nothing is created until you review it</b>, choose the OU, groups and dashboard permission, and press Approve.</p>
       <div className="form2">
-        <div className="field"><label>Name for this link</label><input className="input" placeholder="e.g. Steel office — November" maxLength={80} value={f.label} onChange={e => setF({ ...f, label: e.target.value })} /></div>
+        <div className="field"><label>Name for this link</label><input className="input" placeholder="e.g. Plant 1 office — November" maxLength={80} value={f.label} onChange={e => setF({ ...f, label: e.target.value })} /></div>
         <div className="field"><label>Company (optional)</label><select className="input" value={f.company} onChange={e => setF({ ...f, company: e.target.value })}><option value="">Anyone</option>{Object.entries(lookups.companies || {}).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></div>
         <div className="field"><label>Valid for (days)</label><input className="input" type="number" min={1} max={180} value={f.days} onChange={e => setF({ ...f, days: +e.target.value })} /></div>
         <div className="field"><label>Most people</label><input className="input" type="number" min={1} max={500} value={f.max} onChange={e => setF({ ...f, max: +e.target.value })} /></div>
@@ -261,7 +261,7 @@ function DirectCreate({ lookups, onClose, onDone }: { lookups: Item; onClose: ()
         <div className="field" style={{ gridColumn: "1/-1" }}><label>Role preset (optional)</label><select className="input" value="" onChange={e => { const x = (lookups.presets || []).find((q: Item) => q.id === e.target.value); if (x) setHr(h => applyPreset(h, x)); }}><option value="">Choose a preset…</option>{(lookups.presets || []).map((q: Item) => <option key={q.id} value={q.id}>{q.name}{q.builtin ? "" : " (yours)"}</option>)}</select></div>
         <div className="field"><label>First name *</label><input className="input" autoFocus value={p.first_name} onChange={e => setP({ ...p, first_name: e.target.value })} onBlur={suggest} /></div>
         <div className="field"><label>Last name *</label><input className="input" value={p.last_name} onChange={e => setP({ ...p, last_name: e.target.value })} onBlur={suggest} /></div>
-        <div className="field"><label>Who asked for this account? *</label><input className="input" placeholder="e.g. Mr Roy (CEO)" value={p.requested_by} onChange={e => setP({ ...p, requested_by: e.target.value })} /></div>
+        <div className="field"><label>Who asked for this account? *</label><input className="input" placeholder="e.g. Alex Smith (Manager)" value={p.requested_by} onChange={e => setP({ ...p, requested_by: e.target.value })} /></div>
         <div className="field"><label>Reason / note (optional)</label><input className="input" value={p.reason} onChange={e => setP({ ...p, reason: e.target.value })} /></div>
         <div className="field"><label>Company *</label><select className="input" value={hr.company} onChange={e => setHr({ ...hr, company: e.target.value })}><option value="">— pick —</option>{Object.entries(lookups.companies || {}).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></div>
         <div className="field"><label>Department *</label><select className="input" value={hr.dept} onChange={e => setHr({ ...hr, dept: e.target.value })}><option value="">— pick —</option>{(lookups.depts || []).map(([k, v]: string[]) => <option key={k} value={k}>{v}</option>)}</select></div>
@@ -289,7 +289,7 @@ function ImportList({ lookups, onClose, onDone }: { lookups: Item; onClose: () =
     <Modal title="Import a list of people" onClose={onClose} width={720} footer={<><button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn primary" disabled={busy || !rows.length} onClick={async () => { setBusy(true); setErr(""); try { await onDone(rows); } catch (e) { setErr((e as Error).message); setBusy(false); } }}><Icon name="upload" size={14} />{busy ? "Adding…" : `Add ${rows.length} request${rows.length === 1 ? "" : "s"}`}</button></>}>
       <p className="faint" style={{ marginTop: 0 }}>Paste one person per line (from Excel works): <b>first name, last name, personal e-mail, company, department, job title, start date (YYYY-MM-DD)</b>. Only the first two are needed. Each person becomes a request to review — nothing is created in AD until you approve it.</p>
-      <textarea className="input" rows={9} placeholder={"Aisha\tKhan\taisha@example.com\tSteel\tAccounts\tAccountant\t2026-12-01"} value={txt} onChange={e => setTxt(e.target.value)} style={{ width: "100%", fontFamily: "ui-monospace, monospace" }} />
+      <textarea className="input" rows={9} placeholder={"Aisha\tKhan\taisha@example.com\tOperations\tAccounts\tAccountant\t2026-12-01"} value={txt} onChange={e => setTxt(e.target.value)} style={{ width: "100%", fontFamily: "ui-monospace, monospace" }} />
       <div className="faint" style={{ marginTop: 6 }}>{rows.length} valid line{rows.length === 1 ? "" : "s"} · companies: {Object.values(lookups.companies || {}).join(", ")}</div>
       {err && <div className="err" style={{ marginTop: 8 }}>{err}</div>}
     </Modal>

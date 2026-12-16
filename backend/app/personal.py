@@ -11,13 +11,13 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
 
 from . import authz, config
 from .auth import audit, client_ip, current
 from .db import get_db, session_scope
-from .models import AssetRequest, BillEntry, BillFile, BillLine, BillMonth, Group, Notice, Setting, User
+from .models import AssetRequest, BillEntry, BillFile, BillLine, BillMonth, Group, Notice, ProfileItemRequest, Setting, User
 
 log = logging.getLogger("personal")
 router = APIRouter(prefix="/api")
@@ -372,8 +372,8 @@ def billing_file_get(fid: int, p: authz.Principal = Depends(need_feature("featur
     f = db.get(BillFile, fid)
     if not f:
         raise HTTPException(404, "Not found")
-    return Response(f.content, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{f.name}"', "X-Content-Type-Options": "nosniff",
-                                                                 "Content-Security-Policy": "frame-ancestors 'self'", "Cache-Control": "private, no-store"})
+    from .workflows import file_headers
+    return Response(f.content, media_type="application/pdf", headers=file_headers(f.name, "application/pdf"))
 
 
 def _mon(m):
@@ -605,6 +605,152 @@ def ac_cancel(rid: int, p: authz.Principal = Depends(need_feature("feature:asset
 @router.get("/asset-confirm-lookup")
 def ac_lookup(q: str, p: authz.Principal = Depends(need_feature("feature:asset_confirm")), db: DB = Depends(get_db)):
     return _eng("find", p.username, params={"q": q[:80]})
+
+
+_SUGGEST_KEYS = ("id", "tag", "name", "serial", "category", "model", "model_number", "manufacturer")
+
+
+@router.get("/my-assets/suggest")
+def my_asset_suggest(q: str = "", p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    """Name/serial suggestions while someone lists their own equipment.
+
+    Asset reviewers (feature:asset_confirm) see everything. Everyone else only gets items that are free or already
+    theirs, with nothing but the identifying fields — no other person's name, SIM number, cost or notes."""
+    q = (q or "").strip()[:80]
+    privileged = authz.can(p, "feature:asset_confirm")
+    if len(q) < (2 if privileged else 3):
+        return {"assets": []}
+    me = p.username.lower()
+    assets = []
+    try:
+        assets = (_eng("find", p.username, params={"q": q} if privileged else {"q": q, "for_user": me}) or {}).get("assets") or []
+    except HTTPException:
+        assets = []
+    if not privileged:
+        mine = lambda a: str(a.get("assigned_user") or "").lower() == me
+        sim = lambda a: bool(re.search(r"\bsim\b|mobile network", f"{a.get('category') or ''} {a.get('name') or ''}", re.I))
+        assets = [{k: a.get(k) for k in _SUGGEST_KEYS} for a in assets
+                  if mine(a) or (not a.get("assigned_id") and not sim(a))]
+    ql = q.lower()
+    seen_serials = {str(a.get("serial") or "").strip().lower() for a in assets if a.get("serial")}
+    lines = select(BillLine).where(BillLine.active.is_(True))
+    if not privileged:
+        lines = lines.where(func.lower(BillLine.username) == me)
+    for l in db.scalars(lines).all():
+        num = str(l.number or "").strip()
+        if not num or num.lower() in seen_serials:
+            continue
+        hay = f"{num} {l.operator or ''} {l.plan or ''} {l.label or ''} {l.username or ''}".lower()
+        if ql in hay:
+            assets.append({"id": f"sim:{l.id}", "name": f"Company SIM ({l.operator} {l.plan})".strip(), "model": l.plan or "",
+                           "manufacturer": l.operator or "", "serial": num, "tag": "", "category": "Mobile Network",
+                           "assigned": (l.label or l.username or "") if privileged else ""})
+            if len(assets) >= 25:
+                break
+    return {"assets": assets[:25]}
+
+
+def _item_req_out(r: ProfileItemRequest) -> dict:
+    return {"id": r.id, "username": r.username, "name": r.name, "submitted_by": r.submitted_by, "action": r.action,
+            "category": r.category, "item_id": r.item_id, "payload": r.payload or {}, "status": r.status,
+            "created_at": _iso(r.created_at), "reviewed_at": _iso(r.reviewed_at), "reviewed_by": r.reviewed_by, "review_note": r.review_note}
+
+
+@router.get("/people/{username}/item-requests")
+def person_item_requests(username: str, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    u = username.strip().lower()
+    can_approve = authz.can(p, "feature:asset_confirm", "full")
+    if u != p.username.lower() and not authz.can(p, "feature:asset_confirm"):
+        return {"requests": [], "can_approve": False}
+    rows = db.scalars(select(ProfileItemRequest).where(ProfileItemRequest.username == u).order_by(ProfileItemRequest.id.desc()).limit(100)).all()
+    return {"requests": [_item_req_out(r) for r in rows], "can_approve": can_approve}
+
+
+@router.post("/people/{username}/item-requests")
+def person_item_request_add(username: str, body: dict, req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    u = username.strip().lower()
+    if u != p.username.lower() and not authz.can(p, "feature:asset_confirm", "full"):
+        raise HTTPException(403, "You can only add or modify items on your own profile.")
+    action = body.get("action") if body.get("action") in ("add", "modify", "remove") else "add"
+    category = body.get("category") if body.get("category") in ("equipment", "sim", "software", "phone", "tablet", "other") else "equipment"
+    clean = lambda k, n=250: str(body.get(k) or "").strip()[:n]
+    payload = {k: clean(k, 400 if k == "note" else 200) for k in ("title", "make_model", "serial", "tag", "number", "license", "note", "original") if clean(k)}
+    if body.get("snipe_id"):
+        try:
+            sid = int(body["snipe_id"])
+        except (TypeError, ValueError):
+            sid = 0
+        if sid > 0:
+            # What the reviewer sees must be the real Snipe-IT record, not the submitter's wording.
+            try:
+                a = _eng("asset_brief", p.username, params={"id": sid})
+            except HTTPException as e:
+                raise HTTPException(404 if e.status_code == 404 else 502,
+                                    "Couldn't check that item in Snipe-IT right now. Try again, or describe it without picking it from the list.")
+            if a:
+                holder = str(a.get("assigned_user") or "").lower()
+                if a.get("assigned_id") and holder != u and not authz.can(p, "feature:asset_confirm", "full"):
+                    raise HTTPException(409, "That Snipe-IT item is recorded with someone else. Describe it without picking it from the list and IT will check.")
+                payload["snipe_id"] = sid
+                payload["snipe"] = {k: a.get(k) for k in ("tag", "name", "serial", "model", "category", "assigned")}
+    if not any(payload.get(k) for k in ("title", "make_model", "serial", "tag", "number", "license")):
+        raise HTTPException(400, "Enter at least a name, model, serial, tag, SIM number, or license.")
+    pending = db.scalar(select(func.count()).select_from(ProfileItemRequest).where(
+        ProfileItemRequest.submitted_by == p.username, ProfileItemRequest.status == "pending"))
+    if pending >= 20 and not authz.can(p, "feature:asset_confirm", "full"):
+        raise HTTPException(429, "You already have 20 requests waiting for IT. Please wait until some are reviewed.")
+    usr = db.get(User, u)
+    display_name = (usr.name if usr else "") or u
+    r = ProfileItemRequest(username=u, name=display_name, submitted_by=p.username, action=action, category=category,
+                           item_id=clean("item_id", 120), payload=payload, status="pending")
+    db.add(r); db.flush()
+    label = payload.get("title") or payload.get("make_model") or payload.get("number") or payload.get("tag") or category
+    notify(db, _admins(db), "review", f"{display_name}: {action} {category} ({label})",
+           f"Submitted by {p.username}. Review and approve or decline on {display_name}'s profile or in Asset Confirmation.",
+           f"/people/{u}?tab=requests", {"item_request": r.id, "popup": True})
+    audit(db, p.username, f"profile_item.{action}", f"{u}:{category}:{label}", {"id": r.id}, client_ip(req))
+    db.commit()
+    return {"ok": True, "request": _item_req_out(r)}
+
+
+@router.get("/item-requests")
+def all_item_requests(status: str = "", p: authz.Principal = Depends(need_feature("feature:asset_confirm")), db: DB = Depends(get_db)):
+    q = select(ProfileItemRequest).order_by(ProfileItemRequest.id.desc()).limit(200)
+    if status in ("pending", "approved", "rejected"):
+        q = q.where(ProfileItemRequest.status == status)
+    return {"requests": [_item_req_out(r) for r in db.scalars(q).all()], "can_approve": authz.can(p, "feature:asset_confirm", "full")}
+
+
+@router.post("/item-requests/{rid}/decide")
+def decide_item_request(rid: int, body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:asset_confirm", "full")), db: DB = Depends(get_db)):
+    dec = body.get("decision")
+    if dec not in ("approved", "rejected"):
+        raise HTTPException(400, "Decision must be approved or rejected.")
+    # Lock the row so two reviewers (or a double click) can't decide — and check out in Snipe-IT — twice.
+    r = db.scalar(select(ProfileItemRequest).where(ProfileItemRequest.id == rid).with_for_update())
+    if not r:
+        raise HTTPException(404, "Request not found.")
+    if r.status != "pending":
+        raise HTTPException(409, f"Already {r.status} by {r.reviewed_by or 'someone else'}.")
+    note = str(body.get("note") or "")[:500]
+    snipe_res = None
+    if dec == "approved" and body.get("checkout_snipe") and (r.payload or {}).get("snipe_id"):
+        try:
+            _eng("checkout_user", p.username, "POST", body={"id": int(r.payload["snipe_id"]), "username": r.username, "note": f"Approved profile request #{r.id} by {p.username}", "only_if_free": True})
+            snipe_res = "checked_out"
+        except HTTPException as e:
+            db.rollback()
+            raise HTTPException(409 if e.status_code in (404, 409) else e.status_code,
+                                f"Not approved — Snipe-IT refused the assignment: {e.detail} Use Approve (without assigning) or fix it in Assets.")
+    r.status, r.reviewed_at, r.reviewed_by, r.review_note = dec, _now(), p.username, note
+    for n in db.scalars(select(Notice).where(Notice.kind == "review", Notice.read_at.is_(None))):
+        if (n.data or {}).get("item_request") == r.id:
+            n.read_at = _now()
+    label = (r.payload or {}).get("title") or (r.payload or {}).get("make_model") or (r.payload or {}).get("number") or r.category
+    notify(db, [r.username], "assets", f"Your {r.category} {r.action} was {dec}: {label}", note or "", f"/people/{r.username}", {"item_request": r.id})
+    audit(db, p.username, f"profile_item.{dec}", f"{r.username}:{r.id}", {"note": note, "snipe": snipe_res}, client_ip(req))
+    db.commit()
+    return {"ok": True, "request": _item_req_out(r), "snipe": snipe_res}
 
 
 # ================================================================== monthly reminder

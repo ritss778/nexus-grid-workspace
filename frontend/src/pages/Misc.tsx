@@ -2,6 +2,7 @@ import NexusMark from "../icons/NexusMark";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, BASE } from "../api";
+import { safeInternalPath } from "../lib/safe";
 
 interface SignInOpts { password: boolean; sso: boolean; sso_name?: string; org?: string; credit?: string }
 
@@ -15,7 +16,7 @@ export function SignIn() {
   const ERR: Record<string, string> = { disabled: "Your account is disabled or not in the directory. Ask IT.", expired: "The sign-in took too long. Try again.",
     token: "Single sign-on did not accept the sign-in. Try again.", nosso: "Single sign-on is not set up yet. Sign in with your user name and password.",
     paused: "Sign-in is paused by IT for a moment. Try again shortly.", nonce: "The sign-in could not be verified. Try again." };
-  const safeNext = next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\x00-\x1f]/.test(next) ? next : "/";
+  const safeNext = safeInternalPath(next, "/");
   const pw = async (e: React.FormEvent) => {
     e.preventDefault(); setErr("");
     try { await api.post("/auth/password", { username: u, password: p }); location.href = safeNext; } catch (x) { setErr((x as Error).message); }

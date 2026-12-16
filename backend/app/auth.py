@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode
 
 import httpx
 from authlib.jose import JsonWebKey, jwt
+from authlib.jose.errors import JoseError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -119,10 +120,30 @@ def callback(req: Request, code: str = "", state: str = "", error: str = "", db:
     if tok.status_code != 200:
         log.warning("token exchange failed: %s %s", tok.status_code, tok.text[:300])
         return RedirectResponse("/signin?error=token", 302)
-    claims = jwt.decode(tok.json()["id_token"], _disc["jwks"],
-                        claims_options={"iss": {"essential": True, "value": config.OIDC_ISSUER},
-                                        "aud": {"essential": True, "value": config.OIDC_CLIENT_ID}})
-    claims.validate(leeway=60)
+    try:
+        id_tok = tok.json()["id_token"]
+    except (KeyError, ValueError, TypeError):
+        log.warning("token response missing id_token")
+        return RedirectResponse("/signin?error=token", 302)
+    try:
+        claims = jwt.decode(id_tok, _disc["jwks"],
+                            claims_options={"iss": {"essential": True, "value": config.OIDC_ISSUER},
+                                            "aud": {"essential": True, "value": config.OIDC_CLIENT_ID}})
+        claims.validate(leeway=60)
+    except JoseError:
+        _disc["t"] = 0
+        try:
+            discovery()
+            claims = jwt.decode(id_tok, _disc["jwks"],
+                                claims_options={"iss": {"essential": True, "value": config.OIDC_ISSUER},
+                                                "aud": {"essential": True, "value": config.OIDC_CLIENT_ID}})
+            claims.validate(leeway=60)
+        except Exception as e:
+            log.warning("id_token decode failed: %s", e)
+            return RedirectResponse("/signin?error=token", 302)
+    except Exception as e:
+        log.warning("id_token validation failed: %s", e)
+        return RedirectResponse("/signin?error=token", 302)
     if claims.get("nonce") != st["n"]:
         return RedirectResponse("/signin?error=nonce", 302)
     username = (claims.get("preferred_username") or claims.get("sub") or "").split("@")[0].split("\\")[-1].lower()

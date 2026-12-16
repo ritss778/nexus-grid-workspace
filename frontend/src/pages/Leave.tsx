@@ -15,10 +15,10 @@ const TONE: Record<string, string> = { pending: "warn", approved: "ok", rejected
 export default function Leave() {
   const { toast } = useApp();
   const { data: d, error: err, refresh } = usePoll<Item>("/api/leave", 60000);
-  const [form, setForm] = useState(false), [decide, setDecide] = useState<Item | null>(null);
+  const [form, setForm] = useState(false), [decide, setDecide] = useState<Item | null>(null), [busy, setBusy] = useState(false);
   if (err && !d) return <div className="page"><PageHeader title="Leave planner" icon="calendar" /><div className="glass empty err">{err}</div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
-  const act = async (path: string, ok: string, body?: unknown) => { try { await api.post(path, body); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } };
+  const act = async (path: string, ok: string, body?: unknown) => { if (busy) return; setBusy(true); try { await api.post(path, body); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   const mine = (d.mine || []) as Item[], kinds = (d.kinds || {}) as Record<string, string>;
   const away = (d.calendar || []) as Item[];
   const days: Date[] = Array.from({ length: 21 }, (_, i) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + i); return x; });
@@ -48,7 +48,7 @@ export default function Leave() {
       </section>}
       {form && <AskForm kinds={kinds} onClose={() => setForm(false)} onDone={() => { setForm(false); refresh(); }} />}
       {decide && <Modal title={`${decide.approve ? "Approve" : "Decline"} · ${decide.name}`} onClose={() => setDecide(null)}
-        footer={<><button className="btn" onClick={() => setDecide(null)}>Cancel</button><button className={"btn " + (decide.approve ? "primary" : "")} onClick={async () => { await act(`/api/leave/${decide.id}/decide`, decide.approve ? "Approved" : "Declined", { approve: decide.approve, note: decide.note || "" }); setDecide(null); }}>{decide.approve ? "Approve" : "Decline"}</button></>}>
+        footer={<><button className="btn" onClick={() => setDecide(null)}>Cancel</button><button className={"btn " + (decide.approve ? "primary" : "")} disabled={busy} onClick={async () => { await act(`/api/leave/${decide.id}/decide`, decide.approve ? "Approved" : "Declined", { approve: decide.approve, note: decide.note || "" }); setDecide(null); }}>{decide.approve ? "Approve" : "Decline"}</button></>}>
         <p>{decide.kind_label} · {range(decide)} · {decide.days} working day(s)</p>
         <label className="field"><span>Note to {decide.name} (optional)</span><input value={decide.note || ""} onChange={e => setDecide({ ...decide, note: e.target.value })} /></label></Modal>}
     </div>

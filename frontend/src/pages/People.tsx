@@ -1,16 +1,17 @@
 // People 360: one person across every service — the hub that ties the dashboard's apps together.
 // Each service is its own card (modular: a service that is down shows "unavailable" in its card only), and every card
 // links into the console that owns the data, so you can act on what you see.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import { safeHref } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
 import { CountUp, Orbit } from "../components/fx";
 import { SERIES } from "../components/charts";
 import { Avatar, PhotoDialog } from "../components/Avatar";
-import { Badge, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
-import { itemIcon } from "./AssetConfirm";
+import { AssetSuggestInput, itemIcon } from "./AssetConfirm";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Src { ok: boolean; error?: string; items?: Item[]; [k: string]: unknown }
@@ -80,18 +81,26 @@ const SVC: { key: string; label: string; icon: string; color: string; count: (s:
 ];
 
 function Person({ username }: { username: string }) {
-  const { can, me } = useApp();
+  const { can, me, toast } = useApp();
   const [photo, setPhoto] = useState<string | null | undefined>(undefined), [pic, setPic] = useState(false);
   const [d, setD] = useState<P360 | null>(null), [err, setErr] = useState("");
   const [focus, setFocus] = useState<string | null>(null);
+  const [itemReqs, setItemReqs] = useState<{ requests: Item[]; can_approve: boolean }>({ requests: [], can_approve: false });
+  const [deciding, setDeciding] = useState(0), [rev, setRev] = useState(0);
+  const reload = () => setRev(v => v + 1);
+  const [editItem, setEditItem] = useState<{ action: "add" | "modify"; category: string; item_id?: string; title?: string; make_model?: string; serial?: string; tag?: string; number?: string; license?: string; original?: string; snipe_id?: number } | null>(null);
   const focusTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(focusTimer.current), []);
+  const loadReqs = useCallback(() => {
+    api.get<{ requests: Item[]; can_approve: boolean }>(`/api/people/${encodeURIComponent(username)}/item-requests`).then(setItemReqs).catch(() => setItemReqs({ requests: [], can_approve: false }));
+  }, [username]);
   useEffect(() => {
     let alive = true;
     setD(null); setErr("");
     api.get<P360>(`/api/people/${encodeURIComponent(username)}`).then(res => { if (alive) setD(res); }).catch(e => { if (alive) setErr((e as Error).message); });
+    loadReqs();
     return () => { alive = false; };
-  }, [username]);
+  }, [username, loadReqs, rev]);
   if (err) return <div className="page"><PageHeader title="Person" icon="user" /><div className="glass empty err">{err}</div></div>;
   if (!d) return <div className="page"><PageHeader title="Loading…" icon="user" /><Skeleton cards={6} /></div>;
   if (!d.user) return <div className="page"><PageHeader title="Person" icon="user" /><div className="glass empty">Person not found.</div></div>;
@@ -125,7 +134,8 @@ function Person({ username }: { username: string }) {
               {can("tab:tickets") && <Link className="btn sm primary" to={`/tickets?v=tasks&new=task&to=${u.username}`}><Icon name="send" size={14} />Send a task</Link>}
               {can("console:ad") && <Link className="btn sm" to={`/consoles/ad?q=${encodeURIComponent(u.username)}`}><Icon name="key" size={14} />AD account</Link>}
               {can("feature:asset_confirm", "full") && <Link className="btn sm" to={`/asset-confirm?to=${u.username}`}><Icon name="clipboard-check" size={14} />Ask to confirm equipment</Link>}
-              {s.assets?.ok && s.assets.web && s.assets.snipe_id ? <a className="btn sm" href={`${s.assets.web}/users/${s.assets.snipe_id}`} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Snipe-IT</a> : null}
+              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="btn sm" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} />Add / report item</button>}
+              {s.assets?.ok && s.assets.web && s.assets.snipe_id && safeHref(`${s.assets.web}/users/${s.assets.snipe_id}`) ? <a className="btn sm" href={safeHref(`${s.assets.web}/users/${s.assets.snipe_id}`)} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Snipe-IT</a> : null}
             </div>
           </div>
         </div>
@@ -140,21 +150,78 @@ function Person({ username }: { username: string }) {
         <div className="kpi-tile glass"><small><Icon name="users" size={13} />Groups</small><b><CountUp v={u.groups.length} /></b><em>AD security groups</em></div>
       </section>
 
+      {itemReqs.requests.some(r => r.status === "pending") && (
+        <section className="glass p360-card" style={{ padding: 16 }}>
+          <h3 style={{ margin: "0 0 10px" }}><span className="ic3d" style={{ ["--c" as string]: "#ff9f0a" }}><Icon name="clipboard-check" size={15} /></span>Pending approvals &amp; changes <Badge tone="warn">{itemReqs.requests.filter(r => r.status === "pending").length} pending</Badge></h3>
+          <div className="p360-rows">
+            {itemReqs.requests.filter(r => r.status === "pending").map(ir => {
+              const p = ir.payload || {};
+              const title = p.title || p.make_model || p.number || p.license || p.tag || ir.category;
+              const sub = [ir.category, ir.action, p.serial && `S/N ${p.serial}`, p.tag && `Tag ${p.tag}`, p.number, p.license, p.note, p.snipe && `Snipe-IT record: ${[p.snipe.tag, p.snipe.name, p.snipe.serial && `S/N ${p.snipe.serial}`].filter(Boolean).join(" ")} — ${p.snipe.assigned ? `with ${p.snipe.assigned}` : "free"}`].filter(Boolean).join(" · ");
+              const decide = async (decision: "approved" | "rejected", checkout = false) => {
+                if (deciding) return;
+                setDeciding(ir.id);
+                try { await api.post(`/api/item-requests/${ir.id}/decide`, { decision, checkout_snipe: checkout }); toast(`Request ${decision}`); loadReqs(); if (checkout) reload(); }
+                catch (e) { toast((e as Error).message); loadReqs(); } finally { setDeciding(0); }
+              };
+              return (
+                <div key={ir.id} className="p360-row" style={{ justifyContent: "space-between", gap: 10 }}>
+                  <span className="grow"><b>{title}</b><small>{sub} · {ago(new Date(ir.created_at).getTime() / 1000)}</small></span>
+                  {itemReqs.can_approve ? (
+                    <span className="row-flex">
+                      {p.snipe_id ? <button className="btn xs primary" disabled={!!deciding} onClick={() => decide("approved", true)}>Approve &amp; assign</button> : null}
+                      <button className="btn xs primary" disabled={!!deciding} onClick={() => decide("approved", false)}>Approve</button>
+                      <button className="btn xs danger" disabled={!!deciding} onClick={() => decide("rejected", false)}>Decline</button>
+                    </span>
+                  ) : <Badge tone="warn">awaiting IT</Badge>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <div className="p360-grid">
-        <Card k="assets" title="Equipment" icon="box" color="#ffd60a" s={s.assets} focus={focus} go={SVC[0].go!(u)}>
-          {(s.assets?.items || []).map((x, i) => <Row key={i} icon={itemIcon(x)} title={x.name} sub={[x.tag, x.serial && `S/N ${x.serial}`, x.category].filter(Boolean).join(" · ")} {...(x.kind === "asset" ? { to: `/devices/${encodeURIComponent("s:" + x.id)}` } : { href: x.url })} />)}
+        <Card k="assets" title="Equipment" icon="box" color="#ffd60a" s={s.assets} focus={focus} go={SVC[0].go!(u)}
+          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or report equipment" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} /></button>}>
+          {(s.assets?.items || []).map((x, i) => (
+            <div key={i} className="row-flex" style={{ gap: 6, alignItems: "center" }}>
+              <div style={{ flex: 1, minWidth: 0 }}><Row icon={itemIcon(x)} title={x.name} sub={[x.tag, x.serial && `S/N ${x.serial}`, x.category].filter(Boolean).join(" · ")} {...(x.kind === "asset" ? { to: `/devices/${encodeURIComponent("s:" + x.id)}` } : { href: x.url })} /></div>
+              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request modification" onClick={() => setEditItem({ action: "modify", category: "equipment", item_id: String(x.id || ""), snipe_id: x.kind === "asset" ? Number(x.id) : undefined, title: x.name || "", make_model: [x.manufacturer, x.model].filter(Boolean).join(" ") || x.name || "", serial: x.serial || "", tag: x.tag || "", original: `${x.name} (${x.tag || x.serial || ""})` })}><Icon name="pencil" size={13} /></button>}
+            </div>
+          ))}
         </Card>
         <Card k="pcs" title="Computers they sign in to" icon="laptop" color="#64d2ff" s={s.pcs} focus={focus} go="/consoles/mdm">
           {(s.pcs?.items || []).map((x, i) => <Row key={i} icon={x.kind === "server" ? "server" : "monitor"} title={x.name} sub={[x.kind === "server" ? "shared server" : x.model, x.os, x.ip, x.as].filter(Boolean).join(" · ")} live={x.online}
             meter={x.disk_free_pct != null ? 100 - x.disk_free_pct : undefined} to={`/devices/${encodeURIComponent("w:" + x.key)}`} />)}
         </Card>
-        <Card k="sim" title="Company SIM" icon="sim" color="#1797c8" s={s.sim} focus={focus} go="/billing">
+        <Card k="sim" title="Company SIM" icon="sim" color="#1797c8" s={s.sim} focus={focus} go="/billing"
+          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or update SIM" onClick={() => setEditItem({ action: "add", category: "sim" })}><Icon name="plus" size={14} /></button>}>
           {(s.sim?.items || []).map((l, i) => (
             <div key={i} className="p360-sim">
               <Row icon="sim" title={fmtNum(l.number)} sub={`${l.operator} · ${l.plan} · plan AED ${money(l.price_vat)}`} to="/billing" />
               <span className="minibars lg" aria-label="Monthly bills">{(l.bills as Item[]).map((b, j) => { const mx = Math.max(...(l.bills as Item[]).map(z => z.amount || 0), 1); return <i key={j} title={`${b.month}: AED ${money(b.amount)}`} style={{ height: `${Math.max(8, ((b.amount || 0) / mx) * 100)}%`, background: (b.amount || 0) > l.price_vat + 0.01 ? SERIES[1] : SERIES[0] }} />; })}</span>
+              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request SIM change" onClick={() => setEditItem({ action: "modify", category: "sim", item_id: String(l.number || ""), number: String(l.number || ""), title: `${l.operator || ""} ${l.plan || ""}`.trim(), original: String(l.number || "") })}><Icon name="pencil" size={13} /></button>}
             </div>))}
         </Card>
+        <section className="glass p360-card" style={{ ["--c" as string]: "#a855f7" }}>
+          <h3><span className="ic3d"><Icon name="key" size={15} /></span>Software &amp; self-reported items <small>{itemReqs.requests.filter(r => r.status === "approved" && !(r.payload || {}).snipe_id).length}</small>
+            {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add software or item" onClick={() => setEditItem({ action: "add", category: "software" })}><Icon name="plus" size={14} /></button>}
+          </h3>
+          {itemReqs.requests.filter(r => r.status === "approved" && !(r.payload || {}).snipe_id).length === 0
+            ? <div className="p360-na faint">No approved self-reported software or items yet.</div>
+            : <div className="p360-rows">{itemReqs.requests.filter(r => r.status === "approved" && !(r.payload || {}).snipe_id).map(ir => {
+                const p = ir.payload || {};
+                const title = p.title || p.make_model || p.number || p.license || ir.category;
+                const sub = [ir.category, p.serial && `S/N ${p.serial}`, p.tag && `Tag ${p.tag}`, p.license, p.number].filter(Boolean).join(" · ");
+                return (
+                  <div key={ir.id} className="row-flex" style={{ gap: 6, alignItems: "center" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}><Row icon={ir.category === "software" ? "key" : ir.category === "sim" ? "sim" : "box"} title={title} sub={sub} badge="approved" /></div>
+                    {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Modify" onClick={() => setEditItem({ action: "modify", category: ir.category, item_id: String(ir.id), title: p.title || "", make_model: p.make_model || "", serial: p.serial || "", tag: p.tag || "", number: p.number || "", license: p.license || "", original: title })}><Icon name="pencil" size={13} /></button>}
+                  </div>
+                );
+              })}</div>}
+        </section>
         <Card k="tickets" title="Tickets" icon="ticket" color="#ff6ad5" s={s.tickets} focus={focus} go="/tickets">
           {(s.tickets?.items || []).slice(0, 8).map(t => <Row key={t.id} icon={t.state === "closed" ? "circle-check" : "message"} title={t.title} sub={`#${t.number} · ${t.group || ""} · ${t.updated ? ago(new Date(t.updated).getTime() / 1000) : ""}`} badge={t.state} to={`/tickets?t=${t.id}`} />)}
         </Card>
@@ -176,15 +243,61 @@ function Person({ username }: { username: string }) {
           <p className="faint small" style={{ marginTop: 8 }}>OU: {u.ou || "—"} · gathered from {Object.keys(s).length} services in {d.ms} ms</p>
         </section>
       </div>
+      {editItem && <ProfileItemModal username={u.username} init={editItem} onClose={() => setEditItem(null)} onDone={() => { setEditItem(null); loadReqs(); }} />}
     </div>
   );
 }
 
-function Card({ k, title, icon, color, s, focus, go, children }: { k: string; title: string; icon: string; color: string; s?: Src; focus: string | null; go?: string; children: React.ReactNode }) {
+function ProfileItemModal({ username, init, onClose, onDone }: { username: string; init: { action: "add" | "modify"; category: string; item_id?: string; title?: string; make_model?: string; serial?: string; tag?: string; number?: string; license?: string; original?: string; snipe_id?: number }; onClose: () => void; onDone: () => void }) {
+  const { toast } = useApp();
+  const [f, setF] = useState({ category: init.category || "equipment", title: init.title || "", make_model: init.make_model || "", serial: init.serial || "", tag: init.tag || "", number: init.number || "", license: init.license || "", note: "", snipe_id: init.snipe_id });
+  const [busy, setBusy] = useState(false);
+  const fillAsset = (a: Item) => setF(x => String(a.id).startsWith("sim:")
+    // a company SIM line: its "serial" is the phone number, and it is not a Snipe-IT asset
+    ? { ...x, category: "sim", snipe_id: undefined, title: a.name || x.title, make_model: [a.manufacturer, a.model].filter(Boolean).join(" ") || x.make_model, number: a.serial || x.number, serial: "", tag: "" }
+    : { ...x, snipe_id: Number(a.id) || undefined, title: a.name || x.title, make_model: [a.manufacturer, a.model].filter(Boolean).join(" ") || a.name || x.make_model, serial: a.serial || x.serial, tag: a.tag || x.tag });
+  const submit = async () => {
+    setBusy(true);
+    try {
+      // only send the fields that belong to the chosen category (hidden leftovers would end up in the request)
+      const body = { ...f, number: f.category === "sim" ? f.number : "", license: f.category === "sim" ? "" : f.license };
+      await api.post(`/api/people/${encodeURIComponent(username)}/item-requests`, { ...body, action: init.action, item_id: init.item_id || "", original: init.original || "" });
+      toast("Submitted for IT approval");
+      onDone();
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={init.action === "modify" ? "Request item modification" : "Add or report equipment / SIM / software"} onClose={onClose} width={600}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || ![f.title, f.make_model, f.serial, f.tag, f.number, f.license].some(v => v.trim())} onClick={submit}>{busy ? "Submitting…" : "Submit for approval"}</button></>}>
+      <div style={{ display: "grid", gap: 12 }}>
+        <div className="field"><label>Category</label>
+          <select className="input" value={f.category} onChange={e => setF(x => ({ ...x, category: e.target.value }))}>
+            <option value="equipment">Equipment / Hardware</option>
+            <option value="sim">Company SIM</option>
+            <option value="software">Software / License</option>
+            <option value="phone">Desk phone</option>
+            <option value="tablet">Tablet</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div className="field"><label>Item / Software name</label><AssetSuggestInput placeholder="Type name, model, serial, or tag…" value={f.title} onChange={v => setF(x => ({ ...x, title: v }))} onPick={fillAsset} /></div>
+        <div className="form2">
+          <div className="field"><label>Make &amp; model</label><AssetSuggestInput placeholder="e.g. Lenovo ThinkPad" value={f.make_model} onChange={v => setF(x => ({ ...x, make_model: v }))} onPick={fillAsset} /></div>
+          <div className="field"><label>Serial number</label><AssetSuggestInput placeholder="Serial no." noSuggest={f.category === "software"} value={f.serial} onChange={v => setF(x => ({ ...x, serial: v, snipe_id: undefined }))} onPick={fillAsset} /></div>
+          <div className="field"><label>Asset tag</label><AssetSuggestInput placeholder="e.g. GA-0123" value={f.tag} onChange={v => setF(x => ({ ...x, tag: v, snipe_id: undefined }))} onPick={fillAsset} /></div>
+          <div className="field"><label>{f.category === "sim" ? "SIM / Mobile number" : "License key / Plan"}</label><input className="input" value={f.category === "sim" ? f.number : f.license} onChange={e => setF(x => f.category === "sim" ? { ...x, number: e.target.value } : { ...x, license: e.target.value })} placeholder={f.category === "sim" ? "050…" : "Optional"} /></div>
+        </div>
+        <div className="field"><label>Note / reason for change</label><textarea className="input" rows={2} value={f.note} onChange={e => setF(x => ({ ...x, note: e.target.value }))} placeholder="Details for IT approval…" /></div>
+      </div>
+    </Modal>
+  );
+}
+
+function Card({ k, title, icon, color, s, focus, go, extra, children }: { k: string; title: string; icon: string; color: string; s?: Src; focus: string | null; go?: string; extra?: React.ReactNode; children: React.ReactNode }) {
   const n = s?.items?.length || 0;
   return (
     <section id={"p360-" + k} className={"glass p360-card" + (focus === k ? " focus" : "")} style={{ ["--c" as string]: color }}>
-      <h3><span className="ic3d"><Icon name={icon} size={15} /></span>{title} <small>{s?.ok ? n : ""}</small>{go && <Link className="ib sm" to={go} title={`Open in ${title}`}><Icon name="arrow-right" size={14} /></Link>}</h3>
+      <h3><span className="ic3d"><Icon name={icon} size={15} /></span>{title} <small>{s?.ok ? n : ""}</small>{extra}{go && <Link className="ib sm" to={go} title={`Open in ${title}`}><Icon name="arrow-right" size={14} /></Link>}</h3>
       {!s ? null : !s.ok ? <div className="p360-na"><Icon name="circle-alert" size={14} />Unavailable right now — {s.error}</div> : n === 0 ? <div className="p360-na faint">Nothing here.</div> : <div className="p360-rows">{children}</div>}
     </section>
   );
@@ -193,7 +306,8 @@ function Card({ k, title, icon, color, s, focus, go, children }: { k: string; ti
 function Row({ icon, title, sub, live, badge, meter, to, href }: { icon: string; title: string; sub?: string; live?: boolean; badge?: string; meter?: number; to?: string; href?: string }) {
   const body = <><span className="ic3d sm"><Icon name={icon} size={14} /></span><span className="grow"><b>{title}</b>{sub && <small>{sub}</small>}{meter != null && <i className="ct-meter"><i style={{ width: `${meter}%` }} /></i>}</span>
     {live != null && <span className={"live-dot" + (live ? " on" : "")} title={live ? "online" : "offline"} />}{badge && <Badge>{badge}</Badge>}</>;
+  const safeExt = href ? safeHref(href) : "";
   if (to) return <Link className="p360-row" to={to}>{body}</Link>;
-  if (href) return <a className="p360-row" href={href} target="_blank" rel="noreferrer">{body}</a>;
+  if (safeExt) return <a className="p360-row" href={safeExt} target="_blank" rel="noopener noreferrer">{body}</a>;
   return <div className="p360-row">{body}</div>;
 }

@@ -5,8 +5,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import access_groups, appauth, office, gatewayapi, tasks, ecosystem, wiki, sso, logs, checklist, runbooks, maintenance, toolbox, automations, infra, ad, api, auth, birthdays, compat, consoles, devices, erp, live, mypc, onboarding, reliability, people, personal, seed, switches, push, extras, knowledge, notes, board, lifecycle, leavelinks, engage, cal, photos, culture, launcher
-from .db import Base, engine
+from . import access_groups, appauth, office, gatewayapi, tasks, ecosystem, wiki, sso, logs, checklist, runbooks, maintenance, toolbox, automations, infra, ad, api, auth, birthdays, compat, consoles, devices, erp, live, mypc, onboarding, reliability, people, personal, seed, switches, push, extras, knowledge, notes, board, lifecycle, leavelinks, engage, cal, photos, culture, launcher, workflows, fleet, shift, wf_seed, registers, hr, inventory, attendance, training, meetings, teams
+from .db import Base, SessionLocal, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 STATIC = os.environ.get("NEXUS_STATIC", "/opt/nexus-grid/frontend/dist")
@@ -59,6 +59,15 @@ app.include_router(culture.router)
 app.include_router(knowledge.router)
 app.include_router(launcher.router)
 app.include_router(appauth.router)
+app.include_router(workflows.router)
+app.include_router(fleet.router)
+app.include_router(shift.router)
+app.include_router(registers.router)
+app.include_router(hr.router)
+app.include_router(inventory.router)
+app.include_router(attendance.router)
+app.include_router(training.router)
+app.include_router(meetings.router)
 
 
 def startup():
@@ -68,6 +77,8 @@ def startup():
             c.exec_driver_sql(f"ALTER TABLE sessions ADD COLUMN IF NOT EXISTS {col} {typ}")
     seed.run()
     cal.seed()
+    with SessionLocal() as _db:
+        wf_seed.seed(_db)
     threading.Thread(target=ad.loop, daemon=True, name="ad-sync").start()
     threading.Thread(target=personal.loop, daemon=True, name="bill-remind").start()
     threading.Thread(target=birthdays.loop, daemon=True, name="birthdays").start()
@@ -75,6 +86,14 @@ def startup():
     threading.Thread(target=push.loop, daemon=True, name="push").start()
     threading.Thread(target=lifecycle.loop, daemon=True, name="lifecycle").start()
     threading.Thread(target=automations.loop, daemon=True, name="automations").start()
+    threading.Thread(target=workflows.loop, daemon=True, name="wf-sweep").start()
+    threading.Thread(target=fleet.loop, daemon=True, name="fleet").start()
+    threading.Thread(target=registers.loop, daemon=True, name="expiry").start()
+    threading.Thread(target=hr.loop, daemon=True, name="hr").start()
+    threading.Thread(target=inventory.startup, daemon=True, name="stock-init").start()
+    threading.Thread(target=attendance.startup, daemon=True, name="att-init").start()
+    threading.Thread(target=training.loop, daemon=True, name="training").start()
+    threading.Thread(target=meetings.loop, daemon=True, name="actions").start()
 
 
 @app.middleware("http")

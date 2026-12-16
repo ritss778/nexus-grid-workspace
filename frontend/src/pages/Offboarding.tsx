@@ -4,6 +4,7 @@
 // Backend: lifecycle.py /api/offboarding, /api/lifecycle/*; the work in other systems is done by ga-lifecycle-runner.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { localDateOffsetIso } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { MultiPicker, type Hit } from "../components/pickers";
 import { Badge, Modal, PageHeader, Skeleton, Tile } from "../components/ui";
@@ -86,7 +87,7 @@ function NewCase({ d, preset, onClose, onDone }: { d: Item; preset?: Item; onClo
   const { toast } = useApp();
   const [who, setWho] = useState<Hit[]>(preset?.who || []), [mgr, setMgr] = useState<Hit[]>([]), [busy, setBusy] = useState(false);
   const rq = preset?.req as Item | undefined;
-  const [v, setV] = useState({ last_day: rq?.last_day || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), reason: rq?.reason || "resignation", disable_now: false,
+  const [v, setV] = useState({ last_day: rq?.last_day || localDateOffsetIso(14), reason: rq?.reason || "resignation", disable_now: false,
     notes: rq ? [`Requested via the shared link by ${rq.by_name} (${rq.by_contact}).`, rq.takeover && `Takes over: ${rq.takeover}`, rq.equipment && `Equipment: ${rq.equipment}`, rq.notes].filter(Boolean).join("\n") : "" });
   const go = async () => { setBusy(true); try { const r = await api.post<Item>("/api/offboarding", { username: who[0].key, manager: mgr[0]?.key || "", ...v }); toast("Saved as a draft — review it, then schedule it"); onDone(r.id); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (

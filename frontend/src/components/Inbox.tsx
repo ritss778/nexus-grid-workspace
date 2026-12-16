@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { safeInternalPath } from "../lib/safe";
 import { Review } from "../pages/AssetConfirm";
 import { useApp, usePoll } from "../store";
 import { ago, Icon } from "./bits";
@@ -45,7 +46,7 @@ export function NoticePopups() {
             <div key={n.id} className={"npop glass anim-pop" + (n.kind.startsWith("birthday") ? " bday-pop" : "")} style={{ ["--c1" as string]: k[1].split(",")[0], ["--c2" as string]: k[1].split(",")[1] }}>
               <span className="npop-ic"><Icon name={k[0]} size={18} /></span>
               <div className="grow"><small>{k[2]} · {ago(new Date(n.at).getTime() / 1000)}</small><b>{n.title}</b>{n.body && <p>{n.body}</p>}
-                <div className="row-flex">{n.link && <button className="btn xs primary" onClick={() => { read([n.id]); close(n); if (n.kind === "review" && n.data?.request && can("feature:asset_confirm", "full")) setReview(Number(n.data.request)); else nav(n.link); }}>{n.kind === "birthday" ? "🎉 Wish them" : n.kind === "birthday-me" ? "See your wishes" : "Open"}</button>}
+                <div className="row-flex">{n.link && <button className="btn xs primary" onClick={() => { read([n.id]); close(n); if (n.kind === "review" && n.data?.request && can("feature:asset_confirm", "full")) setReview(Number(n.data.request)); else nav(safeInternalPath(n.link)); }}>{n.kind === "birthday" ? "🎉 Wish them" : n.kind === "birthday-me" ? "See your wishes" : "Open"}</button>}
                   <button className="btn xs" onClick={() => { read([n.id]); close(n); }}>Dismiss</button></div></div>
               <button className="ib sm" aria-label="Close" onClick={() => close(n)}><Icon name="x" size={13} /></button>
             </div>); })}
@@ -61,7 +62,7 @@ export default function InboxPage() {
   const nav = useNavigate();
   const [f, setF] = useState("all");
   const items = (data?.items || []).filter(n => f === "all" || (f === "unread" ? !n.read : n.kind === f));
-  const open = (n: Notice) => { if (!n.read) api.post("/api/notices/read", { ids: [n.id] }).then(refresh).catch(() => undefined); if (n.link) nav(n.link); };
+  const open = (n: Notice) => { if (!n.read) api.post("/api/notices/read", { ids: [n.id] }).then(refresh).catch(() => undefined); if (n.link) nav(safeInternalPath(n.link)); };
   return (
     <div className="page">
       <PageHeader title="Inbox" sub="Your phone bills, equipment forms and things waiting for you" icon="inbox" color={["#64d2ff", "#5e5ce6"]}

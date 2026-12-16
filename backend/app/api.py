@@ -60,7 +60,7 @@ def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get
     s = req.state.session
     return {
         "user": {"username": p.username, "name": p.name, "first_name": p.first_name, "email": p.email, "title": p.title,
-                 "role": p.role, "role_label": authz.ROLE_LABELS.get(p.role, p.role), "division": p.division,
+                 "role": p.role, "role_label": authz.role_label(p), "division": p.division,
                  "division_label": ad.division_labels().get(p.division, p.division), "department": p.department,
                  "department_name": p.department_name, "superadmin": p.superadmin, "manager": authz.is_manager(p),
                  "hr": p.superadmin or p.role == "admin" or "sg-dept-hr" in p.groups or any(g.startswith("sg-hr-") for g in p.groups),
@@ -73,6 +73,8 @@ def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get
         "cards": {k: {"name": c.name, "icon": c.icon, "description": c.description, "href": c.href,
                       "live": (c.widget or {}).get("type") == "prometheusmetric"} for k, c in cards.items() if k in used},
         "prefs": prefs.data if prefs else {},
+        # company-wide Home card arrangement (set by a manager); a person's own prefs.home_layout wins over it
+        "home_layout_default": (lambda r: r.value if r and isinstance(r.value, dict) else None)(db.get(Setting, "home_layout_default")),
         "notice": __import__("app.switches", fromlist=["notice"]).notice(),
         # card metric queries, for pinned cards on Home (only for people who may read the estate numbers)
         "card_metrics": {k: [[m.get("label", ""), m.get("query", ""), (m.get("format") or {}).get("type", "n")] for m in (c.widget or {}).get("metrics", [])]
@@ -93,6 +95,35 @@ def put_prefs(body: PrefsIn, p: authz.Principal = Depends(current), db: DB = Dep
     row.data = body.data
     db.add(row)
     db.commit()
+    return {"ok": True}
+
+
+class HomeLayoutIn(BaseModel):
+    left: list[str] = Field(default_factory=list)
+    right: list[str] = Field(default_factory=list)
+
+
+@router.put("/admin/home-layout-default")
+def put_home_layout_default(body: HomeLayoutIn, req: Request, p=Depends(manager), db: DB = Depends(get_db)):
+    """Managers: the Home card arrangement everyone starts from (people who moved cards themselves keep theirs)."""
+    ids = [*body.left, *body.right]
+    if len(ids) > 60 or any(not isinstance(i, str) or len(i) > 40 for i in ids):
+        raise HTTPException(413, "Too large")
+    row = db.get(Setting, "home_layout_default") or Setting(key="home_layout_default")
+    row.value = {"left": body.left, "right": body.right}
+    db.add(row)
+    audit(db, p.username, "home_layout.default", "home", row.value, client_ip(req))
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/admin/home-layout-default")
+def del_home_layout_default(req: Request, p=Depends(manager), db: DB = Depends(get_db)):
+    row = db.get(Setting, "home_layout_default")
+    if row:
+        db.delete(row)
+        audit(db, p.username, "home_layout.default_reset", "home", {}, client_ip(req))
+        db.commit()
     return {"ok": True}
 
 

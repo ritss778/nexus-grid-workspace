@@ -15,10 +15,10 @@ export default function Visitors() {
   const { toast } = useApp();
   const [q, setQ] = useState("");
   const { data: d, error: dErr, refresh } = usePoll<Item>(`/api/visitors?q=${encodeURIComponent(q)}`, 30000);
-  const [form, setForm] = useState<"in" | "expect" | null>(null);
+  const [form, setForm] = useState<"in" | "expect" | null>(null), [busyAct, setBusyAct] = useState(false);
   if (dErr && !d) return <div className="page"><PageHeader title="Visitors" icon="users" /><div className="glass empty err">{dErr}</div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
-  const act = async (path: string, ok: string) => { try { await api.post(path); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } };
+  const act = async (path: string, ok: string) => { if (busyAct) return; setBusyAct(true); try { await api.post(path); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusyAct(false); } };
   const row = (v: Item, kind: "inside" | "expected" | "past") => (
     <div key={v.id} className="bk-mine"><span><b>{v.name}{v.company ? ` · ${v.company}` : ""}</b>
       <small>{v.host_name ? `to see ${v.host_name}` : "no host"}{v.purpose ? ` · ${v.purpose}` : ""}{v.badge ? ` · badge ${v.badge}` : ""}{kind === "inside" ? ` · in ${since(v.arrived)}` : kind === "past" ? ` · ${new Date(v.arrived).toLocaleDateString([], { day: "numeric", month: "short" })} ${hm(v.arrived)}–${v.left ? hm(v.left) : "…"}` : v.note ? ` · ${v.note}` : ""}</small></span>
@@ -49,7 +49,7 @@ function VisitorForm({ mode, onClose, onDone }: { mode: "in" | "expect"; onClose
     if (mode === "in") await api.post("/api/visitors", { ...v, host: host[0]?.key || "" }); else await api.post("/api/visitors/expect", { name: v.name, company: v.company, purpose: v.purpose, when: v.when });
     toast(mode === "in" ? "Visitor checked in" : "Reception has been told"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title={mode === "in" ? "Check in a visitor" : "I'm expecting someone"} onClose={onClose} width={480} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !v.name.trim()} onClick={go}>{mode === "in" ? "Check in" : "Tell reception"}</button></>}>
+    <Modal title={mode === "in" ? "Check in a visitor" : "I'm expecting someone"} onClose={onClose} width={540} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !v.name.trim()} onClick={go}>{mode === "in" ? "Check in" : "Tell reception"}</button></>}>
       <div className="bk-form">
         <label className="field"><span>Visitor's name</span><input autoFocus value={v.name} onChange={e => set("name", e.target.value)} /></label>
         <label className="field"><span>Company</span><input value={v.company} onChange={e => set("company", e.target.value)} /></label>

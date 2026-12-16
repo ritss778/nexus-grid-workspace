@@ -40,7 +40,7 @@ export default function Wiki() {
   return (
     <div className="page im wk">
       <PageHeader title="Wiki" sub="Company and IT knowledge — read it here, edit it in the wiki." icon="guides" color={["#30d158", "#1797c8"]}
-        actions={<button className="btn" onClick={() => window.open("/wiki/", "_blank", "noopener")}>Open the full wiki</button>} />
+        actions={<button className="btn" onClick={() => window.open("/wiki/", "_blank", "noopener,noreferrer")}>Open the full wiki</button>} />
       <form className="wk-search" onSubmit={e => { e.preventDefault(); setSp(box.trim().length > 1 ? { q: box.trim() } : {}); }}>
         <input type="search" value={box} onChange={e => setBox(e.target.value)} placeholder="Search the wiki…" aria-label="Search the wiki" maxLength={120} />
         <button className="btn primary">Search</button>{view !== "home" && <button type="button" className="btn" onClick={() => setSp({})}>All books</button>}
@@ -56,7 +56,7 @@ export default function Wiki() {
       </>)}
       {view === "search" && <section className="panel glass"><header><h2>Results for “{q}”</h2><small>{hits.d ? hits.d.total : ""}</small></header>
         {!hits.d ? !err && <Skeleton cards={1} /> : (hits.d.results || []).length ? <div className="rows">{(hits.d.results || []).map(h => (
-          <div key={h.type + h.id} className="bk-mine wk-hit" onClick={() => h.type === "page" ? open(h.id) : h.type === "book" ? openBook(h.id) : window.open("/wiki/search?term=" + encodeURIComponent(q), "_blank", "noopener")}>
+          <div key={h.type + h.id} className="bk-mine wk-hit" onClick={() => h.type === "page" ? open(h.id) : h.type === "book" ? openBook(h.id) : window.open("/wiki/search?term=" + encodeURIComponent(q), "_blank", "noopener,noreferrer")}>
             <span><b>{h.name}</b><small>{h.type}{h.book ? " · " + h.book : ""}</small>{h.preview && <small className="wk-prev">{h.preview}</small>}</span></div>))}</div> : <p className="faint">Nothing found. Try other words.</p>}</section>}
       {(view === "book" || view === "page") && <div className="wk-grid">
         <aside className="panel glass wk-side"><header><h2>{book.d?.name || "…"}</h2></header>{book.d && <Tree nodes={book.d.contents || []} cur={pid} go={open} />}{book.d && !(book.d.contents || []).length && <p className="faint">This book is empty.</p>}</aside>
@@ -64,7 +64,7 @@ export default function Wiki() {
           {view === "book" && book.d && <><h2>{book.d.name}</h2><p>{book.d.description || "Pick a page on the left."}</p></>}
           {view === "page" && (!page.d ? !err && <Skeleton cards={1} /> : <>
             <header className="wk-head"><div><h1>{page.d.name}</h1><small className="faint">{page.d.book?.name || ""} · updated {day(page.d.updated)}{page.d.updated_by ? " by " + page.d.updated_by : ""}</small></div>
-              <button className="btn" onClick={() => { const u = safeUrl(page.d!.url); if (u) window.open(u, "_blank", "noopener"); }}>Edit in the wiki</button></header>
+              <button className="btn" onClick={() => { const u = safeUrl(page.d!.url); if (u) window.open(u, "_blank", "noopener,noreferrer"); }}>Edit in the wiki</button></header>
             {(page.d.tags || []).length > 0 && <div className="im-svcs">{(page.d.tags || []).map((t, i) => <button key={i} disabled>{t.name}{t.value ? ": " + t.value : ""}</button>)}</div>}
             <div className="wk-body" dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(page.d.html || "") }} /></>)}
         </article></div>}

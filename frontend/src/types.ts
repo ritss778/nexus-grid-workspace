@@ -20,9 +20,12 @@ export interface Me {
   layout_source: Record<string, unknown>;
   cards: Record<string, CardInfo>;
   prefs: Prefs;
+  home_layout_default?: HomeLayout | null;   // company-wide Home arrangement set by a manager
 }
 
+export interface HomeLayout { left: string[]; right: string[] }
 export interface Prefs {
+  home_layout?: HomeLayout | null;            // the person's own arrangement of the Home cards
   theme?: Theme;
   hidden_panels?: string[];
   panel_order?: string[];

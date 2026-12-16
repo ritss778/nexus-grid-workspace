@@ -13,7 +13,7 @@ const ago = (s: string) => { const m = Math.round((Date.now() - Date.parse(s)) /
 export default function Announcements() {
   const { toast } = useApp();
   const { data: d, error: dErr, refresh } = usePoll<Item>("/api/announcements", 60000);
-  const [form, setForm] = useState(false), [show, setShow] = useState<"all" | "unread">("all");
+  const [form, setForm] = useState(false), [show, setShow] = useState<"all" | "unread">("all"), [busyAll, setBusyAll] = useState(false);
   if (dErr && !d) return <div className="page"><PageHeader title="Announcements" icon="bell" /><div className="glass empty err">{dErr}</div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const items = ((d.items || []) as Item[]).filter(a => show === "all" || !a.read);
@@ -22,7 +22,7 @@ export default function Announcements() {
   return (
     <div className="page">
       <PageHeader title="Announcements" sub={d.unread ? `${d.unread} you haven't read yet` : "You're all caught up."} icon="bell" color={["#ff9f0a", "#ff453a"]}
-        actions={<>{d.unread > 0 && <button className="btn" onClick={async () => { await api.post("/api/announcements/read-all"); refresh(); }}>Mark all read</button>}
+        actions={<>{d.unread > 0 && <button className="btn" disabled={busyAll} onClick={async () => { if (busyAll) return; setBusyAll(true); try { await api.post("/api/announcements/read-all"); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusyAll(false); } }}>Mark all read</button>}
           {d.poster && <button className="btn primary" onClick={() => setForm(true)}><Icon name="plus" size={14} />New announcement</button>}</>} />
       <div className="nt-modes" role="tablist" style={{ justifyContent: "flex-start" }}>{(["all", "unread"] as const).map(k => <button key={k} role="tab" aria-selected={show === k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{k === "all" ? "All" : "Unread"}</button>)}</div>
       {!items.length ? <section className="panel glass"><div className="faint">{show === "unread" ? "Nothing unread." : "No announcements yet."}</div></section>
@@ -49,7 +49,7 @@ function Post({ onClose, onDone }: { onClose: () => void; onDone: () => void }) 
         <label className="field"><span>Details</span><textarea rows={6} value={v.body} onChange={e => setV({ ...v, body: e.target.value })} /></label>
         <div className="bk-3">
           <label className="field"><span>Importance</span><select value={v.level} onChange={e => setV({ ...v, level: e.target.value })}><option value="info">Info — quiet</option><option value="important">Important — notifies everyone</option><option value="urgent">Urgent — notifies everyone</option></select></label>
-          <label className="field"><span>Show for (days, 0 = always)</span><input type="number" min={0} max={365} value={v.days} onChange={e => setV({ ...v, days: +e.target.value || 0 })} /></label>
+          <label className="field"><span>Show for (days, 0 = always)</span><input type="number" min={0} max={365} value={v.days} onChange={e => setV({ ...v, days: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} /></label>
           <label className="field"><span>Pin to the top</span><input type="checkbox" checked={v.pinned} onChange={e => setV({ ...v, pinned: e.target.checked })} /></label>
         </div>
       </div>

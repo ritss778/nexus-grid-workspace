@@ -1,6 +1,7 @@
 import type { TouchEvent as ReactTouchEvent } from "react";
 import { inLauncher, maybeNative, onLauncherEvent } from "../lib/launcher";
 import { markTourSeen, startTour, tourSeen } from "../lib/tours";
+import { safeHref } from "../lib/safe";
 import NextChrome, { type CreateItem } from "../next/NextChrome";
 
 /** Pull down on the top bar (inside the NEXUS-GRID app) opens quick settings - the phone's own pull-down can be switched off by IT. */
@@ -69,7 +70,10 @@ export default function StudioShell() {
   });
   const [mobNav, setMobNav] = useState(false);
   const [closedSecs, setClosedSecs] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem("ga-st-closed") || '["hr"]'); } catch { return ["hr"]; }
+    try {
+      const raw = JSON.parse(localStorage.getItem("ga-st-closed") || "[]");
+      return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+    } catch { return []; }
   });
 
   const [presetMode, setPresetMode] = useState<"light" | "dark">(
@@ -163,7 +167,7 @@ export default function StudioShell() {
         kids: (f.kids || []).map(k => ({ to: k.to, label: k.label, icon: k.icon, ext: !!k.ext })) }))),
       consoles: () => lxConsolesAll,
       go: (id: string) => {
-        if (id.startsWith("ext:")) window.open(id.slice(4), "_blank", "noopener");
+        if (id.startsWith("ext:")) { const u = safeHref(id.slice(4)); if (u) window.open(u, "_blank", "noopener,noreferrer"); }
         else nav(id);
       },
     };
@@ -186,12 +190,12 @@ export default function StudioShell() {
       markTourSeen("home");
       window.setTimeout(() => toast("New here? Take a one-minute tour of the dashboard.", { label: "Start tour", run: () => { void startTour("home"); } }), 2500);
     }
-    const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs);
+    const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs, navModel.sections);
     const label = crumbs[crumbs.length - 1] || "Home";
     if (loc.pathname !== "/") {
       trackRecentPlace(loc.pathname + loc.search, label, loc.pathname.startsWith("/consoles/") ? "layout-grid" : "chevron");
     }
-  }, [loc.pathname, loc.search, me.layout.tabs]);
+  }, [loc.pathname, loc.search, me.layout.tabs, navModel.sections]);
 
   // Global keyboard shortcuts (Ctrl+K, Ctrl+Space, Ctrl+Shift+C, [, ], Shift+M)
   useEffect(() => {
@@ -269,7 +273,7 @@ export default function StudioShell() {
   const warnN = visibleAlerts.warning;
   const totalAlertN = visibleAlerts.total;
   useEffect(() => { (window as unknown as { GA_BELL?: unknown }).GA_BELL = { n: totalAlertN || unread, crit: critN, warn: warnN, unread }; }, [totalAlertN, critN, warnN, unread]);
-  const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs);
+  const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs, navModel.sections);
 
   const staffApps = me.user.superadmin || ["admin", "siteadmin", "viewer"].includes(me.user.role);
   const lxApps = APPS.filter(x => staffApps || !x.admin);
@@ -277,15 +281,7 @@ export default function StudioShell() {
   const noticeText = me.notice || "";
   const showNotice = Boolean(noticeText && noticeText !== dismissedNotice);
 
-  const createItems: CreateItem[] = [
-    ...(can("tab:tickets") ? [{ to: "/tickets?new=ticket", icon: "ticket", label: "Ticket" }] : []),
-    { to: "/tasks", icon: "tasks", label: "Task or card" },
-    { to: "/bookings", icon: "calendar", label: "Room booking" },
-    { to: "/leave", icon: "clock", label: "Leave request" },
-    { to: "/notes", icon: "pencil", label: "Note" },
-    { to: "/visitors", icon: "user-plus", label: "Expected visitor" },
-    { to: "/documents?new=word", icon: "file-text", label: "Office document" },
-  ];
+  const createItems: CreateItem[] = navModel.createItems;
 
   const signOut = async () => {
     await api.post("/auth/logout").catch(() => undefined);
@@ -333,7 +329,7 @@ export default function StudioShell() {
           consoles={lxConsolesAll}
           apps={lxApps}
           onGo={id => {
-            if (id.startsWith("ext:")) window.open(id.slice(4), "_blank", "noopener");
+            if (id.startsWith("ext:")) { const u = safeHref(id.slice(4)); if (u) window.open(u, "_blank", "noopener,noreferrer"); }
             else nav(id);
           }}
           onClose={() => setLaunch(false)}

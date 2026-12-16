@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { api, publicUrl } from "../api";
 import { isCompany, openApp } from "./appwin";
+import { safeHref } from "../lib/safe";
 import { Icon } from "./bits";
 
 // ---------------------------------------------------------------- page header: back + close on every page
@@ -45,7 +46,7 @@ export function Drawer({ title, sub, onClose, onBack, children, footer, wide }: 
     </div>, document.body);
 }
 
-export function Modal({ title, onClose, children, footer, width = 460 }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
+export function Modal({ title, onClose, children, footer, width = 560 }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
   useEsc(onClose);
   return createPortal(
     <div className="scrim center" onClick={onClose}>
@@ -118,17 +119,17 @@ export function WindowHost({ children }: { children: ReactNode }) {
               <b className="window-t">{win.title}</b><span className="faint window-u">{win.url.replace(/^https?:\/\//, "")}</span>
               <span className="spacer" />
               <button className="ib" title="Reload" onClick={() => setKey(k => k + 1)}><Icon name="refresh" /></button>
-              <a className="ib" title="Open in a new browser tab" href={win.url} target="_blank" rel="noreferrer"><Icon name="external" /></a>
+              <a className="ib" title="Open in a new browser tab" href={safeHref(win.url) || undefined} target="_blank" rel="noopener noreferrer"><Icon name="external" /></a>
               <button className="ib" title={max ? "Restore" : "Full screen"} onClick={() => setMax(m => !m)}><Icon name={max ? "minimize" : "maximize"} /></button>
               <button className="ib" title="Close (Esc)" onClick={() => setWin(null)}><Icon name="x" /></button>
             </header>
             {win.frame === null ? <div className="window-b"><Skeleton rows={6} /></div>
-              : win.frame ? <>{win.access && <div className="window-note">Protected by Cloudflare Access. Blank page? Sign in to it once: <a href={win.url} target="_blank" rel="noreferrer" onClick={() => window.setTimeout(() => setKey(k => k + 1), 4000)}>open in a new tab</a>, then come back and press reload.</div>}<iframe key={key} className="window-b" src={win.url} title={win.title} allow="clipboard-read; clipboard-write; fullscreen" /></>
+              : win.frame && safeHref(win.url) ? <>{win.access && <div className="window-note">Protected by Cloudflare Access. Blank page? Sign in to it once: <a href={safeHref(win.url)} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => setKey(k => k + 1), 4000)}>open in a new tab</a>, then come back and press reload.</div>}<iframe key={key} className="window-b" src={safeHref(win.url)} title={win.title} allow="clipboard-read; clipboard-write; fullscreen" /></>
                 : (
                   <div className="window-b empty" style={{ display: "grid", placeItems: "center" }}>
                     <div>
                       <p><b>{win.title}</b> {win.access ? "is protected by Cloudflare Access, whose sign-in page can't be shown inside another page." : "doesn't allow being shown inside another page (its own security setting)."}</p>
-                      <a className="btn primary" href={win.url} target="_blank" rel="noreferrer" onClick={() => setWin(null)}>Open it in a new tab</a>
+                      <a className="btn primary" href={safeHref(win.url) || undefined} target="_blank" rel="noopener noreferrer" onClick={() => setWin(null)}>Open it in a new tab</a>
                     </div>
                   </div>
                 )}
@@ -195,8 +196,8 @@ export function Tile({ label, value, tone, hint, onClick }: { label: string; val
   );
 }
 
-export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
-  return <span className={`badge2 ${tone || ""}`}>{children}</span>;
+export function Badge({ children, tone, title }: { children: ReactNode; tone?: string; title?: string }) {
+  return <span className={`badge2 ${tone || ""}`} title={title}>{children}</span>;
 }
 
 export function Confirm({ title, text, name, danger, onYes, onClose }: { title: string; text: ReactNode; name?: string; danger?: boolean; onYes: (typed: string) => Promise<void> | void; onClose: () => void }) {

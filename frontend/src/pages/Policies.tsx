@@ -2,6 +2,7 @@
 // Backend: culture.py /api/policies (publishing needs the feature "Post company announcements").
 import { useState } from "react";
 import { api } from "../api";
+import { safeHref } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp, usePoll } from "../store";
@@ -27,13 +28,13 @@ export default function Policies() {
             <div key={p.id} className="bk-mine" style={{ cursor: "pointer", opacity: p.active ? 1 : .5 }} onClick={() => setOpen(p)}>
               <span><b>{p.title}{!p.active && " (retired)"}</b><small>{p.summary || `Version ${p.version}`} · v{p.version}{d.poster && p.requires_ack ? ` · read by ${p.acks} of ${d.people}` : ""}</small></span>
               {p.requires_ack ? (p.acked ? <Badge tone="ok">read</Badge> : <Badge tone="warn">to read</Badge>) : <Badge>info</Badge>}</div>))}</div></section>))}
-      {open && <Modal title={open.title} onClose={() => setOpen(null)} width={640} footer={<>{d.poster && <><button className="btn" onClick={() => { setEdit(open); setOpen(null); }}>Edit</button><button className="btn" onClick={() => pending(open)}>Who hasn't read it</button><button className="btn" onClick={async () => { await api.del(`/api/policies/${open.id}`); setOpen(null); refresh(); }}>{open.active ? "Retire" : "Restore"}</button></>}<span style={{ flex: 1 }} />
+      {open && <Modal title={open.title} onClose={() => setOpen(null)} width={640} footer={<>{d.poster && <><button className="btn" onClick={() => { setEdit(open); setOpen(null); }}>Edit</button><button className="btn" onClick={() => pending(open)}>Who hasn't read it</button><button className="btn" onClick={async () => { try { await api.del(`/api/policies/${open.id}`); setOpen(null); refresh(); } catch (e) { toast((e as Error).message); } }}>{open.active ? "Retire" : "Restore"}</button></>}<span style={{ flex: 1 }} />
         {open.requires_ack && !open.acked && open.active && <button className="btn primary" onClick={() => ack(open)}>I have read and understood this</button>}{open.acked && <Badge tone="ok">You confirmed v{open.version}</Badge>}</>}>
         <div className="bk-form"><p className="faint" style={{ margin: 0 }}>{open.category} · version {open.version} · updated {new Date(open.updated).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</p>
-          {open.url && <p style={{ margin: "4px 0" }}><a className="btn" href={open.url} target="_blank" rel="noopener noreferrer">Open the full document</a></p>}
+          {open.url && safeHref(open.url) && <p style={{ margin: "4px 0" }}><a className="btn" href={safeHref(open.url)} target="_blank" rel="noopener noreferrer">Open the full document</a></p>}
           <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>{open.body || open.summary || "See the full document."}</div></div></Modal>}
       {edit && <Editor v={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); refresh(); }} />}
-      {who && <Modal title={`Not yet read: ${who.p.title} (v${who.p.version})`} onClose={() => setWho(null)} width={480}><p className="faint">{who.count} people</p><div className="rows">{(who.people as Item[]).map(x => <div key={x.username} className="bk-mine"><span><b>{x.name}</b><small>{x.department}</small></span></div>)}</div></Modal>}
+      {who && <Modal title={`Not yet read: ${who.p.title} (v${who.p.version})`} onClose={() => setWho(null)} width={540}><p className="faint">{who.count} people</p><div className="rows">{(who.people as Item[]).map(x => <div key={x.username} className="bk-mine"><span><b>{x.name}</b><small>{x.department}</small></span></div>)}</div></Modal>}
     </div>
   );
 }
