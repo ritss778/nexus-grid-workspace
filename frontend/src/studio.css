@@ -1859,40 +1859,7 @@ html.st-studio :is(a, button, input, select, textarea, [tabindex]):focus-visible
 
 .st-sw-mini { display: grid; gap: 7px; }
 .st-sw-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: var(--st-card-soft); cursor: pointer; }
-.h2-jump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.h2-jump a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 7px;
-  border-radius: 12px;
-  background: var(--st-card-soft);
-  border: 1px solid var(--st-line);
-  color: var(--st-text);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color .16s, background .16s, transform .14s;
-}
-.h2-jump a:hover {
-  border-color: var(--st-line-hi);
-  background: var(--st-card);
-  transform: translateY(-1px);
-}
-.h2-jump a > span:first-child {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  display: inline-grid;
-  place-items: center;
-  background: linear-gradient(135deg, var(--c1, var(--st-accent)), var(--c2, var(--st-accent2)));
-  color: #fff;
-  flex: none;
-}/* Embedded legacy Deep Estate Insights inside HomeStudio: avoid duplicate greeting & fix light-theme header contrast *//* TabPage (.services-list / .service-card / .gc-tools injected by cards.legacy.js) */
+/* TabPage (.services-list / .service-card / .gc-tools injected by cards.legacy.js) */
 
 html.st-studio .service-card {
   background: var(--st-card);
@@ -2321,6 +2288,11 @@ html.st-studio .pal-i kbd {
   }}/* Android apps (inside the NEXUS-GRID app) */
 
 .aa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.aa-card { position: relative; }
+.aa-card .aa-app { width: 100%; }
+.aa-more { position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .1); color: inherit; display: grid; place-items: center; font-size: 14px; cursor: pointer; opacity: .75; z-index: 2; }
+.aa-card:hover .aa-more, .aa-more:focus-visible { opacity: 1; background: rgba(255, 255, 255, .18); }
+@media (pointer: coarse) { .aa-more { width: 36px; height: 36px; opacity: .95; } }
 .aa-app { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 12px; border-radius: 22px; cursor: pointer; border: 0; color: inherit; font: inherit; transition: transform .18s cubic-bezier(.2,.8,.2,1.2); }
 .aa-app:active { transform: scale(.94); }
 .aa-app img, .aa-ph { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; }

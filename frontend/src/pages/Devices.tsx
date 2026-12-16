@@ -5,10 +5,11 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
-import { CountUp, Orbit } from "../components/fx";
+import { Orbit } from "../components/fx";
+import { CountUp } from "../next/motion";
 import { Badge, PageHeader, Skeleton } from "../components/ui";
-import { itemIcon } from "./AssetConfirm";
-import { PersonLink } from "./People";
+import { itemIcon } from "../components/AssetHelpers";
+import { PersonLink } from "../components/PersonLink";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const KIND: Record<string, [string, string, string]> = { windows: ["monitor", "#64d2ff", "Windows PC"], android: ["smartphone", "#30d158", "Android tablet"], vpn: ["shield", "#5e5ce6", "VPN device"], asset: ["box", "#ffd60a", "Inventory item"] };
@@ -37,9 +38,9 @@ function Directory() {
       {err ? <div className="glass empty err">{err}</div> : !d ? <Skeleton cards={8} /> : <>
         <section className="tiles bill-tiles anim-stagger">
           {(["windows", "android", "vpn", "asset"] as const).map(x => <button key={x} className={"kpi-tile glass" + (k === x ? " on" : "")} onClick={() => setK(k === x ? "all" : x)}>
-            <small><span className="ic3d sm" style={{ ["--c" as string]: KIND[x][1] }}><Icon name={KIND[x][0]} size={13} /></span>{KIND[x][2]}s</small><b><CountUp v={n(x)} /></b>
+            <small><span className="ic3d sm" style={{ ["--c" as string]: KIND[x][1] }}><Icon name={KIND[x][0]} size={13} /></span>{KIND[x][2]}s</small><b><CountUp value={n(x)} /></b>
             <em>{x === "asset" ? "not managed by MDM" : `${((d.devices || []).filter(y => y.kind === x && y.online).length)} online`}</em></button>)}
-          <div className="kpi-tile glass"><small><Icon name="link" size={13} />Linked to Snipe-IT</small><b><CountUp v={(d.devices || []).filter(x => x.kind !== "asset" && x.links?.asset).length} /></b><em>of {(d.devices || []).filter(x => x.kind === "windows" || x.kind === "android").length} managed devices</em></div>
+          <div className="kpi-tile glass"><small><Icon name="link" size={13} />Linked to Snipe-IT</small><b><CountUp value={(d.devices || []).filter(x => x.kind !== "asset" && x.links?.asset).length} /></b><em>of {(d.devices || []).filter(x => x.kind === "windows" || x.kind === "android").length} managed devices</em></div>
         </section>
         {Object.keys(d.errors || {}).length > 0 && <div className="p360-na" style={{ marginBottom: 10 }}><Icon name="circle-alert" size={14} />Some services didn't answer: {Object.entries(d.errors || {}).map(([a, b]) => `${a} (${b})`).join(" · ")}</div>}
         <section className="glass bill-bar">
@@ -134,11 +135,11 @@ function Device({ id }: { id: string }) {
       </section>
 
       {v.kind === "windows" && <section className="tiles bill-tiles anim-stagger">
-        <div className="kpi-tile glass"><small><Icon name="hard-drive" size={13} />Disk free</small><b><CountUp v={v.disk_free_pct ?? 0} />%</b><em>{v.disk_free_gb ?? "—"} GB of {fl.disk_total ? Math.round(fl.disk_total) : "—"} GB</em></div>
+        <div className="kpi-tile glass"><small><Icon name="hard-drive" size={13} />Disk free</small><b><CountUp value={v.disk_free_pct ?? 0} />%</b><em>{v.disk_free_gb ?? "—"} GB of {fl.disk_total ? Math.round(fl.disk_total) : "—"} GB</em></div>
         <div className="kpi-tile glass"><small><Icon name="cpu" size={13} />Memory</small><b>{gb(v.memory)}</b><em>{fl.cores ? `${fl.cores} cores` : v.cpu || ""}</em></div>
         <div className="kpi-tile glass"><small><Icon name="clock" size={13} />Up for</small><b>{dur(v.uptime_s)}</b><em>{fl.restarted ? `restarted ${when(fl.restarted)}` : ""}</em></div>
-        <div className="kpi-tile glass"><small><Icon name="layers" size={13} />Software</small><b><CountUp v={fl.software_count || 0} /></b><em>{fl.vuln_count || 0} known vulnerabilities</em></div>
-        <div className="kpi-tile glass"><small><Icon name="shield-check" size={13} />Policies</small><b><CountUp v={((fl.policies || []) as Item[]).filter(p => p.response === "pass").length} />/{(fl.policies || []).length}</b><em>{!(fl.policies || []).length ? "no policies assigned" : failing.length ? `${failing.length} failing` : "all passing"}</em></div>
+        <div className="kpi-tile glass"><small><Icon name="layers" size={13} />Software</small><b><CountUp value={fl.software_count || 0} /></b><em>{fl.vuln_count || 0} known vulnerabilities</em></div>
+        <div className="kpi-tile glass"><small><Icon name="shield-check" size={13} />Policies</small><b><CountUp value={((fl.policies || []) as Item[]).filter(p => p.response === "pass").length} />/{(fl.policies || []).length}</b><em>{!(fl.policies || []).length ? "no policies assigned" : failing.length ? `${failing.length} failing` : "all passing"}</em></div>
       </section>}
 
       <div className="p360-grid">

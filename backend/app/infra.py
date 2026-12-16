@@ -3,7 +3,7 @@ Proxmox host → every container/VM, plus services, storage and LAN devices, wit
 Nothing sensitive: no passwords, no secrets. Guests listed in settings.json "hidden_guests" are left out.
 
 Property of NEXUS-GRIDS · Author: Ritesh Vyas"""
-import logging, math, time
+import logging, math, threading, time
 
 import httpx
 from fastapi import APIRouter, Depends
@@ -62,25 +62,40 @@ def _f(r):
 CF_TARGET = dict(S.data.get("cloudflare_targets") or {})      # public host prefix -> node id, optional
 BY_DESIGN = {}
 _cf = {"t": 0.0, "d": None}
+_cf_lock = threading.Lock()
+
+
+def _cf_fetch():
+    from .devices import _eng, _pool
+    try:
+        ov, tn, ap = (f.result() for f in [_pool.submit(_eng, "cloudflare", r) for r in ("overview", "tunnels", "apps")])
+        zone = (ov.get("zones") or [{}])[0]
+        try:
+            dn, st = (f.result() for f in [_pool.submit(_eng, "cloudflare", r, {"zone": zone.get("id")}) for r in ("dns", "settings")])
+        except Exception:
+            dn, st = {}, {}
+        _cf["d"] = {"zone": zone, "tunnel": (tn.get("tunnels") or [{}])[0], "apps": ap.get("apps") or [], "dns": dn,
+                    "settings": {x["id"]: x for x in st.get("settings", [])}, "counts": ov.get("counts") or {}}
+    except Exception as ex:
+        log.warning("cloudflare for the map: %s", ex)
+    _cf["t"] = time.time()
 
 
 def _cloudflare():
-    from .devices import _eng
-    if _cf["d"] and time.time() - _cf["t"] < 60:
-        return _cf["d"]
-    try:
-        ov, tn, ap = _eng("cloudflare", "overview"), _eng("cloudflare", "tunnels"), _eng("cloudflare", "apps")
-        zone = (ov.get("zones") or [{}])[0]
-        try:
-            dn = _eng("cloudflare", "dns", {"zone": zone.get("id")}); st = _eng("cloudflare", "settings", {"zone": zone.get("id")})
-        except Exception:
-            dn, st = {}, {}
-        d = {"zone": zone, "tunnel": (tn.get("tunnels") or [{}])[0], "apps": ap.get("apps") or [], "dns": dn, "settings": {x["id"]: x for x in st.get("settings", [])}, "counts": ov.get("counts") or {}}
-    except Exception as ex:
-        log.warning("cloudflare for the map: %s", ex)
-        d = _cf["d"]
-    _cf["d"], _cf["t"] = d, time.time()
-    return d
+    """Cloudflare state for the map. Only the very first call waits; after that the last copy is served at once and
+    refreshed in the background when it is over a minute old (the five API calls take ~3 s even in parallel pairs)."""
+    if _cf["d"] is None:
+        with _cf_lock:
+            if _cf["d"] is None:
+                _cf_fetch()
+    elif time.time() - _cf["t"] > 60 and _cf_lock.acquire(blocking=False):
+        def run():
+            try:
+                _cf_fetch()
+            finally:
+                _cf_lock.release()
+        threading.Thread(target=run, daemon=True, name="cf-refresh").start()
+    return _cf["d"]
 
 
 def _add_cloudflare(nodes, edges, fw):

@@ -4,6 +4,7 @@ import AppIcon from "../icons/AppIcon";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageHeader, Skeleton } from "../components/ui";
+import { safeHref } from "../lib/safe";
 import { usePoll } from "../store";
 import "./infra.css";
 
@@ -20,7 +21,7 @@ export default function Ecosystem() {
   const appList = d.apps || [], downList = d.down || [], flowList = d.flows || [];
   const by = Object.fromEntries(appList.map(a => [a.id, a])), cur = sel ? by[sel] : null;
   const rel = new Set(cur ? [cur.id, ...(cur.links || []), ...appList.filter(a => (a.links || []).includes(cur.id)).map(a => a.id)] : []);
-  const go = (r: string) => { if (r.startsWith("ext:")) window.open(r.slice(4), "_blank", "noopener"); else nav(r); };
+  const go = (r: string) => { if (r.startsWith("ext:")) { const u = safeHref(r.slice(4)); if (u) window.open(u, "_blank", "noopener,noreferrer"); } else nav(r); };
   return (
     <div className="page im eco">
       <PageHeader title="Ecosystem" sub={`${appList.length} apps working together${d.checked ? ` · ${d.up} of ${d.checked} monitored are up` : ""}. Tap one to see what it is connected to.`} icon="network" color={["#bf5af2", "#5e5ce6"]} />

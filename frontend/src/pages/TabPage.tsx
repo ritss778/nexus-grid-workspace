@@ -1,64 +1,17 @@
 // Tab pages draw their cards with the same markup the old dashboard had (Homepage's services-group / service-card),
 // so the old stylesheet, per-card colours, hover tilt, live graphs (enhancer.js) and card tools apply unchanged.
-import AppIcon from "../icons/AppIcon";
-import { mdiToLine } from "../icons/mdiMap";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { api, inApp, winProps } from "../api";
 import { safeHref } from "../lib/safe";
 import { Icon } from "../components/bits";
+import { CardsGrid } from "../components/CardsGrid";
 import { PageHeader, Safe } from "../components/ui";
-import { useApp } from "../store";
+import { useApp, usePoll } from "../store";
 
-type Vals = Record<string, { label: string; value: string }[] | null>;
+export { CardsGrid };
 
 function useLegacyCards(on: boolean) {
   useEffect(() => { if (on) import("../legacy/cards.legacy.js").then(m => m.mount()).catch(() => undefined); }, [on]);
-}
-
-export function CardsGrid({ keys }: { keys: string[] }) {
-  const { me } = useApp();
-  const [vals, setVals] = useState<Vals>({});
-  const live = keys.filter(k => me.cards[k]?.live);
-  const sig = live.join(",");
-  useEffect(() => {
-    if (!sig) return;
-    let alive = true;
-    const run = () => !document.hidden && api.get<Vals>(`/api/live/cards?keys=${encodeURIComponent(sig)}`).then(v => alive && setVals(v)).catch(() => undefined);
-    run();
-    const t = setInterval(run, 60000);
-    const vis = () => { if (!document.hidden) run(); };
-    document.addEventListener("visibilitychange", vis);
-    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", vis); };
-  }, [sig]);
-  return (
-    <ul className="services-list">
-      {keys.map((k, i) => {
-        const c = me.cards[k];
-        if (!c) return null;
-        const href = inApp(c.href), v = vals[k], icon = c.icon.replace(/^mdi-/, "");
-        const link = { href: href || undefined, ...winProps(href, c.name) };
-        return (
-          <Safe key={k} label={c.name} compact><li className="service ga-in" data-name={c.name} data-fx="1" style={{ ["--d" as string]: `${i * 55}ms` }}>
-            <div className="service-card">
-              <div className="service-title">
-                <a {...link} className="service-icon ga-ic-host" aria-label={c.name}><AppIcon id={c.href || k} label={c.name} icon={mdiToLine(icon)} size={42} /></a>
-                <a {...link} className="service-title-text"><div className="service-name">{c.name}<p className="service-description">{c.description}</p></div></a>
-                <div className="service-tags" />
-              </div>
-              {c.live && (
-                <div className="service-container">
-                  {(v || [{ label: "", value: "…" }]).map((m, j) => (
-                    <div key={j} className="service-block"><div className="service-block-value">{m.value}</div><div className="service-block-label">{m.label}</div></div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </li></Safe>
-        );
-      })}
-    </ul>
-  );
 }
 
 export default function TabPage() {
@@ -68,25 +21,15 @@ export default function TabPage() {
   useLegacyCards(can("feature:estate"));
   const t = me.layout.tabs.find(x => x.key === tab);
   const only = sp.get("g") || "";
-  const [estate, setEstate] = useState<{ score?: number; services_up?: number; services_total?: number; targets_down?: number; backup_age_h?: number; parts?: { label: string; pct: number }[] } | null>(null);
-  const [alertCounts, setAlertCounts] = useState<{ critical?: number; warning?: number; info?: number } | null>(null);
-
-  useEffect(() => {
-    if (!t || t.key !== "monitoring" || only) return;
-    let alive = true;
-    const load = () => {
-      if (document.hidden) return;
-      if (can("feature:estate")) {
-        api.get<typeof estate>("/api/live/estate").then(d => alive && setEstate(d)).catch(() => undefined);
-      }
-      if (can("feature:alerts")) {
-        api.get<{ counts?: { critical?: number; warning?: number; info?: number } }>("/api/live/alerts").then(d => alive && setAlertCounts(d.counts || {})).catch(() => undefined);
-      }
-    };
-    load();
-    const id = setInterval(load, 60000);
-    return () => { alive = false; clearInterval(id); };
-  }, [t?.key, only]);
+  const isMon = !!t && t.key === "monitoring" && !only;
+  const estate = usePoll<{ score?: number; services_up?: number; services_total?: number; targets_down?: number; backup_age_h?: number; parts?: { label: string; pct: number }[] }>(
+    isMon && can("feature:estate") ? "/api/live/estate" : null,
+    60000,
+  ).data;
+  const alertCounts = usePoll<{ counts?: { critical?: number; warning?: number; info?: number } }>(
+    isMon && can("feature:alerts") ? "/api/live/alerts" : null,
+    60000,
+  ).data?.counts ?? null;
 
   if (!t) return <Navigate to="/" replace />;
   const groups = t.groups.filter(g => !only || g.name === only);

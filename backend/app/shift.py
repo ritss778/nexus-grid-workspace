@@ -4,14 +4,14 @@ Each entry: site, area (line, warehouse, gate …), shift (A/B/C or day/night), 
 production numbers (free key → value pairs the site chooses), and the person taking over, who is told and acknowledges it.
 Anyone can read their own site's log; writing needs a sign-in (field staff often share a tablet: on_behalf_of names the lead).
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, String, Text, func, select
+from sqlalchemy import JSON, Date, DateTime, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, teams
+from . import teams
 from .auth import audit, client_ip, current
 from .db import Base, get_db
 from .models import User, now

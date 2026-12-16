@@ -42,7 +42,7 @@ html[data-effects="balanced"] :is(.glass, .st-top, .st-rail, .sheet, .st-card, .
 html[data-effects="balanced"] :is(.st-tilt, .tilting) { transform: none !important; }
 html[data-effects="balanced"] :is(.st-kpi-card, .st-card, .st-qact, .card, .xcard):hover { transform: none; }
 html[data-effects="balanced"] *, html[data-effects="balanced"] *::before, html[data-effects="balanced"] *::after { transition-duration: min(var(--dur-2), 200ms) !important; }
-html[data-effects="balanced"] :is(.blob, .orbit-core, .orbit-ring, .h3d-dot) { animation-play-state: paused !important; }
+html[data-effects="balanced"] :is(.blob, .orbit-core, .orbit-ring) { animation-play-state: paused !important; }
 
 /* Light (and Smoothness: Lite): no blur at all, solid surfaces, 90 ms fades only, no ripples or tilt — for TVs, kiosks and older phones */
 html:is([data-effects="light"], [data-perf="lite"]) *,
@@ -238,7 +238,7 @@ html[data-input="touch"] .driver-popover.nexus-tour .driver-popover-footer butto
 
 /* ---------- 10. Craft & Motion Polish (anti-slop, tactile press, open/close asymmetry) ---------- */
 /* Command palette is keyboard-initiated (100+ times/day): zero animation latency (Raycast rule) */
-.pal, .pal-scrim { animation: none !important; transition: none !important; }
+.pal { animation: none !important; transition: none !important; }
 
 /* Tactile press feedback on every interactive control */
 :is(.st-btn, .btn, .ib, .st-nav-item, .st-qact, .st-seg button, .tm-tabs button, .fam-list a, .nx-tabs button, .st-pill, .pill, .tm-m-pill) {

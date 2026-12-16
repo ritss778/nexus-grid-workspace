@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { csvCell } from "../lib/safe";
+import { downloadCsv } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Drawer, PageHeader, Skeleton } from "../components/ui";
 import { WfFileInput, WfPersonPicker, type WfFileUpload } from "../components/WfForm";
 import "../next/requests.css";
 import "../next/fleet.css";
-import { Card } from "./HomeStudio";
-import { useApp, usePoll } from "../store";
+import { useApp } from "../store";
 
 export type ExpiryState = "expired" | "due" | "soon" | "ok";
 
@@ -45,64 +44,12 @@ interface ExpiryResp {
   counts: ExpiryCounts;
 }
 
-const TEN_MINUTES_MS = 10 * 60 * 1000;
-
 function fmtDaysLeft(days: number): string {
   if (days < 0) {
     const abs = Math.abs(days);
     return `expired ${abs} day${abs === 1 ? "" : "s"} ago`;
   }
   return `${days} day${days === 1 ? "" : "s"} left`;
-}
-
-// csvCell imported from ../lib/safe
-
-export function ExpiryHomeCard() {
-  const { data: mine } = usePoll<ExpiryResp>("/api/expiry/items?scope=mine&within=60", TEN_MINUTES_MS);
-  const { data: allDue } = usePoll<ExpiryResp>(
-    mine?.manager ? "/api/expiry/items?scope=all&within=30" : null,
-    TEN_MINUTES_MS,
-  );
-
-  const urgent = useMemo(() => {
-    const map = new Map<number, ExpiryItem>();
-    for (const it of mine?.items || []) map.set(it.id, it);
-    if (mine?.manager) {
-      for (const it of allDue?.items || []) map.set(it.id, it);
-    }
-    return Array.from(map.values()).sort((a, b) => a.days_left - b.days_left);
-  }, [mine, allDue]);
-
-  if (urgent.length === 0) return null;
-
-  const top3 = urgent.slice(0, 3);
-
-  return (
-    <Card
-      title="Expiring documents"
-      icon="calendar-clock"
-      to="/expiry"
-      action={urgent.length > 3 ? `All ${urgent.length}` : "Open"}
-    >
-      <div className="exp-home-list">
-        {top3.map(item => (
-          <Link key={item.id} to="/expiry" className={`exp-home-item ${item.state}`}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {item.title || item.kind}
-              </div>
-              <div className="faint" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {item.kind}
-                {item.owner_name ? ` · ${item.owner_name}` : ""}
-                {item.team ? ` · ${item.team}` : ""}
-              </div>
-            </div>
-            <span className={`exp-pill ${item.state}`}>{fmtDaysLeft(item.days_left)}</span>
-          </Link>
-        ))}
-      </div>
-    </Card>
-  );
 }
 
 export default function Expiry() {
@@ -258,7 +205,7 @@ export default function Expiry() {
     }
   };
 
-  const downloadCsv = () => {
+  const exportCsv = () => {
     const header = [
       "ID",
       "Kind",
@@ -296,14 +243,7 @@ export default function Expiry() {
         it.notes,
       ]),
     ];
-    const csv = "\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `expiry-register-${scope}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    downloadCsv(`expiry-register-${scope}.csv`, rows);
   };
 
   return (
@@ -424,7 +364,7 @@ export default function Expiry() {
         <button
           type="button"
           className="btn sm"
-          onClick={downloadCsv}
+          onClick={exportCsv}
           disabled={visibleItems.length === 0}
         >
           <Icon name="download" size={14} />

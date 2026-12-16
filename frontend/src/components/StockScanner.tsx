@@ -24,7 +24,7 @@ function getDetectorCtor(): BarcodeDetectorCtor | null {
 }
 
 /** True when the browser exposes the native BarcodeDetector API. */
-export function hasBarcodeScanner(): boolean {
+function hasBarcodeScanner(): boolean {
   return getDetectorCtor() !== null;
 }
 
@@ -61,7 +61,7 @@ export async function lookupStockByCode(code: string): Promise<StockLookupItem> 
 }
 
 /** Camera modal using the browser BarcodeDetector API. */
-export function StockScannerModal({
+function StockScannerModal({
   title = "Scan barcode or QR",
   onCode,
   onClose,

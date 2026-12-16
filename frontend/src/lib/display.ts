@@ -19,7 +19,7 @@ export function getPerfMode(): PerfMode {
   return "auto";
 }
 
-export function measureHz(): Promise<number> {
+function measureHz(): Promise<number> {
   if (measuring) return Promise.resolve(hz); measuring = true;
   return new Promise(res => {
     const d: number[] = []; let last = 0, n = 0;
@@ -65,8 +65,7 @@ export function fpsFor(want: number): number {
   for (let k = 1; k <= 12; k++) { const f = hz / k; if (f > want * 1.34) continue; const dd = Math.abs(f - want); if (dd < bd) { bd = dd; best = f; } }
   return lite() ? Math.min(best, hz / Math.ceil(hz / 30)) : best;
 }
-/** True when it is time to draw the next ambient frame (half-frame tolerance, so jitter never skips a whole beat). */
-export function frameDue(now: number, last: number, fps: number): boolean { return now - last >= 1000 / fps - 500 / hz; }
+function frameDue(now: number, last: number, fps: number): boolean { return now - last >= 1000 / fps - 500 / hz; }
 export const getHz = () => hz;
 export const isLite = lite;
 export function setPerf(v: "" | "lite" | PerfMode) {

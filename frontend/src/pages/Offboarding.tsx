@@ -7,7 +7,7 @@ import { api } from "../api";
 import { localDateOffsetIso } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { MultiPicker, type Hit } from "../components/pickers";
-import { Badge, Modal, PageHeader, Skeleton, Tile } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, Tile, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -179,7 +179,7 @@ function LeaveLinks({ links, reload, onClose }: { links: Item[]; reload: () => v
               <small>{l.uses} of {l.max} used · until {day(l.expires)}</small><code style={{ display: "block", marginTop: 4, overflowWrap: "anywhere", fontSize: 12 }}>{l.link}</code></span>
             <span className="row-flex" style={{ gap: 6 }}><button className="btn sm primary" onClick={() => copy(l.link)}><Icon name="copy" size={14} />Copy</button>
               <button className="btn sm" disabled={!!busy} onClick={() => run("t" + l.id, () => api.post(`/api/offboarding/links/${l.id}/toggle`, { on: l.disabled }))}>{l.disabled ? "Switch on" : "Switch off"}</button>
-              <button className="btn sm danger" disabled={!!busy} onClick={() => { if (confirm("Delete this link? It stops working at once. Requests already received stay.")) run("d" + l.id, () => api.del(`/api/offboarding/links/${l.id}`), "Link deleted"); }}><Icon name="trash" size={14} /></button></span></div></div>)}</div>
+              <button className="btn sm danger" disabled={!!busy} onClick={async () => { if (await uiConfirm({ title: "Delete link", text: "Delete this link? It stops working at once. Requests already received stay.", danger: true, confirmLabel: "Delete" })) run("d" + l.id, () => api.del(`/api/offboarding/links/${l.id}`), "Link deleted"); }}><Icon name="trash" size={14} /></button></span></div></div>)}</div>
     </Modal>
   );
 }

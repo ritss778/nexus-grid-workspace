@@ -1,7 +1,7 @@
 // Dashboard cards were imported from Homepage with Material Design Icons ("mdi-…", filled glyphs). The rest of the app
 // draws thin line icons, so every card icon is mapped to its line twin (component keys in components/bits.tsx ICONS).
 // Anything not listed keeps a neutral "app" glyph.
-export const MDI_TO_LINE: Record<string, string> = {
+const MDI_TO_LINE: Record<string, string> = {
   "account-alert": "user", "account-cog": "user", "account-multiple": "users", android: "smartphone", apple: "smartphone",
   "application-cog": "settings", "backup-restore": "history", "barcode-scan": "barcode", "book-open-page-variant": "book-open",
   "book-open-variant": "book-open", cctv: "camera", "cellphone-cog": "smartphone", "cellphone-link": "smartphone",

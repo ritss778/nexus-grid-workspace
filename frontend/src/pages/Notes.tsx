@@ -2,6 +2,7 @@
 // Backend: notes.py /api/notes. Checklist lines are written as "[ ] task" / "[x] task"; click a box on the card to tick it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { playTone } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp, usePoll } from "../store";
@@ -77,12 +78,19 @@ function Focus() {
   const [end, setEnd] = useState<number>(() => { try { return +(localStorage.getItem("ga-focus-end") || 0); } catch { return 0; } });
   const [left0, setLeft0] = useState(MODES[mode] * 60), [, force] = useState(0), [done, setDone] = useState(() => { try { return +(localStorage.getItem("ga-focus-done") || 0); } catch { return 0; } });
   const total = MODES[mode] * 60, left = end ? Math.max(0, Math.round((end - Date.now()) / 1000)) : left0;
-  useEffect(() => { if (!end) return; const t = setInterval(() => force(x => x + 1), 250); return () => clearInterval(t); }, [end]);
+  useEffect(() => {
+    if (!end) return;
+    const tick = () => { if (!document.hidden) force(x => x + 1); };
+    const t = setInterval(tick, 1000);
+    const vis = () => { if (!document.hidden) force(x => x + 1); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, [end]);
   useEffect(() => {
     if (end && left <= 0) {
       setEnd(0); setLeft0(total); try { localStorage.removeItem("ga-focus-end"); } catch { /* private */ }
       if (mode === "Focus") { setDone(d => { try { localStorage.setItem("ga-focus-done", String(d + 1)); } catch { /* private */ } return d + 1; }); }
-      try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.setValueAtTime(.2, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + 1.2); o.start(); o.stop(a.currentTime + 1.2); } catch { /* no audio */ }
+      playTone(880, 440, 1.1, 0.2);
       try { navigator.vibrate?.([120, 80, 120]); if (Notification?.permission === "granted") new Notification(mode === "Focus" ? "Focus session finished — take a break" : "Break is over"); } catch { /* not allowed */ }
     }
   }, [left, end, mode, total]);

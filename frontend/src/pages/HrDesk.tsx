@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
-import { csvCell } from "../lib/safe";
+import { downloadCsv, readFileUpload } from "../lib/safe";
 import { Icon, initials } from "../components/bits";
-import { Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Drawer, KpiStrip, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import { useApp } from "../store";
 import { fmtDateShort, type HrProfile } from "./MyHr";
@@ -89,15 +89,6 @@ interface UploadedSlipItem {
   at: string;
   viewed: boolean;
   by: string;
-}
-
-function readDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result || ""));
-    r.onerror = () => reject(new Error(`Could not read ${file.name}`));
-    r.readAsDataURL(file);
-  });
 }
 
 function currentYm(): string {
@@ -315,32 +306,19 @@ export default function HrDesk() {
       "annual_days",
       "carry_over",
       "probation_months",
-    ].join(",");
-    const lines = profiles.map(p =>
-      [
-        p.username,
-        p.emp_no || "",
-        p.line_manager || "",
-        p.join_date || "",
-        p.nationality || "",
-        p.site || "",
-        p.annual_days ?? 30,
-        p.carry_over ?? 0,
-        p.probation_months ?? 6,
-      ]
-        .map(csvCell)
-        .join(","),
-    );
-    const csv = [header, ...lines].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "hr-profiles-template.csv";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    ];
+    const rows = profiles.map(p => [
+      p.username,
+      p.emp_no || "",
+      p.line_manager || "",
+      p.join_date || "",
+      p.nationality || "",
+      p.site || "",
+      p.annual_days ?? 30,
+      p.carry_over ?? 0,
+      p.probation_months ?? 6,
+    ]);
+    downloadCsv("hr-profiles-template.csv", [header, ...rows]);
   };
 
   const handleImportFile = async (file: File | undefined) => {
@@ -418,13 +396,9 @@ export default function HrDesk() {
     if (!list || list.length === 0 || slipBusy) return;
     const next: StagedSlipFile[] = [];
     for (const f of Array.from(list)) {
-      if (f.size > 8 * 1024 * 1024) {
-        toast(`${f.name} is too large (max 8 MB per payslip).`);
-        continue;
-      }
       try {
-        const data = await readDataUrl(f);
-        next.push({ name: f.name, data, size: f.size });
+        const up = await readFileUpload(f, { maxBytes: 8 * 1024 * 1024, keepDataUrl: true });
+        next.push({ name: up.name, data: up.data, size: up.size });
       } catch (e) {
         toast((e as Error).message);
       }
@@ -444,7 +418,7 @@ export default function HrDesk() {
 
   const deletePayslip = async (s: UploadedSlipItem) => {
     if (deletingSlipId === s.id) return;
-    if (!window.confirm(`Delete ${s.kind} (${s.month}) for ${s.name}?`)) return;
+    if (!(await uiConfirm({ title: "Delete payslip", text: `Delete ${s.kind} (${s.month}) for ${s.name}?`, danger: true, confirmLabel: "Delete" }))) return;
     setDeletingSlipId(s.id);
     try {
       await api.del(`/api/hr/payslips/${s.id}`);
@@ -535,32 +509,23 @@ export default function HrDesk() {
               </div>
             </div>
 
-            <div className="fl-kpis">
-              <div className="fl-kpi">
-                <small>Headcount</small>
-                <b>{analytics.headcount ?? 0}</b>
-                <span>active staff</span>
-              </div>
-              <div className="fl-kpi ok">
-                <small>Attendance rate</small>
-                <b>{analytics.attendance?.rate != null ? `${analytics.attendance.rate}%` : "—"}</b>
-                <span>
-                  {analytics.attendance?.present ?? 0} present · {analytics.attendance?.late ?? 0} late · {analytics.attendance?.absent ?? 0} absent
-                </span>
-              </div>
-              <Link to="/requests" className="fl-kpi" style={{ textDecoration: "none" }}>
-                <small>Open HR requests</small>
-                <b>{analytics.hr_requests_open ?? 0}</b>
-                <span>open or returned →</span>
-              </Link>
-              <div className="fl-kpi">
-                <small>Payslips opened ({analytics.payslips_last_month?.month || "last month"})</small>
-                <b>
-                  {analytics.payslips_last_month?.opened ?? 0} / {analytics.payslips_last_month?.sent ?? 0}
-                </b>
-                <span>last month&apos;s batch</span>
-              </div>
-            </div>
+            <KpiStrip
+              items={[
+                { label: "Headcount", value: analytics.headcount ?? 0, sub: "active staff" },
+                {
+                  label: "Attendance rate",
+                  value: analytics.attendance?.rate != null ? `${analytics.attendance.rate}%` : "—",
+                  tone: "ok",
+                  sub: `${analytics.attendance?.present ?? 0} present · ${analytics.attendance?.late ?? 0} late · ${analytics.attendance?.absent ?? 0} absent`,
+                },
+                { label: "Open HR requests", value: analytics.hr_requests_open ?? 0, sub: "open or returned →", to: "/requests" },
+                {
+                  label: `Payslips opened (${analytics.payslips_last_month?.month || "last month"})`,
+                  value: `${analytics.payslips_last_month?.opened ?? 0} / ${analytics.payslips_last_month?.sent ?? 0}`,
+                  sub: "last month's batch",
+                },
+              ]}
+            />
 
             {/* Records to complete */}
             <section className="panel glass">

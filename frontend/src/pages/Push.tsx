@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, PageHeader, Skeleton } from "../components/ui";
+import { Badge, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -52,7 +52,7 @@ export default function Push() {
             </ol>
             <div className="row-flex" style={{ gap: 8, flexWrap: "wrap" }}>
               <button className="btn" disabled={!!busy} onClick={() => run("test", () => api.post("/api/push/test"), "Test sent — check your phone")}><Icon name="send" size={14} />Send a test</button>
-              <button className="btn danger" disabled={!!busy} onClick={() => confirm("Turn phone alerts off and remove your ntfy login?") && run("off", async () => { await api.del("/api/push"); setPw(""); refresh(); }, "Phone alerts are off")}><Icon name="trash" size={14} />Turn off</button>
+              <button className="btn danger" disabled={!!busy} onClick={async () => { if (await uiConfirm({ title: "Turn off phone alerts", text: "Turn phone alerts off and remove your ntfy login?", danger: true, confirmLabel: "Turn off" })) run("off", async () => { await api.del("/api/push"); setPw(""); refresh(); }, "Phone alerts are off"); }}><Icon name="trash" size={14} />Turn off</button>
               <small className="faint" style={{ alignSelf: "center" }}>{d.sent || 0} sent · last {ago(d.last)}</small>
             </div>
             {d.reachable === false && <div className="push-warn"><Icon name="alert" size={15} />Phones can't reach <b>{d.server}</b> from the internet yet — it needs a Cloudflare Tunnel hostname (IT).</div>}

@@ -45,7 +45,7 @@ export function localDateOffsetIso(days: number, base: Date = new Date()): strin
 }
 
 /** Raster image MIME types safe for inline rendering (excludes SVG). */
-export const SAFE_IMAGE_MIMES: ReadonlySet<string> = new Set([
+const SAFE_IMAGE_MIMES: ReadonlySet<string> = new Set([
   "image/png",
   "image/jpeg",
   "image/jpg",
@@ -60,4 +60,79 @@ export const SAFE_IMAGE_MIMES: ReadonlySet<string> = new Set([
 export function isSafeImageMime(mime: string | null | undefined): boolean {
   const m = (mime || "").split(";")[0].trim().toLowerCase();
   return SAFE_IMAGE_MIMES.has(m);
+}
+
+/** Trigger a browser download for a Blob and revoke the object URL safely afterward. */
+export function downloadBlob(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Export rows as UTF-8 BOM CSV with spreadsheet formula-injection protection (`csvCell`). */
+export function downloadCsv(filename: string, rows: unknown[][], lineEnding = "\n"): void {
+  const csv = "\ufeff" + rows.map(r => r.map(csvCell).join(",")).join(lineEnding);
+  downloadBlob(filename, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+}
+
+export interface FileUploadData {
+  name: string;
+  mime: string;
+  data: string;
+  size: number;
+}
+
+/** Validate file size before reading and return `{ name, mime, data, size }` (base64 payload by default). */
+export function readFileUpload(
+  file: File,
+  opts?: { maxBytes?: number; keepDataUrl?: boolean; label?: string },
+): Promise<FileUploadData> {
+  const max = opts?.maxBytes ?? 12 * 1024 * 1024;
+  if (file.size > max) {
+    const mb = Math.round((max / (1024 * 1024)) * 10) / 10;
+    return Promise.reject(new Error(`${opts?.label || file.name} is too large (max ${mb} MB).`));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result || "");
+      const data = opts?.keepDataUrl ? raw : (raw.includes(",") ? raw.split(",")[1] || "" : raw);
+      resolve({
+        name: file.name || "file",
+        mime: file.type || "application/octet-stream",
+        data,
+        size: file.size,
+      });
+    };
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+let sharedAudioCtx: AudioContext | null = null;
+/** Play a brief chime using a single shared AudioContext so repeated alerts never exhaust the browser's AudioContext quota. */
+export function playTone(startHz: number, endHz: number, durationSec: number, gainPeak: number): void {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") sharedAudioCtx = new AC();
+    if (sharedAudioCtx.state === "suspended") void sharedAudioCtx.resume().catch(() => undefined);
+    const osc = sharedAudioCtx.createOscillator();
+    const g = sharedAudioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(startHz, sharedAudioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(endHz, sharedAudioCtx.currentTime + durationSec);
+    g.gain.setValueAtTime(gainPeak, sharedAudioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, sharedAudioCtx.currentTime + durationSec);
+    osc.connect(g).connect(sharedAudioCtx.destination);
+    osc.start();
+    osc.stop(sharedAudioCtx.currentTime + durationSec);
+  } catch {
+    /* audio blocked */
+  }
 }

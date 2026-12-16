@@ -15,7 +15,7 @@ export interface IconPrefs { pack: IconPack; logos: LogoMode; tint: TileTint; ov
 const KEY = "ga-icons";
 const DEF: IconPrefs = { pack: "line", logos: "theme", tint: "app", overrides: {} };
 
-export function getIconPrefs(): IconPrefs {
+function getIconPrefs(): IconPrefs {
   try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); return { ...DEF, ...p, overrides: p.overrides || {} }; } } catch { /* private mode */ }
   return DEF;
 }

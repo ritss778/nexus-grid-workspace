@@ -699,8 +699,10 @@ def person_item_request_add(username: str, body: dict, req: Request, p: authz.Pr
         ProfileItemRequest.submitted_by == p.username, ProfileItemRequest.status == "pending"))
     if pending >= 20 and not authz.can(p, "feature:asset_confirm", "full"):
         raise HTTPException(429, "You already have 20 requests waiting for IT. Please wait until some are reviewed.")
-    usr = db.get(User, u)
-    display_name = (usr.name if usr else "") or u
+    usr = db.scalar(select(User).where(func.lower(User.username) == u))      # was db.get(User, u): the key is the numeric id -> 500
+    if not usr:
+        raise HTTPException(404, "No such person.")
+    display_name = usr.display_name or u
     r = ProfileItemRequest(username=u, name=display_name, submitted_by=p.username, action=action, category=category,
                            item_id=clean("item_id", 120), payload=payload, status="pending")
     db.add(r); db.flush()

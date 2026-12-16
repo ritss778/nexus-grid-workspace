@@ -1,7 +1,7 @@
 // Universal Multi-Device, Display, Resolution, Aspect, Input, DPI/PPI, Foldable, TV & Kiosk Adaptive Engine
 // Also exposes a unified platform bridge for Capacitor (Android) and Tauri (Windows/Linux) native wrappers.
 
-export type DeviceClass =
+type DeviceClass =
   | "phone"
   | "foldable"
   | "tablet"
@@ -13,11 +13,11 @@ export type DeviceClass =
   | "kiosk";
 
 export type DeviceOverride = "auto" | DeviceClass;
-export type ResolutionTier = "720p" | "1080p" | "1440p" | "4k";
-export type InputMode = "touch" | "mouse" | "hybrid" | "remote";
-export type DpiTier = "standard" | "hidpi" | "uhdpi";
+type ResolutionTier = "720p" | "1080p" | "1440p" | "4k";
+type InputMode = "touch" | "mouse" | "hybrid" | "remote";
+type DpiTier = "standard" | "hidpi" | "uhdpi";
 
-export interface DeviceTelemetry {
+interface DeviceTelemetry {
   override: DeviceOverride;
   device: DeviceClass;
   width: number;
@@ -64,7 +64,7 @@ let lastTelemetry: DeviceTelemetry = {
   kiosk: false,
 };
 
-export function platformKind(): "capacitor" | "tauri" | "web" {
+function platformKind(): "capacitor" | "tauri" | "web" {
   const w = window as unknown as Record<string, unknown>;
   if (w.Capacitor) return "capacitor";
   if (w.__TAURI__ || w.__TAURI_INTERNALS__) return "tauri";

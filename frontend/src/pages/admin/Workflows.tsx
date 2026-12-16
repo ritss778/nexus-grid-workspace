@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api";
 import { Icon, ICON_NAMES } from "../../components/bits";
-import { PageHeader, Skeleton } from "../../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../../components/ui";
 import {
   DelegateCard,
   type WfDefItem,
@@ -369,7 +369,7 @@ export default function Workflows() {
 
   const deleteCurrent = async () => {
     if (isNew || !editKey || deleting) return;
-    if (!window.confirm(`Delete workflow "${editKey}"? (If it already has requests, it will be disabled instead to keep history.)`)) {
+    if (!(await uiConfirm({ title: "Delete workflow", text: `Delete workflow "${editKey}"? (If it already has requests, it will be disabled instead to keep history.)`, danger: true, confirmLabel: "Delete" }))) {
       return;
     }
     setDeleting(true);

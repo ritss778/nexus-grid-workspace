@@ -7,7 +7,6 @@ import { StatusPill } from "../components/WfForm";
 import "../next/requests.css";
 import "../next/fleet.css";
 import "../next/hr.css";
-import { Card } from "./HomeStudio";
 import { useApp, usePoll } from "../store";
 
 export interface HrProfile {
@@ -174,82 +173,6 @@ function monthBounds(ym: string): { from: string; to: string } {
     from: `${ym}-01`,
     to: `${ym}-${String(lastDay).padStart(2, "0")}`,
   };
-}
-
-export function MyHrHomeCard() {
-  const { data } = usePoll<HrMeResp>("/api/hr/me", 120000);
-  const today = todayIso();
-  const days = data?.attendance?.days || [];
-  const todayPunch = days[0]?.date === today ? days[0] : null;
-  const unviewedSlip = (data?.payslips || []).find(s => !s.viewed) || null;
-  const leaveLeft = data?.leave?.left;
-
-  return (
-    <Card title="My HR" icon="user" to="/my-hr" action="Open">
-      <div className="hr-home-grid">
-        <Link to="/leave" className="hr-home-stat">
-          <b>{leaveLeft != null ? `${leaveLeft} d` : "—"}</b>
-          <span>Annual leave left</span>
-        </Link>
-        <Link to="/my-hr" className="hr-home-stat">
-          <b>
-            {todayPunch
-              ? todayPunch.first || todayPunch.status || "Punched"
-              : data?.attendance?.on_terminal
-                ? "No punch"
-                : "No terminal"}
-          </b>
-          <span>
-            {todayPunch
-              ? todayPunch.status || "Today's first punch"
-              : data?.attendance?.on_terminal
-                ? "Today's attendance"
-                : "Attendance"}
-          </span>
-        </Link>
-      </div>
-
-      {unviewedSlip && (
-        <a
-          href={`/app/api/hr/payslips/${unviewedSlip.id}/file`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hr-home-slip"
-        >
-          <span style={{ minWidth: 0 }}>
-            <b style={{ display: "block", fontSize: 13 }}>
-              {unviewedSlip.kind} · {fmtMonth(unviewedSlip.month)}
-            </b>
-            <small className="faint">{unviewedSlip.name || "Ready to view"}</small>
-          </span>
-          <span className="hr-pill new">new</span>
-        </a>
-      )}
-
-      <div className="hr-home-links">
-        <Link to="/my-hr" className="wf-home-qbtn">
-          <Icon name="user" size={14} />
-          <span>My HR</span>
-        </Link>
-        <Link to="/leave" className="wf-home-qbtn">
-          <Icon name="calendar" size={14} />
-          <span>Request leave</span>
-        </Link>
-        {data?.has_team && (
-          <Link to="/team" className="wf-home-qbtn">
-            <Icon name="users" size={14} />
-            <span>My team</span>
-          </Link>
-        )}
-        {data?.is_hr && (
-          <Link to="/hr" className="wf-home-qbtn">
-            <Icon name="badge" size={14} />
-            <span>HR desk</span>
-          </Link>
-        )}
-      </div>
-    </Card>
-  );
 }
 
 export default function MyHr() {

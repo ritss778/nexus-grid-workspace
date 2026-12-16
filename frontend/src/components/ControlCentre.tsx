@@ -20,10 +20,10 @@ import {
 import { getHz, getPerfMode, setPerf, type PerfMode } from "../lib/display";
 import { useApp } from "../store";
 import { Icon, initials } from "./bits";
-import { dndSummaryText, isNotifyMutedNow, readNotifyState, saveNotifyState } from "./Notifications";
+import { dndSummaryText, isNotifyMutedNow, readNotifyState, saveNotifyState } from "../lib/notifyState";
 import { setSlideshowIds } from "./LiveWallpaper";
-import { useEsc } from "./ui";
-import { inLauncher, launcher, levelOf, loadNativeRoutes, type LauncherInfo, type PhoneQS } from "../lib/launcher";
+import { uiConfirm, useEsc } from "./ui";
+import { inLauncher, launcher, levelOf, loadNativeRoutes, onLauncherEvent, type LauncherInfo, type PhoneQS } from "../lib/launcher";
 
 /** Turn the app's native screens on or off (pages fall back to the web version when off) - a safety switch during the migration. */
 function NativeToggle({ toast }: { toast: (m: string) => void }) {
@@ -47,10 +47,13 @@ function PhoneQuickSettings({ toast }: { toast: (m: string) => void }) {
   const [bright, setBright] = useState<number | null>(null), [vol, setVol] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => launcher<PhoneQS>("qs").then(d => { if (alive) setS(d); }).catch(() => undefined);
+    const load = () => { if (!document.hidden) launcher<PhoneQS>("qs").then(d => { if (alive) setS(d); }).catch(() => undefined); };
     load();
-    const t = window.setInterval(load, 1200);
-    return () => { alive = false; window.clearInterval(t); };
+    const t = window.setInterval(load, 3000);
+    const vis = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", vis);
+    const offEv = onLauncherEvent("qs-changed", load);
+    return () => { alive = false; window.clearInterval(t); document.removeEventListener("visibilitychange", vis); offEv(); };
   }, []);
   if (!s) return null;
   const panel = levelOf(s.controls, "qs_panel");
@@ -268,7 +271,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
   };
 
   const removeWallpaper = async (w: MediaWallItem) => {
-    if (!confirm("Remove this uploaded wallpaper?")) return;
+    if (!(await uiConfirm({ title: "Remove wallpaper", text: "Remove this uploaded wallpaper?", danger: true, confirmLabel: "Remove" }))) return;
     try {
       const r = await fetch(`${BASE}/svc/media/wall/delete`, {
         method: "POST",
@@ -297,8 +300,8 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
     toast(`Slideshow active (${imgs.length} images)`);
   };
 
-  const resetDefaults = () => {
-    if (!confirm("Reset Studio appearance and visual preferences to defaults?")) return;
+  const resetDefaults = async () => {
+    if (!(await uiConfirm({ title: "Reset appearance", text: "Reset Studio appearance and visual preferences to defaults?", danger: true, confirmLabel: "Reset" }))) return;
     updateVis({ presetId: "porcelain", bright: 1, dim: 0, glass: 0.78, tilt: true, blur: true, size: "studio" });
     setTheme({ accent: undefined, accent2: undefined, wallpaper: "off", effects: "full" });
     savePrefs({ compact: false });

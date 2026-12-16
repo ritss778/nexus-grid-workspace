@@ -22,7 +22,7 @@ html[data-hz="144"] .btn, html[data-hz="144"] .ib, html[data-hz="144"] .chip {
   transition-duration: .10s;
 }
 html.ga-hi main.content { scroll-behavior: auto; }
-html.ga-hi .page-enter, html.ga-hi main.content > * { animation-timing-function: var(--ease-out); }
+html.ga-hi main.content > * { animation-timing-function: var(--ease-out); }
 /* weaker devices / Smoothness: Lite — one cheap layer, no blur, no hover lift */
 html[data-perf="lite"] { --blur: 0px; }
 html[data-perf="lite"] .glass, html[data-perf="lite"] .viz, html[data-perf="lite"] .tile2 { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--glass-2, var(--glass)); }

@@ -6,28 +6,25 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { safeInternalPath } from "../lib/safe";
+import { uiConfirm } from "../components/ui";
 import { Icon } from "../components/bits";
 import DeskStrip from "../components/DeskStrip";
-import Interactive3DStudio from "../components/Interactive3DStudio";
-import { isMusicAllowedUser, NowPlayingHomeCard } from "../components/MusicPlayer";
-import { getVisibleAlerts } from "../components/Notifications";
+import { isMusicAllowedUser } from "../lib/musicAllow";
+import { getVisibleAlerts } from "../lib/notifyState";
 import Overnight from "../components/Overnight";
 import QuickLinks from "../components/QuickLinks";
-import { SPECS } from "../consoles/specs";
-import { ForYou, KpiCards, SpeedTest } from "../pages/Home";
-import { AlertTriageCard, Card, CompanyPulseCard, FocusAndNotesCard, greet, MyTasksCard, RequestsCard, YourDayCard, type Alerts, type Estate, type Today } from "../pages/HomeStudio";
-import { WfHomeCard } from "../pages/Requests";
-import { MyHrHomeCard } from "../pages/MyHr";
-import { AttendanceHomeCard } from "../pages/Attendance";
-import { MyTripsHomeCard } from "../pages/Fleet";
-import { StoresHomeCard } from "../pages/Stores";
-import { ExpiryHomeCard } from "../pages/Expiry";
+import { CONSOLE_META } from "../consoles/meta";
+import { ForYou, KpiCards, SpeedTest } from "../components/HomeWidgets";
+import { AlertTriageCard, Card, CompanyPulseCard, FocusAndNotesCard, greet, MyTasksCard, RequestsCard, YourDayCard, type Alerts, type Estate, type Today } from "../components/HomeCards";
+import { AttendanceHomeCard, ExpiryHomeCard, MyHrHomeCard, MyTripsHomeCard, StoresHomeCard, WfHomeCard } from "../components/HomeFeatureCards";
 import { useApp, usePoll } from "../store";
 import { CountUp, PulseTile, UnderlineTabs, useTilt } from "./motion";
 import HeroStack from "./HeroStack";
 import { ArrangeGrid, builtin, normalise, sameLayout, type Slot } from "./HomeArrange";
 import type { HomeLayout } from "../types";
 
+const Interactive3DStudioLazy = lazy(() => import("../components/Interactive3DStudio"));
+const NowPlayingHomeCardLazy = lazy(() => import("../components/MusicPlayer").then(m => ({ default: m.NowPlayingHomeCard })));
 const LegacyHomeLazy = lazy(() => import("../pages/HomeInsights"));
 type View = "all" | "focus" | "3d" | "ops";
 
@@ -87,7 +84,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   ];
   let pins: string[] = [], rec: string[] = [];
   try { pins = JSON.parse(localStorage.getItem("nexus-cc-pins") || "[]"); rec = JSON.parse(localStorage.getItem("nexus-recent-consoles") || "[]"); } catch { /* private */ }
-  const jump = [...pins, ...rec.filter(k => !pins.includes(k))].filter(k => me.consoles[k] && SPECS[k]).slice(0, 8);
+  const jump = [...pins, ...rec.filter(k => !pins.includes(k))].filter(k => me.consoles[k] && CONSOLE_META[k]).slice(0, 8);
   const dateStr = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   const show = (...v: View[]) => v.includes(view);
 
@@ -114,18 +111,18 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     { id: "trips", label: "My trips", col: "left", show: show("all", "focus"), node: <MyTripsHomeCard /> },
     { id: "stores", label: "Stores", col: "right", show: show("all", "focus"), node: <StoresHomeCard /> },
     { id: "expiry", label: "Expiring documents", col: "right", show: show("all", "focus"), node: <ExpiryHomeCard /> },
-    { id: "studio3d", label: "3D studio", col: "left", show: staff && show("ops"), node: <Interactive3DStudio staff={staff} /> },
+    { id: "studio3d", label: "3D studio", col: "left", show: staff && show("ops"), node: <Suspense fallback={<div className="skel" style={{ height: 260 }} />}><Interactive3DStudioLazy staff={staff} /></Suspense> },
     { id: "alerts", label: "Alert triage", col: "left", show: staff && show("all", "ops") && can("feature:alerts"), node: <AlertTriageCard alerts={alerts || null} /> },
     { id: "requests", label: "Requests", col: "left", show: staff && show("all", "ops"), node: <RequestsCard /> },
     { id: "your-day", label: "Your day", col: "left", show: show("all", "focus"), node: <YourDayCard d={today || null} /> },
     { id: "my-tasks", label: "My tasks", col: "left", show: show("all", "focus") && can("tab:tickets"), node: <MyTasksCard /> },
     { id: "desk", label: "Desk and overnight", col: "left", show: staff && show("all", "ops"), node: <><DeskStrip /><Overnight /></> },
-    { id: "now-playing", label: "Now playing", col: "right", show: show("all", "focus") && isMusicAllowedUser(me.user.username), node: <NowPlayingHomeCard /> },
+    { id: "now-playing", label: "Now playing", col: "right", show: show("all", "focus") && isMusicAllowedUser(me.user.username), node: <Suspense fallback={null}><NowPlayingHomeCardLazy /></Suspense> },
     { id: "focus-notes", label: "Focus and notes", col: "right", show: show("all", "focus"), node: <FocusAndNotesCard /> },
     { id: "pulse", label: "Company Pulse", col: "right", show: show("all", "focus"), node: <CompanyPulseCard d={today || null} /> },
     { id: "consoles", label: "Pinned & recent consoles", col: "right", show: staff && jump.length > 0, node: (
       <Card title="Pinned & recent consoles" icon="layout-grid" to="/control" action="All consoles">
-        <ul className="nx-list">{jump.map(k => <li key={k}><Link to={`/consoles/${k}`}><Icon name={SPECS[k].icon} size={15} /><span>{SPECS[k].title}</span>{pins.includes(k) && <Icon name="star" size={12} />}</Link></li>)}</ul>
+        <ul className="nx-list">{jump.map(k => <li key={k}><Link to={`/consoles/${k}`}><Icon name={CONSOLE_META[k].icon} size={15} /><span>{CONSOLE_META[k].title}</span>{pins.includes(k) && <Icon name="star" size={12} />}</Link></li>)}</ul>
       </Card>) },
     { id: "dept", label: "Department workspaces", col: "right", show: deptTabs.length > 0, node: (
       <Card title="Department workspaces" icon="layers" extra={<small className="faint">{me.layout.name}</small>}>
@@ -155,7 +152,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   }
   async function saveForAll() {
     if (!draft) return;
-    if (!window.confirm("Make this the Home layout for everyone? People who arranged their own Home keep theirs until they press Reset.")) return;
+    if (!(await uiConfirm({ title: "Save Home layout for everyone?", text: "People who arranged their own Home keep theirs until they press Reset.", confirmLabel: "Save for everyone" }))) return;
     try {
       await api.put("/api/admin/home-layout-default", normalise(draft, slots));
       savePrefs({ home_layout: null }); setDraft(null); setEditing(false);
@@ -220,7 +217,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
         </div>
       )}
 
-      {view === "3d" ? <Interactive3DStudio staff={staff} /> : <ArrangeGrid slots={slots} layout={shown} editing={editing} onChange={setDraft} />}
+      {view === "3d" ? <Suspense fallback={<div className="skel" style={{ height: 320 }} />}><Interactive3DStudioLazy staff={staff} /></Suspense> : <ArrangeGrid slots={slots} layout={shown} editing={editing} onChange={setDraft} />}
 
       {staff && (
         <section className="nxh-more">

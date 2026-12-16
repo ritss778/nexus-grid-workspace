@@ -53,7 +53,20 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
-## Status of release 0.10.0
+## Status of release 0.10.1
+
+0.10.1 is a refinement release on top of 0.10.0 (same features):
+- Faster: first page load about half the size (code split per page; 3D, console specs, music and drawers load on demand);
+  one shared, visibility-aware poller per URL; infrastructure map served from memory (Cloudflare refreshed in the background);
+  line managers resolved in one query (team and HR pages 2-3x faster); meeting lists without per-row queries.
+- Safer: uploads size-checked before decoding (one shared decoder); the compat permissions endpoint cannot grant
+  superadmin-only areas; invalid numbers return 400 instead of 500; external links validated; legacy widgets escape server data.
+- Fixed: profile item requests (username lookup), page jumping to the top on background refresh, Escape closing more than the
+  topmost dialog, chart popup timer leaks, stale toggles in console drawers, Home wider than a phone screen.
+- UX: focus moves into dialogs and returns to the trigger; in-app confirm/prompt dialogs; error states with Retry; wide tables
+  scroll on phones; 44 px touch targets; inputs never zoom the page; unified motion timing honouring reduced motion.
+- `frontend/src/consoles/meta.ts` is generated from `consoles/specs.ts` by `scripts/export-catalog.mjs` on every build.
+
 
 Installs from the `.deb` on a fresh Debian 13 (tested end to end: wizard → install → sign-in) and offline.
 Ready: core, sign-in (built-in + OIDC), directory sync, permissions/modularity, workplace features (incl. requests &

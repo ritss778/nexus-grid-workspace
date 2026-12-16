@@ -234,7 +234,7 @@ html[data-ui="next"] .glass.empty.err { color: var(--st-crit) !important; border
 html[data-ui="next"] .skel { background: linear-gradient(90deg, var(--st-bg-2), var(--nx-hover), var(--st-bg-2)) !important; background-size: 200% 100% !important; border-radius: var(--nx-r) !important; }
 
 /* ── 6. Home ── */
-.nx-home { display: grid; gap: 20px; }
+.nx-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }   /* minmax: one long line must not widen Home past a phone screen */
 .nxh-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 24px; align-items: stretch; padding: 8px 0 4px; }
 .nxh-intro { display: grid; align-content: end; gap: 8px; min-width: 0; padding-bottom: 4px; }
 .nxh-intro h1 { margin: 0; font-size: 2.25rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; color: var(--st-text); text-wrap: balance; }

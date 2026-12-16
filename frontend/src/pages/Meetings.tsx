@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Confirm, Drawer, PageHeader, Skeleton } from "../components/ui";
+import { Confirm, Drawer, KpiStrip, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/requests.css";
 import "../next/fleet.css";
@@ -481,18 +481,13 @@ export default function Meetings() {
 
       {tab === "actions" && (
         <div className="fl-page">
-          <div className="fl-kpis" aria-label="Actions summary">
-            <div className="fl-kpi">
-              <small>Open</small>
-              <b>{openCount}</b>
-              <span>{box === "mine" ? "assigned to you" : "you assigned"}</span>
-            </div>
-            <div className={`fl-kpi${overdueCount > 0 ? " crit" : " ok"}`}>
-              <small>Overdue</small>
-              <b>{overdueCount}</b>
-              <span>past due date</span>
-            </div>
-          </div>
+          <KpiStrip
+            label="Actions summary"
+            items={[
+              { label: "Open", value: openCount, sub: box === "mine" ? "assigned to you" : "you assigned" },
+              { label: "Overdue", value: overdueCount, sub: "past due date", tone: overdueCount > 0 ? "crit" : "ok" },
+            ]}
+          />
 
           <div className="wf-toolbar">
             <div className="fl-seg" role="group" aria-label="Action box" style={{ flex: "1 1 200px", maxWidth: 280 }}>

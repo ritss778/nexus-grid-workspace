@@ -5,8 +5,11 @@ import { safeHref } from "../lib/safe";
 import { useApp, usePoll } from "../store";
 import type { Alerts } from "../types";
 import { ago, fmt, Icon, Ring, Spark } from "./bits";
-import { getVisibleAlerts } from "./Notifications";
+import { getVisibleAlerts } from "../lib/notifyState";
+import { trackRecentPlace, type RecentEntry } from "../lib/recentPlaces";
 import { useEsc } from "./ui";
+
+export { trackRecentPlace };
 
 interface TopStats {
   cpu?: { v: number | null; spark?: number[] };
@@ -28,13 +31,6 @@ interface AdminSwitch {
   on: boolean;
   default?: boolean;
   text?: string;
-}
-
-interface RecentEntry {
-  u: string;
-  n: string;
-  t: number;
-  ic?: string;
 }
 
 type OvPanelKey = "status" | "tasks" | "alerts" | "pulse" | "backups" | "switches" | "weather" | "clock" | "notes" | "recent";
@@ -81,16 +77,6 @@ async function promOne(query: string): Promise<number | null> {
     return Number.isFinite(v) ? v : null;
   } catch {
     return null;
-  }
-}
-
-export function trackRecentPlace(u: string, n: string, ic = "chevron") {
-  try {
-    const prev: RecentEntry[] = JSON.parse(localStorage.getItem("ga-recent") || "[]");
-    const next = [{ u, n, ic, t: Date.now() }, ...prev.filter(x => x.u !== u)].slice(0, 8);
-    localStorage.setItem("ga-recent", JSON.stringify(next));
-  } catch {
-    /* private mode */
   }
 }
 

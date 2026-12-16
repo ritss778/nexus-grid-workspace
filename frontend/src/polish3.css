@@ -5,8 +5,17 @@
 
 /* === 1. Tokens & Mobile-Native Platform Ergonomics === */
 :root {
+  --dur-instant: 120ms;
+  --dur-fast: 150ms;
+  --dur-base: 180ms;
+  --dur-drawer: 220ms;
+  --dur-exit: 140ms;
   --ease-out: cubic-bezier(.23, 1, .32, 1);
-  --nx-ease: cubic-bezier(.23, 1, .32, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --nx-ease: var(--ease-out);
+  --nx-fast: var(--dur-fast);
+  --nx-mid: var(--dur-drawer);
 }
 html { -webkit-tap-highlight-color: transparent; }
 :is(.modal, .drawer, .sheet, .notif, .ga-sc, .keys, .lx-main, .lx-rail, .fx-pane, .nx-nav, .nx-main, .palette ul, .gpo-list, .pm-hits, .sr-rows, .lf-text, .lf-pcs) {
@@ -42,50 +51,54 @@ html.st-studio .st-input:focus-visible,
   outline-offset: 0;
 }
 html:not([data-device="tv"]) :is(.xcard, .nt-card, .lk-card):focus-visible:not(:active) { transform: none; }
+[role="dialog"]:focus { outline: none; }
 
 /* === 4. Compositor-Safe Transitions, Ease-Out Curves & Durations === */
 :is(.btn, .st-btn, .nx-btn, .nx-create, .nx-ib, .ib, .ib.sm, .chip, .hubchip, .cc-qbtn, .cc-sp, .cc-mini, .cc-pin, .cpop-x, .cpop-ranges button, .pb-btns .ib, .qact, .ctabs button, .ctabs2 button, .tabs2 button, .pm-seg button, .nt-colors button, .nt-modes button, .kd-badges button, .td-act, .aa-app, .tr-swap, .tr-chips button, .cc-cats button) {
-  transition: transform 150ms cubic-bezier(.23, 1, .32, 1), opacity 150ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out !important;
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) ease-out, border-color var(--dur-fast) ease-out, color var(--dur-fast) ease-out !important;
 }
-:is(.card, .xcard, .tile2, .glass, .page .panel.glass, .viz, .kpi-tile, .pcard, .p360-card, .p360-row, .p360-hero, .mybill, .ql-card, .lx-card, .st-kpi-card, .st-row, .nxh-acts > a, .nxh-kpis > a, .nt-card, .lk-card, .pc2, .cl-d, .sclock, .sr-item, .pb-item, .gpo-item, .fx-place, .fx-it, .guide, .recent-pill, .news-i, .pl-opt, .pm-hits button, .tk-item, .nav, .nx-item, .nx-kid, .st-nav-item, .ftab, .tbl tr, .ctable tbody tr, .alert-row, .ma-item, .dropzone) {
-  transition: transform 180ms cubic-bezier(.23, 1, .32, 1), opacity 160ms cubic-bezier(.23, 1, .32, 1), background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out !important;
+:is(.card, .xcard, .tile2, .glass, .page .panel.glass, .viz, .kpi-tile, .pcard, .p360-card, .p360-row, .p360-hero, .mybill, .ql-card, .lx-card, .st-kpi-card, .st-row, .nxh-acts > a, .nxh-kpis > a, .nt-card, .lk-card, .pc2, .cl-d, .sclock, .sr-item, .pb-item, .gpo-item, .fx-place, .fx-it, .guide, .recent-pill, .news-i, .pl-opt, .pm-hits button, .tk-item, .nav, .nx-item, .nx-kid, .st-nav-item, .ftab, .dropzone) {
+  transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) ease-out, border-color var(--dur-fast) ease-out, color var(--dur-fast) ease-out !important;
+}
+/* High-frequency polled tables and alert rows: zero transition latency */
+:is(.tbl tr, .ctable tbody tr, table.t tbody tr, .alert-row, .ma-item) {
+  transition: none !important;
 }
 html[data-ui="next"][data-theme-preset="plasma"] :is(.glass, .kpi-tile, .st-card) {
-  transition: transform 180ms cubic-bezier(.23, 1, .32, 1), border-color 160ms ease-out, opacity 160ms ease-out !important;
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) ease-out, opacity var(--dur-fast) ease-out !important;
 }
 .nxh-acts > a, .nxh-kpis > a { will-change: auto; }
-.nxh-acts > a.nx-tilting, .nxh-kpis > a.nx-tilting { transition: transform 120ms linear !important; will-change: transform; }
+.nxh-acts > a.nx-tilting, .nxh-kpis > a.nx-tilting { transition: transform var(--dur-instant) linear !important; will-change: transform; }
 .orbit-node { will-change: transform; }
-.skeleton, .sk, .card.sk { animation: none; }
+.sk, .card.sk { animation: none; }
 
 /* === 5. Crisp Entrances, Exits & Zero-Latency Keyboard Overlays === */
-@keyframes route3d { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes pop3d { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes slidein { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes cpop-in { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes cpop-out { to { opacity: 0; transform: scale(.97) translateY(4px); } }
-.route-anim, .anim-in, .anim-pop, .anim-stagger > *, .a17-page-enter {
-  animation-duration: 180ms !important;
-  animation-timing-function: cubic-bezier(.23, 1, .32, 1) !important;
+.anim-in, .anim-pop, .anim-stagger > * {
+  animation-duration: var(--dur-base) !important;
+  animation-timing-function: var(--ease-out) !important;
 }
 .anim-stagger > *:nth-child(2) { animation-delay: 25ms !important; }
 .anim-stagger > *:nth-child(3) { animation-delay: 50ms !important; }
 .anim-stagger > *:nth-child(4) { animation-delay: 75ms !important; }
 .anim-stagger > *:nth-child(n+5) { animation-delay: 95ms !important; }
-.cpop { animation: cpop-in 220ms cubic-bezier(.23, 1, .32, 1) both; transform-origin: center; }
-.cpop-back { animation: cpop-fade 160ms cubic-bezier(.23, 1, .32, 1) both; }
-.cpop-back.out, .cpop-back.out .cpop { animation-duration: 150ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
-.cpop-stats > div { animation: cpop-pop 180ms cubic-bezier(.23, 1, .32, 1) both; animation-delay: calc(var(--i, 0) * 35ms); }
-.drawer, .notif { animation-duration: 200ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
-.modal, .window, .toast, .fx-menu, .lx, .lx-panel { animation-duration: 160ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+.cpop { animation: cpop-in var(--dur-drawer) var(--ease-out) both; transform-origin: center; }
+.cpop-back { animation: cpop-fade var(--dur-fast) var(--ease-out) both; }
+.cpop-back.out, .cpop-back.out .cpop { animation-duration: var(--dur-exit); animation-timing-function: var(--ease-exit); }
+.cpop-stats > div { animation: cpop-pop var(--dur-base) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms); }
+.drawer, .notif, .ov-drawer, .st-cc { animation-duration: var(--dur-drawer); animation-timing-function: var(--ease-drawer); }
+.modal, .window, .toast, .fx-menu, .lx, .lx-panel { animation-duration: var(--dur-fast); animation-timing-function: var(--ease-out); }
 .ga-sc-bg { animation: none; }
 .dev3d.xl { animation: none; }
 
 /* === 6. Tactile Press Feedback (:active) === */
-:is(.btn, .st-btn, .nx-btn, .nx-create, .nx-ib, .nx-search, .nx-me, .nx-status, .nx-item, .nx-kid, .nx-sec-h, .nx-menu a, .nx-menu button, .nx-tabbar a, .nx-tabbar button, .ib, .ib.sm, .chip, .hubchip, .cc-qbtn, .cc-sp, .cc-mini, .cc-seg button, .ga-totop, .cpop-x, .cpop-ranges button, .lx-x, .lx-rail button, .lx-card, .ql-card, .ql-add, .xcard, .tile2, .nt-card, .lk-card, .td-act, .pl-opt, .pc2, .cl-d, .qact, .recent-pill, .ftab, .aa-app, .st-qact, .st-kpi-card, .st-nav-item, .nav, .pb-btns .ib, .nxh-acts > a, .nxh-kpis > a, .nxp-go, #ga-launch-btn, #ga-launch-expand, #tv-scroll button):active:not(:disabled) {
+  :is(.btn, .st-btn, .nx-btn, .nx-create, .nx-ib, .nx-search, .nx-me, .nx-status, .nx-item, .nx-kid, .nx-sec-h, .nx-menu a, .nx-menu button, .nx-tabbar a, .nx-tabbar button, .ib, .ib.sm, .chip, .hubchip, .cc-qbtn, .cc-sp, .cc-mini, .cc-seg button, .ga-totop, .cpop-x, .cpop-ranges button, .lx-x, .lx-rail button, .lx-card, .ql-card, .ql-add, .xcard, .tile2, .nt-card, .lk-card, .td-act, .pl-opt, .pc2, .cl-d, .qact, .recent-pill, .ftab, .aa-app, .st-qact, .st-kpi-card, .st-nav-item, .nav, .pb-btns .ib, .nxh-acts > a, .nxh-kpis > a, .nxp-go, #ga-launch-btn, #ga-launch-expand, #tv-scroll button):active:not(:disabled) {
   transform: scale(.97) !important;
-  transition: transform 120ms cubic-bezier(.23, 1, .32, 1) !important;
+  transition: transform var(--dur-instant) var(--ease-out) !important;
 }
 
 /* === 7. Touch vs Fine-Pointer Hover Isolation === */
@@ -102,14 +115,21 @@ html[data-ui="next"][data-theme-preset="plasma"] :is(.glass, .kpi-tile, .st-card
     transform: none !important;
     filter: none !important;
   }
-  .cc-pin, .fx-fav .ib, .ac-card > .ib, .nt-card header .ib { opacity: .75; }
+  .cc-pin, .fx-fav .ib, .nt-card header .ib { opacity: .75; }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  :is(input, select, textarea) { font-size: max(16px, 1em); }
 }
 @media (pointer: coarse) {
-  :is(.cpop-ranges button, .cc-seg button) { min-width: 40px; min-height: 40px; }
+  :is(.btn:not(.xs), .nx-btn, .chip, .hubchip, .cc-cats button, .tabs2 button, .ctabs button, .ctabs2 button, .cpop-ranges button, .cc-seg button) { min-height: 44px; }
+  :is(.ib:not(.sm), .nx-ib, .cpop-x) { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 1023px) {
+  .toast { bottom: calc(var(--nx-tabbar-h, 64px) + 16px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* === 8. Reduced Motion, Light Effects & Lite Perf Mode === */
-html:is([data-effects="light"], [data-perf="lite"]) :is(.wall .blob, .st-wall .st-orb, .orbit-core, .orbit-ring.r2, .dev3d.xl, .bday-cake, .confetti i, .push-art .b1, .push-art .b2, .ga-pulse.crit, .live-chip i, .live-dot.on, .livedot, .badge2.crit::before, .pill.crit::before, .st.crit::before, .sk::after, .skel::after, .route-anim, .anim-in, .anim-pop, .anim-stagger > *, .a17-page-enter, .cpop, .cpop-back, .cpop-stats > div, .lx, .lx-panel, .nx-menu, .nxh-acts > a, .nxh-kpis > a, .ga-ripple, .toast, .bar-t i) {
+html:is([data-effects="light"], [data-perf="lite"]) :is(.wall .blob, .st-wall .st-orb, .orbit-core, .orbit-ring.r2, .dev3d.xl, .bday-cake, .confetti i, .push-art .b1, .push-art .b2, .ga-pulse.crit, .live-chip i, .live-dot.on, .livedot, .badge2.crit::before, .pill.crit::before, .st.crit::before, .sk::after, .skel::after, .anim-in, .anim-pop, .anim-stagger > *, .cpop, .cpop-back, .cpop-stats > div, .lx, .lx-panel, .nx-menu, .nxh-acts > a, .nxh-kpis > a, .ga-ripple, .toast, .bar-t i) {
   animation: none !important;
 }
 html:is([data-effects="light"], [data-perf="lite"]) :is(.st-tilt, .tilting, .nx-tilting, .nxh-acts > a, .nxh-kpis > a) {

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
-import { csvCell, localDateOffsetIso } from "../lib/safe";
+import { downloadCsv, localDateOffsetIso } from "../lib/safe";
 import { fmt, Icon } from "../components/bits";
 import { lookupStockByCode, StockScanButton, type StockLookupItem } from "../components/StockScanner";
 import { Confirm, Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/stores.css";
-import { useApp, usePoll } from "../store";
-import { Card } from "./HomeStudio";
+import { useApp } from "../store";
 
 // ------------------------------------------------------------------ Types
 export interface StockStore {
@@ -195,47 +194,6 @@ function fmtDateShort(iso: string | null | undefined): string {
 
 function defaultNeededBy(): string {
   return localDateOffsetIso(7);
-}
-
-// ------------------------------------------------------------------ Home card
-export function StoresHomeCard() {
-  const { data: meta } = usePoll<StockMeta>("/api/stock/meta", 120000);
-  const canUse = Boolean(meta && (meta.keeper || meta.admin));
-  const { data: ov } = usePoll<OverviewResp>(canUse ? "/api/stock/overview" : null, 120000);
-
-  if (!canUse || !ov) return null;
-
-  const low = ov.low ?? 0;
-  const crit = ov.critical_low ?? 0;
-
-  return (
-    <Card title="Stores & inventory" icon="package" to="/stores" action="Open">
-      <div className="st-home-stats">
-        <Link to="/stores?tab=reorder" className={`st-home-stat${low > 0 ? " warn" : ""}`}>
-          <b>{low}</b>
-          <span>low stock</span>
-        </Link>
-        <Link to="/stores?tab=reorder" className={`st-home-stat${crit > 0 ? " crit" : ""}`}>
-          <b>{crit}</b>
-          <span>critical low</span>
-        </Link>
-      </div>
-      <div className="st-home-acts">
-        {meta?.keeper && (
-          <Link to="/stores?tab=move" className="btn sm primary">
-            <Icon name="swap" size={14} />
-            <span>Move stock</span>
-          </Link>
-        )}
-        {meta?.keeper && (
-          <Link to="/stores?tab=reorder" className="btn sm">
-            <Icon name="shopping-cart" size={14} />
-            <span>Reorder</span>
-          </Link>
-        )}
-      </div>
-    </Card>
-  );
 }
 
 // ------------------------------------------------------------------ Page
@@ -554,7 +512,6 @@ export default function Stores() {
       "critical",
     ];
     const storeCols = stores.map(s => `qty_${s.code}`);
-    const header = [...baseCols, ...storeCols].map(csvCell).join(",");
     const sample = [
       "",
       "Safety Helmet White",
@@ -568,18 +525,8 @@ export default function Stores() {
       "Safety Co",
       "no",
       ...stores.map(() => "0"),
-    ]
-      .map(csvCell)
-      .join(",");
-    const blob = new Blob([`\uFEFF${header}\n${sample}\n`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "stock_import_template.csv";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    ];
+    downloadCsv("stock_import_template.csv", [[...baseCols, ...storeCols], sample]);
   };
 
   const handleImportFile = async (f: File | undefined) => {

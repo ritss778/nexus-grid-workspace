@@ -5,7 +5,7 @@ licences, company trade licences, insurance, leases, certifications, contracts.
 * Reminders (inbox + phone push) at 60, 30, 14, 7 and 1 days, and every week once expired — to the owner and the item's team.
 * A renewal can be started as a request (workflow `document_renewal`, added on first start) with one tap.
 """
-import base64, re, time, logging
+import re, time, logging
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -152,10 +152,7 @@ def put_item(b: ItemIn, req: Request, p=Depends(current), db: DB = Depends(get_d
     x.kind = b.kind if b.kind in KINDS else "Other"
     x.title, x.number, x.team, x.notes, x.archived = b.title or x.kind, b.number, b.team, b.notes, b.archived
     if b.file and b.file.get("data"):
-        raw = base64.b64decode(str(b.file["data"]).split(",")[-1])
-        if len(raw) > 12 * 2**20:
-            raise HTTPException(413, "Files must be under 12 MB.")
-        x.content, x.file_name, x.file_mime = raw, re.sub(r"[^\w.() -]", "_", str(b.file.get("name") or "document"))[:200], str(b.file.get("mime") or "")[:120]
+        x.content, x.file_name, x.file_mime = wf.decode_upload(b.file, 12 * 2**20, "document")
     x.updated_by, x.updated_at = p.username, now()
     db.add(x)
     audit(db, p.username, "expiry.item", f"{x.kind} {x.owner_name}", {"expires": b.expires}, client_ip(req))

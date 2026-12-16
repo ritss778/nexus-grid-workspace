@@ -109,6 +109,7 @@ window.GA_GROUPS = {};
 (() => {
   if (window.__gaCards) return; window.__gaCards = true;
   const CARDS = window.GA_CARDS || {};
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const RANGES = { "1h": [3600, 60], "6h": [21600, 300], "24h": [86400, 900], "7d": [604800, 3600] };
   const store = (() => { try { return JSON.parse(localStorage.getItem("ga-cards") || "{}"); } catch (e) { return {}; } })();
   const save = () => { try { localStorage.setItem("ga-cards", JSON.stringify(store)); } catch (e) { } };
@@ -150,7 +151,7 @@ window.GA_GROUPS = {};
         <path d="${line} L ${W} ${H} L 0 ${H} Z" fill="url(#${id})"/>
         <path class="ln" d="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" pathLength="1"/>
         <circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.8" fill="${color}"/></svg>`;
-    box.querySelector(".gx-meta").innerHTML = `<em>${m[0]}</em><b>${fmtNum(now, m[2])}</b><i>${trend}</i><span>min ${fmtNum(lo0, m[2])} · avg ${fmtNum(avg, m[2])} · max ${fmtNum(hi0, m[2])}</span>`;
+    box.querySelector(".gx-meta").innerHTML = `<em>${esc(m[0])}</em><b>${esc(fmtNum(now, m[2]))}</b><i>${trend}</i><span>min ${esc(fmtNum(lo0, m[2]))} · avg ${esc(fmtNum(avg, m[2]))} · max ${esc(fmtNum(hi0, m[2]))}</span>`;
   }
 
   function ensure(li, name, cfg) {
@@ -180,7 +181,7 @@ window.GA_GROUPS = {};
 
   async function details(box, cfg, s) {
     const el = box.querySelector(".gx-details"), range = s.r || cfg.r;
-    el.innerHTML = `<div class="gx-dl">${cfg.m.map((m, i) => `<div data-i="${i}" class="${(s.m ?? cfg.g) === i ? "on" : ""}"><span>${m[0]}</span><b>…</b><small></small></div>`).join("")}</div>`;
+    el.innerHTML = `<div class="gx-dl">${cfg.m.map((m, i) => `<div data-i="${i}" class="${(s.m ?? cfg.g) === i ? "on" : ""}"><span>${esc(m[0])}</span><b>…</b><small></small></div>`).join("")}</div>`;
     await Promise.all(cfg.m.map(async (m, i) => {
       try {
         const v = (await series(m[1], range)).map(p => p[1]); const row = el.querySelector(`[data-i="${i}"]`);

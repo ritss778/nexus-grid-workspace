@@ -3,9 +3,9 @@ import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, Confirm, Drawer, Modal, PageHeader, Safe, Skeleton, Tile, UnlockPrompt, useWindow } from "../components/ui";
+import { Badge, Confirm, Drawer, Modal, PageHeader, Safe, Skeleton, Tile, UnlockPrompt, uiConfirm, useWindow } from "../components/ui";
 import { useApp } from "../store";
-import { csvCell, localDateIso } from "../lib/safe";
+import { downloadCsv, localDateIso } from "../lib/safe";
 import { SPECS } from "./specs";
 import type { Action, Field, Item, Spec, Suggest, Toggle, View } from "./types";
 import { lazy, Suspense } from "react";
@@ -114,7 +114,13 @@ function Slow({ what = "this console" }: { what?: string }) {
 // "Live · updated 4 s ago": a small heartbeat so you can see the numbers are being refreshed
 function LiveChip({ stamp }: { stamp: number }) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) setNow(Date.now()); };
+    const t = setInterval(tick, 1000);
+    const vis = () => { if (!document.hidden) setNow(Date.now()); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, []);
   const s = Math.max(0, Math.round((now - stamp) / 1000));
   return <div className="live-chip" role="status"><i aria-hidden="true" />Live, updated {s < 2 ? "just now" : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`}</div>;
 }
@@ -270,7 +276,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
   }, [data]); // eslint-disable-line
   const flip = async (t: Toggle, it: Item, v: boolean) => {
     const k = `${t.label}:${view.id(it)}`;
-    if (!v && t.confirmOff && !window.confirm(t.confirmOff.replace("{name}", view.title(it)))) return;
+    if (!v && t.confirmOff && !(await uiConfirm({ title: t.label, text: t.confirmOff.replace("{name}", view.title(it)), danger: true, confirmLabel: "Switch off" }))) return;
     setOver(o => ({ ...o, [k]: v }));
     try { await call("POST", t.route, t.body(it, v)); toast(`${view.title(it)} · ${t.label} ${v ? "on" : "off"}`); }
     catch (e) { setOver(o => { const n = { ...o }; delete n[k]; return n; }); toast((e as Error).message); }
@@ -381,7 +387,7 @@ function Detail({ spec, view, item, call, canDo, onClose, onAction, onStep, pos 
       {stepper}
       {view.subtitle && <div className="faint" style={{ marginTop: -6, marginBottom: 10 }}>{view.subtitle(item)}</div>}
       {st && <div style={{ marginBottom: 10 }}><Badge tone={st[1]}>{st[0]}</Badge></div>}
-      {(view.toggles || []).filter(t => !t.when || t.when(item)).length > 0 && <div className="dtoggles">{(view.toggles || []).filter(t => !t.when || t.when(item)).map(t => <DetailToggle key={t.label} t={t} item={item} call={call} title={view.title(item)} />)}</div>}
+      {(view.toggles || []).filter(t => !t.when || t.when(item)).length > 0 && <div className="dtoggles">{(view.toggles || []).filter(t => !t.when || t.when(item)).map(t => <DetailToggle key={`${t.label}-${view.id(item)}`} t={t} item={item} call={call} title={view.title(item)} />)}</div>}
       <KV obj={all} />
     </Modal>
   );
@@ -390,7 +396,7 @@ function Detail({ spec, view, item, call, canDo, onClose, onAction, onStep, pos 
       footer={acts.length ? <div className="row-flex">{acts.map(a => <button key={a.label} className={"btn sm" + (a.danger ? " danger" : "")} onClick={() => onAction(a)}>{a.icon && <Icon name={a.icon} size={14} />}{a.label}</button>)}</div> : <span className="faint">Read-only for you.</span>}>
       {stepper}
       {st && <div style={{ marginBottom: 10 }}><Badge tone={st[1]}>{st[0]}</Badge></div>}
-      {(view.toggles || []).filter(t => !t.when || t.when(item)).length > 0 && <div className="dtoggles">{(view.toggles || []).filter(t => !t.when || t.when(item)).map(t => <DetailToggle key={t.label} t={t} item={item} call={call} title={view.title(item)} />)}</div>}
+      {(view.toggles || []).filter(t => !t.when || t.when(item)).length > 0 && <div className="dtoggles">{(view.toggles || []).filter(t => !t.when || t.when(item)).map(t => <DetailToggle key={`${t.label}-${view.id(item)}`} t={t} item={item} call={call} title={view.title(item)} />)}</div>}
       {view.fields && <div className="kvs big">{view.fields.map(f => <div key={f.label}><span>{f.label}</span><b>{f.fmt === "img" && String(get(all, f) || "").startsWith("data:image/") ? <img alt="QR code" src={String(get(all, f))} style={{ width: 280, maxWidth: "100%", background: "#fff", padding: 10, borderRadius: 10 }} /> : fmtVal(get(all, f), f.fmt)}</b></div>)}</div>}
       {(view.panels || []).map(pn => <DetailPanel key={pn.title} panel={pn} item={item} call={call} />)}
       <h3 className="dh">All details</h3>
@@ -405,12 +411,9 @@ function Detail({ spec, view, item, call, canDo, onClose, onAction, onStep, pos 
 function exportCsv(spec: Spec, view: View, rows: Item[]) {
   const cols: [string, (it: Item) => unknown][] = [["Name", it => view.title(it)], ["Details", it => view.subtitle?.(it) || ""], ...(view.status ? [["Status", (it: Item) => view.status?.(it)?.[0] || ""] as [string, (it: Item) => unknown]] : []),
     ...(view.fields || []).map(f => [f.label, (it: Item) => fmtVal(get(it, f), f.fmt)] as [string, (it: Item) => unknown])];
-  const q = (v: unknown) => csvCell(String(v ?? "").replace(/\r?\n/g, " "));
-  const csv = "\ufeff" + [cols.map(c => q(c[0])).join(","), ...rows.map(it => cols.map(c => q(c[1](it))).join(","))].join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `${spec.title} - ${view.label} - ${localDateIso()}.csv`.replace(/[\\/:*?"<>|]/g, "-");
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const clean = (v: unknown) => String(v ?? "").replace(/\r?\n/g, " ");
+  const filename = `${spec.title} - ${view.label} - ${localDateIso()}.csv`.replace(/[\\/:*?"<>|]/g, "-");
+  downloadCsv(filename, [cols.map(c => clean(c[0])), ...rows.map(it => cols.map(c => clean(c[1](it))))], "\r\n");
 }
 
 function DetailToggle({ t, item, call, title }: { t: Toggle; item: Item; call: Call; title: string }) {
@@ -418,7 +421,7 @@ function DetailToggle({ t, item, call, title }: { t: Toggle; item: Item; call: C
   const { toast } = useApp();
   return <label className="sw"><input type="checkbox" checked={v} disabled={busy} onChange={async e => {
     const nv = e.target.checked;
-    if (!nv && t.confirmOff && !window.confirm(t.confirmOff.replace("{name}", title))) return;
+    if (!nv && t.confirmOff && !(await uiConfirm({ title: t.label, text: t.confirmOff.replace("{name}", title), danger: true, confirmLabel: "Switch off" }))) return;
     setBusy(true); setV(nv);
     try { await call("POST", t.route, t.body(item, nv)); toast(`${title} · ${t.label} ${nv ? "on" : "off"}`); } catch (er) { setV(!nv); toast((er as Error).message); } finally { setBusy(false); }
   }} /><i />{t.label}</label>;

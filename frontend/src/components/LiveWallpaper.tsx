@@ -8,9 +8,9 @@ import {
 } from "../core/themes";
 import { useApp } from "../store";
 
-export type WallKind = "off" | "living" | "aurora" | "waves" | "network" | "stars" | "slideshow" | string;
+type WallKind = "off" | "living" | "aurora" | "waves" | "network" | "stars" | "slideshow" | string;
 
-export function getSlideshowIds(): string[] {
+function getSlideshowIds(): string[] {
   try {
     const raw = JSON.parse(localStorage.getItem("ga-wall-slides") || "[]");
     return Array.isArray(raw) ? raw : [];

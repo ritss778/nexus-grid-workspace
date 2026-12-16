@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, BASE } from "../api";
-import { csvCell } from "../lib/safe";
+import { downloadCsv, readFileUpload } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { HBars, SERIES, StackedColumns, Trend } from "../components/charts";
-import { fileToB64, PersonPicker } from "../components/pickers";
+import { PersonPicker } from "../components/pickers";
 import { Badge, Confirm, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
-import { PersonLink } from "./People";
+import { PersonLink } from "../components/PersonLink";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Line { id: number; number: string; operator: string; label: string; username: string; person: string; plan: string; price: number; price_vat: number; data_pack: string; local_mins: string; intl_mins: string; active: boolean; notes: string }
@@ -87,7 +87,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
   const csv = () => {
     const rows = [["Number", "Operator", "Name", "Person", "Plan", "Plan incl VAT", ...chartMonths.map(m => mlabel(m))]];
     for (const l of d.lines) rows.push([l.number, l.operator, l.label, l.username, l.plan, l.price_vat.toFixed(2), ...chartMonths.map(m => String(amt(d.months.find(x => x.month === m), l) ?? ""))]);
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `mobile-bills-${month}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    downloadCsv(`mobile-bills-${month}.csv`, rows);
   };
 
   return (
@@ -186,8 +186,8 @@ function History({ line, d, onClose }: { line: Line; d: Summary; onClose: () => 
   return (
     <Modal title={`${line.person || line.label} · ${fmtNum(line.number)}`} onClose={onClose} width={620}>
       <Trend title="Monthly bill" sub={`${line.operator} · ${line.plan} · plan AED ${money(line.price_vat)} incl. VAT`} cats={ms.map(m => mlabel(m.month))} values={ms.map(m => m.entries[line.id].amount)} color={opColor(line.operator)} fmt={v => "AED " + money(v)} />
-      <table className="tbl" style={{ marginTop: 10 }}><thead><tr><th>Month</th><th className="r">Amount</th><th className="r">Extra</th><th>Usage</th></tr></thead>
-        <tbody>{[...ms].reverse().map(m => { const e = m.entries[line.id]; const x = (e.amount || 0) - line.price_vat; return <tr key={m.month}><td>{mlabel(m.month, true)}</td><td className="r mono">{money(e.amount)}</td><td className={"r mono " + (x > 0.009 ? "over" : "faint")}>{x > 0.009 ? "+" + money(x) : "—"}</td><td>{[e.usage, e.remark].filter(Boolean).join(" · ")}</td></tr>; })}</tbody></table>
+      <div className="fl-table-wrap" style={{ marginTop: 10 }}><table className="tbl"><thead><tr><th>Month</th><th className="r">Amount</th><th className="r">Extra</th><th>Usage</th></tr></thead>
+        <tbody>{[...ms].reverse().map(m => { const e = m.entries[line.id]; const x = (e.amount || 0) - line.price_vat; return <tr key={m.month}><td>{mlabel(m.month, true)}</td><td className="r mono">{money(e.amount)}</td><td className={"r mono " + (x > 0.009 ? "over" : "faint")}>{x > 0.009 ? "+" + money(x) : "—"}</td><td>{[e.usage, e.remark].filter(Boolean).join(" · ")}</td></tr>; })}</tbody></table></div>
     </Modal>
   );
 }
@@ -225,10 +225,10 @@ function Upload({ month, lines, onClose, onApply, onImported }: { month: string;
   const [op, setOp] = useState("e&"), [busy, setBusy] = useState(false), [res, setRes] = useState<Item | null>(null), [drag, setDrag] = useState(false);
   const send = async (file: File) => {
     if (busy) return;
-    if (file.size > 25 * 1024 * 1024) { toast("File is too large (max 25 MB)."); return; }
     setBusy(true);
     try {
-      const r = await api.post<Item>(`/api/billing/month/${month}/file`, { name: file.name, operator: op, data: await fileToB64(file) });
+      const up = await readFileUpload(file, { maxBytes: 25 * 1024 * 1024, label: "File" });
+      const r = await api.post<Item>(`/api/billing/month/${month}/file`, { name: up.name, operator: op, data: up.data });
       if (r.workbook) { toast(`Workbook imported: ${r.workbook.months.length} month(s), ${r.workbook.entries} amounts`); onImported(); return; }
       setRes(r);
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
@@ -249,7 +249,7 @@ function Upload({ month, lines, onClose, onApply, onImported }: { month: string;
         {!res.readable ? <p className="faint">The PDF has no readable text (probably a scan) — enter the amounts by hand.</p>
           : Object.keys(res.found || {}).length === 0 ? <p className="faint">No line numbers were recognised in it — enter the amounts by hand.</p>
           : <><p>Found amounts for <b>{Object.keys(res.found).length}</b> line(s). Check them before saving:</p>
-            <table className="tbl"><tbody>{Object.entries(res.found as Record<string, number>).map(([id, v]) => <tr key={id}><td className="mono">{fmtNum(byId[id]?.number || id)}</td><td>{byId[id]?.person || byId[id]?.label}</td><td className="r mono">{money(v)}</td></tr>)}</tbody></table></>}
+            <div className="fl-table-wrap"><table className="tbl"><tbody>{Object.entries(res.found as Record<string, number>).map(([id, v]) => <tr key={id}><td className="mono">{fmtNum(byId[id]?.number || id)}</td><td>{byId[id]?.person || byId[id]?.label}</td><td className="r mono">{money(v)}</td></tr>)}</tbody></table></div></>}
       </>}
     </Modal>
   );

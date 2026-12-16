@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "./bits";
+import { uiConfirm } from "./ui";
 import { safeHref } from "../lib/safe";
 import "./quicklinks.css";
 
@@ -25,7 +26,7 @@ const RULES: [RegExp, string][] = [
   [/sql|database|postgres|mysql|mongo|phpmyadmin/i, "database"], [/n8n|workflow|automation|zapier|ifttt/i, "zap"], [/hr|leave|payroll|people|staff/i, "users"], [/calendar|booking|meeting|schedule/i, "calendar"],
   [/erp|factory|plant|production|sap|oracle/i, "factory"], [/fuel|truck|fleet|transport|logistic/i, "truck"], [/bank|finance|invoice|account|tally|quickbooks/i, "coins"], [/news|blog|press/i, "megaphone"],
 ];
-export const iconFor = (q: QL): string => {
+const iconFor = (q: QL): string => {
   if (q.i && PICK.includes(q.i)) return q.i;
   let host = ""; try { host = new URL(q.u, location.href).hostname; } catch { /* relative */ }
   const hay = `${q.n} ${host} ${q.u}`;
@@ -79,7 +80,7 @@ export default function QuickLinks() {
   return (
     <section className="panel glass ql" data-tour="quick-links">
       <header><h2>Quick links</h2><small>your own shortcuts · anyone can edit theirs</small><span style={{ flex: 1 }} />
-        {edit && <button className="btn" onClick={() => { if (confirm("Put your quick links back to the standard set?")) store()?.reset(); }}>Reset</button>}
+        {edit && <button className="btn" onClick={async () => { if (await uiConfirm({ title: "Reset quick links", text: "Put your quick links back to the standard set?", danger: true, confirmLabel: "Reset" })) store()?.reset(); }}>Reset</button>}
         <button className="btn" onClick={() => setDlg({ i: -1 })}>＋ Add</button><button className={`btn ${edit ? "primary" : ""}`} onClick={() => setEdit(e => !e)}>{edit ? "Done" : "Edit"}</button></header>
       {!links.length && <p className="faint">No quick links yet — press “＋ Add” to make your first card.</p>}
       {groups.map(([g, idx]) => idx.length > 0 && <div key={g || "x"} className="ql-grp">{g && <h3>{g}</h3>}<div className="ql-grid">{idx.map(card)}{!g && edit && <button className="ql-add" onClick={() => setDlg({ i: -1 })}>＋<small>Add link</small></button>}</div></div>)}

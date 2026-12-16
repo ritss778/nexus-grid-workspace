@@ -158,7 +158,8 @@ function Signed() {
   return (
     <AppProvider>
       {(state, err) => state === "ok" ? (
-        <Routes>
+        <>
+          <Routes>
           <Route element={<StudioShell />}>
             <Route index element={<Home />} />
             <Route path="t/apps" element={<Wait><AppCenter /></Wait>} />
@@ -246,6 +247,8 @@ function Signed() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
+        <NewsGate />
+        </>
       ) : (
         <div className="signin"><div className="box glass">{state === "loading" ? <><span className="gm-wrap spin" style={{ margin: "0 auto 12px" }}><NexusMark size={48} /></span>Loading NEXUS-GRID…</> : <span className="err">{err}</span>}</div></div>
       )}
@@ -332,13 +335,12 @@ function WhatsNew() {
 function Root() {
   const loc = useLocation();
   if (loc.pathname.startsWith("/signin")) return <><div className="wall"><div className="blob b1" /><div className="blob b2" /><div className="blob b3" /><div className="shade" /></div><SignIn /></>;
-  return <><Signed /><NewsGate /></>;
+  return <Signed />;
 }
 
 function NewsGate() {   // only for people who have consoles (the features above are theirs)
-  const [ok, setOk] = React.useState(false);
-  React.useEffect(() => { fetch("/app/api/me", { credentials: "same-origin" }).then(r => (r.ok ? r.json() : null)).then(m => setOk(!!m && Object.keys(m.consoles || {}).length > 0)).catch(() => undefined); }, []);
-  return ok ? <WhatsNew /> : null;
+  const { me } = useApp();
+  return Object.keys(me.consoles || {}).length > 0 ? <WhatsNew /> : null;
 }
 
 // an old page shown inside the app that navigates back "home" must not show the app inside itself

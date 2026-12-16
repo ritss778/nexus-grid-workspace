@@ -22,9 +22,9 @@ function ticker() {
 const P = {
   tap: 7, select: 10, toggle: [8, 30, 12], open: [10, 25, 6], long: 18, success: [10, 40, 16, 40, 22], warn: [16, 60, 16], error: [22, 50, 14, 50, 22],
 } as const;
-export type Haptic = keyof typeof P;
+type Haptic = keyof typeof P;
 
-export function haptic(kind: Haptic = "tap") {
+function haptic(kind: Haptic = "tap") {
   if (!on || document.visibilityState !== "visible") return;
   const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
   if (ua && !ua.hasBeenActive) return;     // browsers refuse vibration before the first tap (and log a warning) — e.g. alert toasts on page load

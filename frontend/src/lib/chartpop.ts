@@ -5,8 +5,9 @@ type Pt = [number, number];
 type Gx = { pts: Pt[]; m: [string, string, string]; color: string; range: string };
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 let openEl: HTMLElement | null = null;
+let activeTeardown: (() => void) | null = null;
 
-export function openPop(title: string, sub: string, mount: (host: HTMLElement, close: () => void) => (() => void) | void): void {
+function openPop(title: string, sub: string, mount: (host: HTMLElement, close: () => void) => (() => void) | void): void {
   closePop(true);
   const prevFocus = document.activeElement as HTMLElement | null;
   const back = document.createElement("div"); back.className = "cpop-back";
@@ -14,9 +15,17 @@ export function openPop(title: string, sub: string, mount: (host: HTMLElement, c
   document.body.appendChild(back); openEl = back;
   const host = back.querySelector<HTMLElement>(".cpop-body")!, panel = back.querySelector<HTMLElement>(".cpop")!, x = back.querySelector<HTMLButtonElement>(".cpop-x")!;
   let cleanup: (() => void) | void, closed = false;
+  const teardown = () => {
+    document.removeEventListener("keydown", key, true);
+    cleanup?.();
+    cleanup = undefined;
+    back.remove();
+    if (openEl === back) openEl = null;
+    if (activeTeardown === teardown) activeTeardown = null;
+  };
   const close = () => {
     if (closed) return; closed = true; back.classList.add("out");
-    const done = () => { back.remove(); cleanup?.(); if (openEl === back) openEl = null; document.removeEventListener("keydown", key, true); prevFocus?.focus?.(); };
+    const done = () => { teardown(); prevFocus?.focus?.(); };
     setTimeout(done, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230);
   };
   const key = (e: KeyboardEvent) => {
@@ -26,9 +35,13 @@ export function openPop(title: string, sub: string, mount: (host: HTMLElement, c
   document.addEventListener("keydown", key, true);
   back.addEventListener("pointerdown", e => { if (e.target === back) close(); });
   x.addEventListener("click", close); x.focus({ preventScroll: true });
+  activeTeardown = teardown;
   cleanup = mount(host, close);
 }
-export function closePop(now = false) { if (openEl) { const e = openEl; openEl = null; e.remove(); if (now) return; } }
+function closePop(_now = false) {
+  if (activeTeardown) { const fn = activeTeardown; activeTeardown = null; fn(); }
+  if (openEl) { const e = openEl; openEl = null; e.remove(); }
+}
 
 /* ---------- the big, interactive time-series graph ---------- */
 function niceStep(range: number, n: number) { const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw || 1))), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }

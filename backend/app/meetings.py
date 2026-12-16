@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, Date, DateTime, Integer, String, Text, func, or_, select
+from sqlalchemy import JSON, Date, DateTime, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
 from .auth import audit, client_ip, current
@@ -77,11 +77,22 @@ def _names(db, usernames):
             db.scalars(select(User).where(func.lower(User.username).in_([x.lower() for x in usernames])))}
 
 
-def _mrow(db, m: Meeting, full=False, me=""):
-    acts = db.scalars(select(Action).where(Action.meeting_id == m.id).order_by(Action.id)).all()
+def _counts(db, ids) -> dict:
+    """meeting id -> (open actions, all actions), in one query."""
+    out = {}
+    for mid, st, n in db.execute(select(Action.meeting_id, Action.status, func.count(Action.id)).where(Action.meeting_id.in_(list(ids) or [0]))
+                                 .group_by(Action.meeting_id, Action.status)):
+        o, t = out.get(mid, (0, 0))
+        out[mid] = (o + (n if st == "open" else 0), t + n)
+    return out
+
+
+def _mrow(db, m: Meeting, full=False, me="", counts=None):
+    acts = db.scalars(select(Action).where(Action.meeting_id == m.id).order_by(Action.id)).all() if full else []
+    o, t = (counts or {}).get(m.id, (0, 0)) if not full else (sum(1 for a in acts if a.status == "open"), len(acts))
     out = {"id": m.id, "title": m.title, "starts": _iso(m.starts), "location": m.location, "organiser": m.organiser, "organiser_name": m.organiser_name,
            "attendees": m.attendees or [], "status": m.status, "published_at": _iso(m.published_at), "mine": m.organiser == me,
-           "actions_open": sum(1 for a in acts if a.status == "open"), "actions_total": len(acts)}
+           "actions_open": o, "actions_total": t}
     if full:
         nm = _names(db, m.attendees or [])
         out.update({"attendee_names": [{"username": u, "name": nm.get(u, u)} for u in m.attendees or []], "guests": m.guests,
@@ -97,7 +108,9 @@ def meetings(q: str = "", days: int = Query(180, ge=1, le=3650), p=Depends(curre
     if q:
         ql = q.lower()
         rows = [m for m in rows if ql in m.title.lower() or ql in (m.agenda or "").lower() or ql in (m.decisions or "").lower()]
-    return {"items": [_mrow(db, m, me=u) for m in rows[:500]]}
+    rows = rows[:500]
+    cnt = _counts(db, [m.id for m in rows])
+    return {"items": [_mrow(db, m, me=u, counts=cnt) for m in rows]}
 
 
 @router.get("/{mid:int}")

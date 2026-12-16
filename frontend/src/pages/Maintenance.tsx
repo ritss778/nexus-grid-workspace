@@ -2,7 +2,7 @@
 // and Down watch stays quiet about them (backend/app/maintenance.py). Superadmins schedule; IT can read.
 import { useState } from "react";
 import { api } from "../api";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { usePoll } from "../store";
 import "./infra.css";
 
@@ -21,7 +21,7 @@ export default function Maintenance() {
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const opts = (inf?.nodes || []).filter(n => ["host", "ct", "vm", "svc", "net"].includes(n.kind));
   const add = async () => { setBusy(true); setErr(""); try { await api.post("/api/maintenance", { title, note, start: new Date(start).getTime() / 1000, end: new Date(end).getTime() / 1000, targets: pick }); setTitle(""); setNote(""); setPick([]); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
-  const del = async (id: string) => { if (!confirm("Remove this maintenance window?")) return; try { await api.del(`/api/maintenance/${id}`); refresh(); } catch (e) { setErr((e as Error).message); } };
+  const del = async (id: string) => { if (!(await uiConfirm({ title: "Remove maintenance window", text: "Remove this maintenance window?", danger: true, confirmLabel: "Remove" }))) return; try { await api.del(`/api/maintenance/${id}`); refresh(); } catch (e) { setErr((e as Error).message); } };
   const st = (w: W) => w.end <= d.now ? ["Finished", "mute"] : w.start <= d.now ? ["Running now", "ok"] : ["Planned", "info"];
   return (
     <div className="page im">

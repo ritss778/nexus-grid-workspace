@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { usePoll } from "../store";
 import "./infra.css";
 
@@ -34,7 +34,7 @@ export default function Runbooks() {
   const cur = (d.runbooks || []).find(r => r.id === sp.get("open")) || list[0];
   const save = async () => { setErr(""); const b = { title: edit!.title || "", body: edit!.body || "", tags: edit!.tags || [], targets: edit!.targets || [] };
     try { const r = edit!.id ? await api.put<R>(`/api/runbooks/${edit!.id}`, b) : await api.post<R>("/api/runbooks", b); setEdit(null); setSp({ open: r.id }); refresh(); } catch (e) { setErr((e as Error).message); } };
-  const del = async (r: R) => { if (confirm(`Delete “${r.title}”?`)) { try { await api.del(`/api/runbooks/${r.id}`); setSp({}); refresh(); } catch (e) { setErr((e as Error).message); } } };
+  const del = async (r: R) => { if (await uiConfirm({ title: "Delete runbook", text: `Delete “${r.title}”?`, danger: true, confirmLabel: "Delete" })) { try { await api.del(`/api/runbooks/${r.id}`); setSp({}); refresh(); } catch (e) { setErr((e as Error).message); } } };
   return (
     <div className="page im">
       <PageHeader title="Runbooks" sub="What to do when… short, tested procedures for IT." icon="guides" color={["#30d158", "#64d2ff"]} actions={d.can_edit ? <button className="btn primary" onClick={() => setEdit({ title: "", body: "", tags: [], targets: [] })}>New runbook</button> : undefined} />

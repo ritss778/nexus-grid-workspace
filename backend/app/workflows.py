@@ -22,7 +22,7 @@ Rule (when): {"field": "amount", "op": ">", "value": 500} · {"all": [...]} · {
 Every change notifies the people concerned (inbox + phone push), lands in the audit log, and is POSTed to the n8n webhook in the
 "wf_webhook" setting so anything can be automated further. Overdue steps are reminded and escalated by loop().
 """
-import base64, csv, logging, re, threading, time
+import base64, binascii, csv, logging, re, threading, time
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -34,7 +34,7 @@ from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 from . import authz, config, teams
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
-from .models import Group, Notice, Setting, User, now
+from .models import Setting, User, now
 
 log = logging.getLogger("nexus.wf")
 router = APIRouter(prefix="/api/wf")
@@ -487,6 +487,20 @@ class SafeCsv:
         self.w.writerow([("'" + v) if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v for v in row])
 
 
+def decode_upload(f: dict, max_bytes: int, default_name="file") -> tuple[bytes, str, str]:
+    """A browser upload {name, mime, data (base64 or data: URL)} -> (bytes, safe name, mime). Size is checked before decoding."""
+    s = str((f or {}).get("data") or "").split(",")[-1]
+    if len(s) > max_bytes * 4 // 3 + 8:
+        raise HTTPException(413, f"Files must be under {max_bytes // 2**20} MB.")
+    try:
+        raw = base64.b64decode(s, validate=False)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, "A file could not be read.")
+    if len(raw) > max_bytes:
+        raise HTTPException(413, f"Files must be under {max_bytes // 2**20} MB.")
+    return raw, re.sub(r"[^\w.() -]", "_", str(f.get("name") or default_name))[:200] or default_name, str(f.get("mime") or "")[:120]
+
+
 def file_headers(name: str, mime: str, cache="private, no-store") -> dict:
     """Download headers for user-uploaded files: a header-safe ASCII name plus the RFC 5987 UTF-8 name, shown inline only for
     images/PDF, and a sandbox CSP so nothing in a file can run as this site."""
@@ -680,14 +694,8 @@ class NewReq(BaseModel):
 
 def _save_files(db: DB, rid: int, files, by):
     for f in files[:10]:
-        try:
-            raw = base64.b64decode(str(f.get("data") or "").split(",")[-1], validate=False)
-        except Exception:
-            raise HTTPException(400, "A file could not be read.")
-        if len(raw) > MAX_FILE:
-            raise HTTPException(413, "Files must be under 12 MB each.")
-        name = re.sub(r"[^\w.() -]", "_", str(f.get("name") or "file"))[:200]
-        db.add(WfFile(request_id=rid, name=name, mime=str(f.get("mime") or "application/octet-stream")[:120], size=len(raw), content=raw, by=by))
+        raw, name, mime = decode_upload(f, MAX_FILE)
+        db.add(WfFile(request_id=rid, name=name, mime=mime or "application/octet-stream", size=len(raw), content=raw, by=by))
 
 
 @router.post("/requests")
@@ -992,7 +1000,7 @@ def stats(days: int = Query(90, le=730), p=Depends(current), db: DB = Depends(ge
 
 @router.get("/export.csv")
 def export_csv(def_key: str = "", p=Depends(current), db: DB = Depends(get_db)):
-    import csv, io
+    import io
     sel = select(WfRequest).order_by(WfRequest.id)
     if def_key:
         sel = sel.where(WfRequest.def_key == def_key)
@@ -1008,7 +1016,6 @@ def export_csv(def_key: str = "", p=Depends(current), db: DB = Depends(get_db)):
 
 
 # ================================================================== repeating requests
-from zoneinfo import ZoneInfo
 TZ = teams.tz()
 EVERY = re.compile(r"^(daily|weekdays|weekly:[0-6]|monthly:([1-9]|1\d|2[0-8]))$")
 

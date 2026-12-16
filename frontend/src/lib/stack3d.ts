@@ -13,7 +13,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 
 export type INode = { id: string; label: string; kind: string; group: string; status: string; desc?: string; ip?: string; vmid?: string; metrics?: Record<string, number | null | undefined> };
-export type IEdge = { a: string; b: string; kind: string };
+type IEdge = { a: string; b: string; kind: string };
 export type IData = { groups: { key: string; name: string; color: string }[]; nodes: INode[]; edges: IEdge[] };
 export type LinkMode = "traffic" | "lan" | "auth" | "sites";
 export type View = "iso" | "top" | "front";

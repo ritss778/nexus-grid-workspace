@@ -128,10 +128,11 @@ def _guard(p):
 @router.get("/home")
 def home(p=Depends(current)):
     _guard(p)
-    books = _get("books", count=100, sort="name")["data"]
-    shelves = _get("shelves", count=50, sort="name")["data"]
-    recent = _get("pages", count=12, sort="-updated_at")["data"]
-    ok = _allowed()
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as ex:                    # the wiki answers each call in ~0.25 s: ask all at once
+        fb, fs, fr, fo = (ex.submit(_get, "books", count=100, sort="name"), ex.submit(_get, "shelves", count=50, sort="name"),
+                          ex.submit(_get, "pages", count=12, sort="-updated_at"), ex.submit(_allowed))
+        books, shelves, recent, ok = fb.result()["data"], fs.result()["data"], fr.result()["data"], fo.result()
     books = [b for b in books if b["id"] in ok["books"]]
     recent = [x for x in recent if x["id"] in ok["pages"]]
     bname = {b["id"]: b["name"] for b in books}

@@ -320,13 +320,14 @@ export default function Explorer({ onDevice, active = true, initPlace, initPath,
           {p.err ? <div className="empty err">{p.err}</div> : !p.items || (p.search && !p.results) ? <Skeleton rows={6} /> : list.length === 0 ? (
             <div className="fx-empty"><Icon name="folder-open" size={40} /><p>{filter ? "Nothing matches the filter." : p.search ? "No results." : "This folder is empty."}</p>{p.writable && !p.search && <p className="faint">Drop files or folders here to upload them.</p>}</div>
           ) : view === "details" ? (
-            <table className="fx-table">
-              <thead><tr>{([["name", "Name"], ["size", "Size"], ["type", "Type"], ["mtime", "Modified"]] as [Sort, string][]).map(([k, l]) => <th key={k} onClick={() => setSort(s => [k, s[0] === k ? !s[1] : true])} className={sort[0] === k ? "on" : ""}>{l}{sort[0] === k && (sort[1] ? " ▲" : " ▼")}</th>)}</tr></thead>
+            <div className="fl-table-wrap"><table className="fx-table">
+              <thead><tr>{([["name", "Name"], ["size", "Size"], ["type", "Type"], ["mtime", "Modified"]] as [Sort, string][]).map(([k, l]) => <th key={k} onClick={() => setSort(s => [k, s[0] === k ? !s[1] : true])} className={sort[0] === k ? "on" : ""}>{l}{sort[0] === k && (sort[1] ? " ▲" : " ▼")}</th>)}<th aria-label="Actions" /></tr></thead>
               <tbody>{list.map(e => { const k = e.rel ?? e.name, [ic, col] = ICON[kind(e)]; return (
                 <tr key={k} className={"fx-it" + (p.sel.has(k) ? " sel" : "") + (clip?.op === "cut" && clip.paths.includes(pathOf(p, e)) ? " cut" : "") + (dropOn === `i${i}:${k}` ? " drop" : "")} draggable onDragStart={ev => onDragStart(i, e, ev)}
                   onClick={ev => click(i, e, ev)} onDoubleClick={() => open(i, e)} onContextMenu={ev => ctx(i, e, ev)} {...(e.dir ? { onDragOver: dragOver(`i${i}:${k}`), onDrop: (ev: React.DragEvent) => onDrop(i, pathOf(p, e), ev) } : {})} {...touchProps(i, e)}>
-                  <td><span className="fx-ic" style={{ color: col }}><Icon name={ic} size={18} /></span>{e.rel ?? e.name}</td><td>{e.dir ? "—" : size(e.size)}</td><td>{e.dir ? "Folder" : ext(e.name) || "File"}</td><td>{when(e.mtime)}</td></tr>); })}</tbody>
-            </table>
+                  <td><span className="fx-ic" style={{ color: col }}><Icon name={ic} size={18} /></span>{e.rel ?? e.name}</td><td>{e.dir ? "—" : size(e.size)}</td><td>{e.dir ? "Folder" : ext(e.name) || "File"}</td><td>{when(e.mtime)}</td>
+                  <td><button type="button" className="fx-more ib sm" aria-label={`Actions for ${e.rel ?? e.name}`} title="Actions" onClick={ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); ctx(i, e, { clientX: r.left, clientY: r.bottom, preventDefault: () => undefined }); }}>⋯</button></td></tr>); })}</tbody>
+            </table></div>
           ) : (
             <div className={view === "icons" ? "fx-grid" : "fx-compact"}>
               {list.map(e => { const k = e.rel ?? e.name, kd = kind(e), [ic, col] = ICON[kd]; return (
@@ -335,6 +336,7 @@ export default function Explorer({ onDevice, active = true, initPlace, initPath,
                   {...(e.dir ? { onDragOver: dragOver(`i${i}:${k}`), onDrop: (ev: React.DragEvent) => onDrop(i, pathOf(p, e), ev) } : {})} {...touchProps(i, e)}>
                   <span className="fx-ic" style={{ color: col }}>{view === "icons" && kd === "image" && e.size < 15e6 ? <img loading="lazy" src={fileUrl(p.place, pathOf(p, e), true)} alt="" draggable={false} /> : <Icon name={ic} size={view === "icons" ? 44 : 18} />}{view === "icons" && !e.dir && ext(e.name) && kd !== "image" && <em>{ext(e.name).slice(0, 4)}</em>}</span>
                   <span className="fx-n">{e.rel ?? e.name}</span>{view === "compact" && <small>{e.dir ? "" : size(e.size)}</small>}
+                  <button type="button" className="fx-more ib sm" aria-label={`Actions for ${e.rel ?? e.name}`} title="Actions" onClick={ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); ctx(i, e, { clientX: r.left, clientY: r.bottom, preventDefault: () => undefined }); }}>⋯</button>
                 </div>); })}
             </div>
           )}

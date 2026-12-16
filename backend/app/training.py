@@ -6,10 +6,10 @@
   feature:training_admin) verifies it. Reminders at 14, 7 and 1 days before the due date and weekly once overdue.
 * A completed course with a validity is re-assigned 30 days before the certificate lapses.
 """
-import base64, re, time, logging
+import re, time, logging
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, LargeBinary, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
@@ -191,11 +191,7 @@ def complete(rid: int, b: DoneIn, req: Request, p=Depends(current), db: DB = Dep
     r.verified_by = p.username if _admin(p) and r.username != p.username.lower() else ""
     r.last_notice = None
     if b.file and b.file.get("data"):
-        raw = base64.b64decode(str(b.file["data"]).split(",")[-1])
-        if len(raw) > MAX_FILE:
-            raise HTTPException(413, "Files must be under 12 MB.")
-        r.content, r.file_name = raw, re.sub(r"[^\w.() -]", "_", str(b.file.get("name") or "certificate"))[:200]
-        r.file_mime = str(b.file.get("mime") or "")[:120]
+        r.content, r.file_name, r.file_mime = wf.decode_upload(b.file, MAX_FILE, "certificate")
     if not r.verified_by:
         from .personal import notify
         notify(db, wf.resolve(db, TEAMS["HR"], None), "training", f"{r.name} completed {c.title if c else 'a course'}", "Verify it in Training", "/training")

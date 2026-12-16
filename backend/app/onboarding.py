@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
@@ -25,7 +26,7 @@ async def _forward(req: Request, path: str, who: dict | None):
     if who:
         h.update(who)
     body = await req.body() if req.method == "POST" else None
-    r = _http.request(req.method, "http://127.0.0.1:8201" + path, params=dict(req.query_params), content=body, headers=h)
+    r = await run_in_threadpool(_http.request, req.method, "http://127.0.0.1:8201" + path, params=dict(req.query_params), content=body, headers=h)
     keep = {k: v for k, v in r.headers.items() if k.lower() in ("content-type", "content-security-policy", "cache-control", "location", "x-frame-options", "content-disposition")}
     return Response(r.content, status_code=r.status_code, headers=keep)
 

@@ -6,7 +6,7 @@
 * Administrators can also "Switch off now" for someone a senior person asked them to remove: no form, no second review; who asked and why is kept.
 * When a leaving process is scheduled (or started directly) the follow-up task pack is created (hand-over, exit interview, equipment, mailbox, settlement).
 The public page lives at /portal/join/<token> (the same public path as the onboarding form, which Cloudflare Access already lets through)."""
-import hmac, json, os, re, secrets, time, urllib.request
+import functools, hmac, json, os, re, secrets, time, urllib.request
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -78,6 +78,13 @@ def _clean(v, n):
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", str(v or "")).strip()[:n]
 
 
+@functools.lru_cache(maxsize=1)
+def _page() -> str:
+    """The public leave form, read once (it ships with the code)."""
+    with open(os.path.join(HERE, "leave.html"), encoding="utf-8") as f:
+        return f.read()
+
+
 def _link_ok(l: dict) -> bool:
     return bool(l) and l.get("active") and l["expires"] > time.time() and l.get("uses", 0) < l.get("max", 50)
 
@@ -103,7 +110,7 @@ async def public(rest: str, req: Request):
         hdr = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
                "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
         if not api:
-            return HTMLResponse(open(os.path.join(HERE, "leave.html"), encoding="utf-8").read(), status_code=200 if _link_ok(l) else 404, headers=hdr)
+            return HTMLResponse(_page(), status_code=200 if _link_ok(l) else 404, headers=hdr)
         if not _link_ok(l):
             return JSONResponse({"error": "This link isn't valid any more. Ask HR for a new one."}, status_code=404)
         if req.method == "GET":

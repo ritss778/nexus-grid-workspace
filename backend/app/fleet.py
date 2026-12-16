@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, config, workflows as wf
+from . import authz, workflows as wf
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
@@ -602,8 +602,11 @@ def put_defect(did: int, b: dict, req: Request, p=Depends(_need_admin), db: DB =
     if st not in ("open", "in_repair", "fixed"):
         raise HTTPException(400, "Unknown status")
     d.status = st
-    if b.get("cost") is not None:
-        d.cost = float(b["cost"])
+    if b.get("cost") not in (None, ""):
+        try:
+            d.cost = max(0.0, float(b["cost"]))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "The cost must be a number.")
     if st == "fixed":
         d.fixed_at = now()
         v = db.get(Vehicle, d.vehicle_id)

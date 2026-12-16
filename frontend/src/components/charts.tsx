@@ -8,7 +8,13 @@ import { createPortal } from "react-dom";
 const PopCtx = createContext<{ big: boolean; expand: (() => void) | null }>({ big: false, expand: null });
 function Pop({ children, anywhere = true, title }: { children: ReactNode; anywhere?: boolean; title: string }) {
   const [open, setOpen] = useState(false), [out, setOut] = useState(false);
-  const close = () => { setOut(true); setTimeout(() => { setOpen(false); setOut(false); }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230); };
+  const closeTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  const close = () => {
+    setOut(true);
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => { setOpen(false); setOut(false); }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230);
+  };
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") close(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [open]);   // eslint-disable-line
   const ctx = useMemo(() => ({ big: false, expand: () => setOpen(true) }), []);
   return (
@@ -152,10 +158,19 @@ function TrendBase({ title, sub, cats, values, fmt = aed, color = SERIES[0] }: {
   const pts = values.map((v, i) => (v == null ? null : [x(i), y(v)] as const));
   const path = useMemo(() => { let d = "", pen = false; pts.forEach(p => { if (!p) { pen = false; return; } d += (pen ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); pen = true; }); return d; }, [pts]);
   const [hov, setHov] = useState<number | null>(null);
+  const pick = (clientX: number) => {
+    if (!box.current) return;
+    const r = box.current.getBoundingClientRect();
+    const px = clientX - r.left;
+    let best = 0;
+    cats.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+    setHov(best);
+  };
   return (
     <Frame title={title} sub={sub} table={<table><tbody>{cats.map((c, i) => <tr key={c}><td>{c}</td><td>{values[i] != null ? fmt(values[i]!) : "—"}</td></tr>)}</tbody></table>}>
-      <div className="viz-plot" ref={box} onMouseLeave={() => setHov(null)}
-        onMouseMove={e => { const r = box.current!.getBoundingClientRect(); const px = e.clientX - r.left; let best = 0; cats.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; }); setHov(best); }}>
+      <div className="viz-plot" ref={box} onPointerLeave={() => setHov(null)}
+        onPointerDown={e => pick(e.clientX)}
+        onPointerMove={e => pick(e.clientX)}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} width={W} height={H}>
           {[0, 0.5, 1].map(f => <g key={f}><line x1={L} x2={W - R} y1={y(f * max)} y2={y(f * max)} className="viz-grid" /><text x={L - 6} y={y(f * max) + 4} className="viz-ax" textAnchor="end">{Math.round(f * max)}</text></g>)}
           <path d={path + (pts.length ? "" : "")} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />

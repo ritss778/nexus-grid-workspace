@@ -134,11 +134,13 @@ function Rules() {
       </section>}
       <section className="panel glass">
         <header><h2>Rules</h2><small>{rules.length}</small></header>
+        <div className="fl-table-wrap">
         <table className="t"><thead><tr><th>Who</th><th>Area</th><th>Level</th><th>Note</th><th>By</th>{canEdit && <th />}</tr></thead>
           <tbody>{rules.map(r => (
             <tr key={r.id}><td><span className="faint">{r.subject_kind}</span> {label(r)}</td><td>{cat.areas[r.area]?.label || r.area}</td><td><Lv l={r.level} /></td>
               <td className="faint">{r.note}</td><td className="faint">{r.created_by}</td>
               {canEdit && <td><button className="btn sm danger" onClick={async () => { try { await api.del(`/api/admin/rules/${r.id}`); load(); toast("Rule removed"); } catch (e) { toast((e as Error).message); } }}>Remove</button></td>}</tr>))}</tbody></table>
+        </div>
       </section>
     </div>
   );
@@ -266,10 +268,12 @@ function System() {
       </section>}
       <section className="panel glass">
         <header><h2>Signed in now</h2><small>{s.length}</small></header>
+        <div className="fl-table-wrap">
         <table className="t"><thead><tr><th>Person</th><th>From</th><th>How</th><th>Since</th><th>Last seen</th>{canEdit && <th />}</tr></thead>
           <tbody>{s.map(x => <tr key={x.id}><td><b>{x.name}</b> <span className="faint">{x.user}</span></td><td>{x.ip}<div className="faint" style={{ fontSize: 11 }}>{x.agent}</div></td><td>{x.method}</td>
             <td>{new Date(x.created).toLocaleString()}</td><td>{new Date(x.last_seen).toLocaleTimeString()}</td>
             {canEdit && <td><button className="btn sm danger" onClick={async () => { try { await api.del(`/api/admin/sessions/${x.id}`); load(); } catch (err) { toast((err as Error).message); } }}>Sign out</button></td>}</tr>)}</tbody></table>
+        </div>
       </section>
       <section className="panel glass">
         <header><h2>Audit log</h2><small>latest 200</small></header>

@@ -10,8 +10,8 @@
 * Line managers also become the "your manager" approver in Requests & approvals (workflows.matches / resolve).
 * loop(): AD manager / phone cache, probation-end and work-anniversary notices.
 """
-import os, base64, csv, io, logging, re, threading, time
-from datetime import date, datetime, timedelta, timezone
+import os, csv, io, logging, re, threading, time
+from datetime import date, datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -105,13 +105,19 @@ def line_managers() -> dict:
     """username → line manager for everybody (HR record first, then AD), cached 5 min — used by the approval engine."""
     if time.time() - _lmc["t"] < 300:
         return _lmc["v"]
-    v = {u: a.get("manager", "") for u, a in ad_info().items() if a.get("manager")}
     try:
         with SessionLocal() as db:
-            v.update({x.username: x.line_manager for x in db.scalars(select(HrProfile).where(HrProfile.line_manager != ""))})
+            v = lm_map(db)
     except Exception:
-        pass
+        v = {u: a["manager"] for u, a in ad_info().items() if a.get("manager")}
     _lmc.update(t=time.time(), v=v)
+    return v
+
+
+def lm_map(db: DB) -> dict:
+    """line_manager() for everybody in one query (HR record first, then AD); for loops over many people."""
+    v = {u: a["manager"] for u, a in ad_info().items() if a.get("manager")}
+    v.update({x.username: x.line_manager for x in db.scalars(select(HrProfile).where(HrProfile.line_manager != ""))})
     return v
 
 
@@ -142,7 +148,8 @@ def team_of(db: DB, p, scope: str = "auto") -> list[str]:
     """Usernames this person may see as a team."""
     me = p.username.lower()
     us = _users(db)
-    reports = {u for u in us if line_manager(db, u) == me}
+    lm = lm_map(db)
+    reports = {u for u in us if lm.get(u) == me}
     if scope == "reports" or (scope == "auto" and reports and not is_hr(p)):
         return sorted(reports)
     s = hr_scope(p)
@@ -392,7 +399,11 @@ def upload_payslips(b: SlipsIn, req: Request, p=Depends(current), db: DB = Depen
         if not who or who not in us:
             unmatched.append(name)
             continue
-        raw = base64.b64decode(str(f.get("data") or "").split(",")[-1] or b"")
+        try:
+            raw = wf.decode_upload(f, 8 * 2**20)[0]
+        except HTTPException:
+            unmatched.append(name + " (unreadable or over 8 MB)")
+            continue
         if not raw.startswith(b"%PDF"):
             unmatched.append(name + " (not a PDF)")
             continue
@@ -440,7 +451,7 @@ def team(scope: str = Query("auto", pattern="^(auto|reports|all)$"), p=Depends(c
                                                    LeaveRequest.end >= today, LeaveRequest.start <= today + timedelta(days=45))).all()
     off_today = {l.username for l in leaves if l.status == "approved" and l.start <= today <= l.end}
     bdays = {b.username.lower(): b for b in db.scalars(select(Birthday).where(Birthday.hidden.is_(False)))}
-    out = []
+    out, lm = [], lm_map(db)
     for m in members:
         u = us.get(m)
         if not u:
@@ -450,7 +461,7 @@ def team(scope: str = Query("auto", pattern="^(auto|reports|all)$"), p=Depends(c
         nxt = min((l for l in leaves if l.username == m and l.start > today), key=lambda l: l.start, default=None)
         out.append({"username": m, "name": u.display_name, "title": u.title or "", "division": u.division or "", "department": u.department.name if u.department else "",
                     "today": st, "first_in": a["first"] if a else "", "next_leave": {"start": nxt.start.isoformat(), "end": nxt.end.isoformat(), "status": nxt.status} if nxt else None,
-                    "line_manager": line_manager(db, m)})
+                    "line_manager": lm.get(m, "")})
     cal = [{"username": l.username, "name": us[l.username].display_name if l.username in us else l.username, "start": l.start.isoformat(), "end": l.end.isoformat(),
             "kind": l.kind, "status": l.status} for l in sorted(leaves, key=lambda l: l.start)]
     for m, b in bdays.items():
@@ -619,7 +630,7 @@ def analytics(days: int = Query(30, ge=7, le=92), p=Depends(current), db: DB = D
                            "most_late": sorted(per.values(), key=lambda x: -x["late"])[:10], "most_absent": sorted(per.values(), key=lambda x: -x["absent"])[:10]},
             "leave_days_this_year": leave_by, "probation_ending": probation, "hr_requests_open": hr_open,
             "payslips_last_month": {"month": last_month, "sent": len(slips), "opened": sum(1 for (v,) in slips if v)},
-            "records_missing": {"line_manager": sum(1 for u in us if not line_manager(db, u)), "join_date": sum(1 for u in us if not (prs.get(u) and prs[u].join_date)),
+            "records_missing": {"line_manager": len(us.keys() - lm_map(db).keys()), "join_date": sum(1 for u in us if not (prs.get(u) and prs[u].join_date)),
                                 "emergency_contact": sum(1 for u in us if not (prs.get(u) and prs[u].emergency_phone))}}
 
 

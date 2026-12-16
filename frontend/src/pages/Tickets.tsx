@@ -53,14 +53,16 @@ function TicketBoard({ me }: { me: Me }) {
   const [scope, setScope] = useState(me.agent ? "open" : "mine");
   const [q, setQ] = useState("");
   const [list, setList] = useState<Tk[] | null>(null);
+  const [err, setErr] = useState("");
   const [state, setState] = useState("active");
   const sel = Number(sp.get("t") || 0);
   const reqRef = useRef(0);
   const load = useCallback(() => {
     const rid = ++reqRef.current;
+    setErr("");
     return api.get<{ tickets: Tk[] }>(T(`list?scope=${scope}${q ? `&q=${encodeURIComponent(q)}` : ""}`))
-      .then(d => { if (rid === reqRef.current) setList(d.tickets || []); })
-      .catch(() => { if (rid === reqRef.current) setList([]); });
+      .then(d => { if (rid === reqRef.current) { setList(d.tickets || []); setErr(""); } })
+      .catch(e => { if (rid === reqRef.current) { setErr((e as Error).message || "Could not load tickets."); setList([]); } });
   }, [scope, q]);
   useEffect(() => { setList(null); const t = setTimeout(load, q ? 300 : 0); return () => { reqRef.current++; clearTimeout(t); }; }, [load, q]);
   const shown = (list || []).filter(t => state === "all" || (state === "active" ? !["closed", "merged", "removed"].includes(t.state) : t.state === "closed"));
@@ -75,7 +77,9 @@ function TicketBoard({ me }: { me: Me }) {
           <div className="seg">{[["active", "Active"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => <button key={k} className={state === k ? "on" : ""} onClick={() => setState(k)}>{l}</button>)}</div>
         </div>
         <div className="tk-items">
-          {!list ? <div style={{ padding: 12 }}><Skeleton rows={8} /></div> : shown.length === 0 ? <div className="empty">No tickets here.</div> : shown.map(t => (
+          {!list ? <div style={{ padding: 12 }}><Skeleton rows={8} /></div>
+            : err ? <div className="empty err"><p>{err}</p><button type="button" className="btn sm" onClick={load}><Icon name="refresh" size={14} />Retry</button></div>
+            : shown.length === 0 ? <div className="empty">No tickets here.</div> : shown.map(t => (
             <button key={t.id} className={"tk-item" + (t.id === sel ? " on" : "")} onClick={() => setSp(p => { p.set("t", String(t.id)); return p; })}>
               <div className="row-flex" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}><b>{t.title}</b><Badge tone={STATE_TONE[t.state]}>{t.state}</Badge></div>
               <small>#{t.number} · {t.customer || ""}{t.owner ? ` → ${t.owner}` : ""} · {ago(new Date(t.updated).getTime() / 1000)}</small>

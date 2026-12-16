@@ -96,24 +96,87 @@ export function AppProvider({ children }: { children: (state: "loading" | "error
   );
 }
 
-// poll an endpoint while the page is visible
+interface PollEntry {
+  data: unknown;
+  error: string;
+  timer: number;
+  visHandler: (() => void) | null;
+  inflight: boolean;
+  again: boolean;   // a refresh() arrived mid-request: fetch once more so the result is newer than the user's action
+  lastAt: number;
+  subs: Map<symbol, { every: number; notify: (d: unknown, err: string) => void }>;
+}
+
+const POLL_HUB = new Map<string, PollEntry>();
+
+function pollFetch(path: string, entry: PollEntry, force = false) {
+  if (!force && document.hidden) return;
+  if (entry.inflight) { if (force) entry.again = true; return; }
+  entry.inflight = true;
+  api.get<unknown>(path)
+    .then(d => {
+      entry.data = d;
+      entry.error = "";
+      entry.lastAt = Date.now();
+      entry.subs.forEach(s => s.notify(d, ""));
+    })
+    .catch(e => {
+      const msg = String((e as Error).message);
+      entry.error = msg;
+      entry.subs.forEach(s => s.notify(entry.data, msg));
+    })
+    .finally(() => { entry.inflight = false; if (entry.again) { entry.again = false; pollFetch(path, entry, true); } });
+}
+
+function syncPollSchedule(path: string, entry: PollEntry) {
+  if (entry.timer) { window.clearInterval(entry.timer); entry.timer = 0; }
+  if (entry.visHandler) { document.removeEventListener("visibilitychange", entry.visHandler); entry.visHandler = null; }
+  if (entry.subs.size === 0) { POLL_HUB.delete(path); return; }
+  let minEvery = Infinity;
+  entry.subs.forEach(s => { if (s.every < minEvery) minEvery = s.every; });
+  if (!Number.isFinite(minEvery) || minEvery < 1000) minEvery = 20000;
+  entry.timer = window.setInterval(() => pollFetch(path, entry), minEvery);
+  entry.visHandler = () => { if (!document.hidden && Date.now() - entry.lastAt >= Math.min(minEvery, 5000)) pollFetch(path, entry); };
+  document.addEventListener("visibilitychange", entry.visHandler);
+}
+
+// shared visibility-aware poller: deduplicates concurrent subscribers for the same path
 export function usePoll<T>(path: string | null, every = 20000): { data: T | null; error: string; refresh: () => void } {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState("");
-  const [n, setN] = useState(0);
+  const [state, setState] = useState<{ data: T | null; error: string }>(() => {
+    const cached = path ? POLL_HUB.get(path) : undefined;
+    return cached && cached.lastAt > 0
+      ? { data: cached.data as T | null, error: cached.error }
+      : { data: null, error: "" };
+  });
+
   useEffect(() => {
-    if (!path) return;
-    let alive = true;
-    const run = () => {
-      if (document.hidden) return;
-      api.get<T>(path).then(d => { if (alive) { setData(d); setError(""); } }).catch(e => alive && setError(String(e.message)));
+    if (!path) {
+      setState({ data: null, error: "" });
+      return;
+    }
+    let entry = POLL_HUB.get(path);
+    if (!entry) {
+      entry = { data: null, error: "", timer: 0, visHandler: null, inflight: false, again: false, lastAt: 0, subs: new Map() };
+      POLL_HUB.set(path, entry);
+    }
+    const id = Symbol();
+    entry.subs.set(id, { every, notify: (d, err) => setState({ data: d as T | null, error: err }) });
+    if (entry.lastAt > 0) setState({ data: entry.data as T | null, error: entry.error });
+    syncPollSchedule(path, entry);
+    if (entry.lastAt === 0 || Date.now() - entry.lastAt >= every) pollFetch(path, entry);
+    return () => {
+      const cur = POLL_HUB.get(path);
+      if (!cur) return;
+      cur.subs.delete(id);
+      syncPollSchedule(path, cur);
     };
-    run();
-    const t = window.setInterval(run, every);
-    const vis = () => { if (!document.hidden) run(); };
-    document.addEventListener("visibilitychange", vis);
-    return () => { alive = false; window.clearInterval(t); document.removeEventListener("visibilitychange", vis); };
-  }, [path, every, n]);
-  const refresh = useCallback(() => setN(x => x + 1), []);
-  return { data, error, refresh };
+  }, [path, every]);
+
+  const refresh = useCallback(() => {
+    if (!path) return;
+    const entry = POLL_HUB.get(path);
+    if (entry) pollFetch(path, entry, true);
+  }, [path]);
+
+  return { data: state.data, error: state.error, refresh };
 }

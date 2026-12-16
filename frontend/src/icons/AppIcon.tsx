@@ -29,7 +29,7 @@ export function hueFor(id: string) { let h = 0; for (let i = 0; i < id.length; i
 
 type Resolved = { kind: "line"; name: string } | { kind: "3d"; slug: string } | { kind: "logo"; key: string; colour: boolean };
 
-export function resolveIcon(p: IconPrefs, dark: boolean, id: string, label: string, line: string): Resolved {
+function resolveIcon(p: IconPrefs, dark: boolean, id: string, label: string, line: string): Resolved {
   const o: IconChoice | undefined = p.overrides[id];
   if (o?.kind === "line") return { kind: "line", name: o.name };
   if (o?.kind === "3d" && ICON3D[o.name]) return { kind: "3d", slug: ICON3D[o.name] };
@@ -55,7 +55,7 @@ export function Glyph({ r, size }: { r: Resolved; size: number }) {
   return <Icon name={r.kind === "line" ? r.name : "app"} size={Math.round(size * 0.46)} />;
 }
 
-export interface AppIconProps {
+interface AppIconProps {
   /** stable id (route, url or key): per-app choices are stored under it */
   id: string; label: string; /** line icon key (components/bits ICONS) used by the line and 3D packs */ icon?: string;
   /** this app's own colour (tile tint "app") */ hue?: string; size?: number; className?: string; title?: string;

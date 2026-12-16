@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, BASE } from "../../api";
 import { ago, Icon } from "../../components/bits";
-import { Badge, PageHeader, Skeleton } from "../../components/ui";
+import { Badge, PageHeader, Skeleton, uiConfirm } from "../../components/ui";
 import { useApp } from "../../store";
 import { AppRules, ControlsMatrix, LocationMap, RequiredApps, type ControlSpec, type InvApp, type Loc, type ReqApp } from "./LauncherExtras";
 
@@ -115,7 +115,7 @@ export default function LauncherDevices() {
   };
 
   const removeDevice = async (dev: LauncherDevice) => {
-    if (!confirm(`Remove ${dev.label || dev.device_id} from the list?`)) return;
+    if (!(await uiConfirm({ title: "Remove device", text: `Remove ${dev.label || dev.device_id} from the list?`, danger: true, confirmLabel: "Remove" }))) return;
     setBusy(dev.device_id);
     try {
       await api.del(`/api/launcher/devices/${encodeURIComponent(dev.device_id)}`);

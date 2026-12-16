@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, Modal, PageHeader, Skeleton, Tile } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, Tile, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -38,7 +38,7 @@ export default function Leave() {
         {!mine.length ? <div className="faint">No leave requested yet.</div> : <div className="rows">{mine.map(r => (
           <div key={r.id} className="bk-mine"><span><b>{r.kind_label} · {range(r)}</b><small>{r.days} working day(s){r.note ? ` · ${r.note}` : ""}{r.decided_by ? ` · ${r.status} by ${r.decided_by}` : ""}{r.decided_note ? ` — ${r.decided_note}` : ""}</small></span>
             <Badge tone={TONE[r.status]}>{r.status}</Badge>
-            {(r.status === "pending" || (r.status === "approved" && new Date(r.end + "T23:59") >= new Date())) && <button className="btn sm" onClick={() => confirm("Cancel this request?") && act(`/api/leave/${r.id}/cancel`, "Cancelled")}>Cancel</button>}</div>))}</div>}
+            {(r.status === "pending" || (r.status === "approved" && new Date(r.end + "T23:59") >= new Date())) && <button className="btn sm" onClick={async () => { if (await uiConfirm({ title: "Cancel request", text: "Cancel this leave request?", danger: true, confirmLabel: "Cancel request" })) act(`/api/leave/${r.id}/cancel`, "Cancelled"); }}>Cancel</button>}</div>))}</div>}
       </section>
       {d.approver && <section className="panel glass"><header><h2>Who is away</h2><small>next 3 weeks · approved leave of the people you manage</small></header>
         {!away.length ? <div className="faint">Nobody is away.</div> : <div className="lv-cal" style={{ overflowX: "auto" }}>

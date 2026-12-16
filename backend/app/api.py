@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DB
 
-from . import ad, authz, config
+from . import ad, authz, config, switches as _sw
 from .auth import audit, client_ip, current, manager, manager_read
 from .db import get_db
-from .models import Audit, Card, Department, Group, Layout, PermissionRule, Session, Setting, User, UserPrefs
+from .models import Audit, Card, Department, Group, Layout, PermissionRule, ProfilePhoto, Session, Setting, User, UserPrefs
 
 router = APIRouter(prefix="/api")
 
@@ -64,7 +64,7 @@ def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get
                  "division_label": ad.division_labels().get(p.division, p.division), "department": p.department,
                  "department_name": p.department_name, "superadmin": p.superadmin, "manager": authz.is_manager(p),
                  "hr": p.superadmin or p.role == "admin" or "sg-dept-hr" in p.groups or any(g.startswith("sg-hr-") for g in p.groups),
-                 "photo": (lambda r: r.sha[:8] if r else None)(db.get(__import__("app.models", fromlist=["ProfilePhoto"]).ProfilePhoto, p.username.lower()))},
+                 "photo": (lambda r: r.sha[:8] if r else None)(db.get(ProfilePhoto, p.username.lower()))},
         "csrf": s.csrf,
         "perms": authz.effective(p),
         "consoles": consoles_for(p),
@@ -75,7 +75,7 @@ def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get
         "prefs": prefs.data if prefs else {},
         # company-wide Home card arrangement (set by a manager); a person's own prefs.home_layout wins over it
         "home_layout_default": (lambda r: r.value if r and isinstance(r.value, dict) else None)(db.get(Setting, "home_layout_default")),
-        "notice": __import__("app.switches", fromlist=["notice"]).notice(),
+        "notice": _sw.notice(),
         # card metric queries, for pinned cards on Home (only for people who may read the estate numbers)
         "card_metrics": {k: [[m.get("label", ""), m.get("query", ""), (m.get("format") or {}).get("type", "n")] for m in (c.widget or {}).get("metrics", [])]
                          for k, c in cards.items() if k in used and (c.widget or {}).get("type") == "prometheusmetric"} if authz.can(p, "feature:estate") else {},
@@ -152,8 +152,7 @@ def gate(req: Request, p: authz.Principal = Depends(current)):
         return Response(status_code=200)
     area = GATES.get(svc)
     if svc == "cctv":
-        from . import switches
-        if not switches.on("cctv"):
+        if not _sw.on("cctv"):
             raise HTTPException(403)
     if not area or not authz.can(p, area, "full" if svc in ("terminal", "n8n", "cockpit", "certs") else "read"):
         raise HTTPException(403)
@@ -337,13 +336,11 @@ class SwitchIn(BaseModel):
 
 @router.get("/admin/switches")
 def switches(p=Depends(manager_read), db: DB = Depends(get_db)):
-    from . import switches as _sw
     return {"pwlogin": _sw.on("pwlogin", db)}
 
 
 @router.put("/admin/switches/pwlogin")
 def set_pwlogin(body: SwitchIn, req: Request, p=Depends(manager), db: DB = Depends(get_db)):
-    from . import switches as _sw
     sw = db.get(Setting, "pwlogin") or Setting(key="pwlogin")
     sw.value = {"on": body.on, "by": p.username, "at": datetime.now(timezone.utc).isoformat()}
     db.add(sw)
@@ -378,7 +375,6 @@ def product(p: authz.Principal = Depends(current)):
 
 @router.get("/public/signin-options")
 def signin_options(db: DB = Depends(get_db)):
-    from . import switches as _sw
     from nexus_settings import S as _S, CREDIT
     prov = next((p for p in (_S.catalog.get("signin") or {}).get("providers", []) if p["id"] == _S.provider("signin")), {})
     return {"sso": config.sso_on(), "sso_name": prov.get("name", "Single sign-on"), "password": True,

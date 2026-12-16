@@ -10,24 +10,18 @@ html[data-device="tablet"] #ga-bar {
   padding-left: max(10px, env(safe-area-inset-left));
   padding-right: max(10px, env(safe-area-inset-right));
 }
-html[data-device="phone"] #inner_wrapper,
-html[data-device="foldable"] #inner_wrapper,
-html[data-device="tablet"] #inner_wrapper {
-  padding-bottom: max(20px, env(safe-area-inset-bottom));
-}
-
 /* Touch, Hybrid, Display & Kiosk: comfortable 44px-48px hit targets + prevent iOS input auto-zoom */
-html[data-input="touch"] :is(.btn, .ib, .h2-act, .hubchip, .cc-cats button, .gr-it, .am-seg button, .seg button),
-html[data-input="hybrid"] :is(.btn, .h2-act, .cc-cats button, .seg button) {
+html[data-input="touch"] :is(.btn, .ib, .hubchip, .cc-cats button, .gr-it, .seg button),
+html[data-input="hybrid"] :is(.btn, .cc-cats button, .seg button) {
   min-height: 42px;
 }
 html[data-input="touch"] :is(input, select, textarea) {
   font-size: max(16px, 1em);
 }
-html[data-input="touch"] :is(.tbl .acts .ib, .hover-only),
-html[data-device="display"] :is(.tbl .acts .ib, .hover-only),
-html[data-device="kiosk"] :is(.tbl .acts .ib, .hover-only),
-html[data-device="tv"] :is(.tbl .acts .ib, .hover-only) {
+html[data-input="touch"] .tbl .acts .ib,
+html[data-device="display"] .tbl .acts .ib,
+html[data-device="kiosk"] .tbl .acts .ib,
+html[data-device="tv"] .tbl .acts .ib {
   opacity: 1 !important;
 }
 
@@ -36,18 +30,6 @@ html[data-device="phone"] .h2-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 10px !important;
 }
-html[data-device="phone"] .h2-hero {
-  padding: 18px 16px !important;
-  border-radius: 22px !important;
-}
-html[data-device="phone"] .h2-acts {
-  flex-wrap: nowrap !important;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: none;
-}
-html[data-device="phone"] .h2-acts::-webkit-scrollbar { display: none; }
-html[data-device="phone"] .h2-act { flex: none; }
 html[data-device="phone"][data-orient="landscape"] .h2-tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
 }
@@ -86,9 +68,6 @@ html[data-res="720p"] .phead {
   padding-top: 8px;
   padding-bottom: 8px;
 }
-html[data-res="720p"] .h2-hero {
-  padding: 16px 18px !important;
-}
 
 /* Desktops (1080p / 1440p) */
 html[data-device="desktop"] .page,
@@ -118,7 +97,7 @@ html[data-res="4k"] {
 html[data-device="display"] {
   font-size: 17px;
 }
-html[data-device="display"] :is(.btn, .ib, .h2-act, .hubchip, .seg button, .st-nav a) {
+html[data-device="display"] :is(.btn, .ib, .hubchip, .seg button, .st-nav a) {
   min-height: 46px;
 }
 html[data-device="display"] .page {
@@ -129,7 +108,7 @@ html[data-device="display"] .page {
 html[data-device="tv"] {
   font-size: 18px;
 }
-html[data-device="tv"] :is(.btn, .ib, .h2-act, .hubchip, .seg button, .st-nav a) {
+html[data-device="tv"] :is(.btn, .ib, .hubchip, .seg button, .st-nav a) {
   min-height: 48px;
 }
 html[data-device="tv"] :is(a, button, input, select, [tabindex]):focus-visible {
@@ -140,7 +119,7 @@ html[data-device="tv"] :is(a, button, input, select, [tabindex]):focus-visible {
 }
 
 /* Kiosk mode: signage/public terminal ergonomics + idle cursor hide */
-html[data-device="kiosk"] :is(.btn, .ib, .h2-act, .hubchip, .seg button) {
+html[data-device="kiosk"] :is(.btn, .ib, .hubchip, .seg button) {
   min-height: 46px;
 }
 html[data-kiosk="1"] .st-foot,
@@ -152,63 +131,14 @@ html.ga-idle, html.ga-idle * {
 }
 
 /* HiDPI / UHDPI crisp hairlines & Standard-DPI readability */
-html[data-dpi="uhdpi"] :is(.h2-card, .h2-tile, .card, .xcard, .gp, .panel),
-html[data-dpi="hidpi"] :is(.h2-card, .h2-tile, .card, .xcard, .gp, .panel) {
+html[data-dpi="uhdpi"] :is(.h2-card, .h2-tile, .card, .xcard, .panel),
+html[data-dpi="hidpi"] :is(.h2-card, .h2-tile, .card, .xcard, .panel) {
   border-width: 0.75px !important;
 }
 html[data-dpi="standard"] {
   -webkit-font-smoothing: subpixel-antialiased;
 }
 
-/* Home Hero + 3D Stage responsive split */
-.h2-deck {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
-  gap: 14px;
-  align-items: stretch;
-}
-@media (max-width: 1120px) {
-  .h2-deck { grid-template-columns: 1fr; }
-}
-html[data-device="phone"] .h2-deck,
-html[data-orient="portrait"][data-device="tablet"] .h2-deck {
-  grid-template-columns: 1fr;
-}
-
-/* 3D Stage widget styling */
-.h3d-card {
-  position: relative;
-  border-radius: 28px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  min-height: 280px;
-  padding: 14px 16px 12px;
-}
-.h3d-top {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.h3d-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: .02em;
-}
-.h3d-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--st-accent, #2563eb);
-  box-shadow: 0 0 10px var(--st-accent, #2563eb);
-}
 .h3d-modes {
   display: inline-flex;
   padding: 2px;
@@ -232,57 +162,4 @@ html[data-orient="portrait"][data-device="tablet"] .h2-deck {
 .h3d-modes button.on {
   background: linear-gradient(135deg, var(--st-accent, #2563eb), var(--st-accent2, #4f46e5));
   color: var(--st-on-accent, #fff);
-}
-.h3d-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 190px;
-  cursor: grab;
-  touch-action: none;
-}
-.h3d-wrap:active { cursor: grabbing; }
-.h3d-wrap canvas {
-  position: absolute;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-}
-.h3d-hud {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--st-line, rgba(255, 255, 255, 0.08));
-  font-size: 11.5px;
-  flex-wrap: wrap;
-}
-.h3d-tear {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--st-text-2, rgba(220, 232, 255, 0.75));
-}
-.h3d-tear input[type="range"] {
-  width: 82px;
-  accent-color: var(--st-accent, #2563eb);
-  cursor: pointer;
-}
-.h3d-tip {
-  position: absolute;
-  left: 12px;
-  bottom: 48px;
-  z-index: 3;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: var(--st-card, rgba(6, 10, 24, 0.88));
-  color: var(--st-text, #f8fafc);
-  border: 1px solid var(--st-line-hi, rgba(37, 99, 235, 0.35));
-  box-shadow: var(--st-shadow);
-  font-size: 11.5px;
-  pointer-events: none;
-  backdrop-filter: blur(10px);
 }

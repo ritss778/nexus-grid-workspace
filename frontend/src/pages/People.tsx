@@ -6,12 +6,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
-import { CountUp, Orbit } from "../components/fx";
+import { Orbit } from "../components/fx";
+import { CountUp } from "../next/motion";
 import { SERIES } from "../components/charts";
 import { Avatar, PhotoDialog } from "../components/Avatar";
 import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
-import { AssetSuggestInput, itemIcon } from "./AssetConfirm";
+import { AssetSuggestInput, itemIcon } from "../components/AssetHelpers";
+import { PersonLink } from "../components/PersonLink";
+export { PersonLink };
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Src { ok: boolean; error?: string; items?: Item[]; [k: string]: unknown }
@@ -24,12 +27,6 @@ const money = (v?: number | null) => v == null ? "—" : v.toLocaleString(undefi
 const DIV_PALETTE = ["#64d2ff", "#ff6ad5", "#30d158", "#ff9f0a", "#5e5ce6", "#ff453a"];
 const DIVC: Record<string, string> = new Proxy({ company: "#bf5af2" } as Record<string, string>, { get: (t, k: string) => t[k] ?? DIV_PALETTE[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % DIV_PALETTE.length] });
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** A name anywhere in the app that opens the person's 360 page. */
-export function PersonLink({ username, name, sub }: { username: string; name?: string; sub?: string }) {
-  if (!username) return <>{name}</>;
-  return <Link className="plink" to={`/people/${encodeURIComponent(username)}`} onClick={e => e.stopPropagation()} title={`Open ${name || username} — everything about them`}><b>{name || username}</b>{sub && <small>{sub}</small>}</Link>;
-}
 
 export default function People() {
   const { username } = useParams();
@@ -143,11 +140,11 @@ function Person({ username }: { username: string }) {
       </section>
 
       <section className="tiles bill-tiles anim-stagger">
-        <div className="kpi-tile glass"><small><Icon name="box" size={13} />Equipment</small><b><CountUp v={s.assets?.items?.length || 0} /></b><em>items in Snipe-IT</em></div>
-        <div className="kpi-tile glass"><small><Icon name="laptop" size={13} />Devices</small><b><CountUp v={(s.pcs?.items?.length || 0) + (s.tablets?.items?.length || 0) + (s.vpn?.items?.length || 0)} /></b><em>PCs, tablets and VPN</em></div>
-        <div className="kpi-tile glass"><small><Icon name="ticket" size={13} />Open tickets</small><b><CountUp v={(s.tickets?.open as number) || 0} /></b><em>{s.tickets?.items?.length || 0} in total</em></div>
-        <div className="kpi-tile glass"><small><Icon name="sim" size={13} />Last phone bill</small><b>{lastBill ? <>AED <CountUp v={lastBill.amount || 0} d={2} /></> : "—"}</b><em>{lastBill ? `${MON[+lastBill.month.slice(5) - 1]} ${lastBill.month.slice(0, 4)}` : "no SIM bill"}</em></div>
-        <div className="kpi-tile glass"><small><Icon name="users" size={13} />Groups</small><b><CountUp v={u.groups.length} /></b><em>AD security groups</em></div>
+        <div className="kpi-tile glass"><small><Icon name="box" size={13} />Equipment</small><b><CountUp value={s.assets?.items?.length || 0} /></b><em>items in Snipe-IT</em></div>
+        <div className="kpi-tile glass"><small><Icon name="laptop" size={13} />Devices</small><b><CountUp value={(s.pcs?.items?.length || 0) + (s.tablets?.items?.length || 0) + (s.vpn?.items?.length || 0)} /></b><em>PCs, tablets and VPN</em></div>
+        <div className="kpi-tile glass"><small><Icon name="ticket" size={13} />Open tickets</small><b><CountUp value={(s.tickets?.open as number) || 0} /></b><em>{s.tickets?.items?.length || 0} in total</em></div>
+        <div className="kpi-tile glass"><small><Icon name="sim" size={13} />Last phone bill</small><b>{lastBill ? <>AED <CountUp value={lastBill.amount || 0} decimals={2} /></> : "—"}</b><em>{lastBill ? `${MON[+lastBill.month.slice(5) - 1]} ${lastBill.month.slice(0, 4)}` : "no SIM bill"}</em></div>
+        <div className="kpi-tile glass"><small><Icon name="users" size={13} />Groups</small><b><CountUp value={u.groups.length} /></b><em>AD security groups</em></div>
       </section>
 
       {itemReqs.requests.some(r => r.status === "pending") && (

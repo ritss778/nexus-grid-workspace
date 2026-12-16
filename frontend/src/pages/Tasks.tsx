@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { localDateIso } from "../lib/safe";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, uiConfirm, uiPrompt } from "../components/ui";
 import "./infra.css";
 
 type Task = { id: number; title: string; done: boolean; due: string | null; priority: number; project_id: number; project: string; bucket_id: number; ref: string; desc: string; labels: { title: string; color: string }[]; people: { username: string; name: string }[]; comments: number };
@@ -44,7 +44,7 @@ function Drawer({ t, close, save, del }: { t: Task; close: () => void; save: (id
     {t.people.length > 0 && <p className="faint">Assigned: {t.people.map(x => x.name).join(", ")}</p>}
     <div className="tk-actions"><button className="btn primary" disabled={busy || !title.trim()} onClick={go}>Save</button>
       <button className="btn" onClick={async () => { await save(t.id, { done: !t.done }); close(); }}>{t.done ? "Reopen" : "Mark done"}</button>
-      <button className="btn danger" onClick={() => { if (confirm("Delete this task?")) del(t); }}>Delete</button></div></aside>;
+      <button className="btn danger" onClick={async () => { if (await uiConfirm({ title: "Delete task", text: "Delete this task?", danger: true, confirmLabel: "Delete" })) del(t); }}>Delete</button></div></aside>;
 }
 
 function Share({ pid, shared, reload }: { pid: number; shared: PD["shared"]; reload: () => void }) {
@@ -83,7 +83,7 @@ export default function Tasks() {
   const del = async (t: Task) => { if (busy) return; setBusy(true); try { await api.del("/api/tasks/task/" + t.id); setSel(null); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   const toggle = (t: Task) => save(t.id, { done: !t.done });
   const add = async (e: React.FormEvent) => { e.preventDefault(); const pr = pid || ov?.projects[0]?.id; if (busy || !title.trim() || !pr) return; setBusy(true); try { await api.post("/api/tasks/task", { project_id: pr, title }); setTitle(""); refresh(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
-  const newProject = async () => { if (busy) return; const n = prompt("Name of the new project"); if (!n?.trim()) return; setBusy(true); try { const r = await api.post<{ id: number }>("/api/tasks/project", { title: n.trim() }); await loadOv(); setSp({ p: String(r.id) }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
+  const newProject = async () => { if (busy) return; const n = await uiPrompt({ title: "New project", label: "Name of the new project", placeholder: "Project name…", confirmLabel: "Create" }); if (!n?.trim()) return; setBusy(true); try { const r = await api.post<{ id: number }>("/api/tasks/project", { title: n.trim() }); await loadOv(); setSp({ p: String(r.id) }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
   if (!ov) return <div className="page">{err ? <p className="bad">{err}</p> : <Skeleton cards={3} />}</div>;
   const today = localDateIso();
   const ovTasks = ov.tasks || [], ovProjects = ov.projects || [], counts = ov.counts || { open: 0, late: 0, today: 0, projects: 0 };

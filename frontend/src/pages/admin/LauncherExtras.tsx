@@ -33,7 +33,7 @@ export function AppRules({ inventory, rules, mode, inheritMode, onRules, onMode,
         <div className="search2" style={{ flex: "1 1 180px" }}><Icon name="search" size={14} /><input placeholder="Find an app…" value={q} onChange={e => setQ(e.target.value)} /></div>
         <label className="faint" style={{ fontSize: 12 }}><input type="checkbox" checked={sys} onChange={e => setSys(e.target.checked)} /> system apps</label>
       </div>
-      <div style={{ maxHeight: 340, overflow: "auto" }}>
+      <div className="fl-table-wrap" style={{ maxHeight: 340, overflow: "auto" }}>
         <table className="t"><tbody>
           {list.map(a => (
             <tr key={a.pkg}>
@@ -80,6 +80,12 @@ export function RequiredApps({ list, onSave, busy }: { list: ReqApp[]; onSave: (
 export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }) {
   const el = useRef<HTMLDivElement>(null);
   const [hours, setHours] = useState(24), [pts, setPts] = useState<Loc[] | null>(null), [err, setErr] = useState("");
+  const [light, setLight] = useState(() => document.documentElement.dataset.appearance !== "dark");
+  useEffect(() => {
+    const sync = () => setLight(document.documentElement.dataset.appearance !== "dark");
+    window.addEventListener("ga-appearance", sync);
+    return () => window.removeEventListener("ga-appearance", sync);
+  }, []);
   useEffect(() => {
     let alive = true;
     api.get<{ points: Loc[] }>(`/api/launcher/devices/${encodeURIComponent(deviceId)}/locations?hours=${hours}`)
@@ -88,7 +94,6 @@ export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }
   }, [deviceId, hours]);
   useEffect(() => {
     if (!el.current || !pts) return;
-    const light = !document.documentElement.classList.contains("dark") && !document.documentElement.dataset.theme?.includes("dark");
     const map = L.map(el.current, { zoomControl: true, attributionControl: false });
     L.tileLayer(light ? "/tiles/streets/{z}/{x}/{y}" : "/tiles/dark/{z}/{x}/{y}", { maxZoom: 18 }).addTo(map);
     const all = pts.length ? pts : last ? [last] : [];
@@ -101,7 +106,7 @@ export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }
       .bindPopup(`Last seen ${new Date(p.t * 1000).toLocaleString()}${p.acc ? ` · ±${Math.round(p.acc)} m` : ""}`);
     if (ll.length > 1) map.fitBounds(L.latLngBounds(ll), { padding: [24, 24], maxZoom: 16 }); else map.setView(ll[0], 15);
     return () => { map.remove(); };
-  }, [pts, last]);
+  }, [pts, last, light]);
   return (
     <div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
@@ -130,7 +135,7 @@ export function ControlsMatrix({ catalog, values, inherited, onChange, busy }: {
       {Object.entries(groups).map(([g, list]) => (
         <div key={g} style={{ marginBottom: 10 }}>
           <h4 style={{ margin: "8px 0 4px" }}>{g}{g.startsWith("System") && <small className="faint" style={{ fontWeight: 400 }}> · enforced by Android only when NEXUS-GRID is Device Owner</small>}</h4>
-          <table className="t"><tbody>
+          <div className="fl-table-wrap"><table className="t"><tbody>
             {list.map(c => {
               const own = values[c.key] || "";
               const base = inherited?.[c.key] || c.default;
@@ -149,7 +154,7 @@ export function ControlsMatrix({ catalog, values, inherited, onChange, busy }: {
                 </tr>
               );
             })}
-          </tbody></table>
+          </tbody></table></div>
         </div>
       ))}
     </div>

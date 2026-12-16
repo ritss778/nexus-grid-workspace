@@ -78,18 +78,18 @@ export function mount() {
     const p = d.pve[0]?.m || {}, dm = d.dmi[0]?.m || {}, cards = [];
     const sockets = /7742/.test(p.cpu_model || "") && (d.pcores[0]?.v || 0) >= 200 ? 2 : 1;
     cards.push(sheet({ c: "#ffb340,#ff6b1a", icon: IC.server, title: "Proxmox host", sub: [dm.system_vendor || dm.board_vendor, dm.product_name].filter(Boolean).join(" ") || "hypervisor", status: "ok",
-      rows: [row("Role", "Runs every VM and container"), row("CPU", `${K.esc(p.cpu_model || "—")}${sockets > 1 ? " × " + sockets : ""}`), row("Threads", d.pcores[0]?.v), row("Memory", gib(d.pmem[0]?.v)),
-        row("Storage pools", gb(d.pst[0]?.v)), row("Root disk", gb(d.proot[0]?.v)), row("BIOS", [dm.bios_vendor, dm.bios_version, dm.bios_date && "(" + dm.bios_date + ")"].filter(Boolean).join(" ")),
+      rows: [row("Role", "Runs every VM and container"), row("CPU", `${K.esc(p.cpu_model || "—")}${sockets > 1 ? " × " + sockets : ""}`), row("Threads", K.esc(d.pcores[0]?.v)), row("Memory", K.esc(gib(d.pmem[0]?.v))),
+        row("Storage pools", K.esc(gb(d.pst[0]?.v))), row("Root disk", K.esc(gb(d.proot[0]?.v))), row("BIOS", K.esc([dm.bios_vendor, dm.bios_version, dm.bios_date && "(" + dm.bios_date + ")"].filter(Boolean).join(" "))),
         row("Serial / SKU", K.esc(dm.product_serial || dm.product_sku || "")), row("Guests", `${d.g.length} (${d.g.filter(g => g.m.type === "qemu").length} VMs, ${d.g.filter(g => g.m.type !== "qemu").length} containers)`),
-        row("Proxmox VE", K.esc((p.version || "").split("/")[1] || "")), row("Kernel", K.esc((p.kernel || "").split(" ")[1] || "")), row("Uptime", up(d.pup[0]?.v))] }));
+        row("Proxmox VE", K.esc((p.version || "").split("/")[1] || "")), row("Kernel", K.esc((p.kernel || "").split(" ")[1] || "")), row("Uptime", K.esc(up(d.pup[0]?.v)))] }));
     const n = d.nas[0]?.m, temp = Object.fromEntries(d.ntemp.map(x => [x.m.disk, x.v]));
     if (n) cards.push(sheet({ c: "#5ef0e0,#0a84ff", icon: IC.nas, title: "TrueNAS · " + (n.hostname || "nas"), sub: n.board, status: "ok",
-      rows: [row("Role", "Backup storage (ERP SQL → NAS → OneDrive)"), row("CPU", K.esc(n.cpu)), row("Cores / threads", `${d.ncor[0]?.v ?? "—"} / ${d.nthr[0]?.v ?? "—"}`), row("Memory", gib(d.nmem[0]?.v)), row("Pool capacity", gb(d.npool[0]?.v)),
-        row("Disks", `${d.ndisk.length} · hottest ${Math.round(Math.max(...Object.values(temp), 0))} °C`), row("TrueNAS", K.esc(n.version)), row("Uptime", up(d.nup[0]?.v))],
-      extra: `<div class="hi-disks">${d.ndisk.map(x => `<span class="${x.m.type === "SSD" ? "ssd" : "hdd"}"><b>${K.esc(x.m.disk)}${temp[x.m.disk] != null ? ` · ${Math.round(temp[x.m.disk])} °C` : ""}</b>${K.esc(x.m.model)}<em>${gb(x.v)} ${K.esc(x.m.type)}</em></span>`).join("")}</div>` }));
+      rows: [row("Role", "Backup storage (ERP SQL → NAS → OneDrive)"), row("CPU", K.esc(n.cpu)), row("Cores / threads", `${K.esc(d.ncor[0]?.v ?? "—")} / ${K.esc(d.nthr[0]?.v ?? "—")}`), row("Memory", K.esc(gib(d.nmem[0]?.v))), row("Pool capacity", K.esc(gb(d.npool[0]?.v))),
+        row("Disks", `${d.ndisk.length} · hottest ${Math.round(Math.max(...Object.values(temp), 0))} °C`), row("TrueNAS", K.esc(n.version)), row("Uptime", K.esc(up(d.nup[0]?.v)))],
+      extra: `<div class="hi-disks">${d.ndisk.map(x => `<span class="${x.m.type === "SSD" ? "ssd" : "hdd"}"><b>${K.esc(x.m.disk)}${temp[x.m.disk] != null ? ` · ${Math.round(temp[x.m.disk])} °C` : ""}</b>${K.esc(x.m.model)}<em>${K.esc(gb(x.v))} ${K.esc(x.m.type)}</em></span>`).join("")}</div>` }));
     const o = d.opn[0]?.m;
     if (o) cards.push(sheet({ c: "#ff8a65,#ff2d55", icon: IC.fw, title: "OPNsense firewall", sub: "gateway, VPN edge & reverse proxy", status: "ok",
-      rows: [row("Role", "Internet gateway, firewall, Cloudflare tunnel"), row("OPNsense", K.esc(o.version)), row("Memory", gib(d.omem[0]?.v)), row("Uptime", up(d.oup[0]?.v))] }));
+      rows: [row("Role", "Internet gateway, firewall, Cloudflare tunnel"), row("OPNsense", K.esc(o.version)), row("Memory", K.esc(gib(d.omem[0]?.v))), row("Uptime", K.esc(up(d.oup[0]?.v)))] }));
     // every probed on-site device, grouped by kind (servers / VMs live in the next tab)
     const P = by(d.dping, "device"), A = by(d.d24, "device"), W = by(d.d7, "device"), LD = by(d.dlast, "device");
     const devs = d.dev.filter(x => x.m.kind !== "server" && !/^(Proxmox|NAS|OPNsense)/.test(x.m.device)).map(x => ({ name: x.m.device, ip: x.m.instance, kind: KIND[x.m.kind] ? x.m.kind : "other", up: x.v === 1,
@@ -295,7 +295,7 @@ export function mount() {
     el.innerHTML = `<div class="ghm-top"><span class="ghm-chip ${d.armed_now ? "armed" : "ok"}">${d.armed_now ? "After hours — alerts on" : "Office hours — feed only"}</span>
         <span class="ghm-chip">${today.length} event${today.length === 1 ? "" : "s"} in 24 h</span><span class="ghm-chip">${watching} camera${watching === 1 ? "" : "s"} watched</span>
         <button type="button" class="ghm-open" data-cam="">Open CCTV</button></div>
-      ${ev.length ? `<div class="ghm-grid">${ev.map(e => `<button type="button" class="ghm-t" data-cam="${e.ch}" title="${esc(e.name)} · ${e.hits} detection(s)"><img src="${esc(e.img)}" alt="" loading="lazy" data-hide-broken>
+      ${ev.length ? `<div class="ghm-grid">${ev.map(e => `<button type="button" class="ghm-t" data-cam="${esc(e.ch)}" title="${esc(e.name)} · ${Number(e.hits) || 0} detection(s)"><img src="${esc(e.img)}" alt="" loading="lazy" data-hide-broken>
         ${e.armed ? "<em>After hours</em>" : ""}<span><b>${esc(e.name)}</b><small>${ago(e.start)}${e.hits > 1 ? ` · ${e.hits}×` : ""}</small></span></button>`).join("")}</div>` : `<div class="ghm-empty">No movement seen yet.</div>`}`;
     el.onclick = e => { const b = e.target.closest("[data-cam]"); if (b) openCam(b.dataset.cam); };
   };
@@ -761,7 +761,7 @@ export function mount() {
         b.querySelector(".gh3-score b").textContent = Math.round(d.score * t); });
       b.querySelector(".gh3-score small").textContent = d.score >= 85 ? "Healthy" : d.score >= 65 ? "Needs a look" : "Attention";
       b.querySelector(".gh3-score").style.color = col;
-      b.querySelector(".gh3-parts").innerHTML = d.parts.map(p => `<span class="${p[1] >= .99 ? "ok" : p[1] >= .5 ? "warn" : "bad"}"><i></i>${p[0]}<b>${Math.round(p[1] * 100)}%</b></span>`).join(""); },
+      b.querySelector(".gh3-parts").innerHTML = d.parts.map(p => `<span class="${p[1] >= .99 ? "ok" : p[1] >= .5 ? "warn" : "bad"}"><i></i>${esc(p[0])}<b>${Math.round(p[1] * 100)}%</b></span>`).join(""); },
     kpis(b) { const d = D.kpis; if (!d) return; const safeUrl = u => (typeof u === "string" && /^(https?:\/\/|\/(?![\/\\]))/i.test(u.trim()) ? u.trim() : "");
       if (!b.querySelector(".gh3-k")) b.innerHTML = `<div class="gh3-kg">${d.map((k, i) => { const lu = safeUrl(k.link); return `<a class="gh3-k" ${lu ? `href="${esc(lu)}" target="_blank" rel="noopener noreferrer"` : ""} style="--k:${KC[i]};--i:${i}"><span>${esc(k.l)}</span><b>—</b><em></em><i></i></a>`; }).join("")}</div>`;
       b.querySelectorAll(".gh3-k").forEach((t, i) => { const k = d[i]; t.querySelector("b").textContent = fv(k.v, k.f);
@@ -774,7 +774,7 @@ export function mount() {
         for (let i = 0; i <= 6; i++) { const tt = g.t0 + (g.t1 - g.t0) * i / 6; c.fillText(new Date(tt * 1000).toLocaleString([], segs.traffic === "7d" ? { weekday: "short" } : { hour: "2-digit", minute: "2-digit" }), g.L + (g.R - g.L) * i / 6, H - 8); }
         d.forEach((s, i) => { const last = s.pts[s.pts.length - 1]?.[1]; c.textAlign = "left"; c.fillStyle = s.col; c.font = "700 11px system-ui"; c.fillText(`● ${s.n} ${last == null ? "—" : last.toFixed(1) + " Mb/s"}`, g.L + i * 150, 14); });
         if (t === 1) tipper(cv, (x) => { if (x < g.L || x > g.R + 20) return null; const tt = g.t0 + (x - g.L) / (g.R - g.L) * (g.t1 - g.t0);
-          return `<b>${new Date(tt * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</b>` + d.map(s => { let best = s.pts[0]; for (const p of s.pts) if (Math.abs(p[0] - tt) < Math.abs(best[0] - tt)) best = p; return `<span style="color:${s.col}">${s.n} ${best ? best[1].toFixed(1) : "—"} Mb/s</span>`; }).join(""); }); }); },
+          return `<b>${new Date(tt * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</b>` + d.map(s => { let best = s.pts[0]; for (const p of s.pts) if (Math.abs(p[0] - tt) < Math.abs(best[0] - tt)) best = p; return `<span style="color:${esc(s.col)}">${esc(s.n)} ${best ? best[1].toFixed(1) : "—"} Mb/s</span>`; }).join(""); }); }); },
     guests(b, big) { const d = D.guests; if (!d) return; const cv = canvas(b, big ? 440 : 230);
       $$(`[data-seg^="guests:"]`).forEach(x => x.classList.toggle("on", x.dataset.seg === "guests:" + segs.guests));
       anim(t => { const { c, W, H } = stage(cv), n = Math.max(1, d.length), base = H - 34, top = 26, depth = 14, gap = (W - 30) / n, w = gap * .5, hi = Math.max(10, ...d.map(x => x.v)) * 1.05;
@@ -787,16 +787,16 @@ export function mount() {
     devices(b, big) { const d = D.devices; if (!d) return;
       if (!b.querySelector(".gh3-dn")) b.innerHTML = `<div class="gh3-dn"><canvas style="height:${big ? 380 : 170}px"></canvas><div class="gh3-leg"></div></div>`;
       const cv = b.querySelector("canvas"), tot = d.reduce((a, x) => a + x.v, 0);
-      b.querySelector(".gh3-leg").innerHTML = d.map(x => `<span><i style="background:${x.col}"></i>${x.l}<b>${Math.round(x.v)}</b></span>`).join("") + `<span class="tot">Total online<b>${Math.round(tot)}</b></span>`;
+      b.querySelector(".gh3-leg").innerHTML = d.map(x => `<span><i style="background:${esc(x.col)}"></i>${esc(x.l)}<b>${Math.round(x.v)}</b></span>`).join("") + `<span class="tot">Total online<b>${Math.round(tot)}</b></span>`;
       anim(t => { const { c, W, H } = stage(cv), rx = Math.min(W * .46, H * .82); const test = donut3D(c, W / 2, H / 2 - 8, rx, 18, .5, d.map(x => ({ v: x.v, col: x.col, l: x.l })), t);
-        tipper(cv, (x, y) => { const s = test(x, y); return s ? `<b>${s.l}</b><span>${Math.round(s.v)} online · ${Math.round(100 * s.v / (tot || 1))}%</span>` : null; }); }); },
+        tipper(cv, (x, y) => { const s = test(x, y); return s ? `<b>${esc(s.l)}</b><span>${Math.round(s.v)} online · ${Math.round(100 * s.v / (tot || 1))}%</span>` : null; }); }); },
     pipeline(b) { const d = D.pipeline; if (!d) return; const age = h => h == null ? "—" : h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? h.toFixed(1) + " h ago" : Math.round(h / 24) + " d ago";
       const st = h => h == null ? "" : h <= 3 ? "ok" : h <= 8 ? "warn" : "bad";
-      b.innerHTML = d.map(s => `<div class="gh3-pl" data-site="${s.site}"><span class="gh3-site">${s.site[0].toUpperCase() + s.site.slice(1)}</span>
+      b.innerHTML = d.map(s => { const siteName = esc(s.site); const siteCap = esc(s.site ? s.site[0].toUpperCase() + s.site.slice(1) : ""); return `<div class="gh3-pl" data-site="${siteName}"><span class="gh3-site">${siteCap}</span>
         <div class="gh3-node ${st(s.sql)}"><i>${NI.db}</i><b>SQL Server</b><small>diff every 15 min</small></div><u class="gh3-flow ${st(s.sql)}"><em></em></u>
         <div class="gh3-node ${st(s.sql)}"><i>${NI.nas}</i><b>TrueNAS</b><small>${s.nas ?? "—"} files · newest ${age(s.sql)}</small></div><u class="gh3-flow ${s.run > 0 ? "run" : st(s.cloud)}"><em></em></u>
         <div class="gh3-node ${s.run > 0 ? (s.cloud != null && s.cloud > 8 ? "bad" : "ok") : (s.uns ? "warn" : st(s.cloud))}"><i>${NI.cloud}</i><b>OneDrive</b><small>${s.run > 0 ? `uploading ${Math.round(s.prog || 0)}%` : s.uns ? `${s.uns} file(s) waiting` : "in sync"} · ${s.rb == null ? "—" : F.gb(s.rb)} · synced ${age(s.cloud)}${s.nx != null ? ` · next in ${F.h(s.nx)}` : ""}</small></div>
-        <button class="gh3-win" data-card="${s.site[0].toUpperCase() + s.site.slice(1)} Cloud Backup" title="Open the ${s.site} cloud card in a window">${WINI}</button></div>`).join(""); },
+        <button class="gh3-win" data-card="${siteCap} Cloud Backup" title="Open the ${siteName} cloud card in a window">${WINI}</button></div>`; }).join(""); },
     storage(b, big) { const d = (D.storage || []).map(p => Object.assign({}, p, { off: !Number.isFinite(+p.v), v: Number.isFinite(+p.v) ? Math.max(0, Math.min(100, +p.v)) : 0 })); if (!d.length) return; const cv = canvas(b, big ? 420 : 230);
       anim(t => { const { c, W, H } = stage(cv), n = d.length, gap = W / n, rx = Math.min(gap * .3, 38), base = H - 50, h = H - 104; const hits = [];
         d.forEach((p, i) => { const cx = gap * i + gap / 2, col = p.v > 85 ? "#ff453a" : p.v > 70 ? "#ff9f0a" : p.col; cylinder(c, cx, base, rx, h, Math.max(.02, p.v / 100 * t), col);
@@ -804,7 +804,7 @@ export function mount() {
           c.fillStyle = "rgba(235,235,245,.7)"; c.font = "600 11px system-ui"; c.fillText(p.l, cx, base + rx * .32 + 16);
           c.fillStyle = "rgba(235,235,245,.42)"; c.font = "10px system-ui"; c.fillText(p.size ? F.gb(p.size) : "", cx, base + rx * .32 + 29);
           hits.push([cx - rx, base - h - 20, rx * 2, h + 40, p]); });
-        tipper(cv, (x, y) => { const h = hits.find(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]); return h ? `<b>${h[4].l}</b><span>${h[4].v.toFixed(1)}% used${h[4].size ? " of " + F.gb(h[4].size) : ""}</span><span>${h[4].size ? F.gb(h[4].size * (1 - h[4].v / 100)) + " free" : ""}</span>` : null; }); }); },
+        tipper(cv, (x, y) => { const h = hits.find(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]); return h ? `<b>${esc(h[4].l)}</b><span>${h[4].v.toFixed(1)}% used${h[4].size ? " of " + F.gb(h[4].size) : ""}</span><span>${h[4].size ? F.gb(h[4].size * (1 - h[4].v / 100)) + " free" : ""}</span>` : null; }); }); },
     signins(b, big) { const d = D.signins; if (!d) return; const cv = canvas(b, big ? 420 : 210);
       anim(t => { const { c, W, H } = stage(cv), base = H - 26, top = 20, depth = 8, gap = (W - 24) / 24, w = gap * .58, hi = Math.max(4, ...d.map(x => x.ok + x.bad)) * 1.08; floor(c, 6, W - 14, base, depth); const hits = [];
         d.forEach((x, i) => { const xx = 8 + i * gap, ho = (x.ok / hi) * (base - top) * t, hb = (x.bad / hi) * (base - top) * t;

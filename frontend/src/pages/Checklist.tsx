@@ -1,7 +1,7 @@
 // IT checklist — recurring routine checks (daily / weekly / monthly) with one-click done, who and when (backend/app/checklist.py).
 import { useState } from "react";
 import { api } from "../api";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { usePoll } from "../store";
 import "./infra.css";
 
@@ -16,7 +16,7 @@ export default function Checklist() {
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const tick = async (t: T) => { setErr(""); try { await api.post(`/api/checklist/${t.id}/done`, { done: !t.done }); refresh(); } catch (e) { setErr((e as Error).message); } };
   const add = async () => { setErr(""); try { await api.post("/api/checklist", { title, every, note }); setTitle(""); setNote(""); refresh(); } catch (e) { setErr((e as Error).message); } };
-  const del = async (t: T) => { if (confirm(`Remove “${t.title}”?`)) { setErr(""); try { await api.del(`/api/checklist/${t.id}`); refresh(); } catch (e) { setErr((e as Error).message); } } };
+  const del = async (t: T) => { if (await uiConfirm({ title: "Remove check", text: `Remove “${t.title}”?`, danger: true, confirmLabel: "Remove" })) { setErr(""); try { await api.del(`/api/checklist/${t.id}`); refresh(); } catch (e) { setErr((e as Error).message); } } };
   const tasks = d.tasks || [];
   const left = tasks.filter(t => !t.done).length;
   return (

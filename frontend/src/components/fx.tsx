@@ -1,27 +1,12 @@
 import { fpsFor, getHz } from "../lib/display";
-// Motion & depth: count-up numbers, the 3D "orbit" of connected services, and a pointer-driven 3D tilt + light sheen on
+// Motion & depth: the 3D "orbit" of connected services, and a pointer-driven 3D tilt + light sheen on
 // cards (mouse/trackpad only; off for touch screens and for people who ask for reduced motion).
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./bits";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** A number that counts up to its value (eased), and re-animates when the value changes. */
-export function CountUp({ v, d = 0, ms = 900 }: { v: number; d?: number; ms?: number }) {
-  const [x, setX] = useState(reduced() ? v : 0);
-  const from = useRef(0);
-  useEffect(() => {
-    if (reduced()) { setX(v); return; }
-    const a = from.current, t0 = performance.now();
-    let raf = 0;
-    const step = (t: number) => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); setX(a + (v - a) * e); if (k < 1) raf = requestAnimationFrame(step); else from.current = v; };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [v, ms]);
-  return <span className="countup">{x.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })}</span>;
-}
-
-export interface OrbitNode { key: string; label: string; icon: string; color: string; value: number }
+interface OrbitNode { key: string; label: string; icon: string; color: string; value: number }
 
 /** The person (or anything) in the middle, the services it is connected to circling it in 3D; click a node to jump. */
 export function Orbit({ center, hue, nodes, onPick }: { center: string; hue: number; nodes: OrbitNode[]; onPick?: (k: string) => void }) {

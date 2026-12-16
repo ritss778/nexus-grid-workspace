@@ -6,6 +6,7 @@ short-lived signed links that carry the person's identity, so it can only ever t
 import base64, hashlib, hmac, json, os, posixpath, re, time, urllib.parse
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
@@ -191,11 +192,11 @@ async def callback(link: str, req: Request):
         if not src.path:
             return {"error": 1}
         url = f"{ds.scheme}://{ds.netloc}{re.sub(r'^/office', '', src.path)}" + ("?" + src.query if src.query else "")   # always fetch from the document server itself
-        got = _http.get(url, headers={"Authorization": "Bearer " + jwt_sign({"payload": {"url": url}})})
+        got = await run_in_threadpool(_http.get, url, headers={"Authorization": "Bearer " + jwt_sign({"payload": {"url": url}})})
         if got.status_code != 200 or len(got.content) < 100:
             return {"error": 1}
         folder, name = posixpath.split(path.strip("/"))
-        up = _http.post(FILES + "/upload", params={"place": place, "path": folder, "name": name, "replace": "1"}, content=got.content, headers={**_files_hdr(user, role), "Content-Type": "application/octet-stream"})
+        up = await run_in_threadpool(_http.post, FILES + "/upload", params={"place": place, "path": folder, "name": name, "replace": "1"}, content=got.content, headers={**_files_hdr(user, role), "Content-Type": "application/octet-stream"})
         if up.status_code != 200:
             return {"error": 1}
     return {"error": 0}

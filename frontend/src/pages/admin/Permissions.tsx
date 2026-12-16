@@ -19,12 +19,13 @@ export default function Permissions() {
   useWide();
   const { me, can, toast } = useApp();
   const canEdit = can("feature:permissions", "full") || me.user.manager;
-  const [cat, setCat] = useState<Catalog | null>(null), [rules, setRules] = useState<Rule[]>([]);
+  const [cat, setCat] = useState<Catalog | null>(null), [catErr, setCatErr] = useState(""), [rules, setRules] = useState<Rule[]>([]);
   const [subj, setSubj] = useState<Subject | null>(() => { try { return JSON.parse(sessionStorage.getItem("nexus-perm-subj") || "null"); } catch { return null; } });
   const [eff, setEff] = useState<Record<string, { level: string; why: string }> | null>(null);
   const [sec, setSec] = useState("All"), [aq, setAq] = useState(""), [rq, setRq] = useState(""), [busy, setBusy] = useState("");
   const load = () => api.get<Rule[]>("/api/admin/rules").then(r => setRules(Array.isArray(r) ? r : [])).catch(e => toast((e as Error).message));
-  useEffect(() => { api.get<Catalog>("/api/admin/catalog").then(setCat).catch(e => toast((e as Error).message)); load(); }, []); // eslint-disable-line
+  const loadCat = () => { setCatErr(""); api.get<Catalog>("/api/admin/catalog").then(setCat).catch(e => { const msg = (e as Error).message || "Failed to load catalog"; setCatErr(msg); toast(msg); }); };
+  useEffect(() => { loadCat(); load(); }, []); // eslint-disable-line
   useEffect(() => {
     try { sessionStorage.setItem("nexus-perm-subj", JSON.stringify(subj)); } catch { /* private */ }
     setEff(null);
@@ -36,21 +37,36 @@ export default function Permissions() {
     return () => { alive = false; };
   }, [subj, rules]);
   const sections = useMemo(() => (cat?.areas ? ["All", ...new Set(Object.values(cat.areas).map(a => a.section))] : []), [cat]);
+  if (catErr && !cat) return <div className="page"><PageHeader title="Permissions" icon="lock" /><div className="glass empty err" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}><span>{catErr}</span><button className="btn sm" onClick={() => { loadCat(); load(); }}>Retry</button></div></div>;
   if (!cat) return <div className="page"><PageHeader title="Permissions" icon="lock" /><Skeleton cards={6} /></div>;
   const areaMap = cat.areas || {};
   const mine = (k: string) => rules.find(r => subj && r.subject_kind === subj.kind && r.subject === subj.key.toLowerCase() && r.area === k);
+  const saveRule = async (area: string, level: string | null) => {
+    if (!subj) return;
+    const r = mine(area);
+    if (level === null) { if (r) await api.del(`/api/admin/rules/${r.id}`); }
+    else await api.post("/api/admin/rules", { subject_kind: subj.kind, subject: subj.key, area, level, note: "" });
+  };
   const set = async (area: string, level: string | null) => {
     if (!subj) return;
     setBusy(area);
     try {
-      const r = mine(area);
-      if (level === null) { if (r) await api.del(`/api/admin/rules/${r.id}`); }
-      else await api.post("/api/admin/rules", { subject_kind: subj.kind, subject: subj.key, area, level, note: "" });
+      await saveRule(area, level);
       await load();
       toast(`${subj.label} · ${areaMap[area]?.label || area}: ${level === null ? "back to default" : LV_LABEL[level] || level}`);
     } catch (e) { toast((e as Error).message); } finally { setBusy(""); }
   };
-  const setSection = async (s: string, level: string | null) => { for (const [k, a] of Object.entries(areaMap)) if (a.section === s && !a.locked && (level === null || a.levels.includes(level))) await set(k, level); };
+  const setSection = async (s: string, level: string | null) => {
+    if (!subj) return;
+    const targets = Object.entries(areaMap).filter(([, a]) => a.section === s && !a.locked && (level === null || a.levels.includes(level)));
+    if (!targets.length) return;
+    setBusy(s);
+    try {
+      await Promise.all(targets.map(([k]) => saveRule(k, level)));
+      await load();
+      toast(`${subj.label} · ${s}: ${level === null ? "back to default" : LV_LABEL[level] || level}`);
+    } catch (e) { toast((e as Error).message); } finally { setBusy(""); }
+  };
   const areas = Object.entries(areaMap).filter(([k, a]) => (sec === "All" || a.section === sec) && (!aq || `${a.label} ${k} ${a.section}`.toLowerCase().includes(aq.toLowerCase())));
   const bySec = areas.reduce<Record<string, [string, Area][]>>((m, x) => ((m[x[1].section] ||= []).push(x), m), {});
   const subjLabel = (r: Rule) => (r.subject_kind === "department" ? (cat.departments || []).find(d => d.key === r.subject)?.name : r.subject_kind === "division" ? (cat.divisions || []).find(d => d.key === r.subject)?.name : r.subject_kind === "role" ? cat.roles?.[r.subject] : null) || r.subject;

@@ -2,7 +2,7 @@ import { inLauncher } from "../lib/launcher";
 // Canonical Navigation, Category Reorganization, Breadcrumbs & Unified Search Catalog
 // Single source of truth for Sidebar (StudioShell), App Launcher, App Centre, Command Palette (Ctrl+K), and Department Custom Tabs.
 import { inApp, toPage, winProps } from "../api";
-import { CONSOLE_GROUPS, SPECS } from "../consoles/specs";
+import { CONSOLE_GROUPS, CONSOLE_META } from "../consoles/meta";
 import type { Me, Tab } from "../types";
 
 export interface NavEntry {
@@ -29,7 +29,7 @@ export interface NavSection {
   items: NavEntry[];
 }
 
-export interface SearchEntry {
+interface SearchEntry {
   label: string;
   hint: string;
   icon: string;
@@ -136,7 +136,7 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     system: "Sessions & audit",
   };
   if (a === "consoles") {
-    const s = SPECS[b || ""];
+    const s = CONSOLE_META[b || ""];
     const vKey = new URLSearchParams(search).get("v");
     const vLabel = vKey ? s?.views.find(v => v.key === vKey)?.label : undefined;
     const base = sections?.some(sec => sec.id === "it") ? ["IT", "Consoles"] : ["Consoles"];
@@ -184,7 +184,7 @@ export function buildNavigation(opts: {
   const { me, can, unread, hasLine } = opts;
   const tabs = me.layout.tabs;
   const hasTab = (k: string) => tabs.some(t => t.key === k);
-  const consolesCount = Object.keys(me.consoles).filter(k => SPECS[k]).length;
+  const consolesCount = Object.keys(me.consoles).filter(k => CONSOLE_META[k]).length;
   const staff = can("feature:estate") || consolesCount > 0;
   const isHr = Boolean((me.user as unknown as { hr?: boolean }).hr);
   const isWfAdmin = Boolean(me.user.superadmin || can("feature:workflows_admin", "full"));
@@ -296,7 +296,7 @@ export function buildNavigation(opts: {
 
   if (staff) {
     const estateTabs = tabs.filter(t => !SKIP_ESTATE_TABS.has(t.key) && t.groups.length > 0);
-    const conGroups = CONSOLE_GROUPS.filter(([g]) => Object.keys(me.consoles).some(k => SPECS[k]?.group === g));
+    const conGroups = CONSOLE_GROUPS.filter(([g]) => Object.keys(me.consoles).some(k => CONSOLE_META[k]?.group === g));
     rawSections.push({ id: "it", title: "IT", items: [
       ...fam("f-overview", "Overview", "gauge", "Estate SLA, printable report and service ecosystem", [
         { to: "/executive", label: "Executive", icon: "gauge", tip: "SLA, site health and risk" },
@@ -336,7 +336,7 @@ export function buildNavigation(opts: {
       })), ["/t/"]),
       ...(consolesCount > 0 ? fam("f-consoles", "Consoles", "layout-grid", `${consolesCount} admin consoles, grouped by what they manage`, [
         { to: "/control", label: "All", icon: "layout-grid", tip: "Every console you can open", badge: consolesCount },
-        ...conGroups.map(([g, label]) => ({ to: `/control?cat=${g}`, label, icon: "layout-grid", tip: `${label} consoles`, badge: Object.keys(me.consoles).filter(k => SPECS[k]?.group === g).length })),
+        ...conGroups.map(([g, label]) => ({ to: `/control?cat=${g}`, label, icon: "layout-grid", tip: `${label} consoles`, badge: Object.keys(me.consoles).filter(k => CONSOLE_META[k]?.group === g).length })),
       ], ["/consoles/"]).map(e => ({ ...e, badge: consolesCount })) : []),
     ] });
 
@@ -440,7 +440,7 @@ export function buildNavigation(opts: {
     }
   }
   for (const [k, c] of Object.entries(me.consoles)) {
-    const sp = SPECS[k];
+    const sp = CONSOLE_META[k];
     if (!sp) continue;
     pushSearch({ label: sp.title, hint: `Console · ${sp.sub}`, icon: sp.icon, to: `/consoles/${k}`, color: sp.color, cat: "IT", kind: "Console" });
     for (const v of sp.views) {
@@ -514,7 +514,7 @@ export function familyFor(sections: NavSection[], path: string, search: string):
     if (!f.kids?.length) continue;
     const owns = f.kids.some(k => k.to.split("?")[0] === path) || (f.match || []).some(m => path.startsWith(m));
     if (owns) {
-      const con = path.match(/^\/consoles\/([a-z0-9_]+)/)?.[1], grp = con ? SPECS[con]?.group : undefined;   // a console page lights its group's tab
+      const con = path.match(/^\/consoles\/([a-z0-9_]+)/)?.[1], grp = con ? CONSOLE_META[con]?.group : undefined;   // a console page lights its group's tab
       const viaGroup = grp ? f.kids.find(k => k.to === `/control?cat=${grp}`)?.to : undefined;
       return { fam: f, cur: viaGroup || f.kids.find(k => k.to.split("?")[0] === path)?.to || "" };
     }

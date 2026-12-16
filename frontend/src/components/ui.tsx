@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, publicUrl } from "../api";
 import { isCompany, openApp } from "./appwin";
 import { safeHref } from "../lib/safe";
@@ -29,12 +29,97 @@ export function PageHeader({ title, sub, icon, color, actions, back = true }: { 
   );
 }
 
-// ---------------------------------------------------------------- overlays
+// ---------------------------------------------------------------- overlays + shared LIFO dialog stack
+type StackItem = { id: symbol; fn: () => void };
+const escStack: StackItem[] = [];
+function onStackKeyDown(e: KeyboardEvent) {
+  if (e.key !== "Escape" || escStack.length === 0) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  escStack[escStack.length - 1].fn();
+}
+
+function pushEsc(fnRef: { current: () => void }) {
+  const id = Symbol();
+  if (escStack.length === 0) window.addEventListener("keydown", onStackKeyDown);
+  escStack.push({ id, fn: () => fnRef.current() });
+  return () => {
+    const idx = escStack.findIndex(x => x.id === id);
+    if (idx !== -1) escStack.splice(idx, 1);
+    if (escStack.length === 0) window.removeEventListener("keydown", onStackKeyDown);
+  };
+}
+
+const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+function focusables(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => {
+    const cs = getComputedStyle(el);
+    return cs.display !== "none" && cs.visibility !== "hidden" && !el.closest("[hidden],[inert]");
+  });
+}
+
+export function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () => void, active = true) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const id = Symbol();
+    if (escStack.length === 0) window.addEventListener("keydown", onStackKeyDown);
+    escStack.push({ id, fn: () => closeRef.current() });
+
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const el = ref.current;
+    const raf = requestAnimationFrame(() => {
+      const box = ref.current;
+      if (!box) return;
+      if (!box.contains(document.activeElement)) {
+        const list = focusables(box);
+        (list[0] || box).focus({ preventScroll: true });
+      }
+    });
+
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || escStack[escStack.length - 1]?.id !== id) return;
+      const box = ref.current;
+      if (!box) return;
+      const list = focusables(box);
+      if (list.length === 0) {
+        e.preventDefault();
+        box.focus({ preventScroll: true });
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const cur = document.activeElement;
+      if (e.shiftKey) {
+        if (cur === first || cur === box || !box.contains(cur)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (cur === last || !box.contains(cur)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onTab);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onTab);
+      const idx = escStack.findIndex(x => x.id === id);
+      if (idx !== -1) escStack.splice(idx, 1);
+      if (escStack.length === 0) window.removeEventListener("keydown", onStackKeyDown);
+      if (prev && prev.isConnected && !el?.contains(prev)) prev.focus({ preventScroll: true });
+    };
+  }, [active, ref]);
+}
+
 export function Drawer({ title, sub, onClose, onBack, children, footer, wide }: { title: ReactNode; sub?: ReactNode; onClose: () => void; onBack?: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
-  useEsc(onClose);
+  const ref = useRef<HTMLElement>(null);
+  useDialogFocus(ref, onClose);
   return createPortal(
     <div className="scrim" onClick={onClose}>
-      <aside className={"drawer glass" + (wide ? " wide" : "")} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
+      <aside ref={ref} tabIndex={-1} className={"drawer glass" + (wide ? " wide" : "")} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
         <header className="drawer-h">
           {onBack && <button className="ib" onClick={onBack} title="Back" aria-label="Back"><Icon name="arrow-left" /></button>}
           <div style={{ minWidth: 0, flex: 1 }}><h2>{title}</h2>{sub && <small>{sub}</small>}</div>
@@ -47,10 +132,11 @@ export function Drawer({ title, sub, onClose, onBack, children, footer, wide }: 
 }
 
 export function Modal({ title, onClose, children, footer, width = 560 }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
-  useEsc(onClose);
+  const ref = useRef<HTMLDivElement>(null);
+  useDialogFocus(ref, onClose);
   return createPortal(
     <div className="scrim center" onClick={onClose}>
-      <div className="modal glass" style={{ width: `min(${width}px, calc(var(--vw1, 100vw) * 0.94))` }} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
+      <div ref={ref} tabIndex={-1} className="modal glass" style={{ width: `min(${width}px, calc(var(--vw1, 100vw) * 0.94))` }} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
         <header className="drawer-h"><h2 style={{ flex: 1 }}>{title}</h2><button className="ib" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="x" /></button></header>
         <div className="modal-b">{children}</div>
         {footer && <footer className="drawer-f">{footer}</footer>}
@@ -61,11 +147,7 @@ export function Modal({ title, onClose, children, footer, width = 560 }: { title
 export function useEsc(fn: () => void) {
   const ref = useRef(fn);
   ref.current = fn;
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); ref.current(); } };
-    addEventListener("keydown", k);
-    return () => removeEventListener("keydown", k);
-  }, []);
+  useEffect(() => pushEsc(ref), []);
 }
 
 // ---------------------------------------------------------------- in-app windows (instead of new browser tabs)
@@ -102,20 +184,17 @@ export function WindowHost({ children }: { children: ReactNode }) {
     document.addEventListener("click", h);
     return () => document.removeEventListener("click", h);
   }, [open]);
-  useEffect(() => {
-    if (!win) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setWin(null); } };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [win]);
+  const winRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(winRef, () => setWin(null), !!win);
   return (
     <WinCtx.Provider value={{ open }}>
       {children}
+      <DialogHost />
       {win && (
         <div className="scrim center" onClick={() => setWin(null)}>
-          <div className={"window glass" + (max ? " max" : "")} onClick={e => e.stopPropagation()}>
+          <div ref={winRef} tabIndex={-1} className={"window glass" + (max ? " max" : "")} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={win.title}>
             <header className="window-h">
-              <button className="ib" title="Back" onClick={() => setWin(null)}><Icon name="arrow-left" /></button>
+              <button className="ib" title="Back" aria-label="Back" onClick={() => setWin(null)}><Icon name="arrow-left" /></button>
               <b className="window-t">{win.title}</b><span className="faint window-u">{win.url.replace(/^https?:\/\//, "")}</span>
               <span className="spacer" />
               <button className="ib" title="Reload" onClick={() => setKey(k => k + 1)}><Icon name="refresh" /></button>
@@ -200,13 +279,13 @@ export function Badge({ children, tone, title }: { children: ReactNode; tone?: s
   return <span className={`badge2 ${tone || ""}`} title={title}>{children}</span>;
 }
 
-export function Confirm({ title, text, name, danger, onYes, onClose }: { title: string; text: ReactNode; name?: string; danger?: boolean; onYes: (typed: string) => Promise<void> | void; onClose: () => void }) {
+export function Confirm({ title, text, name, danger, confirmLabel, onYes, onClose }: { title: string; text: ReactNode; name?: string; danger?: boolean; confirmLabel?: string; onYes: (typed: string) => Promise<void> | void; onClose: () => void }) {
   const [v, setV] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const ok = !name || v.trim() === name;
   return (
     <Modal title={title} onClose={onClose} footer={<>
-      <button className="btn" onClick={onClose}>Cancel</button>
-      <button className={"btn " + (danger ? "danger" : "primary")} disabled={!ok || busy} onClick={async () => { setBusy(true); setErr(""); try { await onYes(v.trim()); onClose(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>{busy ? "Working…" : title}</button>
+      <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      <button type="button" className={"btn " + (danger ? "danger" : "primary")} disabled={!ok || busy} onClick={async () => { setBusy(true); setErr(""); try { await onYes(v.trim()); onClose(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>{busy ? "Working…" : (confirmLabel || title)}</button>
     </>}>
       <div style={{ display: "grid", gap: 10 }}>
         <div>{text}</div>
@@ -214,6 +293,170 @@ export function Confirm({ title, text, name, danger, onYes, onClose }: { title: 
         {err && <div className="err">{err}</div>}
       </div>
     </Modal>
+  );
+}
+
+export function Prompt({
+  title,
+  label,
+  placeholder,
+  defaultValue = "",
+  confirmLabel = "Save",
+  onYes,
+  onClose,
+}: {
+  title: string;
+  label?: ReactNode;
+  placeholder?: string;
+  defaultValue?: string;
+  confirmLabel?: string;
+  onYes: (value: string) => Promise<void> | void;
+  onClose: () => void;
+}) {
+  const [v, setV] = useState(defaultValue);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const submit = async () => {
+    const trimmed = v.trim();
+    if (!trimmed || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await onYes(trimmed);
+      onClose();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      width={460}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn primary" disabled={!v.trim() || busy} onClick={submit}>
+            {busy ? "Working…" : confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <form
+        style={{ display: "grid", gap: 10 }}
+        onSubmit={e => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        {label && <label className="muted" style={{ fontSize: 13 }}>{label}</label>}
+        <input
+          className="input"
+          autoFocus
+          value={v}
+          placeholder={placeholder}
+          aria-label={typeof label === "string" ? label : title}
+          onChange={e => setV(e.target.value)}
+        />
+        {err && <div className="err">{err}</div>}
+      </form>
+    </Modal>
+  );
+}
+
+type DialogReq =
+  | { kind: "confirm"; title: string; text: ReactNode; danger?: boolean; confirmLabel?: string; resolve: (v: boolean) => void }
+  | { kind: "prompt"; title: string; label?: ReactNode; placeholder?: string; defaultValue?: string; confirmLabel?: string; resolve: (v: string | null) => void };
+
+let pushDialogReq: ((r: DialogReq) => void) | null = null;
+
+/** Promise-based themed replacement for `window.confirm`. */
+export function uiConfirm(opts: { title: string; text: ReactNode; danger?: boolean; confirmLabel?: string } | string): Promise<boolean> {
+  const o = typeof opts === "string" ? { title: "Confirm", text: opts } : opts;
+  if (!pushDialogReq) return Promise.resolve(window.confirm(typeof o.text === "string" ? o.text : o.title));
+  return new Promise<boolean>(rawResolve => {
+    let settled = false;
+    const resolve = (v: boolean) => { if (!settled) { settled = true; rawResolve(v); } };
+    pushDialogReq!({ kind: "confirm", ...o, resolve });
+  });
+}
+
+/** Promise-based themed replacement for `window.prompt`. */
+export function uiPrompt(opts: { title: string; label?: ReactNode; placeholder?: string; defaultValue?: string; confirmLabel?: string } | string): Promise<string | null> {
+  const o = typeof opts === "string" ? { title: opts } : opts;
+  if (!pushDialogReq) return Promise.resolve(window.prompt(o.title, o.defaultValue));
+  return new Promise<string | null>(rawResolve => {
+    let settled = false;
+    const resolve = (v: string | null) => { if (!settled) { settled = true; rawResolve(v); } };
+    pushDialogReq!({ kind: "prompt", ...o, resolve });
+  });
+}
+
+export function DialogHost() {
+  const [q, setQ] = useState<DialogReq[]>([]);
+  useEffect(() => {
+    pushDialogReq = r => setQ(prev => [...prev, r]);
+    return () => { pushDialogReq = null; };
+  }, []);
+  const top = q[0];
+  if (!top) return null;
+  const pop = () => setQ(prev => prev.slice(1));
+  if (top.kind === "confirm") {
+    return (
+      <Confirm
+        title={top.title}
+        text={top.text}
+        danger={top.danger}
+        confirmLabel={top.confirmLabel || "Confirm"}
+        onYes={() => { top.resolve(true); }}
+        onClose={() => { top.resolve(false); pop(); }}
+      />
+    );
+  }
+  return (
+    <Prompt
+      title={top.title}
+      label={top.label}
+      placeholder={top.placeholder}
+      defaultValue={top.defaultValue}
+      confirmLabel={top.confirmLabel}
+      onYes={v => { top.resolve(v); }}
+      onClose={() => { top.resolve(null); pop(); }}
+    />
+  );
+}
+
+export interface KpiItem {
+  key?: string;
+  label: ReactNode;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: "ok" | "warn" | "crit" | "";
+  to?: string;
+  big?: boolean;
+}
+
+export function KpiStrip({ items, label }: { items: KpiItem[]; label?: string }) {
+  return (
+    <div className="fl-kpis" aria-label={label}>
+      {items.map((it, idx) => {
+        const cls = `fl-kpi${it.tone ? ` ${it.tone}` : ""}`;
+        const body = (
+          <>
+            <small>{it.label}</small>
+            <b style={it.big ? { fontSize: "2.2rem" } : undefined}>{it.value}</b>
+            {it.sub != null && <span>{it.sub}</span>}
+          </>
+        );
+        return it.to ? (
+          <Link key={it.key ?? idx} to={it.to} className={cls} style={{ textDecoration: "none" }}>{body}</Link>
+        ) : (
+          <div key={it.key ?? idx} className={cls}>{body}</div>
+        );
+      })}
+    </div>
   );
 }
 

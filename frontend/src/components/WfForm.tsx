@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useApp } from "../store";
-import { isSafeImageMime, localDateIso } from "../lib/safe";
+import { isSafeImageMime, localDateIso, readFileUpload } from "../lib/safe";
 import { Icon, initials } from "./bits";
 import { StockScanButton, lookupStockByCode } from "./StockScanner";
 import { Modal } from "./ui";
 
-export const WF_MAX_FILE_BYTES = 12 * 1024 * 1024;
+const WF_MAX_FILE_BYTES = 12 * 1024 * 1024;
 const DEFAULT_CURRENCIES = ["AED", "USD", "EUR", "GNF", "XOF", "GBP", "INR"];
 
-export interface StockLineValue {
+interface StockLineValue {
   item_id: number;
   qty: number;
   label: string;
@@ -37,7 +37,7 @@ export interface WfFileUpload {
   field?: string;      // the file field it was attached to (the server uses it for rules such as "no receipt")
 }
 
-export interface WfCatalogStep {
+interface WfCatalogStep {
   name: string;
   who: string;
   conditional: boolean;
@@ -77,7 +77,7 @@ export interface WfRequestBrief {
   can_act?: boolean;
 }
 
-export interface WfStepState {
+interface WfStepState {
   index: number;
   key?: string;
   name?: string;
@@ -96,7 +96,7 @@ export interface WfAction {
   hook?: string;
 }
 
-export interface WfEvent {
+interface WfEvent {
   at: string | null;
   actor: string;
   actor_name: string;
@@ -107,7 +107,7 @@ export interface WfEvent {
   data: Record<string, unknown>;
 }
 
-export interface WfFileItem {
+interface WfFileItem {
   id: number;
   name: string;
   mime: string;
@@ -383,24 +383,6 @@ export function WfPersonPicker({
   );
 }
 
-function readAsFileUpload(file: File): Promise<WfFileUpload> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = String(reader.result || "");
-      const b64 = raw.includes(",") ? raw.split(",")[1] || "" : raw;
-      resolve({
-        name: file.name || "file",
-        mime: file.type || "application/octet-stream",
-        data: b64,
-        size: file.size,
-      });
-    };
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function WfFileInput({
   files,
   onChange,
@@ -421,12 +403,11 @@ export function WfFileInput({
           toast("At most 10 files per submission.");
           break;
         }
-        if (f.size > WF_MAX_FILE_BYTES) {
-          toast(`${f.name} is over 12 MB.`);
-          continue;
+        try {
+          next.push(await readFileUpload(f, { maxBytes: WF_MAX_FILE_BYTES }));
+        } catch (err) {
+          toast((err as Error).message);
         }
-        const item = await readAsFileUpload(f);
-        next.push(item);
       }
       onChange(next);
     } catch (e) {

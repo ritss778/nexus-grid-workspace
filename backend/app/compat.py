@@ -141,9 +141,15 @@ def perms_list(req: Request, p=Depends(_manager), db: DB = Depends(get_db)):
 
 @router.post("/perms")
 async def perms_change(req: Request, p=Depends(_manager), db: DB = Depends(get_db)):
-    b = json.loads(await req.body() or b"{}")
+    try:
+        b = json.loads(await req.body() or b"{}")
+        rid = int(b.get("id") or 0) if isinstance(b, dict) else 0
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Bad request.")
+    if not isinstance(b, dict):
+        raise HTTPException(400, "Bad request.")
     if b.get("action") == "delete":
-        r = db.get(PermissionRule, int(b.get("id") or 0))
+        r = db.get(PermissionRule, rid)
         if r:
             audit(db, p.username, "rule.delete", f"{r.subject_kind}:{r.subject} {r.area}", {"level": r.level}, client_ip(req))
             db.delete(r)
@@ -155,6 +161,8 @@ async def perms_change(req: Request, p=Depends(_manager), db: DB = Depends(get_d
         raise HTTPException(400, "Give a person, AD group, department, division or role.")
     if not a or lv not in a["levels"]:
         raise HTTPException(400, "Choose an area and a level it supports.")
+    if area in authz.SUPERADMIN_ONLY:
+        raise HTTPException(400, "This area is for superadmins only; a rule can't grant it to anyone else.")
     if kind == "user" and name in config.SUPERADMINS:
         raise HTTPException(400, "Dashboard managers always keep full access.")
     r = db.scalar(select(PermissionRule).where(PermissionRule.subject_kind == kind, PermissionRule.subject == name, PermissionRule.area == area)) \

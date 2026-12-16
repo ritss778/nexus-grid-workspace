@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { fmt, Icon, initials } from "../components/bits";
-import { Drawer, PageHeader, Skeleton } from "../components/ui";
+import { Drawer, KpiStrip, PageHeader, Skeleton } from "../components/ui";
 import { usePoll } from "../store";
 import { attStatusTone, fmtDateShort, type AttendanceRow, type AttendanceSummary } from "./MyHr";
 import "../next/requests.css";
@@ -199,28 +199,15 @@ export default function Team() {
       />
 
       {/* KPI Chips */}
-      <div className="fl-kpis">
-        <div className="fl-kpi">
-          <small>Members</small>
-          <b>{counts?.members ?? members.length}</b>
-        </div>
-        <div className="fl-kpi ok">
-          <small>Present</small>
-          <b>{counts?.present ?? 0}</b>
-        </div>
-        <div className="fl-kpi warn">
-          <small>Late</small>
-          <b>{counts?.late ?? 0}</b>
-        </div>
-        <div className="fl-kpi crit">
-          <small>Absent</small>
-          <b>{counts?.absent ?? 0}</b>
-        </div>
-        <div className="fl-kpi">
-          <small>On leave</small>
-          <b>{counts?.on_leave ?? 0}</b>
-        </div>
-      </div>
+      <KpiStrip
+        items={[
+          { label: "Members", value: counts?.members ?? members.length },
+          { label: "Present", value: counts?.present ?? 0, tone: "ok" },
+          { label: "Late", value: counts?.late ?? 0, tone: "warn" },
+          { label: "Absent", value: counts?.absent ?? 0, tone: "crit" },
+          { label: "On leave", value: counts?.on_leave ?? 0 },
+        ]}
+      />
 
       {members.length === 0 ? (
         <div className="glass empty">

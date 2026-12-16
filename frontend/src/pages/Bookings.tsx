@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { MultiPicker, type Hit } from "../components/pickers";
-import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -55,7 +55,7 @@ export default function Bookings() {
         <section className="panel glass"><header><h2>My bookings</h2><small>yours and ones you're invited to</small></header>
           {!(d.mine || []).length ? <div className="faint">Nothing booked.</div> : <div className="rows">{(d.mine as Item[]).map(b => { const r = rs.find(x => x.id === b.resource_id); return (
             <div key={b.id} className="bk-mine"><i style={{ background: r?.color }} /><span><b>{b.title}</b><small>{r?.name} · {new Date(b.start).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} {hm(b.start)}–{hm(b.end)}{b.mine ? "" : ` · by ${b.name}`}</small></span>
-              {b.status === "pending" && <Badge tone="warn">Waiting</Badge>}{(b.mine || d.can_manage) && <button className="btn sm" onClick={() => confirm(`Cancel “${b.title}”?`) && act(`/api/bookings/${b.id}/cancel`, "Cancelled")}>Cancel</button>}</div>); })}</div>}
+              {b.status === "pending" && <Badge tone="warn">Waiting</Badge>}{(b.mine || d.can_manage) && <button className="btn sm" onClick={async () => { if (await uiConfirm({ title: "Cancel booking", text: `Cancel “${b.title}”?`, danger: true, confirmLabel: "Cancel booking" })) act(`/api/bookings/${b.id}/cancel`, "Cancelled"); }}>Cancel</button>}</div>); })}</div>}
         </section>
         {d.can_manage && pending.length > 0 && <section className="panel glass"><header><h2>Waiting for approval</h2><small>{pending.length}</small></header>
           <div className="rows">{pending.map(b => <div key={b.id} className="bk-mine"><span><b>{b.title}</b><small>{rs.find(x => x.id === b.resource_id)?.name} · {b.name} · {new Date(b.start).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>

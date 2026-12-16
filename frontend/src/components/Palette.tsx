@@ -5,7 +5,7 @@ import { buildNavigation } from "../core/navigation";
 import { safeHref } from "../lib/safe";
 import { useApp } from "../store";
 import { Icon } from "./bits";
-import { useNotices } from "./Inbox";
+import { useNotices } from "../lib/notifyState";
 import { useEsc, useWindow } from "./ui";
 
 interface PersonHit {

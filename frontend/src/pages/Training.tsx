@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { fmt, Icon } from "../components/bits";
-import { Confirm, Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Confirm, Drawer, KpiStrip, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfFileInput, WfPersonPicker, type WfFileUpload } from "../components/WfForm";
 import { localDateIso, safeHref } from "../lib/safe";
 import "../next/requests.css";
@@ -1079,23 +1079,18 @@ export default function Training() {
                 <div className="glass empty err">{matErr}</div>
               ) : matrix ? (
                 <>
-                  <div className="fl-kpis">
-                    <div className={`fl-kpi${matrix.compliance >= 85 ? " ok" : matrix.compliance >= 65 ? " warn" : " crit"}`}>
-                      <small>Compliance</small>
-                      <b>{Math.round(matrix.compliance)}%</b>
-                      <span>mandatory courses</span>
-                    </div>
-                    <div className="fl-kpi">
-                      <small>People</small>
-                      <b>{matrix.people.length}</b>
-                      <span>{matrix.people.filter(p => p.compliant).length} compliant</span>
-                    </div>
-                    <div className="fl-kpi">
-                      <small>Mandatory courses</small>
-                      <b>{matrix.courses.length}</b>
-                      <span>tracked</span>
-                    </div>
-                  </div>
+                  <KpiStrip
+                    items={[
+                      {
+                        label: "Compliance",
+                        value: `${Math.round(matrix.compliance)}%`,
+                        sub: "mandatory courses",
+                        tone: matrix.compliance >= 85 ? "ok" : matrix.compliance >= 65 ? "warn" : "crit",
+                      },
+                      { label: "People", value: matrix.people.length, sub: `${matrix.people.filter(p => p.compliant).length} compliant` },
+                      { label: "Mandatory courses", value: matrix.courses.length, sub: "tracked" },
+                    ]}
+                  />
 
                   {matrix.people.length === 0 || matrix.courses.length === 0 ? (
                     <div className="glass empty">No mandatory courses or people in this view.</div>

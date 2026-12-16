@@ -4,33 +4,11 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Icon } from "../components/bits";
 import { PageHeader } from "../components/ui";
+import { sanitizeRichHtml } from "../core/sanitize";
 import { useApp } from "../store";
 import GUIDES from "../guides.json";
 
 interface Guide { cat: string; icon: string; colors: string[]; title: string; who: string; summary: string; steps: string[]; tip: string }
-// the guide texts are our own static content (bold/italic/links only); strip anything else before rendering
-// Allow-list sanitizer: keeps only simple inline formatting and safe links; everything else becomes plain text.
-const OK_TAGS = new Set(["B", "I", "EM", "STRONG", "CODE", "KBD", "BR", "A"]);
-const clean = (h: string): string => {
-  const doc = new DOMParser().parseFromString(`<body>${h}</body>`, "text/html");
-  const out = document.createElement("div");
-  const walk = (from: Node, to: Node) => {
-    from.childNodes.forEach(n => {
-      if (n.nodeType === Node.TEXT_NODE) { to.appendChild(document.createTextNode(n.textContent || "")); return; }
-      if (n.nodeType !== Node.ELEMENT_NODE) return;
-      const el = n as Element;
-      if (!OK_TAGS.has(el.tagName)) { walk(el, to); return; }          // unknown tag: keep its text only
-      const c = document.createElement(el.tagName.toLowerCase());
-      if (el.tagName === "A") {
-        const href = (el.getAttribute("href") || "").trim();
-        if (/^(https?:\/\/|\/(?!\/)|mailto:)/i.test(href)) { c.setAttribute("href", href); c.setAttribute("rel", "noopener noreferrer"); if (/^https?:/i.test(href)) c.setAttribute("target", "_blank"); }
-      }
-      walk(el, c); to.appendChild(c);
-    });
-  };
-  walk(doc.body, out);
-  return out.innerHTML;
-};
 
 export default function Guides() {
   const { me, can } = useApp();
@@ -65,8 +43,8 @@ export default function Guides() {
                   <span className="guide-meta">{d.size > 0 && <small>{d.size}/{g.steps.length}</small>}<Icon name="chevron-down" /></span>
                 </button>
                 {isOpen && <div className="guide-b">
-                  <ol>{g.steps.map((s, i) => <li key={i} className={d.has(i) ? "done" : ""}><button className="guide-n" title="Mark this step done" onClick={() => tick(g.title, i)}>{d.has(i) ? "✓" : i + 1}</button><span dangerouslySetInnerHTML={{ __html: clean(s) }} /></li>)}</ol>
-                  {g.tip && <div className="guide-tip"><Icon name="info" size={14} /> <span dangerouslySetInnerHTML={{ __html: clean(g.tip) }} /></div>}
+                  <ol>{g.steps.map((s, i) => <li key={i} className={d.has(i) ? "done" : ""}><button className="guide-n" title="Mark this step done" onClick={() => tick(g.title, i)}>{d.has(i) ? "✓" : i + 1}</button><span dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(s) }} /></li>)}</ol>
+                  {g.tip && <div className="guide-tip"><Icon name="info" size={14} /> <span dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(g.tip) }} /></div>}
                   <div className="row-flex"><span className="chip2">{g.cat}</span><span className="spacer" style={{ flex: 1 }} />
                     <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(`${location.origin}/guides?g=${encodeURIComponent(g.title)}`); }}><Icon name="share" size={14} />Copy link</button>
                     <a className="btn sm" href="/tickets?new=ticket"><Icon name="help" size={14} />Still stuck? Ask IT</a></div>

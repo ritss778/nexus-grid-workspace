@@ -1,5 +1,5 @@
 // Android 17 Material 3 Expressive Theme Catalog & Dynamic Surface Token Engine
-export interface ThemePreset {
+interface ThemePreset {
   id: string;
   name: string;
   subtitle: string;
@@ -21,14 +21,14 @@ export interface ThemePreset {
   info: string;
 }
 
-export interface AccentPreset {
+interface AccentPreset {
   id: string;
   name: string;
   accent: string;
   accent2: string;
 }
 
-export interface WallpaperDef {
+interface WallpaperDef {
   id: string;
   name: string;
   subtitle: string;
@@ -357,7 +357,7 @@ export function presetById(id?: string): ThemePreset {
   return THEME_PRESETS.find(p => p.id === id) || THEME_PRESETS[0];
 }
 
-export function getSavedPresetId(): string {
+function getSavedPresetId(): string {
   try {
     const p = localStorage.getItem(LS_PRESET);
     if (p && THEME_PRESETS.some(t => t.id === p)) return p;
@@ -430,7 +430,7 @@ function contrast(a: [number, number, number], b: [number, number, number]): num
 }
 const hex = (c: [number, number, number]) => "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
 /** The accent shifted toward black (light themes) or white (dark themes) until it reads at 4.5:1 on the page background. */
-export function accentInk(accent: string, bg: string, dark: boolean): string {
+function accentInk(accent: string, bg: string, dark: boolean): string {
   const a = rgbOf(accent), b = rgbOf(bg); if (!a || !b) return accent;
   const to = dark ? 255 : 0;
   for (let k = 0; k <= 0.8; k += 0.08) {

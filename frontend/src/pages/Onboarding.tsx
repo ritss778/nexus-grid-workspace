@@ -2,7 +2,7 @@
 // job details, and let the runner create the AD account, mailbox and access. Backed by the original onboard.py (via /portal/onboard/api).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/bits";
-import { Badge, Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Drawer, Modal, PageHeader, Skeleton, uiConfirm, uiPrompt } from "../components/ui";
 import { useApp } from "../store";
 import { csvCell } from "../lib/safe";
 
@@ -174,7 +174,7 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
         <fieldset disabled={!editable} className="ob-form form2">
           <div className="field" style={{ gridColumn: "1/-1" }}><label>Start from a role preset <span className="faint">— fills the department, groups, access, devices and software in one go</span></label>
             <div className="row-flex"><select className="input" style={{ flex: 1 }} value="" onChange={e => { const p = (lookups.presets || []).find((x: Item) => x.id === e.target.value); if (p) { setHr(h => applyPreset(h, p)); toast(`Preset “${p.name}” applied — check it and adjust`); } }}><option value="">Choose a preset…</option>{(lookups.presets || []).map((p: Item) => <option key={p.id} value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>)}</select>
-              {me.user.superadmin && <button type="button" className="btn sm" onClick={async () => { const n = prompt("Name for this preset (for example “Warehouse store clerk”):"); if (n) await act("preset_save", { name: n, preset: hr }, "Preset saved"); }}>Save these as a preset</button>}</div></div>
+              {me.user.superadmin && <button type="button" className="btn sm" onClick={async () => { const n = await uiPrompt({ title: "Save preset", label: "Name for this preset (for example “Warehouse store clerk”)", placeholder: "Preset name…" }); if (n) await act("preset_save", { name: n, preset: hr }, "Preset saved"); }}>Save these as a preset</button>}</div></div>
           <div className="field"><label>Company *</label><select className="input" value={hr.company} onChange={e => setHr({ ...hr, company: e.target.value })}><option value="">— pick —</option>{Object.entries(lookups.companies || {}).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></div>
           <div className="field"><label>Department *</label><select className="input" value={hr.dept} onChange={e => setHr({ ...hr, dept: e.target.value })}><option value="">— pick —</option>{(lookups.depts || []).map(([k, v]: string[]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Job title</label><input className="input" value={hr.title} onChange={e => setHr({ ...hr, title: e.target.value })} /></div>
@@ -241,7 +241,7 @@ function ShareLinks({ links, lookups, post, reload, onClose }: { links: Item[]; 
             <code style={{ display: "block", marginTop: 4, overflowWrap: "anywhere", fontSize: 12 }}>{l.link}</code></div>
           <div className="row-flex"><button className="btn sm primary" onClick={() => copy(l.link)}><Icon name="copy" size={14} />Copy</button>
             <button className="btn sm" disabled={!!busy} onClick={() => run("t" + l.id, l.disabled ? "link_on" : "link_off", { link_id: l.id })}>{l.disabled ? "Switch on" : "Switch off"}</button>
-            <button className="btn sm danger" disabled={!!busy} onClick={() => { if (confirm("Delete this link? It stops working at once. Requests already received stay.")) run("d" + l.id, "link_delete", { link_id: l.id }, "Link deleted"); }}><Icon name="trash" size={14} /></button></div></div>)}</div>
+            <button className="btn sm danger" disabled={!!busy} onClick={async () => { if (await uiConfirm({ title: "Delete link", text: "Delete this link? It stops working at once. Requests already received stay.", danger: true, confirmLabel: "Delete" })) run("d" + l.id, "link_delete", { link_id: l.id }, "Link deleted"); }}><Icon name="trash" size={14} /></button></div></div>)}</div>
     </Modal>
   );
 }

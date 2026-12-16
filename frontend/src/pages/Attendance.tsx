@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Confirm, PageHeader, Skeleton, useEsc } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
+import { CODE_LABEL, fmtTimeIso, performPunch } from "../lib/attendanceUtils";
 import { localDateIso, safeHref } from "../lib/safe";
-import { useApp, usePoll } from "../store";
-import { Card } from "./HomeStudio";
+import { useApp } from "../store";
 import "../next/requests.css";
 import "../next/attendance.css";
 
@@ -193,18 +193,6 @@ const CODE_SHORT: Record<string, string> = {
   none: "",
 };
 
-const CODE_LABEL: Record<string, string> = {
-  present: "Present",
-  late: "Late",
-  remote: "Worked remotely",
-  trip: "Business trip",
-  half_day: "Half day",
-  absent: "Absent",
-  leave: "On leave",
-  off: "Day off",
-  none: "No record",
-};
-
 const CORR_OPTIONS: { value: string; label: string }[] = [
   { value: "present", label: "Present" },
   { value: "late", label: "Late" },
@@ -256,13 +244,6 @@ function fmtDateShort(iso?: string | null): string {
   return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 }
 
-function fmtTimeIso(iso?: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 function pyWeekdayOf(iso: string): number {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(d.getTime())) return 0;
@@ -292,47 +273,6 @@ function monthCalendarDays(ym: string): { leading: number; days: { date: string;
     });
   }
   return { leading, days };
-}
-
-function getLocation(): Promise<{ lat: number | null; lon: number | null; acc: number | null }> {
-  return new Promise(resolve => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      resolve({ lat: null, lon: null, acc: null });
-      return;
-    }
-    let settled = false;
-    const done = (coords: { lat: number | null; lon: number | null; acc: number | null }) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(guard);
-      resolve(coords);
-    };
-    const guard = window.setTimeout(() => done({ lat: null, lon: null, acc: null }), 8500);
-    try {
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          const lat = Number.isFinite(pos.coords?.latitude) ? pos.coords.latitude : null;
-          const lon = Number.isFinite(pos.coords?.longitude) ? pos.coords.longitude : null;
-          const acc = Number.isFinite(pos.coords?.accuracy) ? pos.coords.accuracy : null;
-          done({ lat, lon, acc });
-        },
-        () => done({ lat: null, lon: null, acc: null }),
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
-      );
-    } catch {
-      done({ lat: null, lon: null, acc: null });
-    }
-  });
-}
-
-async function performPunch(kind: "in" | "out"): Promise<{ ok: boolean; at?: string }> {
-  const loc = await getLocation();
-  return api.post<{ ok: boolean; at?: string }>("/api/att/punch", {
-    kind,
-    lat: loc.lat,
-    lon: loc.lon,
-    acc: loc.acc,
-  });
 }
 
 // ------------------------------------------------------------------ Day Bottom Sheet
@@ -747,85 +687,6 @@ function DayBottomSheet({
         </div>
       </div>
     </div>
-  );
-}
-
-// ------------------------------------------------------------------ Home Card
-export function AttendanceHomeCard() {
-  const { toast } = useApp();
-  const { data, refresh } = usePoll<AttMeResp>("/api/att/me", 60000);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  const checkedIn = Boolean(data?.today?.checked_in);
-  const tod = data?.today?.record;
-  const rate = data?.summary?.rate;
-
-  const onPunch = async () => {
-    if (busy || !data) return;
-    setBusy(true);
-    setErr("");
-    const kind = checkedIn ? "out" : "in";
-    try {
-      await performPunch(kind);
-      toast(kind === "in" ? "Checked in" : "Checked out");
-      refresh();
-    } catch (e) {
-      const msg = (e as Error).message || "Could not record check-in.";
-      setErr(msg);
-      if (e instanceof ApiError && e.status === 429) {
-        toast(msg);
-      } else {
-        toast(msg);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const todaySummary = tod
-    ? tod.status || CODE_LABEL[tod.code] || "Recorded"
-    : checkedIn
-      ? "Checked in"
-      : "Not checked in";
-
-  return (
-    <Card title="Attendance" icon="clock" to="/attendance" action="Open">
-      <div className="att-home-grid">
-        <Link to="/attendance" className="att-home-stat">
-          <b>{tod?.first || (checkedIn ? fmtTimeIso(data?.today?.last_punch?.at) : "—")}</b>
-          <span>
-            {todaySummary}
-            {tod?.last ? ` · out ${tod.last}` : ""}
-          </span>
-        </Link>
-        <Link to="/attendance" className="att-home-stat">
-          <b>{rate != null ? `${rate}%` : "—"}</b>
-          <span>This month&apos;s rate</span>
-        </Link>
-      </div>
-
-      {err && (
-        <div className="att-err-box" style={{ marginBottom: 8, fontSize: 12 }}>
-          {err}
-        </div>
-      )}
-
-      <div className="att-home-foot">
-        <span className="faint" style={{ fontSize: 12 }}>
-          {tod?.hours ? `${tod.hours} h today` : data?.hours ? `${data.hours.start}–${data.hours.end}` : "Today"}
-        </span>
-        <button
-          type="button"
-          className={`att-home-btn ${checkedIn ? "out" : "in"}`}
-          disabled={busy || !data}
-          onClick={onPunch}
-        >
-          <Icon name="clock" size={14} />
-          <span>{busy ? "Sending…" : checkedIn ? "Check out" : "Check in"}</span>
-        </button>
-      </div>
-    </Card>
   );
 }
 

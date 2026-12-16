@@ -8,7 +8,7 @@ import { PersonPicker } from "../components/pickers";
 import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
 import { Avatar } from "../components/Avatar";
-import { PersonLink } from "./People";
+import { PersonLink } from "../components/PersonLink";
 
 interface P { username: string; name: string; first: string; title: string; department: string; month: number; day: number; age: number | null; today: boolean; in_days: number; wished: boolean; photo?: string | null }
 interface D { people: P[]; today: string; can_edit_all: boolean; me: { set: boolean; month: number | null; day: number | null; year: number | null; show_age: boolean; hidden: boolean } }

@@ -10,7 +10,7 @@
 * Low stock: when a level drops to its reorder point the keepers and stores admins are told once (until it recovers);
   "Reorder" turns the low list into a purchase requisition in one step.
 """
-import csv, io, logging, re
+import csv, io, logging
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response

@@ -4,7 +4,7 @@
 // it holds still. Without WebGL it falls back to the plain status panel (children only).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { readTheme, StackMap, type IData } from "../lib/stack3d";
+import type { IData, StackMap } from "../lib/stack3d";
 import { usePoll } from "../store";
 import { reducedMotion } from "./motion";
 
@@ -17,18 +17,42 @@ export default function HeroStack({ tone, children }: { tone: "ok" | "warn" | "c
 
   useEffect(() => {
     if (!host.current || !data) return;
-    let m: StackMap;
-    try { m = new StackMap(host.current, readTheme(), reducedMotion(), { mini: true }); } catch { setFailed(true); return; }
-    m.onLost = () => setFailed(true);
-    // watchdog: if the browser gives a context but nothing ever draws (seen on some phones / strict privacy shields), use the plain panel
-    const dog = window.setTimeout(() => { const r = host.current?.getBoundingClientRect(); if (!m.usable || (r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && m.frames === 0)) setFailed(true); }, 4000);
-    m.onPick = () => nav("/infra3d");
-    m.onHover = setHov;
-    m.start(); map.current = m;
-    const th = () => m.setTheme(readTheme());
-    addEventListener("ga-appearance", th);
-    return () => { clearTimeout(dog); removeEventListener("ga-appearance", th); m.dispose(); map.current = null; };
-  }, [!!data]);                                                                   // eslint-disable-line react-hooks/exhaustive-deps
+    let disposed = false;
+    let m: StackMap | null = null;
+    let dog = 0;
+    const th = () => { void import("../lib/stack3d").then(mod => m?.setTheme(mod.readTheme())); };
+    void import("../lib/stack3d")
+      .then(({ readTheme, StackMap: StackMapCtor }) => {
+        if (disposed || !host.current) return;
+        try {
+          m = new StackMapCtor(host.current, readTheme(), reducedMotion(), { mini: true });
+        } catch {
+          setFailed(true);
+          return;
+        }
+        m.onLost = () => setFailed(true);
+        // watchdog: if the browser gives a context but nothing ever draws (seen on some phones / strict privacy shields), use the plain panel
+        dog = window.setTimeout(() => {
+          const r = host.current?.getBoundingClientRect();
+          if (m && (!m.usable || (r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && m.frames === 0))) setFailed(true);
+        }, 4000);
+        m.onPick = () => nav("/infra3d");
+        m.onHover = setHov;
+        m.start();
+        m.setData(data);
+        m.setModes(["traffic"]);
+        map.current = m;
+        addEventListener("ga-appearance", th);
+      })
+      .catch(() => { if (!disposed) setFailed(true); });
+    return () => {
+      disposed = true;
+      clearTimeout(dog);
+      removeEventListener("ga-appearance", th);
+      m?.dispose();
+      map.current = null;
+    };
+  }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (map.current && data) { map.current.setData(data); map.current.setModes(["traffic"]); } }, [data]);
 
   const h = hov ? names.get(hov) : undefined;

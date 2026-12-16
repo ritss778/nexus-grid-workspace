@@ -251,6 +251,7 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
                 <span className="fx-ic" style={{ color: COL[kind(e)] }}><Icon name={kind(e)} size={view === "icons" ? 34 : 18} /></span>
                 <span className="fx-n">{e.label ? `${e.label} (${e.name.replace(/\\$/, "")})` : e.name}{e.free != null && <small className="faint"> · {size(e.free)} free of {size(e.free + e.size)}</small>}</span>
                 {view === "list" && <><span className="fx-s">{e.dir ? "" : size(e.size)}</span><span className="fx-d">{e.mod ? new Date(e.mod).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span></>}
+                <button type="button" className="fx-more ib sm" aria-label={`Open ${e.name}`} title={e.dir ? "Open folder" : "Open / preview"} onClick={ev => { ev.stopPropagation(); open(e); }}>⋯</button>
               </div>))}
           </div>
         </>}

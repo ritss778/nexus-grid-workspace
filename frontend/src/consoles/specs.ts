@@ -62,14 +62,8 @@ const amapiForm = (edit: boolean): FormField[] => {
   ];
 };
 
-export const CONSOLE_GROUPS: [string, string][] = [
-  ["people", "Identity & access"],
-  ["security", "Security & compliance"],
-  ["network", "Network & edge"],
-  ["devices", "Endpoints & MDM"],
-  ["infra", "Compute, storage & SRE"],
-  ["platform", "AI, automation & office"],
-];
+import { CONSOLE_GROUPS } from "./meta";
+export { CONSOLE_GROUPS };
 
 export const SPECS: Record<string, Spec> = {
   // ============================================================ people & identity

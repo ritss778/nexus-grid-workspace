@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { ago, fmt, Icon } from "../components/bits";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import {
   DelegateCard,
   fmtWfTime,
@@ -16,7 +16,6 @@ import {
   type WfRequestBrief,
 } from "../components/WfForm";
 import "../next/requests.css";
-import { Card } from "./HomeStudio";
 import { useApp, usePoll } from "../store";
 
 type TabKey = "new" | "todo" | "mine" | "watching" | "all" | "repeating" | "reports";
@@ -52,67 +51,11 @@ function fmtEveryWords(every: string, hour: number): string {
   return `${every} at ${hh}`;
 }
 
-interface WfCounts {
-  todo: number;
-  mine_open: number;
-}
-
-interface StatRow {
-  key: string;
-  name: string;
-  total: number;
-  open: number;
-  approved: number;
-  rejected: number;
-  cancelled: number;
-  amount: number;
-  overdue: number;
-  median_hours: number | null;
-}
-
-interface StatsResp {
-  days: number;
-  items: StatRow[];
-  money_by_month: Record<string, Record<string, number>>;
-}
+interface WfCounts { todo: number; mine_open: number }
+interface StatRow { key: string; name: string; total: number; open: number; approved: number; rejected: number; cancelled: number; amount: number; overdue: number; median_hours: number | null }
+interface StatsResp { days: number; items: StatRow[]; money_by_month: Record<string, Record<string, number>> }
 
 const VALID_TABS = new Set<string>(["new", "todo", "mine", "watching", "all", "repeating", "reports"]);
-
-const COMMON_WORKFLOWS: { key: string; label: string; icon: string }[] = [
-  { key: "cash_advance", label: "Cash advance", icon: "coins" },
-  { key: "expense_claim", label: "Expense claim", icon: "receipt" },
-  { key: "vehicle_trip", label: "Vehicle trip", icon: "car" },
-  { key: "hr_letter", label: "HR letter", icon: "file-text" },
-];
-
-export function WfHomeCard() {
-  const { data: counts } = usePoll<WfCounts>("/api/wf/counts", 60000);
-  const todo = counts?.todo ?? 0;
-  const mineOpen = counts?.mine_open ?? 0;
-
-  return (
-    <Card title="Requests & approvals" icon="clipboard-check" to="/requests" action="Open">
-      <div className="wf-home-stats">
-        <Link to="/requests?box=todo" className={`wf-home-stat${todo > 0 ? " hot" : ""}`}>
-          <b>{todo}</b>
-          <span>{todo === 1 ? "waiting for you" : "waiting for you"}</span>
-        </Link>
-        <Link to="/requests?box=mine" className="wf-home-stat">
-          <b>{mineOpen}</b>
-          <span>of yours open</span>
-        </Link>
-      </div>
-      <div className="wf-home-quick">
-        {COMMON_WORKFLOWS.map(w => (
-          <Link key={w.key} to={`/requests?new=${w.key}`} className="wf-home-qbtn">
-            <Icon name={w.icon} size={15} />
-            <span>{w.label}</span>
-          </Link>
-        ))}
-      </div>
-    </Card>
-  );
-}
 
 function RequestRow({ r }: { r: WfRequestBrief }) {
   const createdMs = r.created_at ? Date.parse(r.created_at) : NaN;
@@ -439,7 +382,7 @@ export default function Requests() {
 
   const deleteSchedule = async (s: WfScheduleItem) => {
     if (schedBusyId !== null) return;
-    if (!window.confirm(`Delete repeating request "${s.name || s.def_key}"?`)) return;
+    if (!(await uiConfirm({ title: "Delete repeating request", text: `Delete repeating request "${s.name || s.def_key}"?`, danger: true, confirmLabel: "Delete" }))) return;
     setSchedBusyId(s.id);
     try {
       await api.del(`/api/wf/schedules/${s.id}`);

@@ -1,6 +1,6 @@
 // Every company web app opens INSIDE the dashboard, docked in the page area like a tab (no floating pop-up) (the classic frame's window manager, shown in the top-bar tray),
 // instead of a new browser tab. The apps allow this because their traffic runs through the dashboard server's proxy, which lets only home.example.com frame them.
-export interface AppDef { id: string; title: string; url: string; cat: string; color: string; desc: string; icon: string; admin?: boolean }
+interface AppDef { id: string; title: string; url: string; cat: string; color: string; desc: string; icon: string; admin?: boolean }
 
 export const APPS: AppDef[] = [
   { id: "snipe", title: "Inventory (Snipe-IT)", url: "", cat: "Office", color: "#ffd60a,#ff9f0a", desc: "Equipment, licences and who has what", icon: "box" },
@@ -59,7 +59,7 @@ export function isCompany(u: string): boolean {
   } catch { return false; }
 }
 
-export function appFor(u: string): AppDef | undefined {
+function appFor(u: string): AppDef | undefined {
   try {
     const x = new URL(u, location.href);
     return APPS.find(a => { const y = new URL(a.url, location.href); return y.hostname === x.hostname && (y.origin !== location.origin || x.pathname.startsWith("/" + y.pathname.split("/")[1])); });

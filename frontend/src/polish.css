@@ -63,11 +63,8 @@
 .pc2 .chips .badge2.info, .pc2 .chips .badge2.ok { text-transform: none; }
 @media (prefers-reduced-motion: reduce) { .pc2, .av2-edit { transition: none !important; } }
 /* the signed-in person's own photo in the top bar and menus */
-html.has-me-photo :is(#userpill .av, .tb-me .av, .gx-me .av, .gcc-me .av) { background-image: var(--me-photo) !important; background-size: cover !important; background-position: center !important; color: transparent !important; text-indent: -999px; overflow: hidden; }
+html.has-me-photo #userpill .av { background-image: var(--me-photo) !important; background-size: cover !important; background-position: center !important; color: transparent !important; text-indent: -999px; overflow: hidden; }
 
-.ac-card { padding: 0 !important; overflow: hidden; } .ac-main { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 6px 12px 14px; text-align: left; min-width: 0; color: inherit; }
-.ac-main i { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; } .ac-main span { min-width: 0; display: grid; } .ac-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ac-main small { opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ac-card > .ib { margin: 0 8px 0 0; opacity: .5; flex: none; } .ac-card:hover > .ib { opacity: 1; }
 .gw-signin { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px; text-align: center; background: rgba(8, 12, 26, .86); backdrop-filter: blur(6px); animation: plsh-in .25s ease both; }
 .gw-signin > div { max-width: 420px; display: grid; gap: 10px; justify-items: center; } .gw-signin b { font-size: 17px; } .gw-signin p { margin: 0; opacity: .8; line-height: 1.5; font-size: 13px; }
 .gw-si-a { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .gw-signin small { min-height: 1.2em; opacity: .75; }
@@ -79,16 +76,13 @@ html.ga-touch .tk-check { min-width: 32px; min-height: 32px; }
 html.ga-touch .lx-rail button, html.ga-touch .wk-tree button, html.ga-touch .tk-side button { min-height: 44px; }
 #ga-bar.f3 #ga-launch-btn :is(span, kbd) { display: none; } #ga-bar.f6 #ga-launch-btn { margin: 0 4px; padding: 0 10px; }
 @media (max-width: 520px) {
-  #ga-bar .tb-brand { display: none; }
   #ga-launch-btn { margin: 0 4px; padding: 0 10px; } #ga-launch-btn :is(span, kbd) { display: none; }
-  #ga-bar .gb-l { gap: 4px; } #ga-bar .gb-r { gap: 4px; }
 }
 /* very small landscape phones keep the page, not the chrome */
 @media (max-height: 430px) and (orientation: landscape) { .lx-panel { height: 100dvh !important; border-radius: 0 !important; } .lx-top { padding: 8px 14px; } .oe { height: calc(100dvh - 70px); min-height: 300px; } }
 /* Android 17: the task manager frame sits on the same surface as the rest */
-html.ga-a17 .tm-frame { background: var(--m3-bg) !important; border-radius: 32px !important; box-shadow: none !important; border: 0 !important; }
 html.ga-a17 .gw .gw-b { background: var(--m3-bg); }
-html.ga-touch :is(.seg button, .gh3-seg button, .gyt-pp, .ring, .gx-more, .gh3-cust, .btn, .gh3-actions button) { min-height: 38px; min-width: 38px; }
+html.ga-touch :is(.seg button, .gh3-seg button, .gyt-pp, .ring, .gh3-cust, .btn, .gh3-actions button) { min-height: 38px; min-width: 38px; }
 
 /* Control Center card shortcuts: centred pills, not tall ovals */
 .hubchip { display: inline-flex !important; align-items: center; justify-content: center; min-height: 28px !important; padding: 3px 10px !important; border-radius: 999px; line-height: 1.1; }
@@ -98,7 +92,7 @@ html.ga-touch :is(.seg button, .gh3-seg button, .gyt-pp, .ring, .gx-more, .gh3-c
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: no-preference) {
   .page { animation: ga-page-in .22s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .ql-card, .lx-card, .au-card, .hubcard { transition: transform .18s cubic-bezier(0.22, 1, 0.36, 1), border-color .18s ease-out; }
+  .ql-card, .lx-card, .au-card { transition: transform .18s cubic-bezier(0.22, 1, 0.36, 1), border-color .18s ease-out; }
   .ql-card:hover, .lx-card:hover, .au-card:hover { transform: translateY(-2px); }
   .btn:active, button.chip:active, .ib:active { transform: scale(.97); }
 }
@@ -106,7 +100,7 @@ html { scroll-behavior: smooth; }
 :focus-visible { outline: 2px solid var(--m3-p, var(--accent, #8ab4ff)); outline-offset: 2px; border-radius: 6px; }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; } ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .3); background-clip: padding-box; border: 2px solid transparent; }
 ::selection { background: color-mix(in srgb, var(--m3-p, var(--accent, #8ab4ff)) 45%, transparent); }
-.skeleton, .sk { background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .09) 50%, transparent 80%); background-size: 220% 100%; animation: ga-shimmer 1.4s linear infinite; }
+.sk { background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .09) 50%, transparent 80%); background-size: 220% 100%; animation: ga-shimmer 1.4s linear infinite; }
 @keyframes ga-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 
 /* compact layout (right-click menu → Dashboard → Compact layout) */

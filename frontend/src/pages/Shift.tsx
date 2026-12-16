@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { fmt, Icon } from "../components/bits";
-import { PageHeader, Skeleton } from "../components/ui";
+import { KpiStrip, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/fleet.css";
 import { useApp } from "../store";
@@ -771,28 +771,14 @@ export default function Shift() {
             <div className="glass empty err">{sumErr}</div>
           ) : summary ? (
             <>
-              <div className="fl-kpis">
-                <div className={`fl-kpi${summary.days_without_incident >= 14 ? " ok" : " warn"}`}>
-                  <small>Days without incident</small>
-                  <b style={{ fontSize: "2.2rem" }}>{summary.days_without_incident}</b>
-                  <span>in last {summary.days} days</span>
-                </div>
-                <div className="fl-kpi ok">
-                  <small>Shifts OK</small>
-                  <b>{summary.safety?.ok ?? 0}</b>
-                  <span>no safety issues</span>
-                </div>
-                <div className={`fl-kpi${(summary.safety?.near_miss ?? 0) > 0 ? " warn" : ""}`}>
-                  <small>Near misses</small>
-                  <b>{summary.safety?.near_miss ?? 0}</b>
-                  <span>reported</span>
-                </div>
-                <div className={`fl-kpi${(summary.safety?.incident ?? 0) > 0 ? " crit" : ""}`}>
-                  <small>Incidents</small>
-                  <b>{summary.safety?.incident ?? 0}</b>
-                  <span>reported</span>
-                </div>
-              </div>
+              <KpiStrip
+                items={[
+                  { label: "Days without incident", value: summary.days_without_incident, sub: `in last ${summary.days} days`, tone: summary.days_without_incident >= 14 ? "ok" : "warn", big: true },
+                  { label: "Shifts OK", value: summary.safety?.ok ?? 0, sub: "no safety issues", tone: "ok" },
+                  { label: "Near misses", value: summary.safety?.near_miss ?? 0, sub: "reported", tone: (summary.safety?.near_miss ?? 0) > 0 ? "warn" : "" },
+                  { label: "Incidents", value: summary.safety?.incident ?? 0, sub: "reported", tone: (summary.safety?.incident ?? 0) > 0 ? "crit" : "" },
+                ]}
+              />
 
               <section className="panel glass">
                 <header>

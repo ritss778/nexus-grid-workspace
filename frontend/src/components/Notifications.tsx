@@ -1,26 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, BASE, inApp } from "../api";
+import {
+  dndSummaryText,
+  getVisibleAlerts,
+  isAlertHidden,
+  isNotifyMutedNow,
+  playChime,
+  readNotifyState,
+  saveNotifyState,
+  showDesktopNotification,
+  useNotices,
+  type NotifyState,
+} from "../lib/notifyState";
 import { safeHref } from "../lib/safe";
 import { useApp, usePoll } from "../store";
 import type { Alert, Alerts } from "../types";
-import { useNotices } from "./Inbox";
 import { ago, Icon, Spark } from "./bits";
 import { useEsc } from "./ui";
 
-interface NotifyState {
-  snooze: Record<string, number>;
-  dismiss: Record<string, number>;
-  sev: Record<string, boolean>;
-  desktop: boolean;
-  sound: boolean;
-  known: string[];
-  dnd: number; // 0 = off, -1 = indefinite, >0 = epoch ms
-  quiet: { on: boolean; from: string; to: string };
-  critThrough: boolean;
-  muteRule: Record<string, string>;
-  muteCat: Record<string, boolean>;
-}
+export { dndSummaryText, getVisibleAlerts, isNotifyMutedNow, readNotifyState, saveNotifyState };
+export { useNotificationWatcher } from "./NotifyWatcher";
 
 interface AlertDetail {
   cat_name?: string;
@@ -32,235 +32,6 @@ interface AlertDetail {
   lines?: { t: number; src?: string; text: string }[];
   series?: [number, number][];
   error?: string;
-}
-
-const DEF_STATE: NotifyState = {
-  snooze: {},
-  dismiss: {},
-  sev: { critical: true, warning: true, info: true, task: true },
-  desktop: false,
-  sound: false,
-  known: [],
-  dnd: 0,
-  quiet: { on: false, from: "22:00", to: "07:00" },
-  critThrough: true,
-  muteRule: {},
-  muteCat: {},
-};
-
-export function readNotifyState(): NotifyState {
-  try {
-    const raw = JSON.parse(localStorage.getItem("ga-notify") || "{}");
-    return {
-      ...DEF_STATE,
-      ...raw,
-      sev: { ...DEF_STATE.sev, ...(raw.sev || {}) },
-      quiet: { ...DEF_STATE.quiet, ...(raw.quiet || {}) },
-      muteRule: { ...(raw.muteRule || {}) },
-      muteCat: { ...(raw.muteCat || {}) },
-    };
-  } catch {
-    return { ...DEF_STATE };
-  }
-}
-
-export function saveNotifyState(s: NotifyState) {
-  try {
-    localStorage.setItem("ga-notify", JSON.stringify(s));
-  } catch {
-    /* private mode */
-  }
-  dispatchEvent(new CustomEvent("ga-notify-sync", { detail: s }));
-}
-
-function toMins(t: string): number {
-  const [h, m] = String(t || "0:0").split(":").map(Number);
-  return (h || 0) * 60 + (m || 0);
-}
-
-export function isInQuietHours(s: NotifyState): boolean {
-  if (!s.quiet.on) return false;
-  const d = new Date();
-  const n = d.getHours() * 60 + d.getMinutes();
-  const a = toMins(s.quiet.from);
-  const b = toMins(s.quiet.to);
-  return a <= b ? n >= a && n < b : n >= a || n < b;
-}
-
-export function isNotifyMutedNow(s = readNotifyState()): boolean {
-  return s.dnd === -1 || s.dnd > Date.now() || isInQuietHours(s);
-}
-
-export function dndSummaryText(s: NotifyState): string {
-  if (s.dnd === -1) return "until turned back on";
-  if (s.dnd > Date.now()) {
-    const dt = new Date(s.dnd);
-    const sameDay = dt.toDateString() === new Date().toDateString();
-    const t = dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return `until ${sameDay ? t : `tomorrow ${t}`}`;
-  }
-  if (isInQuietHours(s)) return `quiet hours until ${s.quiet.to}`;
-  return "";
-}
-
-export function isAlertHidden(a: Alert, s = readNotifyState()): boolean {
-  if (s.snooze[a.key] && s.snooze[a.key] > Date.now()) return true;
-  if (s.dismiss[a.key]) return true;
-  if (a.rule && s.muteRule[a.rule]) return true;
-  if (a.cat && s.muteCat[a.cat]) return true;
-  return false;
-}
-
-export function getVisibleAlerts(alerts: Alerts | null | undefined, s = readNotifyState()) {
-  const items = (alerts?.items || []).filter(a => !isAlertHidden(a, s));
-  let critical = 0;
-  let warning = 0;
-  let info = 0;
-  for (const a of items) {
-    if (a.sev === "critical") critical++;
-    else if (a.sev === "warning") warning++;
-    else info++;
-  }
-  return { items, critical, warning, info, total: critical + warning };
-}
-
-export function playChime() {
-  try {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AC();
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.35);
-    g.gain.setValueAtTime(0.12, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-    osc.connect(g).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.5);
-  } catch {
-    /* audio blocked */
-  }
-}
-
-export async function showDesktopNotification(title: string, body: string, tag: string, url = "/app/"): Promise<{ ok: boolean; why?: string }> {
-  if (!("Notification" in window)) return { ok: false, why: "Browser does not support desktop notifications" };
-  if (Notification.permission !== "granted") {
-    return { ok: false, why: `Permission is ${Notification.permission} — allow notifications in site settings` };
-  }
-  const opts: NotificationOptions = { body, tag, icon: "/favicon.svg", badge: "/favicon.svg", data: { url } };
-  if ("serviceWorker" in navigator) {
-    try {
-      const reg = await Promise.race([
-        navigator.serviceWorker.register("/ga-sw.js", { scope: "/" }),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Service worker timed out")), 4000)),
-      ]);
-      await reg.showNotification(title, opts);
-      return { ok: true };
-    } catch {
-      /* fallback below */
-    }
-  }
-  try {
-    const n = new Notification(title, opts);
-    n.onclick = () => {
-      window.focus();
-      n.close();
-    };
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, why: (e as Error).message };
-  }
-}
-
-// Background watcher mounted inside StudioShell to fire chimes, desktop alerts & screen toasts
-export function useNotificationWatcher(alerts: Alerts | null, onOpenNotifications: () => void) {
-  const firstRef = useRef(true);
-  const timersRef = useRef<number[]>([]);
-  const [liveToasts, setLiveToasts] = useState<Alert[]>([]);
-
-  useEffect(() => {
-    return () => {
-      timersRef.current.forEach(id => clearTimeout(id));
-      timersRef.current = [];
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!alerts?.items) return;
-    const s = readNotifyState();
-    const keys = new Set(alerts.items.map(i => i.key));
-    let dirty = false;
-    for (const k of Object.keys(s.dismiss)) if (!keys.has(k)) { delete s.dismiss[k]; dirty = true; }
-    for (const [k, t] of Object.entries(s.snooze)) if (t < Date.now()) { delete s.snooze[k]; dirty = true; }
-
-    const fresh = alerts.items.filter(i => !s.known.includes(i.key) && !isAlertHidden(i, s) && i.sev !== "info");
-    if (fresh.length > 0 || s.known.length !== keys.size || dirty) {
-      s.known = [...keys];
-      saveNotifyState(s);
-    }
-
-    if (firstRef.current) {
-      firstRef.current = false;
-      return;
-    }
-
-    const muted = isNotifyMutedNow(s);
-    const pop = fresh.filter(i => !muted || (s.critThrough && i.sev === "critical"));
-    if (!pop.length) return;
-
-    setLiveToasts(prev => [...pop.slice(0, 3), ...prev].slice(0, 4));
-    pop.slice(0, 3).forEach(p => {
-      const id = window.setTimeout(() => {
-        setLiveToasts(prev => prev.filter(x => x.key !== p.key));
-      }, 9000);
-      timersRef.current.push(id);
-    });
-
-    if (s.sound && pop.some(i => i.sev === "critical")) playChime();
-    if (s.desktop) {
-      pop
-        .filter(i => i.sev === "critical" || i.sev === "warning")
-        .slice(0, 4)
-        .forEach(i => {
-          showDesktopNotification(`NEXUS-GRID · ${i.sev.toUpperCase()}`, `${i.title}${i.detail ? ` — ${i.detail}` : ""}`, i.key);
-        });
-    }
-  }, [alerts]);
-
-  const ToastOverlay =
-    liveToasts.length > 0 ? (
-      <div className="gn-toasts" aria-live="polite">
-        {liveToasts.map(t => (
-          <div
-            key={t.key}
-            className={`gn-toast ${t.sev}`}
-            onClick={() => {
-              setLiveToasts(prev => prev.filter(x => x.key !== t.key));
-              onOpenNotifications();
-            }}
-          >
-            <div className="gn-toast-h">
-              <b>{t.sev.toUpperCase()} · {alerts?.cats[t.cat] || t.cat}</b>
-              <button
-                type="button"
-                className="ib xs"
-                aria-label="Close notification"
-                onClick={e => {
-                  e.stopPropagation();
-                  setLiveToasts(prev => prev.filter(x => x.key !== t.key));
-                }}
-              >
-                <Icon name="x" size={12} />
-              </button>
-            </div>
-            <span>{t.title}</span>
-          </div>
-        ))}
-      </div>
-    ) : null;
-
-  return { ToastOverlay };
 }
 
 const sevColor = (s: string) => (s === "critical" ? "#ff453a" : s === "warning" ? "#ff9f0a" : "#64d2ff");

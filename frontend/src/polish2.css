@@ -48,7 +48,6 @@ input, select, textarea { transition: box-shadow .2s ease, border-color .2s ease
 
 /* ---- icons: crisp stroke geometry without muddy drop-shadows */
 svg.lucide, .lucide { stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
-.icon-tile { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; color: #fff; background: linear-gradient(135deg, var(--c1, hsl(var(--m3-h, 235) 85% 60%)), var(--c2, hsl(calc(var(--m3-h, 235) + 40) 85% 56%))); box-shadow: 0 8px 18px -8px var(--c1, hsl(var(--m3-h, 235) 85% 50%)), inset 0 1px 0 rgba(255, 255, 255, .35); }
 
 /* ---- skeleton lines used while a page loads */
 .skel { position: relative; overflow: hidden; border-radius: 10px; background: rgba(255, 255, 255, .06); min-height: 14px; }

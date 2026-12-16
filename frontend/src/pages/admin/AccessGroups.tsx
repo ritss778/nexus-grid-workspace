@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError } from "../../api";
 import { Icon } from "../../components/bits";
-import { PageHeader, UnlockPrompt } from "../../components/ui";
+import { PageHeader, UnlockPrompt, uiConfirm } from "../../components/ui";
 import { useApp } from "../../store";
 import "./access.css";
 
@@ -45,7 +45,7 @@ export default function AccessGroups() {
     if (!d) return;
     const todo = d.items.flatMap(i => i.groups.filter(g => !g.exists).map(g => g));
     if (!todo.length) return;
-    if (!confirm(`Create ${todo.length} security groups in Active Directory under ${d.ou}?\n\nThey start empty, so nobody's access changes until you add people.`)) return;
+    if (!(await uiConfirm({ title: "Create AD security groups", text: `Create ${todo.length} security groups in Active Directory under ${d.ou}? They start empty, so nobody's access changes until you add people.`, confirmLabel: "Create groups" }))) return;
     setBusy({ done: 0, total: todo.length + 1, what: `OU ${d.ou_name}` });
     try {
       try { await ad("ou/create", { parent: d.parent, name: d.ou_name, description: "NEXUS-GRID dashboard access groups — add people to grant access (managed from Manage → Access groups)" }); }

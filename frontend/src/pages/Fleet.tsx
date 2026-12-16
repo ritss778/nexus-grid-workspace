@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { fmt, Icon } from "../components/bits";
-import { Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Drawer, KpiStrip, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/fleet.css";
-import { Card } from "./HomeStudio";
-import { useApp, usePoll } from "../store";
+import { useApp } from "../store";
 
 type CheckVal = "ok" | "fail" | "na";
 
@@ -226,77 +225,6 @@ function defaultChecks(items: string[]): Record<string, CheckVal> {
   const out: Record<string, CheckVal> = {};
   for (const it of items) out[it] = "ok";
   return out;
-}
-
-// ------------------------------------------------------------------ Home card
-export function MyTripsHomeCard() {
-  const { data } = usePoll<FleetOverview>("/api/fleet/overview", 120000);
-  if (!data) return null;
-
-  if (!data.admin) {
-    const trips = Array.isArray(data.my_trips) ? data.my_trips : [];
-    if (!data.is_driver || trips.length === 0) return null;
-    const nextTrip = trips.find(t => t.status === "started") || trips[0];
-    if (!nextTrip) return null;
-    const isStarted = nextTrip.status === "started";
-    const route = [nextTrip.origin, nextTrip.destination].filter(Boolean).join(" → ") || nextTrip.purpose || "Assigned trip";
-
-    return (
-      <Card title="My trips" icon="car" to="/fleet" action={trips.length > 1 ? `All ${trips.length}` : "Open"}>
-        <div className="fl-home-trip">
-          <div className="fl-trip-top">
-            <span className="fl-trip-time">{fmtDt(nextTrip.start_at)}</span>
-            <span className={`fl-pill ${nextTrip.status}`}>{STATUS_LABEL[nextTrip.status] || nextTrip.status}</span>
-          </div>
-          <b style={{ fontSize: 14.5 }}>{route}</b>
-          <div className="faint" style={{ fontSize: 12.5 }}>
-            {nextTrip.vehicle || "Vehicle to be assigned"}
-            {nextTrip.pax > 0 ? ` · ${nextTrip.pax} pax` : ""}
-          </div>
-          <Link to="/fleet" className={`btn fl-btn-md ${isStarted ? "danger" : "primary"}`} style={{ marginTop: 4 }}>
-            <Icon name={isStarted ? "square" : "play"} size={15} />
-            <span>{isStarted ? "End trip" : "Start trip"}</span>
-          </Link>
-        </div>
-      </Card>
-    );
-  }
-
-  const unassigned = data.unassigned ?? 0;
-  const offRoad = data.by_status?.off_road ?? 0;
-  const urgent = Array.isArray(data.expiring) && data.expiring.length > 0 ? data.expiring[0] : null;
-  const urgentTone = urgent ? (urgent.days !== null ? expiryTone(urgent.days) : "warn") : "";
-
-  return (
-    <Card title="My trips" icon="car" to="/fleet" action="Transport desk">
-      <div className="fl-home-stats">
-        <Link to="/fleet" className={`fl-home-stat${unassigned > 0 ? " warn" : ""}`}>
-          <b>{unassigned}</b>
-          <span>unassigned {unassigned === 1 ? "trip" : "trips"}</span>
-        </Link>
-        <Link to="/fleet" className={`fl-home-stat${offRoad > 0 ? " crit" : ""}`}>
-          <b>{offRoad}</b>
-          <span>off-road {offRoad === 1 ? "vehicle" : "vehicles"}</span>
-        </Link>
-      </div>
-      {urgent ? (
-        <Link to="/fleet" className={`fl-exp-row ${urgentTone}`} style={{ marginTop: 8, textDecoration: "none", color: "inherit" }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600 }}>{urgent.what}</span>
-          <span className={`fl-pill ${urgentTone || "warn"}`}>
-            {urgent.days !== null
-              ? urgent.days < 0
-                ? `${Math.abs(urgent.days)}d overdue`
-                : urgent.days === 0
-                  ? "Today"
-                  : `${urgent.days}d left`
-              : `${urgent.km_left ?? 0} km`}
-          </span>
-        </Link>
-      ) : (
-        <div className="faint" style={{ fontSize: 12.5, marginTop: 8 }}>No documents expiring in the next 30 days.</div>
-      )}
-    </Card>
-  );
 }
 
 // ------------------------------------------------------------------ Checklist component
@@ -1545,38 +1473,16 @@ export default function Fleet() {
           {/* ── Desk Tab: Today ── */}
           {deskTab === "today" && (
             <div className="fl-page">
-              <div className="fl-kpis">
-                <div className="fl-kpi ok">
-                  <small>Available</small>
-                  <b>{overview?.by_status?.available ?? 0}</b>
-                  <span>of {overview?.vehicles ?? 0} vehicles</span>
-                </div>
-                <div className="fl-kpi">
-                  <small>On trip</small>
-                  <b>{overview?.by_status?.on_trip ?? 0}</b>
-                  <span>active now</span>
-                </div>
-                <div className={`fl-kpi${(overview?.by_status?.off_road ?? 0) > 0 ? " crit" : ""}`}>
-                  <small>Off road</small>
-                  <b>{overview?.by_status?.off_road ?? 0}</b>
-                  <span>needs repair</span>
-                </div>
-                <div className="fl-kpi">
-                  <small>Drivers</small>
-                  <b>{overview?.drivers ?? 0}</b>
-                  <span>active</span>
-                </div>
-                <div className={`fl-kpi${(overview?.unassigned ?? 0) > 0 ? " warn" : ""}`}>
-                  <small>Unassigned trips</small>
-                  <b>{overview?.unassigned ?? 0}</b>
-                  <span>need vehicle/driver</span>
-                </div>
-                <div className={`fl-kpi${(overview?.open_defects ?? 0) > 0 ? " crit" : ""}`}>
-                  <small>Open defects</small>
-                  <b>{overview?.open_defects ?? 0}</b>
-                  <span>open / in repair</span>
-                </div>
-              </div>
+              <KpiStrip
+                items={[
+                  { label: "Available", value: overview?.by_status?.available ?? 0, sub: `of ${overview?.vehicles ?? 0} vehicles`, tone: "ok" },
+                  { label: "On trip", value: overview?.by_status?.on_trip ?? 0, sub: "active now" },
+                  { label: "Off road", value: overview?.by_status?.off_road ?? 0, sub: "needs repair", tone: (overview?.by_status?.off_road ?? 0) > 0 ? "crit" : "" },
+                  { label: "Drivers", value: overview?.drivers ?? 0, sub: "active" },
+                  { label: "Unassigned trips", value: overview?.unassigned ?? 0, sub: "need vehicle/driver", tone: (overview?.unassigned ?? 0) > 0 ? "warn" : "" },
+                  { label: "Open defects", value: overview?.open_defects ?? 0, sub: "open / in repair", tone: (overview?.open_defects ?? 0) > 0 ? "crit" : "" },
+                ]}
+              />
 
               <div className="fl-desk-grid">
                 {/* Today's trips timeline */}
@@ -1972,25 +1878,18 @@ export default function Fleet() {
                 </select>
               </div>
 
-              <div className="fl-kpis">
-                <div className="fl-kpi">
-                  <small>Entries</small>
-                  <b>{fuelTotals.count}</b>
-                  <span>last {fuelDays} days</span>
-                </div>
-                <div className="fl-kpi">
-                  <small>Total litres</small>
-                  <b>{fmt(fuelTotals.litres, 1)} L</b>
-                  <span>all vehicles</span>
-                </div>
-                {Object.entries(fuelTotals.byCurrency).map(([cur, amt]) => (
-                  <div key={cur} className="fl-kpi">
-                    <small>Spend ({cur})</small>
-                    <b>{fmt(amt, 2)}</b>
-                    <span>{cur}</span>
-                  </div>
-                ))}
-              </div>
+              <KpiStrip
+                items={[
+                  { label: "Entries", value: fuelTotals.count, sub: `last ${fuelDays} days` },
+                  { label: "Total litres", value: `${fmt(fuelTotals.litres, 1)} L`, sub: "all vehicles" },
+                  ...Object.entries(fuelTotals.byCurrency).map(([cur, amt]) => ({
+                    key: cur,
+                    label: `Spend (${cur})`,
+                    value: fmt(amt, 2),
+                    sub: cur,
+                  })),
+                ]}
+              />
 
               <section className="panel glass">
                 {fuelLoading && fuelList.length === 0 ? (

@@ -14,7 +14,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 
 export type PNode = { id: string; label: string; group: string; kind: string; status: string; cpu: number | null };
-export type PEdge = { a: string; b: string; kind: string };
+type PEdge = { a: string; b: string; kind: string };
 export type SceneData = { nodes: PNode[]; edges: PEdge[]; colors: Record<string, string>; names: Record<string, string> };
 export type SceneKind = "cortex" | "vortex" | "core";
 export type Quality = "auto" | 0 | 1 | 2;
@@ -94,7 +94,7 @@ class NodeLayer {
   dispose() { this.inst.geometry.dispose(); (this.inst.material as THREE.Material).dispose(); this.inst.dispose(); }
 }
 
-export interface Sc { group: THREE.Group; layer: NodeLayer; cam: [number, number, number]; update(t: number, dt: number, st: GLStage): void; setExplode(e: number): void; setDetail(f: number): void; free(): void }
+interface Sc { group: THREE.Group; layer: NodeLayer; cam: [number, number, number]; update(t: number, dt: number, st: GLStage): void; setExplode(e: number): void; setDetail(f: number): void; free(): void }
 
 // ------------------------------------------------------------------------------------------------ scene 1: cortex
 const brainPoint = (n: THREE.Vector3, rad = 1) => {
@@ -239,7 +239,7 @@ function core(d: SceneData): Sc {
   };
 }
 
-export function buildScene(kind: SceneKind, d: SceneData): Sc { return kind === "vortex" ? vortex(d) : kind === "core" ? core(d) : cortex(d); }
+function buildScene(kind: SceneKind, d: SceneData): Sc { return kind === "vortex" ? vortex(d) : kind === "core" ? core(d) : cortex(d); }
 
 // ------------------------------------------------------------------------------------------------ stage: renderer, camera, adaptive quality, input
 export class GLStage {

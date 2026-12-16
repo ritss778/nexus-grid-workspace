@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BASE } from "../api";
+import { isMusicAllowedUser } from "../lib/musicAllow";
 import { useApp } from "../store";
 import { Icon } from "./bits";
 
-export const isMusicAllowedUser = (username?: string): boolean =>
-  false; // owner-only extras are granted by the server (superadmin) — see the API, not a list of names here
+export { isMusicAllowedUser };
 
 type Src = { type: "video" | "playlist"; id: string; v?: string; title?: string };
 type Saved = { type: "video" | "playlist"; id: string; v?: string; title: string };
@@ -106,7 +106,7 @@ function saveLS(v: YTPersist) {
   }
 }
 
-export function fmtTime(s: number): string {
+function fmtTime(s: number): string {
   const sec = Math.max(0, Math.round(s || 0));
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -114,7 +114,7 @@ export function fmtTime(s: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-export function parseYouTubeLink(text: string): Src | null {
+function parseYouTubeLink(text: string): Src | null {
   let raw = String(text || "").trim();
   if (!raw) return null;
   const urlMatch = raw.match(/https?:\/\/[^\s"'<>]+/i);
@@ -680,7 +680,7 @@ class MusicController {
       return;
     }
     if (cmd === "signin") {
-      window.open("https://accounts.google.com/ServiceLogin?service=youtube&continue=" + encodeURIComponent("https://www.youtube.com/"), "ga-yt-signin", "width=520,height=680");
+      window.open("https://accounts.google.com/ServiceLogin?service=youtube&continue=" + encodeURIComponent("https://www.youtube.com/"), "ga-yt-signin", "width=520,height=680,noopener,noreferrer");
       return;
     }
     if (cmd === "quit") return this.quit();
@@ -769,7 +769,7 @@ class MusicController {
   }
 }
 
-export const musicCtrl = new MusicController();
+const musicCtrl = new MusicController();
 
 function useMusicState() {
   useSyncExternalStore(musicCtrl.subscribe, musicCtrl.getSnapshot);

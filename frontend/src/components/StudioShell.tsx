@@ -17,10 +17,10 @@ function pullDown(open: () => void) {
     onTouchEnd: () => { y0 = -1; },
   };
 }
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, inApp } from "../api";
-import { SPECS } from "../consoles/specs";
+import { CONSOLE_META } from "../consoles/meta";
 import { breadcrumbFor, buildNavigation, familyFor } from "../core/navigation";
 import FamilyTabs, { rememberFamily } from "./FamilyTabs";
 import {
@@ -30,29 +30,29 @@ import {
   saveLocalVisualPrefs,
 } from "../core/themes";
 import { installBridge, publishAlerts } from "../legacy/bridge";
+import { isMusicAllowedUser } from "../lib/musicAllow";
+import { dndSummaryText, getVisibleAlerts, isNotifyMutedNow, readNotifyState, saveNotifyState, useNotices } from "../lib/notifyState";
+import { trackRecentPlace } from "../lib/recentPlaces";
 import { useApp, usePoll } from "../store";
 import type { Alerts } from "../types";
 import { APPS } from "./appwin";
 import { Icon } from "./bits";
 import ContextMenu from "./ContextMenu";
-import ControlCentre from "./ControlCentre";
-import Extras from "./Extras";
-import { NoticePopups, useNotices } from "./Inbox";
-import Launcher, { type LConsole, type LItem } from "./Launcher";
+import type { LConsole, LItem } from "./Launcher";
 import LiveWallpaper from "./LiveWallpaper";
-import MusicPlayer, { isMusicAllowedUser, MusicTopbarPill } from "./MusicPlayer";
-import Notifications, {
-  dndSummaryText,
-  getVisibleAlerts,
-  isNotifyMutedNow,
-  readNotifyState,
-  saveNotifyState,
-  useNotificationWatcher,
-} from "./Notifications";
-import OverviewDrawer, { trackRecentPlace } from "./OverviewDrawer";
-import Palette from "./Palette";
-import Shortcuts from "./Shortcuts";
+import { useNotificationWatcher } from "./NotifyWatcher";
 import { Safe, useWindow, WindowHost } from "./ui";
+
+const ControlCentre = lazy(() => import("./ControlCentre"));
+const Extras = lazy(() => import("./Extras"));
+const Launcher = lazy(() => import("./Launcher"));
+const MusicPlayer = lazy(() => import("./MusicPlayer"));
+const MusicTopbarPill = lazy(() => import("./MusicPlayer").then(m => ({ default: m.MusicTopbarPill })));
+const NoticePopups = lazy(() => import("./NoticePopups").then(m => ({ default: m.NoticePopups })));
+const Notifications = lazy(() => import("./Notifications"));
+const OverviewDrawer = lazy(() => import("./OverviewDrawer"));
+const Palette = lazy(() => import("./Palette"));
+const Shortcuts = lazy(() => import("./Shortcuts"));
 
 export default function StudioShell() {
   const { me, can, theme, toast } = useApp();
@@ -102,14 +102,25 @@ export default function StudioShell() {
     return () => window.removeEventListener("ga-appearance", onApp);
   }, [theme.accent, theme.accent2]);
 
-  // Sync DND/mute & visible dismissed/snoozed bell state live
+  // Sync DND/mute & visible dismissed/snoozed bell state live (only re-render when signature changes)
+  const notifySigRef = useRef("");
   useEffect(() => {
-    const syncMute = () => {
+    const sigOf = () => {
+      const m = isNotifyMutedNow();
+      const s = readNotifyState();
+      return `${m}|${Object.keys(s.snooze).length}|${Object.keys(s.dismiss).length}|${Object.keys(s.muteRule).length}|${Object.keys(s.muteCat).length}`;
+    };
+    notifySigRef.current = sigOf();
+    const syncMute = (force?: Event) => {
+      if (document.hidden && !force) return;
+      const nextSig = sigOf();
+      if (!force && nextSig === notifySigRef.current) return;
+      notifySigRef.current = nextSig;
       setNotifyMuted(isNotifyMutedNow());
       setNotifyVer(v => v + 1);
     };
     window.addEventListener("ga-notify-sync", syncMute);
-    const id = setInterval(syncMute, 5000);
+    const id = setInterval(() => syncMute(), 5000);
     return () => {
       window.removeEventListener("ga-notify-sync", syncMute);
       clearInterval(id);
@@ -138,14 +149,14 @@ export default function StudioShell() {
   const lxConsolesAll: LConsole[] = useMemo(
     () =>
       Object.keys(me.consoles)
-        .filter(k => SPECS[k])
+        .filter(k => CONSOLE_META[k])
         .map(k => ({
           key: k,
-          title: SPECS[k].title,
-          sub: SPECS[k].sub,
-          icon: SPECS[k].icon,
-          color: SPECS[k].color as string[],
-          group: SPECS[k].group || "",
+          title: CONSOLE_META[k].title,
+          sub: CONSOLE_META[k].sub,
+          icon: CONSOLE_META[k].icon,
+          color: CONSOLE_META[k].color,
+          group: CONSOLE_META[k].group || "",
         })),
     [me.consoles]
   );
@@ -173,7 +184,12 @@ export default function StudioShell() {
     };
   }, [me, nav, openWin, navModel.launcherItems, navModel.pinned, navModel.sections, navModel.searchEntries, lxConsolesAll]);
 
-  // Track recent destinations & scroll main pane on route change
+  const navSectionsRef = useRef(navModel.sections);
+  navSectionsRef.current = navModel.sections;
+  const tabsRef = useRef(me.layout.tabs);
+  tabsRef.current = me.layout.tabs;
+
+  // Track recent destinations & scroll main pane on route change (never on background badge/unread updates)
   useEffect(() => {
     setMobNav(false);
     document.getElementById("st-main")?.scrollTo({ top: 0 });
@@ -190,12 +206,12 @@ export default function StudioShell() {
       markTourSeen("home");
       window.setTimeout(() => toast("New here? Take a one-minute tour of the dashboard.", { label: "Start tour", run: () => { void startTour("home"); } }), 2500);
     }
-    const crumbs = breadcrumbFor(loc.pathname, loc.search, me.layout.tabs, navModel.sections);
+    const crumbs = breadcrumbFor(loc.pathname, loc.search, tabsRef.current, navSectionsRef.current);
     const label = crumbs[crumbs.length - 1] || "Home";
     if (loc.pathname !== "/") {
       trackRecentPlace(loc.pathname + loc.search, label, loc.pathname.startsWith("/consoles/") ? "layout-grid" : "chevron");
     }
-  }, [loc.pathname, loc.search, me.layout.tabs, navModel.sections]);
+  }, [loc.pathname, loc.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Global keyboard shortcuts (Ctrl+K, Ctrl+Space, Ctrl+Shift+C, [, ], Shift+M)
   useEffect(() => {
@@ -288,14 +304,18 @@ export default function StudioShell() {
     location.href = "/signin?bye=1";
   };
 
+  const musicAllowed = isMusicAllowedUser(me.user.username);
+
   return (
     <WindowHost>
       <LiveWallpaper />
-      <NoticePopups />
+      <Suspense fallback={null}>
+        <NoticePopups />
+        <Shortcuts />
+        <Extras />
+        {musicAllowed && <MusicPlayer />}
+      </Suspense>
       <ContextMenu />
-      <Shortcuts />
-      <Extras />
-      {isMusicAllowedUser(me.user.username) && <MusicPlayer />}
       {ToastOverlay}
 
         <NextChrome
@@ -305,8 +325,8 @@ export default function StudioShell() {
           sideOpen={sideOpen} mobNav={mobNav} setMobNav={setMobNav} toggleSide={toggleSide} closedSecs={closedSecs} toggleSec={toggleSec}
           create={createItems} famId={famHit?.fam.id || ""} famCur={famHit?.cur || ""} personal={navModel.personal}
           openPalette={() => setPal(true)} openLauncher={() => setLaunch(true)} openQuick={() => setCc(true)} openBell={() => setBell(true)} openOverview={() => setTel(true)}
-          flipMode={quickFlipMode} startTour={() => nav("/?tour=home")} signOut={signOut} 
-          musicPill={<MusicTopbarPill />} pullDown={inLauncher() ? pullDown(() => setCc(true)) : {}}
+          flipMode={quickFlipMode} startTour={() => nav("/?tour=home")} signOut={signOut}
+          musicPill={musicAllowed ? <Suspense fallback={null}><MusicTopbarPill /></Suspense> : null} pullDown={inLauncher() ? pullDown(() => setCc(true)) : {}}
           notice={showNotice ? (
             <div className="nx-notice" role="status">
               <Icon name="alert" size={15} /><b>Notice from IT</b><span>{noticeText}</span>
@@ -322,31 +342,33 @@ export default function StudioShell() {
           </div>
         </NextChrome>
 
-      {pal && <Palette onClose={() => setPal(false)} />}
-      {launch && (
-        <Launcher
-          items={navModel.launcherItems as LItem[]}
-          consoles={lxConsolesAll}
-          apps={lxApps}
-          onGo={id => {
-            if (id.startsWith("ext:")) { const u = safeHref(id.slice(4)); if (u) window.open(u, "_blank", "noopener,noreferrer"); }
-            else nav(id);
-          }}
-          onClose={() => setLaunch(false)}
-        />
-      )}
-      {cc && <ControlCentre onClose={() => setCc(false)} />}
-      {bell && <Notifications alerts={alerts} onClose={() => setBell(false)} />}
-      {tel && (
-        <OverviewDrawer
-          alerts={alerts}
-          onOpenNotifications={() => {
-            setTel(false);
-            setBell(true);
-          }}
-          onClose={() => setTel(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {pal && <Palette onClose={() => setPal(false)} />}
+        {launch && (
+          <Launcher
+            items={navModel.launcherItems as LItem[]}
+            consoles={lxConsolesAll}
+            apps={lxApps}
+            onGo={id => {
+              if (id.startsWith("ext:")) { const u = safeHref(id.slice(4)); if (u) window.open(u, "_blank", "noopener,noreferrer"); }
+              else nav(id);
+            }}
+            onClose={() => setLaunch(false)}
+          />
+        )}
+        {cc && <ControlCentre onClose={() => setCc(false)} />}
+        {bell && <Notifications alerts={alerts} onClose={() => setBell(false)} />}
+        {tel && (
+          <OverviewDrawer
+            alerts={alerts}
+            onOpenNotifications={() => {
+              setTel(false);
+              setBell(true);
+            }}
+            onClose={() => setTel(false)}
+          />
+        )}
+      </Suspense>
     </WindowHost>
   );
 }

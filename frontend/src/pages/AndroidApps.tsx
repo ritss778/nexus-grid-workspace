@@ -64,12 +64,16 @@ export default function AndroidApps() {
       {!apps && !err ? <Skeleton cards={8} /> : (
         <div className="aa-grid">
           {shown.map(a => (
-            <button key={a.pkg} className={"aa-app glass" + (a.state === "block" ? " blocked" : "")} onClick={() => open(a)}
-              onContextMenu={e => { e.preventDefault(); launcher("details", { pkg: a.pkg }).catch(() => undefined); }} title={a.state === "block" ? "Blocked by IT" : a.label}>
-              {a.icon ? <img src={a.icon} alt="" /> : <span className="aa-ph"><Icon name="smartphone" size={24} /></span>}
-              <span className="aa-l">{a.label}</span>
-              {a.state === "block" && <span className="aa-lock"><Icon name="lock" size={12} /></span>}
-            </button>
+            <div key={a.pkg} className="aa-card">
+              <button type="button" className={"aa-app glass" + (a.state === "block" ? " blocked" : "")} onClick={() => open(a)}
+                onContextMenu={e => { e.preventDefault(); launcher("details", { pkg: a.pkg }).catch(() => undefined); }} title={a.state === "block" ? "Blocked by IT" : a.label}>
+                {a.icon ? <img src={a.icon} alt="" /> : <span className="aa-ph"><Icon name="smartphone" size={24} /></span>}
+                <span className="aa-l">{a.label}</span>
+                {a.state === "block" && <span className="aa-lock"><Icon name="lock" size={12} /></span>}
+              </button>
+              <button type="button" className="aa-more" aria-label={`App details for ${a.label}`} title="App info"
+                onClick={() => launcher("details", { pkg: a.pkg }).catch(() => undefined)}>⋯</button>
+            </div>
           ))}
           {apps && !shown.length && <div className="faint">No apps match.</div>}
         </div>
