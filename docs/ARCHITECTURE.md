@@ -53,6 +53,25 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.10.2
+
+0.10.2 adds on top of 0.10.1:
+- **Files: a new file manager** in the style of rustyfiles:
+  - tabs with saved sessions and a dual pane (F5 copy, F6 move);
+  - Details, Grid, List, Columns and Photos views, with grouping;
+  - DirectLook (Space) with a two-file text compare;
+  - colour tags, the Shelf, undo/redo and bulk rename;
+  - folder sizes on demand and a disk-usage treemap;
+  - archives that open like folders, with extract and compress;
+  - a recycle bin (30 days), Quick Jump (Ctrl+K), 9 themes and a phone layout.
+  
+  It needs the file service's archive, recycle-bin, tag and usage endpoints. The file service itself is still on the porting list.
+- **TrueNAS antivirus:** the TrueNAS console gets Antivirus and Threats views (ClamAV app status, scans, detections, "Scan all now").
+  `tools/truenas/` has the NAS scripts: antivirus scans by arrival time with ransomware heuristics, weekly disk maintenance and a daily disk report.
+- **New alerts:**
+  - NAS: virus found, possible ransomware, antivirus silent or failing, disk maintenance started or failed;
+  - Windows servers: security log cleared, new service, account created or added to a group, software installed, Defender detection.
+
 ## Status of release 0.10.1
 
 0.10.1 is a refinement release on top of 0.10.0 (same features):

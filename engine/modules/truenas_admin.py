@@ -6,7 +6,7 @@
 pools & scrubs, datasets, snapshots, disks & temperatures, SMB shares, users (local + AD), Cloud Sync to OneDrive, alerts.
 Actions: run a cloud sync now, take / delete a snapshot, start a scrub, enable / disable an SMB share. No pool or disk changes."""
 import json, re, ssl, urllib.error, urllib.parse, urllib.request
-from consoles import ConsoleError, Cache, env_file, need
+from consoles import ConsoleError, Cache, env_file, need, S as _NS
 
 cache = Cache(30)
 SNAP_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
@@ -99,6 +99,11 @@ def overview(q=None):
             "directory": {"type": dsv.get("type"), "status": dsv.get("status")},
         }
     o = cache.get("nas", load)
+    try:
+        av = antivirus()
+        o["antivirus"] = {"state": (av["app"] or {}).get("state", "MISSING"), **{k: av["counts"][k] for k in ("detections_30d", "suspicious_30d")}}
+    except ConsoleError:
+        o["antivirus"] = {"state": "UNKNOWN", "detections_30d": 0, "suspicious_30d": 0}
     pool_used = sum(p["allocated"] or 0 for p in o["pools"]); pool_size = sum(p["size"] or 0 for p in o["pools"])
     o["counts"] = {"pools_ok": sum(1 for p in o["pools"] if p["healthy"]), "pools": len(o["pools"]), "used": pool_used, "size": pool_size,
                    "alerts": sum(1 for a in o["alerts"] if a["level"] not in ("INFO", "NOTICE")), "syncs_failed": sum(1 for c in o["cloudsync"] if c["state"] == "FAILED"),
@@ -118,7 +123,83 @@ def directory(q=None):
             "account_cache": cfg.get("enable_account_cache"), "dns_updates": cfg.get("enable_dns_updates"), "timeout": cfg.get("timeout")}
 
 
-GET_ROUTES = {"overview": overview, "directory": directory}
+# ---------------------------------------------------------------- antivirus (ClamAV app on the NAS, see tools/truenas/)
+# The scans are TrueNAS cron jobs (hourly = new/changed files, nightly = all) that log to syslog -> Loki on this host:
+#   clamav-scan "<file>: <virus> FOUND" + scanner errors, clamav-alert ransomware-like names / mass changes, clamav-status one line per run.
+LOKI = _NS.url("logs", "LOKI_URL", "http://127.0.0.1:3100") + "/loki/api/v1/query_range?"
+AV_FULL_JOB = "ClamAV: nightly full scan"
+_FOUND = re.compile(r"^(?:/scandir|/scan)(?P<file>/.*): (?P<threat>\S+) FOUND$")
+_STATUS = re.compile(r"mode=(?P<mode>\w+) files=(?P<files>\d+) engine=(?P<engine>.*)$")
+
+
+def _loki(app, days, limit=500):
+    import time
+    now = time.time()
+    q = {"query": '{app="%s"}' % app, "limit": limit, "direction": "backward",
+         "start": str(int((now - days * 86400) * 1e9)), "end": str(int(now * 1e9))}
+    try:
+        with urllib.request.urlopen(LOKI + urllib.parse.urlencode(q), timeout=15) as r:
+            res = json.loads(r.read())["data"]["result"]
+    except (OSError, ValueError, KeyError):
+        return []
+    out = []
+    for st in res:
+        for ts, line in st["values"]:
+            try:
+                line = json.loads(line).get("message") or line
+            except (ValueError, AttributeError):
+                pass
+            out.append((int(ts) / 1e9, str(line).strip()))
+    return sorted(out, reverse=True)
+
+
+def antivirus(q=None):
+    def load():
+        app = next((a for a in (_api("GET", "app") or []) if a.get("name") == "clamav"), None)
+        d = {"app": {"state": app.get("state"), "version": app.get("version"),
+                     "image": ((app.get("active_workloads") or {}).get("images") or [""])[0]} if app else None,
+             "engine": "", "signatures": None, "last_hourly": None, "last_full": None, "detections": [], "suspicious": [], "errors": []}
+        for t, l in _loki("clamav-status", 3):
+            m = _STATUS.search(l)
+            if not m:
+                continue
+            if not d["engine"]:
+                d["engine"] = m["engine"].strip()
+                try:   # "ClamAV 1.5.5/28213/Wed Dec 16 06:28:45 2026"
+                    import calendar, time as _t
+                    d["signatures"] = calendar.timegm(_t.strptime(d["engine"].split("/", 2)[2].strip(), "%a %b %d %H:%M:%S %Y"))
+                except (IndexError, ValueError):
+                    pass
+            k = "last_full" if m["mode"] == "full" else "last_hourly"
+            if not d[k]:
+                d[k] = {"time": t, "files": int(m["files"])}
+        for t, l in _loki("clamav-scan", 30):
+            m = _FOUND.match(l)
+            if m and m["threat"] != "Eicar-Test-Signature" and "/_antivirus_test/" not in m["file"]:
+                d["detections"].append({"id": f"{t:.3f}", "time": t, "file": m["file"], "threat": m["threat"], "action": "Quarantined"})
+            elif not m and t > __import__("time").time() - 86400:
+                d["errors"].append({"id": f"{t:.3f}", "time": t, "text": l[:300]})
+        for t, l in _loki("clamav-alert", 30):
+            if "/_antivirus_test/" in l:   # our own detection tests
+                continue
+            kind = "MASS-CHANGE" if l.startswith("MASS-CHANGE") else "SUSPICIOUS"
+            d["suspicious"].append({"id": f"{t:.3f}", "time": t, "kind": kind, "text": l.replace("SUSPICIOUS ", "").replace("MASS-CHANGE ", "")[:300]})
+        d["counts"] = {"detections_30d": len(d["detections"]), "suspicious_30d": len(d["suspicious"]), "errors_24h": len(d["errors"])}
+        return d
+    return cache.get("av", load)
+
+
+def antivirus_scan(ctx, body):
+    job = next((c for c in (_api("GET", "cronjob") or []) if str(c.get("description", "")).startswith(AV_FULL_JOB)), None)
+    if not job:
+        raise ConsoleError("The nightly antivirus scan job is missing on the NAS.", 404)
+    _api("POST", "cronjob/run", {"id": job["id"], "skip_disabled": False})
+    ctx.audit("truenas.antivirus_scan", "all user folders")
+    cache.clear()
+    return {"ok": True, "message": "Full scan started. It takes a while; results appear under Threats."}
+
+
+GET_ROUTES = {"overview": overview, "directory": directory, "antivirus": antivirus}
 
 
 def directory_credential(ctx, body):
@@ -216,4 +297,4 @@ def refresh(ctx, body):
 
 POST_ROUTES = {"sync": sync_now, "snapshot_create": snapshot_create, "snapshot_delete": snapshot_delete, "scrub": scrub,
                "share": share_toggle, "refresh": refresh, "directory/credential": directory_credential, "directory/refresh": directory_refresh,
-               "alert/dismiss": dismiss_alert}
+               "alert/dismiss": dismiss_alert, "antivirus/scan": antivirus_scan}

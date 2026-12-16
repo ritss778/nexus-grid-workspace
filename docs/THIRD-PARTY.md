@@ -7,6 +7,12 @@ Each remains under its own licence; their copyright notices and licence texts ar
 Third-party *applications* the workspace connects to (sign-in servers, help desks, monitoring …) are not
 included: you install them yourself from their publishers, under their publishers' licences.
 
+## Design credits
+
+| Work | Licence | Use |
+|---|---|---|
+| rustyfiles (Özer Güzel, github.com/gelenmedya/rustyfiles) | MIT | The Files page follows its design and feature set, and its theme colour palettes. No rustyfiles code is included. |
+
 ## Icons and artwork
 
 | Set | Licence | Where |

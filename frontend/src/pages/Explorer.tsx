@@ -1,544 +1,3882 @@
-// Files — a Dolphin-style file manager for the NAS folders (the dash-files service at /files/api, same rules as before:
-// your own folder read-write, department folders for managers read-only, everything for IT).
-// Places & favourites, breadcrumbs, back/forward/up, icon / details / compact views, split view, drag & drop (from the
-// desktop to upload — folders too — and between folders / panes to move, Ctrl = copy), cut / copy / paste, rename,
-// new folder, delete, recursive search, filter, preview panel, folder sizes, multi-download as .tar, keyboard shortcuts.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+  type TouchEvent,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../components/bits";
 import { Modal, PageHeader, Skeleton, useWide } from "../components/ui";
 import { useApp } from "../store";
+import { buildArchiveIndex, listArchiveDir, type ArchiveIndex } from "./explorer/archive";
+import { BulkRenameModal } from "./explorer/BulkRenameModal";
+import { DirectLook } from "./explorer/DirectLook";
+import { DiskUsageModal } from "./explorer/DiskUsageModal";
+import {
+  ExtractToModal,
+  NetHelp,
+  QuickSearchPalette,
+  SettingsPopover,
+  ShortcutsModal,
+} from "./explorer/Modals";
+import { PreviewPane, ShelfDrawer } from "./explorer/PreviewAndShelf";
+import {
+  API,
+  OFFICE_RE,
+  TAG_COLOURS,
+  THEMES,
+  archiveFileUrl,
+  basename,
+  buildUncPath,
+  docUrl,
+  extOf,
+  fileUrl,
+  formatSize,
+  formatWhen,
+  isArchiveName,
+  jget,
+  jpost,
+  join,
+  kindOf,
+  newPane,
+  officeApp,
+  parent,
+  tagKey,
+  themeVarsStyle,
+  type ArchiveEntry,
+  type Entry,
+  type Fav,
+  type FolderSizeInfo,
+  type GroupBy,
+  type NetLoc,
+  type Pane,
+  type Place,
+  type ShelfItem,
+  type SortKey,
+  type TabSession,
+  type TagColour,
+  type TrashItem,
+  type UndoOp,
+  type ViewMode,
+  type Xfer,
+} from "./explorer/types";
+import { PaneContentView } from "./explorer/Views";
+import "./explorer/rusty.css";
 
-const API = "/files/api";
-interface Place { key: string; label: string; writable: boolean; unc?: string; smb?: string }
-interface NetLoc { label: string; addr: string }
-interface Entry { name: string; dir: boolean; size: number; mtime: number; type: string; rel?: string }
-interface Pane { place: string; path: string; items: Entry[] | null; err: string; writable: boolean; free: number; back: string[]; fwd: string[]; sel: Set<string>; anchor: string; search: string; results: Entry[] | null }
-type View = "icons" | "details" | "compact";
-type Sort = "name" | "size" | "mtime" | "type";
-interface Xfer { id: number; name: string; size: number; done: number; state: "queued" | "up" | "ok" | "err"; err?: string; xhr?: XMLHttpRequest }
-interface Fav { place: string; path: string; label: string }
+const LS_SESSION = "nexus-rf-session";
+const LS_THEME = "nexus-rf-theme";
+const LS_VIEW = "nexus-rf-view";
+const LS_GROUP = "nexus-rf-group";
+const LS_PREVIEW = "nexus-rf-preview";
+const LS_SHELF = "nexus-rf-shelf";
+const LS_FAVS = "nexus-files-favs";
+const LS_NET = "nexus-files-net";
+const LS_RECENT = "nexus-files-recent";
+const DT = "application/x-nexus-files";
+const DT_TAB = "application/x-nexus-tab";
 
-const join = (a: string, b: string) => (a ? `${a}/${b}` : b);
-const parent = (p: string) => p.split("/").slice(0, -1).join("/");
-const size = (n: number) => { if (!n) return "0 B"; const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${n.toFixed(n >= 100 || i === 0 ? 0 : 1)} ${u[i]}`; };
-const when = (t: number) => new Date(t * 1000).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-const kind = (e: Entry) => e.dir ? "folder" : /^image\//.test(e.type) ? "image" : /^video\//.test(e.type) ? "video" : /^audio\//.test(e.type) ? "audio" : e.type === "application/pdf" ? "pdf"
-  : /\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/i.test(e.name) ? "archive" : /\.(js|ts|py|json|xml|html|css|sh|ps1|bat|sql|ini|cfg|yml|yaml|md|log|csv|txt)$/i.test(e.name) || /^text\//.test(e.type) ? "text" : "file";
-const ICON: Record<string, [string, string]> = { folder: ["folder", "#ffcc4d"], image: ["file-image", "#5ef0b0"], video: ["file-video", "#ff6ad5"], audio: ["music", "#bf5af2"], pdf: ["file-text", "#ff6a5c"], archive: ["file-archive", "#ff9f0a"], text: ["file-code", "#64d2ff"], file: ["file", "#9fb0cf"] };
-const ext = (n: string) => (n.includes(".") ? n.split(".").pop()!.toUpperCase() : "");
+const makeId = () => Math.random().toString(36).slice(2, 9);
 
-async function jget<T>(path: string): Promise<T> {
-  const r = await fetch(API + path, { credentials: "same-origin" });
-  if (r.status === 401 && !location.pathname.startsWith("/signin")) {
-    location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
-    throw new Error("Not signed in");
-  }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j as T;
+interface SavedSession {
+  tabs: { id: string; place: string; path: string; label: string }[];
+  activeTabId: string;
+  dualPane: boolean;
+  secondPane: { place: string; path: string };
 }
-async function jpost<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(API + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-GA-Files": "1" }, body: JSON.stringify(body) });
-  if (r.status === 401 && !location.pathname.startsWith("/signin")) {
-    location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
-    throw new Error("Not signed in");
-  }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j as T;
-}
-// Word / Excel / PowerPoint files open in the dashboard's Office editor (view first, Edit on request)
-const OFFICE = /\.(docx?|dotx|docm|odt|rtf|xlsx?|xlsm|ods|csv|pptx?|ppsx|pptm|odp)$/i;
-const officeApp = (n: string) => (/\.(xls|xlsx|xlsm|ods|csv)$/i.test(n) ? "Excel" : /\.(ppt|pptx|ppsx|pptm|odp)$/i.test(n) ? "PowerPoint" : "Word");
-const docUrl = (place: string, path: string, mode = "view") => `/doc?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}&mode=${mode}`;
-const fileUrl = (place: string, path: string, inline = false) => `${API}/get?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}${inline ? "&inline=1" : ""}`;
-const newPane = (place = "", path = ""): Pane => ({ place, path, items: null, err: "", writable: false, free: 0, back: [], fwd: [], sel: new Set(), anchor: "", search: "", results: null });
 
-export interface ExplorerProps { onDevice?: () => void; active?: boolean; initPlace?: string; initPath?: string; onWhere?: (w: { place: string; path: string; label: string }) => void; headerExtra?: React.ReactNode }
-export default function Explorer({ onDevice, active = true, initPlace, initPath, onWhere, headerExtra }: ExplorerProps = {}) {
+export interface ExplorerProps {
+  onDevice?: () => void;
+  active?: boolean;
+  initPlace?: string;
+  initPath?: string;
+  onWhere?: (w: { place: string; path: string; label: string }) => void;
+  headerExtra?: ReactNode;
+}
+
+export default function Explorer({
+  onDevice,
+  active = true,
+  initPlace,
+  initPath,
+  onWhere,
+  headerExtra,
+}: ExplorerProps = {}) {
   useWide();
   const { toast } = useApp();
   const nav = useNavigate();
-  const [places, setPlaces] = useState<Place[] | null>(null), [perr, setPerr] = useState("");
-  const [panes, setPanes] = useState<Pane[]>([newPane()]);
-  const [act, setAct] = useState(0);
-  const [split, setSplit] = useState(false);
-  const [view, setView] = useState<View>(() => (localStorage.getItem("nexus-files-view") as View) || "icons");
-  const [sort, setSort] = useState<[Sort, boolean]>(["name", true]);
-  const [filter, setFilter] = useState(""), [showFilter, setShowFilter] = useState(false);
-  const [info, setInfo] = useState(() => localStorage.getItem("nexus-files-info") !== "0");
-  const [clip, setClip] = useState<{ op: "cut" | "copy"; place: string; paths: string[] } | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; pane: number; entry: Entry | null } | null>(null);
-  const [dlg, setDlg] = useState<{ kind: "rename" | "mkdir" | "delete" | "replace"; pane: number; entry?: Entry; names?: string[]; resolve?: (v: boolean) => void } | null>(null);
-  const [dlgText, setDlgText] = useState("");
-  const [xfers, setXfers] = useState<Xfer[]>([]);
-  const [viewer, setViewer] = useState<{ pane: number; entry: Entry } | null>(null);
-  const [dropOn, setDropOn] = useState<string>("");
-  const [favs, setFavs] = useState<Fav[]>(() => { try { return JSON.parse(localStorage.getItem("nexus-files-favs") || "[]"); } catch { return []; } });
-  const xid = useRef(0);
-  const [nets, setNets] = useState<NetLoc[]>(() => { try { return JSON.parse(localStorage.getItem("nexus-files-net") || "[]"); } catch { return []; } });
-  const [recent, setRecent] = useState<Fav[]>(() => { try { return JSON.parse(localStorage.getItem("nexus-files-recent") || "[]"); } catch { return []; } });
-  const [netDlg, setNetDlg] = useState<{ label: string; addr: string; smb?: string; add?: boolean } | null>(null);
-  const cur = panes[act] || panes[0];
 
-  useEffect(() => { try { localStorage.setItem("nexus-files-view", view); localStorage.setItem("nexus-files-info", info ? "1" : "0"); localStorage.setItem("nexus-files-favs", JSON.stringify(favs)); } catch { /* private */ } }, [view, info, favs]);
-  const upd = useCallback((i: number, f: (p: Pane) => Pane) => setPanes(ps => ps.map((p, k) => (k === i ? f(p) : p))), []);
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  const [perr, setPerr] = useState("");
 
-  const load = useCallback(async (i: number, place: string, path: string) => {
-    upd(i, p => ({ ...p, place, path, items: null, err: "", search: "", results: null }));
+  // Theme & UI preferences
+  const [themeId, setThemeId] = useState<string>(() => localStorage.getItem(LS_THEME) || "charcoal");
+  const theme = useMemo(() => THEMES.find((t) => t.id === themeId) || THEMES[0], [themeId]);
+  const themeStyle = useMemo(() => themeVarsStyle(theme), [theme]);
+
+  const [view, setView] = useState<ViewMode>(
+    () => (localStorage.getItem(LS_VIEW) as ViewMode) || "details"
+  );
+  const [groupBy, setGroupBy] = useState<GroupBy>(
+    () => (localStorage.getItem(LS_GROUP) as GroupBy) || "none"
+  );
+  const [sort, setSort] = useState<[SortKey, boolean]>(["name", true]);
+  const [filter, setFilter] = useState("");
+  const [showPreview, setShowPreview] = useState(() => localStorage.getItem(LS_PREVIEW) === "1");
+  const [showShelf, setShowShelf] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [mobileSide, setMobileSide] = useState(false);
+
+  // Tabs & Dual pane
+  const [tabs, setTabs] = useState<TabSession[]>(() => {
+    const id = makeId();
+    return [{ id, label: "Files", pane: newPane() }];
+  });
+  const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
+  const [dualPane, setDualPane] = useState(false);
+  const [secondPane, setSecondPane] = useState<Pane>(() => newPane());
+  const [actPane, setActPane] = useState<0 | 1>(0);
+
+  // Persistent collections
+  const [favs, setFavs] = useState<Fav[]>(() => {
     try {
-      const r = await jget<{ items: Entry[]; writable: boolean; free: number }>(`/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`);
-      upd(i, p => (p.place === place && p.path === path ? { ...p, items: r.items, writable: r.writable, free: r.free, sel: new Set([...p.sel].filter(n => r.items.some(e => e.name === n))) } : p));
-    } catch (e) { upd(i, p => ({ ...p, items: [], err: (e as Error).message })); }
-  }, [upd]);
-
-  useEffect(() => {
-    jget<{ places: Place[] }>("/places").then(r => {
-      setPlaces(r.places);
-      const u = new URLSearchParams(location.search), pl = initPlace ?? (u.get("place") || r.places[0]?.key || ""), pa = initPath ?? (u.get("path") || "");
-      if (pl) load(0, pl, pa);
-    }).catch(e => setPerr(e.message));
-  }, [load]);
-  useEffect(() => { if (split && panes.length < 2) { setPanes(ps => [...ps, newPane(ps[0].place, ps[0].path)]); load(1, cur.place, cur.path); } if (!split && panes.length > 1) { setPanes(ps => [ps[0]]); setAct(0); } }, [split]); // eslint-disable-line
-  useEffect(() => { try { localStorage.setItem("nexus-files-net", JSON.stringify(nets)); } catch { /* private */ } }, [nets]);
-  useEffect(() => {
-    if (!cur.place || !cur.path) return;
-    setRecent(r => { const n = [{ place: cur.place, path: cur.path, label: cur.path.split("/").pop() || cur.path }, ...r.filter(x => !(x.place === cur.place && x.path === cur.path))].slice(0, 8); try { localStorage.setItem("nexus-files-recent", JSON.stringify(n)); } catch { /* private */ } return n; });
-  }, [cur.place, cur.path]);
-  useEffect(() => { if (cur.place && active) history.replaceState(null, "", `/explorer?place=${encodeURIComponent(cur.place)}${cur.path ? `&path=${encodeURIComponent(cur.path)}` : ""}`); }, [cur.place, cur.path, active]);
-  useEffect(() => { if (cur.place && places) onWhere?.({ place: cur.place, path: cur.path, label: cur.path.split("/").pop() || places.find(x => x.key === cur.place)?.label || cur.place }); }, [cur.place, cur.path, places]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const go = (i: number, place: string, path: string) => { const p = panes[i]; upd(i, x => ({ ...x, back: [...x.back, `${p.place}\n${p.path}`].slice(-50), fwd: [], sel: new Set() })); load(i, place, path); };
-  const goBack = (i: number) => { const p = panes[i]; const b = p.back[p.back.length - 1]; if (!b) return; const [pl, pa] = b.split("\n"); upd(i, x => ({ ...x, back: x.back.slice(0, -1), fwd: [`${p.place}\n${p.path}`, ...x.fwd], sel: new Set() })); load(i, pl, pa); };
-  const goFwd = (i: number) => { const p = panes[i]; const f = p.fwd[0]; if (!f) return; const [pl, pa] = f.split("\n"); upd(i, x => ({ ...x, fwd: x.fwd.slice(1), back: [...x.back, `${p.place}\n${p.path}`], sel: new Set() })); load(i, pl, pa); };
-  const goUp = (i: number) => { const p = panes[i]; if (p.path) go(i, p.place, parent(p.path)); };
-  const refresh = (i = act) => { const p = panes[i]; if (p) load(i, p.place, p.path); panes.forEach((q, k) => k !== i && q.place === p.place && q.path === p.path && load(k, q.place, q.path)); };
-
-  const shown = (p: Pane) => {
-    const src = p.results || p.items || [];
-    const f = filter.toLowerCase();
-    const out = src.filter(e => !f || e.name.toLowerCase().includes(f));
-    const [k, asc] = sort, m = asc ? 1 : -1;
-    return out.sort((a, b) => (a.dir !== b.dir ? (a.dir ? -1 : 1) : m * (k === "name" ? a.name.localeCompare(b.name, undefined, { numeric: true }) : k === "size" ? a.size - b.size : k === "mtime" ? a.mtime - b.mtime : ext(a.name).localeCompare(ext(b.name)) || a.name.localeCompare(b.name))));
-  };
-  const pathOf = (p: Pane, e: Entry) => (e.rel !== undefined ? join(p.path, e.rel) : join(p.path, e.name));
-  const selected = (p: Pane) => shown(p).filter(e => p.sel.has(e.rel ?? e.name));
-
-  // ------------------------------------------------------------ actions
-  const open = (i: number, e: Entry) => {
-    const p = panes[i];
-    if (e.dir) return go(i, p.place, pathOf(p, e));
-    if (OFFICE.test(e.name)) return nav(docUrl(p.place, pathOf(p, e)));
-    const k = kind(e);
-    if (["image", "video", "audio", "pdf", "text"].includes(k)) setViewer({ pane: i, entry: e });
-    else download(i, [e]);
-  };
-  const download = (i: number, list: Entry[]) => {
-    const p = panes[i];
-    if (!list.length) return;
-    const a = document.createElement("a");
-    if (list.length === 1 && !list[0].dir) a.href = fileUrl(p.place, pathOf(p, list[0]));
-    else if (list.some(e => e.rel)) { toast("Download search results one at a time."); return; }
-    else a.href = `${API}/tar?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&names=${encodeURIComponent(list.map(e => e.name).join("\n"))}`;
-    a.download = ""; document.body.appendChild(a); a.click(); a.remove();
-  };
-  const transfer = async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string) => {
-    if (place !== toPlace) { toast("Moving between different places isn't possible — download and upload instead."); return; }
-    if (paths.some(x => x === to || (to + "/").startsWith(x + "/"))) { toast("A folder can't go inside itself."); return; }
-    if (op === "move" && paths.every(x => parent(x) === to)) return;
-    try { await jpost(`/${op}`, { place, paths, to }); toast(`${op === "move" ? "Moved" : "Copied"} ${paths.length} item${paths.length > 1 ? "s" : ""}`); }
-    catch (e) { toast((e as Error).message); }
-    panes.forEach((q, k) => load(k, q.place, q.path));
-  };
-  const paste = (i: number, to?: string) => { if (!clip) return; const p = panes[i]; transfer(clip.op === "cut" ? "move" : "copy", clip.place, clip.paths, to ?? p.path, p.place).then(() => clip.op === "cut" && setClip(null)); };
-  const copyCut = (i: number, op: "cut" | "copy") => { const p = panes[i]; const s = selected(p); if (!s.length) return; setClip({ op, place: p.place, paths: s.map(e => pathOf(p, e)) }); toast(`${s.length} item${s.length > 1 ? "s" : ""} ${op === "cut" ? "cut" : "copied"} — paste with Ctrl+V`); };
-
-  // uploads (files, and whole folders from a drag)
-  const upload = useCallback(async (i: number, files: { file: File; rel: string }[]) => {
-    const p = panes[i];
-    if (!p.writable) { toast("This folder is read-only for you."); return; }
-    const dirs = [...new Set(files.flatMap(f => { const parts = f.rel.split("/").slice(0, -1); return parts.map((_, k) => parts.slice(0, k + 1).join("/")); }))].sort((a, b) => a.split("/").length - b.split("/").length);
-    for (const d of dirs) await jpost("/mkdir", { place: p.place, path: join(p.path, parent(d)), name: d.split("/").pop() }).catch(() => undefined);   // already there is fine
-    for (const f of files) {
-      const id = ++xid.current;
-      setXfers(x => [...x, { id, name: f.rel, size: f.file.size, done: 0, state: "queued" }]);
-      const folder = join(p.path, parent(f.rel)), name = f.rel.split("/").pop()!;
-      const send = (replace: boolean) => new Promise<number>(res => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", `${API}/upload?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${replace ? "&replace=1" : ""}`);
-        xhr.setRequestHeader("X-GA-Files", "1");
-        xhr.upload.onprogress = ev => setXfers(x => x.map(t => (t.id === id ? { ...t, done: ev.loaded, state: "up" } : t)));
-        xhr.onload = () => res(xhr.status); xhr.onerror = () => res(0); xhr.onabort = () => res(-1);
-        setXfers(x => x.map(t => (t.id === id ? { ...t, xhr, state: "up" } : t)));
-        xhr.send(f.file);
-      });
-      let st = await send(false);
-      if (st === 409) { const ok = await new Promise<boolean>(r => setDlg({ kind: "replace", pane: i, names: [name], resolve: r })); st = ok ? await send(true) : -2; }
-      setXfers(x => x.map(t => (t.id === id ? { ...t, done: t.size, state: st === 200 ? "ok" : "err", err: st === -1 ? "Cancelled" : st === -2 ? "Skipped" : st === 0 ? "Network error" : st === 413 ? "Too large" : st >= 400 ? `Refused (${st})` : undefined } : t)));
+      return JSON.parse(localStorage.getItem(LS_FAVS) || "[]");
+    } catch {
+      return [];
     }
-    refresh(i);
-  }, [panes, toast]); // eslint-disable-line
+  });
+  const [nets, setNets] = useState<NetLoc[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_NET) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [recent, setRecent] = useState<Fav[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_RECENT) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [shelf, setShelf] = useState<ShelfItem[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LS_SHELF) || "[]");
+      return Array.isArray(raw)
+        ? raw.filter((x): x is ShelfItem => !!x && typeof x.place === "string" && typeof x.path === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Tags, Trash, Folder sizes, Transfers, Archives
+  const [tags, setTags] = useState<Record<string, string>>({});
+  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
+  const [trashDays, setTrashDays] = useState(30);
+  const [trashSel, setTrashSel] = useState<Set<string>>(new Set());
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [folderSizes, setFolderSizes] = useState<Record<string, FolderSizeInfo>>({});
+  const [sizingBusy, setSizingBusy] = useState(false);
+  const [xfers, setXfers] = useState<Xfer[]>([]);
+  const xid = useRef(0);
+  const archiveCache = useRef<Map<string, ArchiveIndex>>(new Map());
+
+  // Undo / Redo
+  const [undoStack, setUndoStack] = useState<UndoOp[]>([]);
+  const [redoStack, setRedoStack] = useState<UndoOp[]>([]);
+
+  // Clipboard, Drag, Context Menu, Modals, DirectLook
+  const [clip, setClip] = useState<{ op: "cut" | "copy"; place: string; paths: string[] } | null>(null);
+  const [dropOn, setDropOn] = useState("");
+  const [menu, setMenu] = useState<{ x: number; y: number; pane: 0 | 1; entry: Entry | null } | null>(null);
+  const [editingCrumb, setEditingCrumb] = useState<0 | 1 | null>(null);
+  const [crumbInput, setCrumbInput] = useState("");
+
+  const [dlg, setDlg] = useState<{
+    kind: "rename" | "mkdir" | "delete" | "perm-delete" | "replace" | "purge-sel" | "purge-all";
+    pane: 0 | 1;
+    entry?: Entry;
+    names?: string[];
+    ids?: string[];
+    resolve?: (v: boolean) => void;
+  } | null>(null);
+  const [dlgText, setDlgText] = useState("");
+  const [netDlg, setNetDlg] = useState<{ label: string; addr: string; smb?: string; add?: boolean } | null>(null);
+  const [bulkDlg, setBulkDlg] = useState<{ pane: 0 | 1; items: { entry: Entry; fullPath: string }[] } | null>(null);
+  const [usageDlg, setUsageDlg] = useState<{ place: string; path: string } | null>(null);
+  const [extractDlg, setExtractDlg] = useState<{
+    place: string;
+    archivePath: string;
+    archiveName: string;
+    defaultDir: string;
+    entries?: string[];
+  } | null>(null);
+  const [directLook, setDirectLook] = useState<{
+    pane: 0 | 1;
+    entry: Entry | null;
+    diffPair?: [Entry, Entry] | null;
+  } | null>(null);
+  const [quickSearch, setQuickSearch] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  // Refs for latest state in event listeners / async handlers
+  const activeTab = useMemo(
+    () => tabs.find((t) => t.id === activeTabId) || tabs[0],
+    [tabs, activeTabId]
+  );
+  const panes: [Pane, Pane] = [activeTab.pane, secondPane];
+  const cur = panes[actPane] || panes[0];
+
+  const placesMap = useMemo(() => {
+    const m = new Map<string, string>();
+    (places || []).forEach((p) => m.set(p.key, p.label));
+    return m;
+  }, [places]);
+  const placeLabel = useCallback((k: string) => placesMap.get(k) || k, [placesMap]);
+
+  // Persist preferences
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_THEME, themeId);
+      localStorage.setItem(LS_VIEW, view);
+      localStorage.setItem(LS_GROUP, groupBy);
+      localStorage.setItem(LS_PREVIEW, showPreview ? "1" : "0");
+      localStorage.setItem(LS_FAVS, JSON.stringify(favs));
+      localStorage.setItem(LS_NET, JSON.stringify(nets));
+      localStorage.setItem(LS_SHELF, JSON.stringify(shelf));
+    } catch {
+      /* private mode */
+    }
+  }, [themeId, view, groupBy, showPreview, favs, nets, shelf]);
+
+  useEffect(() => {
+    if (!places) return;
+    try {
+      const sess: SavedSession = {
+        tabs: tabs.map((t) => ({
+          id: t.id,
+          place: t.pane.place || places[0]?.key || "",
+          path: t.pane.path,
+          label: t.label,
+        })),
+        activeTabId,
+        dualPane,
+        secondPane: { place: secondPane.place || places[0]?.key || "", path: secondPane.path },
+      };
+      localStorage.setItem(LS_SESSION, JSON.stringify(sess));
+    } catch {
+      /* ignore */
+    }
+  }, [tabs, activeTabId, dualPane, secondPane.place, secondPane.path, places]);
+
+  // Helper to update either pane 0 (active tab) or pane 1 (secondPane), or a specific tab by id
+  const updPane = useCallback(
+    (i: 0 | 1, f: (p: Pane) => Pane) => {
+      if (i === 0) {
+        setTabs((ts) =>
+          ts.map((t) => {
+            if (t.id !== activeTabId) return t;
+            const np = f(t.pane);
+            const lbl =
+              np.special?.kind === "tags"
+                ? "Tags"
+                : np.special?.kind === "trash"
+                ? "Recycle bin"
+                : np.archive
+                ? basename(np.archive.archivePath)
+                : np.path
+                ? basename(np.path)
+                : placesMap.get(np.place) || np.place || t.label;
+            return { ...t, label: lbl, pane: np };
+          })
+        );
+      } else {
+        setSecondPane((p) => f(p));
+      }
+    },
+    [activeTabId, placesMap]
+  );
+
+  const updTabPane = useCallback(
+    (tabId: string, f: (p: Pane) => Pane) => {
+      setTabs((ts) =>
+        ts.map((t) => {
+          if (t.id !== tabId) return t;
+          const np = f(t.pane);
+          const lbl =
+            np.special?.kind === "tags"
+              ? "Tags"
+              : np.special?.kind === "trash"
+              ? "Recycle bin"
+              : np.archive
+              ? basename(np.archive.archivePath)
+              : np.path
+              ? basename(np.path)
+              : placesMap.get(np.place) || np.place || t.label;
+          return { ...t, label: lbl, pane: np };
+        })
+      );
+    },
+    [placesMap]
+  );
+
+  const loadTags = useCallback(async () => {
+    try {
+      const r = await jget<{ tags: Record<string, string> }>("/tags");
+      setTags(r.tags || {});
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const loadTrash = useCallback(async () => {
+    setTrashLoading(true);
+    try {
+      const r = await jget<{ items: TrashItem[]; days?: number }>("/trash");
+      setTrashItems(r.items || []);
+      if (r.days) setTrashDays(r.days);
+      setTrashSel((prev) => new Set([...prev].filter((id) => (r.items || []).some((x) => x.id === id))));
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setTrashLoading(false);
+    }
+  }, [toast]);
+
+  const loadDirIntoTab = useCallback(
+    async (tabId: string, place: string, path: string) => {
+      updTabPane(tabId, (p) => ({
+        ...p,
+        place,
+        path,
+        items: null,
+        err: "",
+        search: "",
+        results: null,
+        archive: null,
+        special: null,
+      }));
+      const t0 = performance.now();
+      try {
+        const r = await jget<{ items: Entry[]; writable: boolean; free: number }>(
+          `/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`
+        );
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        const clean = r.items.filter((e) => !e.name.startsWith("."));
+        updTabPane(tabId, (p) =>
+          p.place === place && p.path === path && !p.archive && !p.special
+            ? {
+                ...p,
+                items: clean,
+                writable: r.writable,
+                free: r.free,
+                loadMs: ms,
+                sel: new Set([...p.sel].filter((n) => clean.some((e) => e.name === n))),
+              }
+            : p
+        );
+      } catch (e) {
+        updTabPane(tabId, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
+      }
+    },
+    [updTabPane]
+  );
+
+  const loadDir = useCallback(
+    async (i: 0 | 1, place: string, path: string) => {
+      if (i === 0) {
+        return loadDirIntoTab(activeTabId, place, path);
+      }
+      updPane(1, (p) => ({
+        ...p,
+        place,
+        path,
+        items: null,
+        err: "",
+        search: "",
+        results: null,
+        archive: null,
+        special: null,
+      }));
+      const t0 = performance.now();
+      try {
+        const r = await jget<{ items: Entry[]; writable: boolean; free: number }>(
+          `/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`
+        );
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        const clean = r.items.filter((e) => !e.name.startsWith("."));
+        updPane(1, (p) =>
+          p.place === place && p.path === path && !p.archive && !p.special
+            ? {
+                ...p,
+                items: clean,
+                writable: r.writable,
+                free: r.free,
+                loadMs: ms,
+                sel: new Set([...p.sel].filter((n) => clean.some((e) => e.name === n))),
+              }
+            : p
+        );
+      } catch (e) {
+        updPane(1, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
+      }
+    },
+    [activeTabId, loadDirIntoTab, updPane]
+  );
+
+  const loadArchive = useCallback(
+    async (i: 0 | 1, place: string, archivePath: string, innerPath = "") => {
+      const cKey = tagKey(place, archivePath);
+      updPane(i, (p) => ({
+        ...p,
+        place,
+        path: parent(archivePath),
+        items: null,
+        err: "",
+        writable: false,
+        search: "",
+        results: null,
+        special: null,
+        archive: { place, archivePath, innerPath },
+      }));
+      const t0 = performance.now();
+      try {
+        let index = archiveCache.current.get(cKey);
+        if (!index) {
+          const r = await jget<{ entries: ArchiveEntry[]; truncated: boolean }>(
+            `/archive/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(archivePath)}`
+          );
+          index = buildArchiveIndex(r.entries || [], !!r.truncated);
+          archiveCache.current.set(cKey, index);
+        }
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        const items = listArchiveDir(index, innerPath);
+        updPane(i, (p) =>
+          p.archive?.place === place &&
+          p.archive?.archivePath === archivePath &&
+          p.archive?.innerPath === innerPath
+            ? {
+                ...p,
+                items,
+                writable: false,
+                loadMs: ms,
+                sel: new Set(),
+                archive: { place, archivePath, innerPath, truncated: index!.truncated },
+              }
+            : p
+        );
+      } catch (e) {
+        updPane(i, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
+      }
+    },
+    [updPane]
+  );
+
+  // Initial load of places + restore saved session
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+
+    loadTags();
+    jget<{ places: Place[] }>("/places")
+      .then((r) => {
+        setPlaces(r.places);
+        if (!r.places.length) return;
+        const validPlace = (pl?: string) =>
+          pl && r.places.some((x) => x.key === pl) ? pl : r.places[0].key;
+        const u = new URLSearchParams(location.search);
+        const urlPlace = u.get("place");
+        const urlPath = u.get("path") || "";
+
+        let restored: SavedSession | null = null;
+        if (!initPlace && !urlPlace) {
+          try {
+            const raw = JSON.parse(localStorage.getItem(LS_SESSION) || "null");
+            if (raw && Array.isArray(raw.tabs) && raw.tabs.length) restored = raw;
+          } catch {
+            /* ignore */
+          }
+        }
+
+        if (restored) {
+          const nextTabs: TabSession[] = restored.tabs.map((st) => {
+            const pl = validPlace(st.place);
+            const pa = st.path || "";
+            const lbl =
+              st.label ||
+              (pa ? basename(pa) : r.places.find((x) => x.key === pl)?.label || pl);
+            return { id: st.id || makeId(), label: lbl, pane: newPane(pl, pa) };
+          });
+          const actId = nextTabs.some((t) => t.id === restored!.activeTabId)
+            ? restored!.activeTabId
+            : nextTabs[0].id;
+          setTabs(nextTabs);
+          setActiveTabId(actId);
+          const dual = !!restored.dualPane;
+          setDualPane(dual);
+          const spPl = validPlace(restored.secondPane?.place);
+          const spPa = restored.secondPane?.path || "";
+          setSecondPane(newPane(spPl, spPa));
+
+          // Load active tab immediately (and second pane if dual); other tabs load when switched to if items===null
+          const actTab = nextTabs.find((t) => t.id === actId) || nextTabs[0];
+          loadDirIntoTab(actTab.id, actTab.pane.place, actTab.pane.path);
+          if (dual) loadDir(1, spPl, spPa);
+        } else {
+          const pl = validPlace(initPlace ?? (urlPlace || undefined));
+          const pa = initPath ?? urlPath;
+          const lbl = pa ? basename(pa) : r.places.find((x) => x.key === pl)?.label || pl;
+          const id = tabs[0].id;
+          setTabs([{ id, label: lbl, pane: newPane(pl, pa) }]);
+          setActiveTabId(id);
+          setSecondPane(newPane(pl, pa));
+          loadDirIntoTab(id, pl, pa);
+        }
+      })
+      .catch((e) => setPerr((e as Error).message));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lazy-load any restored tab when it becomes active
+  useEffect(() => {
+    if (!places || !activeTab) return;
+    if (
+      activeTab.pane.place &&
+      activeTab.pane.items === null &&
+      !activeTab.pane.err &&
+      !activeTab.pane.archive &&
+      !activeTab.pane.special
+    ) {
+      loadDirIntoTab(activeTab.id, activeTab.pane.place, activeTab.pane.path);
+    }
+  }, [activeTabId, places]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // When dual pane turns on, ensure secondPane is loaded
+  useEffect(() => {
+    if (dualPane && places && secondPane.items === null && !secondPane.special && !secondPane.archive) {
+      const pl = secondPane.place || cur.place || places[0]?.key || "";
+      const pa = secondPane.place ? secondPane.path : cur.path;
+      if (pl) loadDir(1, pl, pa);
+    }
+    if (!dualPane && actPane === 1) setActPane(0);
+  }, [dualPane]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Track recent folders, URL history, and parent Files.tsx onWhere
+  useEffect(() => {
+    if (!cur.place || cur.special || cur.archive || !cur.path) return;
+    setRecent((r) => {
+      const n = [
+        { place: cur.place, path: cur.path, label: basename(cur.path) || cur.path },
+        ...r.filter((x) => !(x.place === cur.place && x.path === cur.path)),
+      ].slice(0, 10);
+      try {
+        localStorage.setItem(LS_RECENT, JSON.stringify(n));
+      } catch {
+        /* ignore */
+      }
+      return n;
+    });
+  }, [cur.place, cur.path, cur.special, cur.archive]);
+
+  useEffect(() => {
+    if (cur.place && !cur.special && active) {
+      history.replaceState(
+        null,
+        "",
+        `/explorer?place=${encodeURIComponent(cur.place)}${cur.path ? `&path=${encodeURIComponent(cur.path)}` : ""}`
+      );
+    }
+  }, [cur.place, cur.path, cur.special, active]);
+
+  useEffect(() => {
+    if (cur.place && places && !cur.special) {
+      onWhere?.({
+        place: cur.place,
+        path: cur.path,
+        label: cur.archive
+          ? basename(cur.archive.archivePath)
+          : basename(cur.path) || placeLabel(cur.place),
+      });
+    }
+  }, [cur.place, cur.path, cur.archive, cur.special, places]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Navigation helpers (supports history across normal folders and archives!)
+  const encodeHist = (p: Pane) =>
+    p.archive
+      ? `A\n${p.archive.place}\n${p.archive.archivePath}\n${p.archive.innerPath}`
+      : `D\n${p.place}\n${p.path}`;
+
+  const applyHist = (i: 0 | 1, token: string, nextBack: string[], nextFwd: string[]) => {
+    const parts = token.split("\n");
+    if (parts[0] === "A") {
+      const [, pl, ap, ip] = parts;
+      updPane(i, (x) => ({ ...x, back: nextBack, fwd: nextFwd, sel: new Set() }));
+      loadArchive(i, pl, ap, ip);
+    } else {
+      const [, pl, pa] = parts;
+      updPane(i, (x) => ({ ...x, back: nextBack, fwd: nextFwd, sel: new Set() }));
+      loadDir(i, pl, pa);
+    }
+  };
+
+  const go = useCallback(
+    (i: 0 | 1, place: string, path: string) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      const hist = p.special ? p.back : [...p.back, encodeHist(p)].slice(-50);
+      updPane(i, (x) => ({ ...x, back: hist, fwd: [], sel: new Set() }));
+      loadDir(i, place, path);
+    },
+    [activeTab.pane, secondPane, updPane, loadDir]
+  );
+
+  const goArchive = useCallback(
+    (i: 0 | 1, place: string, archivePath: string, innerPath = "") => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      const hist = p.special ? p.back : [...p.back, encodeHist(p)].slice(-50);
+      updPane(i, (x) => ({ ...x, back: hist, fwd: [], sel: new Set() }));
+      loadArchive(i, place, archivePath, innerPath);
+    },
+    [activeTab.pane, secondPane, updPane, loadArchive]
+  );
+
+  const goBack = useCallback(
+    (i: 0 | 1) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      const b = p.back[p.back.length - 1];
+      if (!b) return;
+      const curTok = encodeHist(p);
+      applyHist(i, b, p.back.slice(0, -1), p.special ? p.fwd : [curTok, ...p.fwd]);
+    },
+    [activeTab.pane, secondPane] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const goFwd = useCallback(
+    (i: 0 | 1) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      const f = p.fwd[0];
+      if (!f) return;
+      const curTok = encodeHist(p);
+      applyHist(i, f, [...p.back, curTok], p.fwd.slice(1));
+    },
+    [activeTab.pane, secondPane] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const goUp = useCallback(
+    (i: 0 | 1) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (p.special) return;
+      if (p.archive) {
+        if (p.archive.innerPath) {
+          goArchive(i, p.archive.place, p.archive.archivePath, parent(p.archive.innerPath));
+        } else {
+          go(i, p.archive.place, parent(p.archive.archivePath));
+        }
+        return;
+      }
+      if (p.path) go(i, p.place, parent(p.path));
+    },
+    [activeTab.pane, secondPane, go, goArchive]
+  );
+
+  const refresh = useCallback(
+    (i: 0 | 1 = actPane) => {
+      const target = i === 0 ? activeTab.pane : secondPane;
+      if (target.special?.kind === "trash") {
+        loadTrash();
+        return;
+      }
+      if (target.special?.kind === "tags") {
+        loadTags();
+        return;
+      }
+      if (target.archive) {
+        archiveCache.current.delete(tagKey(target.archive.place, target.archive.archivePath));
+        loadArchive(i, target.archive.place, target.archive.archivePath, target.archive.innerPath);
+        return;
+      }
+      if (target.place) loadDir(i, target.place, target.path);
+      if (dualPane) {
+        const otherIdx: 0 | 1 = i === 0 ? 1 : 0;
+        const other = otherIdx === 0 ? activeTab.pane : secondPane;
+        if (!other.special && !other.archive && other.place === target.place && other.path === target.path) {
+          loadDir(otherIdx, other.place, other.path);
+        }
+      }
+    },
+    [actPane, activeTab.pane, secondPane, dualPane, loadDir, loadArchive, loadTrash, loadTags]
+  );
+
+  const refreshAllVisible = useCallback(() => {
+    loadTags();
+    if (!activeTab.pane.special && !activeTab.pane.archive && activeTab.pane.place) {
+      loadDir(0, activeTab.pane.place, activeTab.pane.path);
+    }
+    if (dualPane && !secondPane.special && !secondPane.archive && secondPane.place) {
+      loadDir(1, secondPane.place, secondPane.path);
+    }
+    if (activeTab.pane.special?.kind === "trash" || secondPane.special?.kind === "trash") {
+      loadTrash();
+    }
+  }, [activeTab.pane, secondPane, dualPane, loadDir, loadTags, loadTrash]);
+
+  // Tab management
+  const addTab = useCallback(
+    (place?: string, path = "") => {
+      const pl = place || cur.place || places?.[0]?.key || "";
+      const id = makeId();
+      const lbl = path ? basename(path) : placeLabel(pl) || "Files";
+      const tab: TabSession = { id, label: lbl, pane: newPane(pl, path) };
+      setTabs((ts) => [...ts, tab]);
+      setActiveTabId(id);
+      setActPane(0);
+      if (pl) loadDirIntoTab(id, pl, path);
+    },
+    [cur.place, places, placeLabel, loadDirIntoTab]
+  );
+
+  const closeTab = useCallback(
+    (id: string) => {
+      setTabs((ts) => {
+        if (ts.length <= 1) {
+          const pl = places?.[0]?.key || cur.place || "";
+          const freshId = makeId();
+          const fresh: TabSession = { id: freshId, label: placeLabel(pl) || "Files", pane: newPane(pl, "") };
+          setActiveTabId(freshId);
+          if (pl) loadDirIntoTab(freshId, pl, "");
+          return [fresh];
+        }
+        const idx = ts.findIndex((t) => t.id === id);
+        const next = ts.filter((t) => t.id !== id);
+        if (id === activeTabId) {
+          const pick = next[Math.max(0, idx - 1)];
+          setActiveTabId(pick.id);
+        }
+        return next;
+      });
+    },
+    [activeTabId, places, cur.place, placeLabel, loadDirIntoTab]
+  );
+
+  const openSpecialTags = useCallback(
+    (colour: string | null = null) => {
+      updPane(actPane, (p) => ({
+        ...p,
+        special: { kind: "tags", colour },
+        archive: null,
+        err: "",
+        search: "",
+        results: null,
+        sel: new Set(),
+      }));
+      loadTags();
+    },
+    [actPane, updPane, loadTags]
+  );
+
+  const openSpecialTrash = useCallback(() => {
+    updPane(actPane, (p) => ({
+      ...p,
+      special: { kind: "trash" },
+      archive: null,
+      err: "",
+      search: "",
+      results: null,
+      sel: new Set(),
+    }));
+    loadTrash();
+  }, [actPane, updPane, loadTrash]);
+
+  // Item path / key / sorting / filtering
+  const pathOf = useCallback((p: Pane, e: Entry): string => {
+    if (e.vPath !== undefined) return e.vPath;
+    if (e.archiveEntry !== undefined) return e.archiveEntry;
+    return e.rel !== undefined ? join(p.path, e.rel) : join(p.path, e.name);
+  }, []);
+
+  const itemKey = useCallback((e: Entry): string => {
+    return e.vPath ? `${e.vPlace}|${e.vPath}` : e.archiveEntry ?? e.rel ?? e.name;
+  }, []);
+
+  const shown = useCallback(
+    (p: Pane): Entry[] => {
+      let src: Entry[];
+      if (p.special?.kind === "tags") {
+        const wantCol = p.special.colour;
+        src = Object.entries(tags)
+          .filter(([, col]) => !wantCol || col === wantCol)
+          .map(([k]) => {
+            const sep = k.indexOf("|");
+            const vPlace = sep >= 0 ? k.slice(0, sep) : "";
+            const vPath = sep >= 0 ? k.slice(sep + 1) : k;
+            return {
+              name: basename(vPath) || vPath,
+              dir: false,
+              size: 0,
+              mtime: 0,
+              type: "",
+              vPlace,
+              vPath,
+            };
+          });
+      } else {
+        src = p.results || p.items || [];
+      }
+
+      const f = filter.trim().toLowerCase();
+      const filtered = src.filter((e) => {
+        if (e.name.startsWith(".")) return false;
+        if (!f) return true;
+        return (e.rel ?? e.name).toLowerCase().includes(f);
+      });
+
+      const [k, asc] = sort;
+      const m = asc ? 1 : -1;
+      return filtered.slice().sort((a, b) => {
+        if (a.dir !== b.dir) return a.dir ? -1 : 1;
+        if (k === "name") return m * a.name.localeCompare(b.name, undefined, { numeric: true });
+        if (k === "size") {
+          const sa = a.dir ? folderSizes[tagKey(a.vPlace || p.place, a.vPath ?? pathOf(p, a))]?.bytes ?? -1 : a.size;
+          const sb = b.dir ? folderSizes[tagKey(b.vPlace || p.place, b.vPath ?? pathOf(p, b))]?.bytes ?? -1 : b.size;
+          return m * (sa - sb || a.name.localeCompare(b.name, undefined, { numeric: true }));
+        }
+        if (k === "mtime") return m * (a.mtime - b.mtime);
+        if (k === "tag") {
+          const ta = tags[tagKey(a.vPlace || p.place, a.vPath ?? pathOf(p, a))] || "zzz";
+          const tb = tags[tagKey(b.vPlace || p.place, b.vPath ?? pathOf(p, b))] || "zzz";
+          return m * (ta.localeCompare(tb) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+        }
+        return m * (extOf(a.name).localeCompare(extOf(b.name)) || a.name.localeCompare(b.name));
+      });
+    },
+    [tags, filter, sort, folderSizes, pathOf]
+  );
+
+  const selected = useCallback(
+    (p: Pane) => shown(p).filter((e) => p.sel.has(itemKey(e))),
+    [shown, itemKey]
+  );
+
+  // ---------------------------------------------------------------- Undo / Redo Engine
+  const runUndoOp = useCallback(
+    async (op: UndoOp, mode: "undo" | "redo") => {
+      try {
+        if (op.kind === "mkdir") {
+          const full = join(op.path, op.name);
+          if (mode === "undo") {
+            await jpost("/delete", { place: op.place, paths: [full] });
+          } else {
+            await jpost("/mkdir", { place: op.place, path: op.path, name: op.name });
+          }
+        } else if (op.kind === "rename") {
+          if (mode === "undo") {
+            await jpost("/rename", {
+              place: op.place,
+              path: join(op.dir, op.newName),
+              name: op.oldName,
+            });
+          } else {
+            await jpost("/rename", {
+              place: op.place,
+              path: join(op.dir, op.oldName),
+              name: op.newName,
+            });
+          }
+        } else if (op.kind === "bulkrename") {
+          const items = op.pairs.map((pr) => ({
+            path: join(pr.dir, mode === "undo" ? pr.newName : pr.oldName),
+            name: mode === "undo" ? pr.oldName : pr.newName,
+          }));
+          await jpost("/bulkrename", { place: op.place, items });
+        } else if (op.kind === "copy") {
+          if (mode === "undo") {
+            const delPaths = op.createdNames.map((n) => join(op.to, n));
+            if (delPaths.length) await jpost("/delete", { place: op.place, paths: delPaths });
+          } else {
+            await jpost("/copy", { place: op.place, paths: op.srcPaths, to: op.to });
+          }
+        } else if (op.kind === "move") {
+          if (mode === "undo") {
+            // Group by original parent folder
+            const byDest = new Map<string, string[]>();
+            for (const m of op.moves) {
+              const origDir = parent(m.fromPath);
+              const curPath = join(m.toDir, m.name);
+              if (!byDest.has(origDir)) byDest.set(origDir, []);
+              byDest.get(origDir)!.push(curPath);
+            }
+            for (const [toDir, paths] of byDest.entries()) {
+              await jpost("/move", { place: op.place, paths, to: toDir });
+            }
+          } else {
+            const byDest = new Map<string, string[]>();
+            for (const m of op.moves) {
+              if (!byDest.has(m.toDir)) byDest.set(m.toDir, []);
+              byDest.get(m.toDir)!.push(m.fromPath);
+            }
+            for (const [toDir, paths] of byDest.entries()) {
+              await jpost("/move", { place: op.place, paths, to: toDir });
+            }
+          }
+        } else if (op.kind === "delete") {
+          if (mode === "undo") {
+            await jpost("/restore", { ids: op.trashIds });
+          } else {
+            const r = await jpost<{ trash?: string[] }>("/delete", {
+              place: op.place,
+              paths: op.paths,
+            });
+            if (r.trash) op.trashIds = r.trash;
+          }
+        }
+        toast(`${mode === "undo" ? "Undid" : "Redid"}: ${op.label}`);
+        refreshAllVisible();
+        return true;
+      } catch (e) {
+        toast((e as Error).message);
+        return false;
+      }
+    },
+    [toast, refreshAllVisible]
+  );
+
+  const undoRef = useRef<() => void>(() => undefined);
+  const redoRef = useRef<() => void>(() => undefined);
+
+  const pushUndo = useCallback(
+    (op: UndoOp, message: string) => {
+      setUndoStack((s) => [...s.slice(-29), op]);
+      setRedoStack([]);
+      toast(message, { label: "Undo", run: () => undoRef.current() });
+    },
+    [toast]
+  );
+
+  undoRef.current = async () => {
+    const top = undoStack[undoStack.length - 1];
+    if (!top) return;
+    setUndoStack((s) => s.slice(0, -1));
+    const ok = await runUndoOp(top, "undo");
+    if (ok) setRedoStack((s) => [...s.slice(-29), top]);
+  };
+
+  redoRef.current = async () => {
+    const top = redoStack[redoStack.length - 1];
+    if (!top) return;
+    setRedoStack((s) => s.slice(0, -1));
+    const ok = await runUndoOp(top, "redo");
+    if (ok) setUndoStack((s) => [...s.slice(-29), top]);
+  };
+
+  // ---------------------------------------------------------------- Actions
+  const open = useCallback(
+    (i: 0 | 1, e: Entry) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (p.special?.kind === "tags" && e.vPlace && e.vPath !== undefined) {
+        if (e.dir) {
+          go(i, e.vPlace, e.vPath);
+        } else {
+          setDirectLook({ pane: i, entry: e });
+        }
+        return;
+      }
+      if (p.archive) {
+        if (e.dir) {
+          goArchive(i, p.archive.place, p.archive.archivePath, e.archiveEntry || "");
+        } else {
+          setDirectLook({ pane: i, entry: e });
+        }
+        return;
+      }
+      const full = pathOf(p, e);
+      if (e.dir) return go(i, p.place, full);
+      if (isArchiveName(e.name)) return goArchive(i, p.place, full, "");
+      if (OFFICE_RE.test(e.name)) return nav(docUrl(p.place, full));
+      const k = kindOf(e);
+      if (["image", "video", "audio", "pdf", "text"].includes(k)) {
+        setDirectLook({ pane: i, entry: e });
+      } else {
+        download(i, [e]);
+      }
+    },
+    [activeTab.pane, secondPane, go, goArchive, nav, pathOf] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const download = useCallback(
+    (i: 0 | 1, list: Entry[]) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (!list.length) return;
+      const a = document.createElement("a");
+      if (p.archive) {
+        if (list.length !== 1 || list[0].dir || !list[0].archiveEntry) {
+          toast("Download files inside an archive one at a time (or extract).");
+          return;
+        }
+        a.href = archiveFileUrl(p.archive.place, p.archive.archivePath, list[0].archiveEntry, false);
+      } else if (list.length === 1 && !list[0].dir) {
+        const pl = list[0].vPlace || p.place;
+        const pa = list[0].vPath ?? pathOf(p, list[0]);
+        a.href = fileUrl(pl, pa, false);
+      } else if (list.some((e) => e.rel || e.vPath)) {
+        toast("Download search or tag results one at a time.");
+        return;
+      } else {
+        a.href = `${API}/tar?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&names=${encodeURIComponent(list.map((e) => e.name).join("\n"))}`;
+      }
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    },
+    [activeTab.pane, secondPane, pathOf, toast]
+  );
+
+  const transfer = useCallback(
+    async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string) => {
+      if (place !== toPlace) {
+        toast("Copy and move only work within the same place — download and upload instead.");
+        return;
+      }
+      if (paths.some((x) => x === to || (to + "/").startsWith(x + "/"))) {
+        toast("A folder can't go inside itself.");
+        return;
+      }
+      if (op === "move" && paths.every((x) => parent(x) === to)) return;
+
+      try {
+        if (op === "copy") {
+          const res = await jpost<{ created?: string[] }>("/copy", { place, paths, to });
+          const created = res.created || paths.map((x) => basename(x));
+          pushUndo(
+            {
+              kind: "copy",
+              label: `Copy ${paths.length} item${paths.length > 1 ? "s" : ""}`,
+              place,
+              srcPaths: paths,
+              to,
+              createdNames: created,
+            },
+            `Copied ${paths.length} item${paths.length > 1 ? "s" : ""}`
+          );
+        } else {
+          await jpost("/move", { place, paths, to });
+          pushUndo(
+            {
+              kind: "move",
+              label: `Move ${paths.length} item${paths.length > 1 ? "s" : ""}`,
+              place,
+              moves: paths.map((fp) => ({ fromPath: fp, toDir: to, name: basename(fp) })),
+            },
+            `Moved ${paths.length} item${paths.length > 1 ? "s" : ""}`
+          );
+        }
+      } catch (e) {
+        toast((e as Error).message);
+      }
+      refreshAllVisible();
+    },
+    [toast, pushUndo, refreshAllVisible]
+  );
+
+  const paste = useCallback(
+    (i: 0 | 1, to?: string) => {
+      if (!clip) return;
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (p.archive || p.special || !p.writable) {
+        toast("Destination is read-only.");
+        return;
+      }
+      transfer(clip.op === "cut" ? "move" : "copy", clip.place, clip.paths, to ?? p.path, p.place).then(
+        () => {
+          if (clip.op === "cut") setClip(null);
+        }
+      );
+    },
+    [clip, activeTab.pane, secondPane, transfer, toast]
+  );
+
+  const copyCut = useCallback(
+    (i: 0 | 1, op: "cut" | "copy") => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (p.archive || p.special) return;
+      const s = selected(p);
+      if (!s.length) return;
+      setClip({ op, place: p.place, paths: s.map((e) => pathOf(p, e)) });
+      toast(`${s.length} item${s.length > 1 ? "s" : ""} ${op === "cut" ? "cut" : "copied"} — paste with Ctrl+V`);
+    },
+    [activeTab.pane, secondPane, selected, pathOf, toast]
+  );
+
+  // Commander F5 / F6 across dual pane
+  const commanderTransfer = useCallback(
+    (op: "copy" | "move") => {
+      if (!dualPane) return;
+      const srcIdx = actPane;
+      const dstIdx: 0 | 1 = srcIdx === 0 ? 1 : 0;
+      const src = panes[srcIdx];
+      const dst = panes[dstIdx];
+      if (src.archive || src.special || dst.archive || dst.special) {
+        toast("Dual-pane transfer requires normal folders in both panes.");
+        return;
+      }
+      if (!dst.writable) {
+        toast("Other pane is read-only.");
+        return;
+      }
+      if (op === "move" && !src.writable) {
+        toast("Source pane is read-only.");
+        return;
+      }
+      const s = selected(src);
+      if (!s.length) return;
+      transfer(
+        op,
+        src.place,
+        s.map((e) => pathOf(src, e)),
+        dst.path,
+        dst.place
+      );
+    },
+    [dualPane, actPane, panes, selected, pathOf, transfer, toast]
+  );
+
+  // Tags
+  const applyTag = useCallback(
+    async (place: string, paths: string[], colour: TagColour | null) => {
+      try {
+        await jpost("/tag", { place, paths, colour });
+        setTags((prev) => {
+          const next = { ...prev };
+          for (const pa of paths) {
+            const k = tagKey(place, pa);
+            if (colour) next[k] = colour;
+            else delete next[k];
+          }
+          return next;
+        });
+        toast(colour ? `Tagged ${colour}` : "Cleared tag");
+      } catch (e) {
+        toast((e as Error).message);
+      }
+    },
+    [toast]
+  );
+
+  // Folder sizes on demand (max 4 in parallel)
+  const measureFolder = useCallback(async (place: string, path: string) => {
+    const r = await jget<FolderSizeInfo>(
+      `/size?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`
+    );
+    setFolderSizes((prev) => ({ ...prev, [tagKey(place, path)]: r }));
+  }, []);
+
+  const calculateAllFolderSizes = useCallback(
+    async (i: 0 | 1 = actPane) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (p.archive || p.special) return;
+      const dirs = shown(p).filter((e) => e.dir);
+      if (!dirs.length) {
+        toast("No folders in this view.");
+        return;
+      }
+      setSizingBusy(true);
+      const queue = dirs.map((d) => pathOf(p, d));
+      const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+        while (queue.length) {
+          const nextPath = queue.shift();
+          if (!nextPath) break;
+          await measureFolder(p.place, nextPath).catch(() => undefined);
+        }
+      });
+      await Promise.all(workers);
+      setSizingBusy(false);
+    },
+    [actPane, activeTab.pane, secondPane, shown, pathOf, measureFolder, toast]
+  );
+
+  // Uploads (files and dropped directories)
+  const upload = useCallback(
+    async (i: 0 | 1, files: { file: File; rel: string }[]) => {
+      const p = i === 0 ? activeTab.pane : secondPane;
+      if (!p.writable || p.archive || p.special) {
+        toast("This folder is read-only for you.");
+        return;
+      }
+      const cleanFiles = files.filter((f) => !f.rel.split("/").some((seg) => seg.startsWith(".")));
+      if (!cleanFiles.length) {
+        toast("Dot-files (starting with '.') are not allowed.");
+        return;
+      }
+      const dirs = [
+        ...new Set(
+          cleanFiles.flatMap((f) => {
+            const parts = f.rel.split("/").slice(0, -1);
+            return parts.map((_, k) => parts.slice(0, k + 1).join("/"));
+          })
+        ),
+      ].sort((a, b) => a.split("/").length - b.split("/").length);
+
+      for (const d of dirs) {
+        await jpost("/mkdir", {
+          place: p.place,
+          path: join(p.path, parent(d)),
+          name: d.split("/").pop(),
+        }).catch(() => undefined);
+      }
+
+      for (const f of cleanFiles) {
+        const id = ++xid.current;
+        setXfers((x) => [...x, { id, name: f.rel, size: f.file.size, done: 0, state: "queued" }]);
+        const folder = join(p.path, parent(f.rel));
+        const name = f.rel.split("/").pop()!;
+        const send = (replace: boolean) =>
+          new Promise<number>((res) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open(
+              "POST",
+              `${API}/upload?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${replace ? "&replace=1" : ""}`
+            );
+            xhr.setRequestHeader("X-GA-Files", "1");
+            xhr.upload.onprogress = (ev) =>
+              setXfers((x) => x.map((t) => (t.id === id ? { ...t, done: ev.loaded, state: "up" } : t)));
+            xhr.onload = () => res(xhr.status);
+            xhr.onerror = () => res(0);
+            xhr.onabort = () => res(-1);
+            setXfers((x) => x.map((t) => (t.id === id ? { ...t, xhr, state: "up" } : t)));
+            xhr.send(f.file);
+          });
+        let st = await send(false);
+        if (st === 409) {
+          const ok = await new Promise<boolean>((r) =>
+            setDlg({ kind: "replace", pane: i, names: [name], resolve: r })
+          );
+          st = ok ? await send(true) : -2;
+        }
+        setXfers((x) =>
+          x.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  done: t.size,
+                  state: st === 200 ? "ok" : "err",
+                  err:
+                    st === -1
+                      ? "Cancelled"
+                      : st === -2
+                      ? "Skipped"
+                      : st === 0
+                      ? "Network error"
+                      : st === 413
+                      ? "Too large"
+                      : st >= 400
+                      ? `Refused (${st})`
+                      : undefined,
+                }
+              : t
+          )
+        );
+      }
+      refresh(i);
+    },
+    [activeTab.pane, secondPane, toast, refresh]
+  );
 
   const fromDrop = async (dt: DataTransfer): Promise<{ file: File; rel: string }[]> => {
     const out: { file: File; rel: string }[] = [];
     const walk = async (en: FileSystemEntry, base: string): Promise<void> => {
-      if (en.isFile) { const file = await new Promise<File>((r, j) => (en as FileSystemFileEntry).file(r, j)); out.push({ file, rel: base + file.name }); return; }
+      if (en.isFile) {
+        const file = await new Promise<File>((r, j) => (en as FileSystemFileEntry).file(r, j));
+        out.push({ file, rel: base + file.name });
+        return;
+      }
       const rd = (en as FileSystemDirectoryEntry).createReader();
-      for (;;) { const batch = await new Promise<FileSystemEntry[]>((r, j) => rd.readEntries(r, j)); if (!batch.length) break; for (const c of batch) await walk(c, base + en.name + "/"); }
+      for (;;) {
+        const batch = await new Promise<FileSystemEntry[]>((r, j) => rd.readEntries(r, j));
+        if (!batch.length) break;
+        for (const c of batch) await walk(c, base + en.name + "/");
+      }
     };
-    const ents = [...dt.items].map(it => it.webkitGetAsEntry?.()).filter(Boolean) as FileSystemEntry[];
-    if (ents.length) { for (const e of ents) await walk(e, ""); return out; }
-    return [...dt.files].map(f => ({ file: f, rel: f.name }));
+    const ents = [...dt.items].map((it) => it.webkitGetAsEntry?.()).filter(Boolean) as FileSystemEntry[];
+    if (ents.length) {
+      for (const e of ents) await walk(e, "");
+      return out;
+    }
+    return [...dt.files].map((f) => ({ file: f, rel: f.name }));
   };
 
-  // ------------------------------------------------------------ drag & drop
-  const DT = "application/x-nexus-files";
-  const onDragStart = (i: number, e: Entry, ev: React.DragEvent) => {
+  // Drag & drop
+  const onDragStartItem = (i: 0 | 1, e: Entry, ev: DragEvent) => {
     const p = panes[i];
-    const sel = p.sel.has(e.rel ?? e.name) ? selected(p) : [e];
-    if (!p.sel.has(e.rel ?? e.name)) upd(i, x => ({ ...x, sel: new Set([e.rel ?? e.name]) }));
-    ev.dataTransfer.setData(DT, JSON.stringify({ place: p.place, paths: sel.map(x => pathOf(p, x)) }));
+    if (p.archive || p.special) return;
+    const k = itemKey(e);
+    const sel = p.sel.has(k) ? selected(p) : [e];
+    if (!p.sel.has(k)) updPane(i, (x) => ({ ...x, sel: new Set([k]), anchor: k }));
+    ev.dataTransfer.setData(
+      DT,
+      JSON.stringify({ place: p.place, paths: sel.map((x) => pathOf(p, x)) })
+    );
     ev.dataTransfer.effectAllowed = "copyMove";
   };
-  const onDrop = async (i: number, target: string | null, ev: React.DragEvent) => {
-    ev.preventDefault(); ev.stopPropagation(); setDropOn("");
-    const p = panes[i], to = target ?? p.path;
+
+  const onDropTarget = async (i: 0 | 1, target: string | null, ev: DragEvent) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    setDropOn("");
+    const p = panes[i];
+    if (p.archive || p.special) return;
+    const to = target ?? p.path;
     const raw = ev.dataTransfer.getData(DT);
-    if (raw) { const d = JSON.parse(raw); return transfer(ev.ctrlKey || ev.altKey ? "copy" : "move", d.place, d.paths, to, p.place); }
+    if (raw) {
+      const d = JSON.parse(raw) as { place: string; paths: string[] };
+      return transfer(ev.ctrlKey || ev.altKey ? "copy" : "move", d.place, d.paths, to, p.place);
+    }
     if (ev.dataTransfer.files.length || ev.dataTransfer.items.length) {
       const files = await fromDrop(ev.dataTransfer);
-      if (target !== null && target !== p.path) { const sub = target.slice(p.path ? p.path.length + 1 : 0); upload(i, files.map(f => ({ ...f, rel: join(sub, f.rel) }))); }
-      else upload(i, files);
+      if (target !== null && target !== p.path) {
+        const sub = target.slice(p.path ? p.path.length + 1 : 0);
+        upload(
+          i,
+          files.map((f) => ({ ...f, rel: join(sub, f.rel) }))
+        );
+      } else {
+        upload(i, files);
+      }
     }
   };
-  const dragOver = (key: string) => (ev: React.DragEvent) => { ev.preventDefault(); ev.dataTransfer.dropEffect = ev.dataTransfer.types.includes(DT) ? (ev.ctrlKey || ev.altKey ? "copy" : "move") : "copy"; if (dropOn !== key) setDropOn(key); };
 
-  // ------------------------------------------------------------ selection & keyboard
-  const click = (i: number, e: Entry, ev: React.MouseEvent) => {
-    setAct(i);
-    const k = e.rel ?? e.name, list = shown(panes[i]).map(x => x.rel ?? x.name);
-    upd(i, p => {
-      if (ev.shiftKey && p.anchor) { const a = list.indexOf(p.anchor), b = list.indexOf(k); const r = list.slice(Math.min(a, b), Math.max(a, b) + 1); return { ...p, sel: new Set(ev.ctrlKey || ev.metaKey ? [...p.sel, ...r] : r) }; }
-      if (ev.ctrlKey || ev.metaKey) { const s = new Set(p.sel); s.has(k) ? s.delete(k) : s.add(k); return { ...p, sel: s, anchor: k }; }
+  const dragOverKey = (key: string) => (ev: DragEvent) => {
+    if (ev.dataTransfer.types.includes(DT_TAB)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = ev.dataTransfer.types.includes(DT)
+      ? ev.ctrlKey || ev.altKey
+        ? "copy"
+        : "move"
+      : "copy";
+    if (dropOn !== key) setDropOn(key);
+  };
+
+  // Selection & Touch
+  const onClickItem = (i: 0 | 1, e: Entry, ev: MouseEvent) => {
+    setActPane(i);
+    const k = itemKey(e);
+    const listKeys = shown(panes[i]).map(itemKey);
+    updPane(i, (p) => {
+      if (ev.shiftKey && p.anchor) {
+        const a = listKeys.indexOf(p.anchor);
+        const b = listKeys.indexOf(k);
+        const slice =
+          a >= 0 && b >= 0 ? listKeys.slice(Math.min(a, b), Math.max(a, b) + 1) : [k];
+        return { ...p, sel: new Set(ev.ctrlKey || ev.metaKey ? [...p.sel, ...slice] : slice) };
+      }
+      if (ev.ctrlKey || ev.metaKey) {
+        const s = new Set(p.sel);
+        if (s.has(k)) s.delete(k);
+        else s.add(k);
+        return { ...p, sel: s, anchor: k };
+      }
       return { ...p, sel: new Set([k]), anchor: k };
     });
   };
-  const keyRef = useRef<(ev: KeyboardEvent) => void>(() => {});
-  keyRef.current = (ev: KeyboardEvent) => {
-    if (!active) return;
-    if ((ev.target as HTMLElement)?.closest?.("input, textarea, select, [contenteditable]") || dlg || viewer) return;
-    const p = panes[act]; if (!p) return;
-    const list = shown(p), sel = selected(p), c = ev.ctrlKey || ev.metaKey;
-    const k = ev.key;
-    if (c && k.toLowerCase() === "a") { ev.preventDefault(); upd(act, x => ({ ...x, sel: new Set(list.map(e => e.rel ?? e.name)) })); }
-    else if (c && k.toLowerCase() === "c") copyCut(act, "copy");
-    else if (c && k.toLowerCase() === "x") copyCut(act, "cut");
-    else if (c && k.toLowerCase() === "v") paste(act);
-    else if (c && k.toLowerCase() === "i") { ev.preventDefault(); setShowFilter(true); setTimeout(() => (document.getElementById("fx-filter") as HTMLInputElement)?.focus(), 30); }
-    else if (c && ev.shiftKey && k.toLowerCase() === "n") { ev.preventDefault(); setDlgText("New folder"); setDlg({ kind: "mkdir", pane: act }); }
-    else if (k === "F2" && sel.length === 1) { setDlgText(sel[0].name); setDlg({ kind: "rename", pane: act, entry: sel[0] }); }
-    else if (k === "Delete" && sel.length) setDlg({ kind: "delete", pane: act, names: sel.map(e => e.name) });
-    else if (k === "Enter" && sel.length === 1) open(act, sel[0]);
-    else if (k === "Backspace" || (ev.altKey && k === "ArrowUp")) { ev.preventDefault(); goUp(act); }
-    else if (ev.altKey && k === "ArrowLeft") goBack(act);
-    else if (ev.altKey && k === "ArrowRight") goFwd(act);
-    else if (k === "F5") { ev.preventDefault(); refresh(); }
-    else if (k === "F3") setSplit(s => !s);
-    else if (k === "F11" || (c && k === "1")) { /* reserved */ }
-    else if (k === "Escape") { upd(act, x => ({ ...x, sel: new Set() })); setMenu(null); }
-    else if (k.startsWith("Arrow") && list.length) {
-      ev.preventDefault();
-      const cols = view === "icons" ? Math.max(1, Math.floor(((document.querySelector(`.fx-pane[data-i="${act}"] .fx-grid`) as HTMLElement)?.clientWidth || 600) / 132)) : 1;
-      const idx = Math.max(0, list.findIndex(e => (e.rel ?? e.name) === p.anchor));
-      const d = k === "ArrowDown" ? cols : k === "ArrowUp" ? -cols : k === "ArrowRight" ? 1 : -1;
-      const n = list[Math.min(list.length - 1, Math.max(0, idx + d))];
-      upd(act, x => ({ ...x, sel: new Set([n.rel ?? n.name]), anchor: n.rel ?? n.name }));
-    }
-  };
-  useEffect(() => {
-    const h = (ev: KeyboardEvent) => keyRef.current(ev);
-    addEventListener("keydown", h);
-    return () => removeEventListener("keydown", h);
-  }, []);
-  useEffect(() => { const h = () => setMenu(null); addEventListener("click", h); addEventListener("scroll", h, true); return () => { removeEventListener("click", h); removeEventListener("scroll", h, true); }; }, [active]);
 
+  const openDirectLook = useCallback(
+    (i: 0 | 1) => {
+      const p = panes[i];
+      const s = selected(p);
+      if (s.length === 2 && s.every((e) => !e.dir && kindOf(e) === "text")) {
+        setDirectLook({ pane: i, entry: null, diffPair: [s[0], s[1]] });
+        return;
+      }
+      if (s.length >= 1) {
+        setDirectLook({ pane: i, entry: s[0], diffPair: null });
+      }
+    },
+    [panes, selected]
+  );
+
+  // Dialog confirm
   const doDialog = async () => {
     if (!dlg) return;
     const p = panes[dlg.pane];
     try {
-      if (dlg.kind === "mkdir") { await jpost("/mkdir", { place: p.place, path: p.path, name: dlgText.trim() }); toast("Folder created"); }
-      if (dlg.kind === "rename" && dlg.entry) { await jpost("/rename", { place: p.place, path: pathOf(p, dlg.entry), name: dlgText.trim() }); toast("Renamed"); }
-      if (dlg.kind === "delete") { const s = selected(p); await jpost("/delete", { place: p.place, paths: s.map(e => pathOf(p, e)) }); toast(`Deleted ${s.length} item${s.length > 1 ? "s" : ""}`); }
-      setDlg(null); refresh(dlg.pane);
-    } catch (e) { toast((e as Error).message); }
+      if (dlg.kind === "mkdir") {
+        const name = dlgText.trim();
+        if (!name || name.startsWith(".") || name.includes("/")) {
+          toast("Invalid folder name.");
+          return;
+        }
+        await jpost("/mkdir", { place: p.place, path: p.path, name });
+        pushUndo(
+          { kind: "mkdir", label: `New folder "${name}"`, place: p.place, path: p.path, name },
+          `Created "${name}"`
+        );
+      } else if (dlg.kind === "rename" && dlg.entry) {
+        const name = dlgText.trim();
+        if (!name || name.startsWith(".") || name.includes("/")) {
+          toast("Invalid name.");
+          return;
+        }
+        const full = pathOf(p, dlg.entry);
+        await jpost("/rename", { place: p.place, path: full, name });
+        pushUndo(
+          {
+            kind: "rename",
+            label: `Rename "${dlg.entry.name}" → "${name}"`,
+            place: p.place,
+            dir: parent(full),
+            oldName: dlg.entry.name,
+            newName: name,
+          },
+          `Renamed to "${name}"`
+        );
+      } else if (dlg.kind === "delete") {
+        const s = selected(p);
+        const paths = s.map((e) => pathOf(p, e));
+        const res = await jpost<{ trash?: string[] }>("/delete", { place: p.place, paths });
+        if (res.trash?.length) {
+          pushUndo(
+            {
+              kind: "delete",
+              label: `Delete ${s.length} item${s.length > 1 ? "s" : ""}`,
+              place: p.place,
+              paths,
+              trashIds: res.trash,
+            },
+            `Moved ${s.length} item${s.length > 1 ? "s" : ""} to Recycle bin`
+          );
+        } else {
+          toast(`Deleted ${s.length} item${s.length > 1 ? "s" : ""}`);
+        }
+      } else if (dlg.kind === "perm-delete") {
+        const s = selected(p);
+        await jpost("/delete", {
+          place: p.place,
+          paths: s.map((e) => pathOf(p, e)),
+          permanent: true,
+        });
+        toast(`Permanently deleted ${s.length} item${s.length > 1 ? "s" : ""}`);
+      } else if (dlg.kind === "purge-sel" && dlg.ids?.length) {
+        await jpost("/purge", { ids: dlg.ids });
+        toast(`Permanently deleted ${dlg.ids.length} item${dlg.ids.length > 1 ? "s" : ""}`);
+        loadTrash();
+      } else if (dlg.kind === "purge-all") {
+        await jpost("/purge", { all: true });
+        toast("Recycle bin emptied");
+        loadTrash();
+      }
+      setDlg(null);
+      if (dlg.kind !== "purge-sel" && dlg.kind !== "purge-all") refreshAllVisible();
+    } catch (e) {
+      toast((e as Error).message);
+    }
   };
-  const search = async (i: number, q: string) => {
+
+  // Archive extract & compress
+  const extractArchive = async (
+    place: string,
+    archivePath: string,
+    to?: string,
+    entries?: string[]
+  ) => {
+    try {
+      const res = await jpost<{ folder: string }>("/extract", {
+        place,
+        path: archivePath,
+        ...(to !== undefined ? { to } : {}),
+        ...(entries?.length ? { entries } : {}),
+      });
+      toast(`Extracted to "${res.folder}"`);
+      refreshAllVisible();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  const compressSelected = async (i: 0 | 1, format: "zip" | "7z") => {
     const p = panes[i];
-    if (!q.trim()) { upd(i, x => ({ ...x, search: "", results: null })); return; }
-    upd(i, x => ({ ...x, search: q, results: null, items: x.items }));
-    try { const r = await jget<{ items: Entry[] }>(`/search?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&q=${encodeURIComponent(q)}`); upd(i, x => ({ ...x, results: r.items, sel: new Set() })); }
-    catch (e) { toast((e as Error).message); upd(i, x => ({ ...x, search: "" })); }
+    const s = selected(p);
+    if (!s.length || !p.writable || p.archive || p.special) return;
+    if (s.some((e) => e.rel)) {
+      toast("Compress items from a regular folder (not search results).");
+      return;
+    }
+    try {
+      const res = await jpost<{ name: string }>("/compress", {
+        place: p.place,
+        path: p.path,
+        names: s.map((e) => e.name),
+        format,
+      });
+      toast(`Created "${res.name}"`);
+      refresh(i);
+    } catch (e) {
+      toast((e as Error).message);
+    }
   };
-  const ctx = (i: number, entry: Entry | null, ev: React.MouseEvent | { clientX: number; clientY: number; preventDefault: () => void }) => {
-    ev.preventDefault(); setAct(i);
-    if (entry && !panes[i].sel.has(entry.rel ?? entry.name)) upd(i, x => ({ ...x, sel: new Set([entry.rel ?? entry.name]), anchor: entry.rel ?? entry.name }));
-    setMenu({ x: Math.max(8, Math.min(ev.clientX, innerWidth - 240)), y: Math.max(8, Math.min(ev.clientY, innerHeight - 380)), pane: i, entry });
+
+  // Search inside pane
+  const runPaneSearch = async (i: 0 | 1, q: string) => {
+    const p = panes[i];
+    if (p.archive || p.special) return;
+    if (!q.trim()) {
+      updPane(i, (x) => ({ ...x, search: "", results: null }));
+      return;
+    }
+    updPane(i, (x) => ({ ...x, search: q, results: null }));
+    try {
+      const r = await jget<{ items: Entry[] }>(
+        `/search?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&q=${encodeURIComponent(q)}`
+      );
+      updPane(i, (x) => ({
+        ...x,
+        results: (r.items || []).filter((e) => !e.name.startsWith(".")),
+        sel: new Set(),
+      }));
+    } catch (e) {
+      toast((e as Error).message);
+      updPane(i, (x) => ({ ...x, search: "" }));
+    }
   };
+
+  // Context menu + Touch long-press
+  const openCtx = (
+    i: 0 | 1,
+    entry: Entry | null,
+    ev: MouseEvent | { clientX: number; clientY: number; preventDefault: () => void }
+  ) => {
+    ev.preventDefault();
+    setActPane(i);
+    if (entry) {
+      const k = itemKey(entry);
+      if (!panes[i].sel.has(k)) {
+        updPane(i, (x) => ({ ...x, sel: new Set([k]), anchor: k }));
+      }
+    }
+    setMenu({
+      x: Math.max(8, Math.min(ev.clientX, innerWidth - 260)),
+      y: Math.max(8, Math.min(ev.clientY, innerHeight - 440)),
+      pane: i,
+      entry,
+    });
+  };
+
   const longPress = useRef<number>();
-  const touchProps = (i: number, e: Entry | null) => ({
-    onTouchStart: (ev: React.TouchEvent) => { const t = ev.touches[0]; longPress.current = window.setTimeout(() => ctx(i, e, { clientX: t.clientX, clientY: t.clientY, preventDefault: () => undefined }), 550); },
-    onTouchEnd: () => clearTimeout(longPress.current), onTouchMove: () => clearTimeout(longPress.current),
+  const touchProps = (i: 0 | 1, e: Entry | null) => ({
+    onTouchStart: (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      longPress.current = window.setTimeout(() => {
+        openCtx(i, e, {
+          clientX: t.clientX,
+          clientY: t.clientY,
+          preventDefault: () => undefined,
+        });
+      }, 520);
+    },
+    onTouchEnd: () => clearTimeout(longPress.current),
+    onTouchMove: () => clearTimeout(longPress.current),
   });
 
-  if (perr) return <div className="page"><PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} /><div className="glass empty err">{perr}</div></div>;
-  if (!places) return <div className="page"><PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} /><Skeleton cards={8} /></div>;
-  if (!places.length) return <div className="page"><PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} /><div className="glass empty">You don't have a folder on the NAS yet. Ask IT.</div></div>;
-  const placeLabel = (k: string) => places.find(x => x.key === k)?.label || k;
-  const activeSel = selected(cur);
-  const selSize = activeSel.reduce((a, e) => a + e.size, 0);
-  const up = xfers.filter(x => x.state === "up" || x.state === "queued");
+  // Add to Shelf
+  const addToShelf = useCallback(
+    (place: string, paths: string[]) => {
+      setShelf((prev) => {
+        const seen = new Set(prev.map((x) => tagKey(x.place, x.path)));
+        const next = [...prev];
+        for (const path of paths) {
+          const k = tagKey(place, path);
+          if (!seen.has(k)) {
+            seen.add(k);
+            next.push({ place, path });
+          }
+        }
+        return next;
+      });
+      setShowShelf(true);
+      toast(`Added ${paths.length} item${paths.length > 1 ? "s" : ""} to Shelf`);
+    },
+    [toast]
+  );
 
-  const renderPane = (p: Pane, i: number) => {
-    const list = shown(p), crumbs = p.path ? p.path.split("/") : [];
+  // Keyboard shortcuts + type-to-select
+  const typeBuf = useRef("");
+  const typeTimer = useRef<number>();
+  const keyRef = useRef<(ev: KeyboardEvent) => void>(() => undefined);
+
+  keyRef.current = (ev: KeyboardEvent) => {
+    if (!active) return;
+    const target = ev.target as HTMLElement | null;
+    const inInput = !!target?.closest?.("input, textarea, select, [contenteditable]");
+    const modalOpen = !!(
+      dlg ||
+      directLook ||
+      bulkDlg ||
+      usageDlg ||
+      extractDlg ||
+      netDlg ||
+      quickSearch ||
+      shortcutsOpen
+    );
+
+    const k = ev.key;
+    const kl = k.toLowerCase();
+    const c = ev.ctrlKey || ev.metaKey;
+
+    // Quick search works unless another modal is open
+    if (((c && kl === "k") || (ev.altKey && k === " ")) && !modalOpen) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setQuickSearch(true);
+      return;
+    }
+
+    if (modalOpen) return;
+
+    // Tab shortcuts work even from buttons
+    if (c && kl === "t") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      addTab();
+      return;
+    }
+    if (c && kl === "w") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeTab(activeTabId);
+      return;
+    }
+    if (c && k === "Tab") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const idx = tabs.findIndex((t) => t.id === activeTabId);
+      const nextIdx = (idx + (ev.shiftKey ? -1 : 1) + tabs.length) % tabs.length;
+      setActiveTabId(tabs[nextIdx].id);
+      return;
+    }
+
+    if (inInput) return;
+
+    const p = panes[actPane];
+    if (!p) return;
+    const list = shown(p);
+    const sel = selected(p);
+
+    if (c && ["1", "2", "3", "4", "5"].includes(k)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const map: Record<string, ViewMode> = {
+        "1": "details",
+        "2": "grid",
+        "3": "list",
+        "4": "columns",
+        "5": "photos",
+      };
+      setView(map[k]);
+      return;
+    }
+    if (ev.altKey && kl === "p") {
+      ev.preventDefault();
+      setShowPreview((v) => !v);
+      return;
+    }
+    if (k === "F3") {
+      ev.preventDefault();
+      setDualPane((v) => !v);
+      return;
+    }
+    if (k === "?" && !c && !ev.altKey) {
+      ev.preventDefault();
+      setShortcutsOpen(true);
+      return;
+    }
+    if (c && kl === "f") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      (document.getElementById("rf-filter-input") as HTMLInputElement | null)?.focus();
+      return;
+    }
+    if (c && kl === "z") {
+      ev.preventDefault();
+      if (ev.shiftKey) redoRef.current();
+      else undoRef.current();
+      return;
+    }
+    if (c && kl === "y") {
+      ev.preventDefault();
+      redoRef.current();
+      return;
+    }
+    if (c && kl === "a") {
+      ev.preventDefault();
+      updPane(actPane, (x) => ({ ...x, sel: new Set(list.map(itemKey)) }));
+      return;
+    }
+    if (c && kl === "c") {
+      ev.preventDefault();
+      copyCut(actPane, "copy");
+      return;
+    }
+    if (c && kl === "x") {
+      ev.preventDefault();
+      copyCut(actPane, "cut");
+      return;
+    }
+    if (c && kl === "v") {
+      ev.preventDefault();
+      paste(actPane);
+      return;
+    }
+    if (c && ev.shiftKey && kl === "n") {
+      ev.preventDefault();
+      if (p.writable && !p.archive && !p.special) {
+        setDlgText("New folder");
+        setDlg({ kind: "mkdir", pane: actPane });
+      }
+      return;
+    }
+    if (k === "F2") {
+      ev.preventDefault();
+      if (!p.writable || p.archive || p.special) return;
+      if (sel.length === 1 && !sel[0].rel) {
+        setDlgText(sel[0].name);
+        setDlg({ kind: "rename", pane: actPane, entry: sel[0] });
+      } else if (sel.length > 1) {
+        setBulkDlg({
+          pane: actPane,
+          items: sel.map((e) => ({ entry: e, fullPath: pathOf(p, e) })),
+        });
+      }
+      return;
+    }
+    if (k === "F5") {
+      ev.preventDefault();
+      if (dualPane && sel.length) commanderTransfer("copy");
+      else refresh(actPane);
+      return;
+    }
+    if (k === "F6" && dualPane && sel.length) {
+      ev.preventDefault();
+      commanderTransfer("move");
+      return;
+    }
+    if (k === "Delete" && sel.length) {
+      ev.preventDefault();
+      if (p.special?.kind === "trash") {
+        const ids = [...trashSel];
+        if (ids.length) setDlg({ kind: "purge-sel", pane: actPane, ids });
+        return;
+      }
+      if (!p.writable || p.archive || p.special) return;
+      setDlg({
+        kind: ev.shiftKey ? "perm-delete" : "delete",
+        pane: actPane,
+        names: sel.map((e) => e.name),
+      });
+      return;
+    }
+    if (k === " " && !c && !ev.altKey && sel.length) {
+      ev.preventDefault();
+      openDirectLook(actPane);
+      return;
+    }
+    if (k === "Enter" && sel.length === 1) {
+      ev.preventDefault();
+      open(actPane, sel[0]);
+      return;
+    }
+    if (k === "Backspace" || (ev.altKey && k === "ArrowUp")) {
+      ev.preventDefault();
+      goUp(actPane);
+      return;
+    }
+    if (ev.altKey && k === "ArrowLeft") {
+      ev.preventDefault();
+      goBack(actPane);
+      return;
+    }
+    if (ev.altKey && k === "ArrowRight") {
+      ev.preventDefault();
+      goFwd(actPane);
+      return;
+    }
+    if (k === "Escape") {
+      setMenu(null);
+      setShowSettings(false);
+      updPane(actPane, (x) => ({ ...x, sel: new Set() }));
+      return;
+    }
+    if (k.startsWith("Arrow") && list.length) {
+      ev.preventDefault();
+      const idx = Math.max(0, list.findIndex((e) => itemKey(e) === p.anchor));
+      const step = k === "ArrowDown" || k === "ArrowRight" ? 1 : -1;
+      const next = list[Math.min(list.length - 1, Math.max(0, idx + step))];
+      const nk = itemKey(next);
+      updPane(actPane, (x) => ({ ...x, sel: new Set([nk]), anchor: nk }));
+      const rowEl = document.querySelector(`[data-rf-key="${CSS.escape(nk)}"]`);
+      rowEl?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+
+    // Type-to-select
+    if (k.length === 1 && !c && !ev.altKey && !ev.metaKey && /[^\s]/.test(k) && list.length) {
+      typeBuf.current += k.toLowerCase();
+      clearTimeout(typeTimer.current);
+      typeTimer.current = window.setTimeout(() => {
+        typeBuf.current = "";
+      }, 900);
+      const q = typeBuf.current;
+      const hit =
+        list.find((e) => e.name.toLowerCase().startsWith(q)) ||
+        list.find((e) => e.name.toLowerCase().includes(q));
+      if (hit) {
+        const hk = itemKey(hit);
+        updPane(actPane, (x) => ({ ...x, sel: new Set([hk]), anchor: hk }));
+        document.querySelector(`[data-rf-key="${CSS.escape(hk)}"]`)?.scrollIntoView({ block: "nearest" });
+      }
+    }
+  };
+
+  useEffect(() => {
+    const h = (ev: KeyboardEvent) => keyRef.current(ev);
+    addEventListener("keydown", h, true);
+    return () => removeEventListener("keydown", h, true);
+  }, []);
+
+  useEffect(() => {
+    const h = () => setMenu(null);
+    addEventListener("click", h);
+    addEventListener("scroll", h, true);
+    return () => {
+      removeEventListener("click", h);
+      removeEventListener("scroll", h, true);
+    };
+  }, []);
+
+  if (perr) {
     return (
-      <section key={i} data-i={i} data-drop={p.writable ? `Drop here — ${p.path.split("/").pop() || placeLabel(p.place)}` : "Read-only — can't drop here"} className={"fx-pane glass" + (act === i && split ? " act" : "") + (dropOn === `pane${i}` ? " drop" : "")} onMouseDown={() => setAct(i)}
-        onDragOver={dragOver(`pane${i}`)} onDragLeave={e => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropOn(""); }} onDrop={ev => onDrop(i, null, ev)}
-        onContextMenu={ev => { if ((ev.target as HTMLElement).closest(".fx-it")) return; upd(i, x => ({ ...x, sel: new Set() })); ctx(i, null, ev); }}>
-        <div className="fx-bar">
-          <button className="ib" title="Back (Alt+←)" disabled={!p.back.length} onClick={() => goBack(i)}><Icon name="arrow-left" /></button>
-          <button className="ib" title="Forward (Alt+→)" disabled={!p.fwd.length} onClick={() => goFwd(i)}><Icon name="arrow-right" /></button>
-          <button className="ib" title="Up (Backspace)" disabled={!p.path} onClick={() => goUp(i)}><Icon name="arrow-up" /></button>
-          <div className="fx-crumbs">
-            <button onClick={() => go(i, p.place, "")} onDragOver={dragOver(`c${i}:`)} onDrop={ev => onDrop(i, "", ev)} className={dropOn === `c${i}:` ? "drop" : ""}><Icon name="hard-drive" size={14} />{placeLabel(p.place)}</button>
-            {crumbs.map((c, k) => { const to = crumbs.slice(0, k + 1).join("/"); return <span key={to}><Icon name="chevron" size={12} /><button onClick={() => go(i, p.place, to)} onDragOver={dragOver(`c${i}:${to}`)} onDrop={ev => onDrop(i, to, ev)} className={dropOn === `c${i}:${to}` ? "drop" : ""}>{c}</button></span>; })}
+      <div className="page">
+        <PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} />
+        <div className="glass empty err">{perr}</div>
+      </div>
+    );
+  }
+  if (!places) {
+    return (
+      <div className="page">
+        <PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} />
+        <Skeleton cards={8} />
+      </div>
+    );
+  }
+  if (!places.length) {
+    return (
+      <div className="page">
+        <PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} />
+        <div className="glass empty">You don't have a folder on the NAS yet. Ask IT.</div>
+      </div>
+    );
+  }
+
+  const activeSel = selected(cur);
+  const upXfers = xfers.filter((x) => x.state === "up" || x.state === "queued");
+
+  // Render one pane (Left = activeTab.pane, Right = secondPane)
+  const renderPane = (p: Pane, i: 0 | 1) => {
+    const list = shown(p);
+    const crumbs = p.path ? p.path.split("/").filter(Boolean) : [];
+    const archCrumbs = p.archive?.innerPath ? p.archive.innerPath.split("/").filter(Boolean) : [];
+    const pSel = selected(p);
+    const pSelSize = pSel.reduce((a, e) => a + (e.dir ? 0 : e.size), 0);
+
+    const startPathEdit = () => {
+      if (p.special) return;
+      setEditingCrumb(i);
+      setCrumbInput(p.path);
+    };
+
+    const submitPathEdit = () => {
+      const raw = crumbInput.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      setEditingCrumb(null);
+      if (raw !== p.path || p.archive) {
+        go(i, p.place, raw);
+      }
+    };
+
+    return (
+      <section
+        key={i}
+        data-i={i}
+        data-drop={
+          p.writable && !p.archive && !p.special
+            ? `Drop here — ${basename(p.path) || placeLabel(p.place)}`
+            : "Read-only — can't drop here"
+        }
+        className={
+          "rf-pane" +
+          (actPane === i && dualPane ? " act" : "") +
+          (dropOn === `pane${i}` ? " drop" : "")
+        }
+        onMouseDown={() => setActPane(i)}
+        onDragOver={dragOverKey(`pane${i}`)}
+        onDragLeave={(e) => {
+          if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropOn("");
+        }}
+        onDrop={(ev) => onDropTarget(i, null, ev)}
+        onContextMenu={(ev) => {
+          if ((ev.target as HTMLElement).closest(".rf-it")) return;
+          updPane(i, (x) => ({ ...x, sel: new Set() }));
+          openCtx(i, null, ev);
+        }}
+      >
+        {/* Pane Toolbar: Back / Fwd / Up + Editable Breadcrumbs + Search */}
+        <div className="rf-pane-bar">
+          <button
+            type="button"
+            className="rf-ib sm"
+            title="Back (Alt+←)"
+            disabled={!p.back.length}
+            onClick={() => goBack(i)}
+          >
+            <Icon name="arrow-left" size={14} />
+          </button>
+          <button
+            type="button"
+            className="rf-ib sm"
+            title="Forward (Alt+→)"
+            disabled={!p.fwd.length}
+            onClick={() => goFwd(i)}
+          >
+            <Icon name="arrow-right" size={14} />
+          </button>
+          <button
+            type="button"
+            className="rf-ib sm"
+            title="Up (Backspace)"
+            disabled={(!p.path && !p.archive) || !!p.special}
+            onClick={() => goUp(i)}
+          >
+            <Icon name="arrow-up" size={14} />
+          </button>
+
+          <div
+            className="rf-crumbs"
+            onClick={(e) => {
+              if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains("rf-crumb-fill")) {
+                startPathEdit();
+              }
+            }}
+          >
+            {editingCrumb === i ? (
+              <input
+                className="rf-path-edit"
+                autoFocus
+                value={crumbInput}
+                onChange={(e) => setCrumbInput(e.target.value)}
+                onBlur={() => setEditingCrumb(null)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitPathEdit();
+                  else if (e.key === "Escape") setEditingCrumb(null);
+                }}
+              />
+            ) : p.special?.kind === "tags" ? (
+              <span className="rf-crumb-seg">
+                <Icon name="tag" size={13} />
+                <b style={{ marginLeft: 4 }}>
+                  Tags{p.special.colour ? ` · ${p.special.colour}` : " · All"}
+                </b>
+              </span>
+            ) : p.special?.kind === "trash" ? (
+              <span className="rf-crumb-seg">
+                <Icon name="trash" size={13} />
+                <b style={{ marginLeft: 4 }}>Recycle bin</b>
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={"rf-crumb-btn" + (dropOn === `c${i}:` ? " drop" : "")}
+                  onClick={() => go(i, p.place, "")}
+                  onDragOver={dragOverKey(`c${i}:`)}
+                  onDrop={(ev) => onDropTarget(i, "", ev)}
+                >
+                  <Icon name="home" size={13} />
+                  <span>{placeLabel(p.place)}</span>
+                </button>
+
+                {(p.archive ? parent(p.archive.archivePath).split("/").filter(Boolean) : crumbs).map(
+                  (c, k, arr) => {
+                    const to = arr.slice(0, k + 1).join("/");
+                    return (
+                      <span key={to} className="rf-crumb-seg">
+                        <Icon name="chevron" size={11} />
+                        <button
+                          type="button"
+                          className={"rf-crumb-btn" + (dropOn === `c${i}:${to}` ? " drop" : "")}
+                          onClick={() => go(i, p.place, to)}
+                          onDragOver={dragOverKey(`c${i}:${to}`)}
+                          onDrop={(ev) => onDropTarget(i, to, ev)}
+                        >
+                          {c}
+                        </button>
+                      </span>
+                    );
+                  }
+                )}
+
+                {p.archive && (
+                  <>
+                    <span className="rf-crumb-seg">
+                      <Icon name="chevron" size={11} />
+                      <button
+                        type="button"
+                        className="rf-crumb-btn archive"
+                        onClick={() => goArchive(i, p.archive!.place, p.archive!.archivePath, "")}
+                      >
+                        <Icon name="file-archive" size={12} />
+                        {basename(p.archive.archivePath)}
+                      </button>
+                    </span>
+                    {archCrumbs.map((c, k) => {
+                      const sub = archCrumbs.slice(0, k + 1).join("/");
+                      return (
+                        <span key={sub} className="rf-crumb-seg">
+                          <Icon name="chevron" size={11} />
+                          <button
+                            type="button"
+                            className="rf-crumb-btn archive"
+                            onClick={() =>
+                              goArchive(i, p.archive!.place, p.archive!.archivePath, sub)
+                            }
+                          >
+                            {c}
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </>
+                )}
+                <span className="rf-crumb-fill" title="Click empty space to type a path" />
+              </>
+            )}
           </div>
-          <div className="search2 fx-search"><Icon name="search" size={14} /><input placeholder="Search in here…" defaultValue={p.search} key={p.place + p.path} onKeyDown={e => e.key === "Enter" && search(i, (e.target as HTMLInputElement).value)} onChange={e => !e.target.value && search(i, "")} /></div>
-        </div>
-        {p.search && <div className="fx-note">{p.results ? `${p.results.length}${p.results.length >= 400 ? "+" : ""} results for “${p.search}” in ${p.path || placeLabel(p.place)}` : "Searching…"} <button className="btn sm" onClick={() => search(i, "")}>Clear search</button></div>}
-        <div className="fx-body" onClick={e => { if (e.target === e.currentTarget) upd(i, x => ({ ...x, sel: new Set() })); }} {...touchProps(i, null)}>
-          {p.err ? <div className="empty err">{p.err}</div> : !p.items || (p.search && !p.results) ? <Skeleton rows={6} /> : list.length === 0 ? (
-            <div className="fx-empty"><Icon name="folder-open" size={40} /><p>{filter ? "Nothing matches the filter." : p.search ? "No results." : "This folder is empty."}</p>{p.writable && !p.search && <p className="faint">Drop files or folders here to upload them.</p>}</div>
-          ) : view === "details" ? (
-            <div className="fl-table-wrap"><table className="fx-table">
-              <thead><tr>{([["name", "Name"], ["size", "Size"], ["type", "Type"], ["mtime", "Modified"]] as [Sort, string][]).map(([k, l]) => <th key={k} onClick={() => setSort(s => [k, s[0] === k ? !s[1] : true])} className={sort[0] === k ? "on" : ""}>{l}{sort[0] === k && (sort[1] ? " ▲" : " ▼")}</th>)}<th aria-label="Actions" /></tr></thead>
-              <tbody>{list.map(e => { const k = e.rel ?? e.name, [ic, col] = ICON[kind(e)]; return (
-                <tr key={k} className={"fx-it" + (p.sel.has(k) ? " sel" : "") + (clip?.op === "cut" && clip.paths.includes(pathOf(p, e)) ? " cut" : "") + (dropOn === `i${i}:${k}` ? " drop" : "")} draggable onDragStart={ev => onDragStart(i, e, ev)}
-                  onClick={ev => click(i, e, ev)} onDoubleClick={() => open(i, e)} onContextMenu={ev => ctx(i, e, ev)} {...(e.dir ? { onDragOver: dragOver(`i${i}:${k}`), onDrop: (ev: React.DragEvent) => onDrop(i, pathOf(p, e), ev) } : {})} {...touchProps(i, e)}>
-                  <td><span className="fx-ic" style={{ color: col }}><Icon name={ic} size={18} /></span>{e.rel ?? e.name}</td><td>{e.dir ? "—" : size(e.size)}</td><td>{e.dir ? "Folder" : ext(e.name) || "File"}</td><td>{when(e.mtime)}</td>
-                  <td><button type="button" className="fx-more ib sm" aria-label={`Actions for ${e.rel ?? e.name}`} title="Actions" onClick={ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); ctx(i, e, { clientX: r.left, clientY: r.bottom, preventDefault: () => undefined }); }}>⋯</button></td></tr>); })}</tbody>
-            </table></div>
-          ) : (
-            <div className={view === "icons" ? "fx-grid" : "fx-compact"}>
-              {list.map(e => { const k = e.rel ?? e.name, kd = kind(e), [ic, col] = ICON[kd]; return (
-                <div key={k} className={"fx-it" + (p.sel.has(k) ? " sel" : "") + (clip?.op === "cut" && clip.paths.includes(pathOf(p, e)) ? " cut" : "") + (dropOn === `i${i}:${k}` ? " drop" : "")} draggable tabIndex={-1}
-                  onDragStart={ev => onDragStart(i, e, ev)} onClick={ev => click(i, e, ev)} onDoubleClick={() => open(i, e)} onContextMenu={ev => ctx(i, e, ev)} title={`${e.rel ?? e.name}\n${e.dir ? "Folder" : size(e.size)} · ${when(e.mtime)}`}
-                  {...(e.dir ? { onDragOver: dragOver(`i${i}:${k}`), onDrop: (ev: React.DragEvent) => onDrop(i, pathOf(p, e), ev) } : {})} {...touchProps(i, e)}>
-                  <span className="fx-ic" style={{ color: col }}>{view === "icons" && kd === "image" && e.size < 15e6 ? <img loading="lazy" src={fileUrl(p.place, pathOf(p, e), true)} alt="" draggable={false} /> : <Icon name={ic} size={view === "icons" ? 44 : 18} />}{view === "icons" && !e.dir && ext(e.name) && kd !== "image" && <em>{ext(e.name).slice(0, 4)}</em>}</span>
-                  <span className="fx-n">{e.rel ?? e.name}</span>{view === "compact" && <small>{e.dir ? "" : size(e.size)}</small>}
-                  <button type="button" className="fx-more ib sm" aria-label={`Actions for ${e.rel ?? e.name}`} title="Actions" onClick={ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); ctx(i, e, { clientX: r.left, clientY: r.bottom, preventDefault: () => undefined }); }}>⋯</button>
-                </div>); })}
+
+          {!p.special && !p.archive && (
+            <div className="rf-pane-search">
+              <Icon name="search" size={13} />
+              <input
+                placeholder="Search…"
+                defaultValue={p.search}
+                key={`${i}:${p.place}:${p.path}`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") runPaneSearch(i, e.currentTarget.value);
+                }}
+                onChange={(e) => {
+                  if (!e.target.value && p.search) runPaneSearch(i, "");
+                }}
+              />
             </div>
           )}
         </div>
-        <footer className="fx-status">
-          <span>{list.filter(e => e.dir).length} folders · {list.filter(e => !e.dir).length} files</span>
-          {p.sel.size > 0 && <span><b>{p.sel.size} selected</b>{act === i && selSize ? ` · ${size(selSize)}` : ""}</span>}
-          <span className="spacer" />{!p.writable && <span className="chip2">Read-only</span>}{p.free > 0 && <span>{size(p.free)} free</span>}
+
+        {/* Context Banners */}
+        {p.search && (
+          <div className="rf-banner">
+            <span>
+              {p.results
+                ? `${p.results.length}${p.results.length >= 400 ? "+" : ""} results for “${p.search}”`
+                : "Searching…"}
+            </span>
+            <button type="button" className="rf-btn xs" onClick={() => runPaneSearch(i, "")}>
+              Clear search
+            </button>
+          </div>
+        )}
+
+        {p.archive && (
+          <div className="rf-banner">
+            <Icon name="file-archive" size={13} />
+            <span>
+              Browsing archive <b>{basename(p.archive.archivePath)}</b> (read-only)
+            </span>
+            {p.archive.truncated && <span className="rf-chip warn">Truncated listing</span>}
+            {places.find((x) => x.key === p.archive!.place)?.writable && (
+              <button
+                type="button"
+                className="rf-btn xs primary"
+                onClick={() => extractArchive(p.archive!.place, p.archive!.archivePath)}
+              >
+                Extract all here
+              </button>
+            )}
+          </div>
+        )}
+
+        {p.special?.kind === "trash" && (
+          <div className="rf-banner">
+            <Icon name="trash" size={13} />
+            <span>Items older than {trashDays} days are removed automatically.</span>
+            <span className="rf-spacer" />
+            {trashSel.size > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="rf-btn xs primary"
+                  onClick={async () => {
+                    const ids = [...trashSel];
+                    try {
+                      await jpost("/restore", { ids });
+                      toast(`Restored ${ids.length} item${ids.length > 1 ? "s" : ""}`);
+                      loadTrash();
+                      refreshAllVisible();
+                    } catch (e) {
+                      toast((e as Error).message);
+                    }
+                  }}
+                >
+                  Restore ({trashSel.size})
+                </button>
+                <button
+                  type="button"
+                  className="rf-btn xs danger"
+                  onClick={() => setDlg({ kind: "purge-sel", pane: i, ids: [...trashSel] })}
+                >
+                  Delete forever
+                </button>
+              </>
+            )}
+            {trashItems.length > 0 && (
+              <button
+                type="button"
+                className="rf-btn xs danger"
+                onClick={() => setDlg({ kind: "purge-all", pane: i })}
+              >
+                Empty bin
+              </button>
+            )}
+          </div>
+        )}
+
+        {p.special?.kind === "tags" && (
+          <div className="rf-banner">
+            <Icon name="tag" size={13} />
+            <span>Tagged items</span>
+            <div className="rf-tag-dots">
+              <button
+                type="button"
+                className={"rf-btn xs" + (!p.special.colour ? " on" : "")}
+                onClick={() => openSpecialTags(null)}
+              >
+                All
+              </button>
+              {TAG_COLOURS.map((tc) => (
+                <button
+                  key={tc.id}
+                  type="button"
+                  title={tc.label}
+                  className={"rf-tag-pick" + (p.special?.kind === "tags" && p.special.colour === tc.id ? " on" : "")}
+                  style={{ background: tc.hex }}
+                  onClick={() => openSpecialTags(tc.id)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Body */}
+        <div
+          className="rf-pane-body"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) updPane(i, (x) => ({ ...x, sel: new Set() }));
+          }}
+          {...touchProps(i, null)}
+        >
+          {p.special?.kind === "trash" ? (
+            trashLoading ? (
+              <div style={{ padding: 16 }}>
+                <Skeleton rows={6} />
+              </div>
+            ) : trashItems.length === 0 ? (
+              <div className="rf-empty">
+                <Icon name="trash" size={38} />
+                <p>Recycle bin is empty.</p>
+              </div>
+            ) : (
+              <div className="rf-trash-wrap">
+                <table className="rf-trash-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 28 }}>
+                        <input
+                          type="checkbox"
+                          checked={trashSel.size === trashItems.length && trashItems.length > 0}
+                          onChange={(e) =>
+                            setTrashSel(
+                              e.target.checked ? new Set(trashItems.map((x) => x.id)) : new Set()
+                            )
+                          }
+                        />
+                      </th>
+                      <th>Name</th>
+                      <th>Original location</th>
+                      <th>Size</th>
+                      <th>Deleted</th>
+                      <th style={{ width: 140 }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trashItems.map((ti) => {
+                      const isSel = trashSel.has(ti.id);
+                      return (
+                        <tr
+                          key={ti.id}
+                          className={isSel ? "sel" : ""}
+                          onClick={(ev) => {
+                            setTrashSel((prev) => {
+                              const n = new Set(ev.ctrlKey || ev.metaKey ? prev : []);
+                              if (prev.has(ti.id) && (ev.ctrlKey || ev.metaKey)) n.delete(ti.id);
+                              else n.add(ti.id);
+                              return n;
+                            });
+                          }}
+                        >
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={isSel}
+                              onChange={(ev) => {
+                                ev.stopPropagation();
+                                setTrashSel((prev) => {
+                                  const n = new Set(prev);
+                                  if (n.has(ti.id)) n.delete(ti.id);
+                                  else n.add(ti.id);
+                                  return n;
+                                });
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <b>{ti.name}</b>
+                          </td>
+                          <td className="rf-muted">
+                            {placeLabel(ti.place)} / {ti.path}
+                          </td>
+                          <td className="rf-muted">{formatSize(ti.bytes)}</td>
+                          <td className="rf-muted">{formatWhen(ti.deleted)}</td>
+                          <td>
+                            <div className="rf-row-flex">
+                              <button
+                                type="button"
+                                className="rf-btn xs"
+                                onClick={async (ev) => {
+                                  ev.stopPropagation();
+                                  try {
+                                    await jpost("/restore", { ids: [ti.id] });
+                                    toast(`Restored "${ti.name}"`);
+                                    loadTrash();
+                                    refreshAllVisible();
+                                  } catch (e) {
+                                    toast((e as Error).message);
+                                  }
+                                }}
+                              >
+                                Restore
+                              </button>
+                              <button
+                                type="button"
+                                className="rf-btn xs danger"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  setDlg({ kind: "purge-sel", pane: i, ids: [ti.id] });
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          ) : p.err ? (
+            <div className="rf-empty err">{p.err}</div>
+          ) : (!p.special && !p.items) || (p.search && !p.results) ? (
+            <div style={{ padding: 16 }}>
+              <Skeleton rows={7} />
+            </div>
+          ) : list.length === 0 ? (
+            <div className="rf-empty">
+              <Icon name="folder-open" size={38} />
+              <p>
+                {filter
+                  ? "Nothing matches the filter."
+                  : p.search
+                  ? "No results."
+                  : p.special?.kind === "tags"
+                  ? "No tagged items yet. Right-click any item › Tag."
+                  : "This folder is empty."}
+              </p>
+              {p.writable && !p.search && !p.archive && !p.special && (
+                <small className="rf-faint">Drop files or folders here to upload them.</small>
+              )}
+            </div>
+          ) : (
+            <PaneContentView
+              paneIndex={i}
+              pane={p}
+              list={list}
+              view={view}
+              groupBy={groupBy}
+              sort={sort}
+              onSort={(k) => setSort((s) => [k, s[0] === k ? !s[1] : true])}
+              tags={tags}
+              folderSizes={folderSizes}
+              clip={clip}
+              dropOn={dropOn}
+              pathOf={(e) => pathOf(p, e)}
+              itemKey={itemKey}
+              onClickItem={(e, ev) => onClickItem(i, e, ev)}
+              onOpenItem={(e) => open(i, e)}
+              onContextItem={(e, ev) => openCtx(i, e, ev)}
+              onDragStartItem={(e, ev) => onDragStartItem(i, e, ev)}
+              onDragOverKey={dragOverKey}
+              onDropTarget={(t, ev) => onDropTarget(i, t, ev)}
+              touchProps={(e) => touchProps(i, e)}
+              onGoFolder={(pl, pa) => go(i, pl, pa)}
+              onSelectByKey={(k) => updPane(i, (x) => ({ ...x, sel: new Set([k]), anchor: k }))}
+              onClearSel={() => updPane(i, (x) => ({ ...x, sel: new Set() }))}
+              placesMap={placesMap}
+            />
+          )}
+        </div>
+
+        {/* Status Bar */}
+        <footer className="rf-status">
+          {p.special?.kind === "trash" ? (
+            <span>
+              {trashItems.length} item{trashItems.length === 1 ? "" : "s"} · {trashSel.size} selected
+            </span>
+          ) : (
+            <span>
+              {list.length} item{list.length === 1 ? "" : "s"} · {p.sel.size} selected
+              {pSelSize > 0 ? ` (${formatSize(pSelSize)})` : ""}
+              {p.free > 0 ? ` · ${formatSize(p.free)} free` : ""}
+              {p.loadMs != null ? ` · opened in ${p.loadMs} ms` : ""}
+            </span>
+          )}
+          <span className="rf-spacer" />
+          {!p.writable && !p.special && <span className="rf-chip">Read-only</span>}
         </footer>
       </section>
     );
   };
 
   const one = activeSel.length === 1 ? activeSel[0] : null;
+  const canCompareSelected =
+    activeSel.length === 2 && activeSel.every((e) => !e.dir && kindOf(e) === "text");
+
   return (
-    <div className="page fx">
-      <PageHeader title="Files" sub="Your folders on the NAS — drag files in from the desktop, between folders, or into the other pane" icon="folder" color={["#ffe066", "#ff9f0a"]}
-        actions={<div className="row-flex">{headerExtra}
-          {cur.writable && <><label className="btn sm primary"><Icon name="upload" size={14} />Upload files<input type="file" multiple hidden onChange={e => { const fl = [...(e.target.files || [])]; e.target.value = ""; upload(act, fl.map(f => ({ file: f, rel: f.name }))); }} /></label>
-            <label className="btn sm"><Icon name="folder-plus" size={14} />Upload folder<input type="file" hidden {...{ webkitdirectory: "", directory: "" }} onChange={e => { const fl = [...(e.target.files || [])]; e.target.value = ""; upload(act, fl.map(f => ({ file: f, rel: (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name }))); }} /></label>
-            <button className="btn sm" onClick={() => { setDlgText("New folder"); setDlg({ kind: "mkdir", pane: act }); }}><Icon name="folder-plus" size={14} />New folder</button></>}
-        </div>} />
-      <div className="fx-tools glass">
-        <div className="seg" title="View">{([["icons", "grid", "Icons"], ["compact", "list", "Compact"], ["details", "columns", "Details"]] as [View, string, string][]).map(([v, ic, l]) => <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)} title={l}><Icon name={ic} size={14} /> {l}</button>)}</div>
-        <label className="selwrap"><Icon name="sort" size={14} /><select value={sort[0]} onChange={e => setSort([e.target.value as Sort, sort[1]])}><option value="name">Name</option><option value="size">Size</option><option value="mtime">Modified</option><option value="type">Type</option></select></label>
-        <button className="ib sm" title={sort[1] ? "Ascending" : "Descending"} onClick={() => setSort([sort[0], !sort[1]])}><Icon name={sort[1] ? "arrow-up" : "chevron-down"} size={15} /></button>
-        {(showFilter || filter) && <div className="search2" style={{ maxWidth: 260 }}><Icon name="filter" size={14} /><input id="fx-filter" placeholder="Filter by name (Ctrl+I)" value={filter} onChange={e => setFilter(e.target.value)} /></div>}
-        {!showFilter && !filter && <button className="btn sm" onClick={() => setShowFilter(true)}><Icon name="filter" size={14} />Filter</button>}
-        <span className="spacer" style={{ flex: 1 }} />
-        {clip && <span className="chip2"><Icon name={clip.op === "cut" ? "cut" : "copy"} size={12} /> {clip.paths.length} on clipboard <button className="linkbtn" onClick={() => setClip(null)}>clear</button></span>}
-        {clip && cur.writable && <button className="btn sm" onClick={() => paste(act)}><Icon name="paste" size={14} />Paste</button>}
-        <button className={"btn sm" + (split ? " on" : "")} onClick={() => setSplit(s => !s)} title="Split view (F3)"><Icon name="columns" size={14} />Split</button>
-        <button className={"btn sm" + (info ? " on" : "")} onClick={() => setInfo(s => !s)} title="Information panel"><Icon name="info" size={14} />Info</button>
-        <button className="ib sm" title="Refresh (F5)" onClick={() => refresh()}><Icon name="refresh" size={15} /></button>
-      </div>
-      <div className={"fx-main" + (info ? " info" : "")}>
-        <aside className="fx-side glass">
-          <h4>Places</h4>
-          {places.map(pl => <button key={pl.key} className={"fx-place" + (cur.place === pl.key && !cur.path ? " on" : "")} onClick={() => go(act, pl.key, "")} onDragOver={dragOver(`p:${pl.key}`)} onDrop={ev => { if (pl.key === cur.place) onDrop(act, "", ev); }}>
-            <Icon name={pl.key === "me" ? "home" : pl.key === "all" ? "hard-drive" : "users"} size={16} /><span>{pl.label}</span>{!pl.writable && <small>read-only</small>}</button>)}
-          {onDevice && <button className="fx-place" onClick={onDevice} title="Open the files on the computer you're using in a new tab"><Icon name="laptop" size={16} /><span>This device</span><small>new tab</small></button>}
-          <h4>Favourites <button className="ib sm" title="Add this folder" onClick={() => setFavs(f => (f.some(x => x.place === cur.place && x.path === cur.path) ? f : [...f, { place: cur.place, path: cur.path, label: cur.path.split("/").pop() || placeLabel(cur.place) }]))}><Icon name="plus" size={13} /></button></h4>
-          {favs.length === 0 && <small className="faint" style={{ padding: "0 10px" }}>Press + to pin the open folder.</small>}
-          {favs.map((f, k) => <div key={k} className="fx-fav"><button className={"fx-place" + (cur.place === f.place && cur.path === f.path ? " on" : "")} onClick={() => go(act, f.place, f.path)} title={`${placeLabel(f.place)} / ${f.path}`}><Icon name="star" size={15} /><span>{f.label}</span></button><button className="ib sm" title="Remove" onClick={() => setFavs(x => x.filter((_, j) => j !== k))}><Icon name="x" size={12} /></button></div>)}
-          {recent.length > 0 && <><h4>Recent</h4>{recent.slice(0, 6).map((f, k) => <button key={k} className="fx-place" onClick={() => go(act, f.place, f.path)} title={`${placeLabel(f.place)} / ${f.path}`}><Icon name="history" size={15} /><span>{f.label}</span></button>)}</>}
-          <h4>Network <button className="ib sm" title="Add a network location" onClick={() => setNetDlg({ label: "", addr: "", add: true })}><Icon name="plus" size={13} /></button></h4>
-          {places.filter(p => p.unc).map(p => <button key={"n" + p.key} className="fx-place" onClick={() => setNetDlg({ label: p.label, addr: p.unc!, smb: p.smb })} title={p.unc}><Icon name="network" size={15} /><span>{p.label} on the NAS</span></button>)}
-          {nets.map((n, k) => <div key={"u" + k} className="fx-fav"><button className="fx-place" onClick={() => setNetDlg(n)} title={n.addr}><Icon name="globe" size={15} /><span>{n.label}</span></button><button className="ib sm" title="Remove" onClick={() => setNets(x => x.filter((_, j) => j !== k))}><Icon name="x" size={12} /></button></div>)}
-          {xfers.length > 0 && <><h4>Transfers {up.length > 0 && <small>{up.length} running</small>}<button className="linkbtn" onClick={() => setXfers(x => x.filter(t => t.state === "up" || t.state === "queued"))}>clear</button></h4>
-            <div className="fx-xfers">{xfers.slice(-30).reverse().map(t => <div key={t.id} className={"fx-x " + t.state}><span title={t.name}>{t.name}</span>
-              <div className="pw-meter"><i style={{ width: `${t.size ? (100 * t.done) / t.size : t.state === "ok" ? 100 : 0}%`, background: t.state === "err" ? "var(--crit)" : t.state === "ok" ? "var(--ok)" : undefined }} /></div>
-              <small>{t.state === "up" ? `${size(t.done)} of ${size(t.size)}` : t.state === "ok" ? "Done" : t.state === "err" ? t.err || "Failed" : "Waiting"}{t.state === "up" && <button className="linkbtn" onClick={() => t.xhr?.abort()}> cancel</button>}</small></div>)}</div></>}
-        </aside>
-        <div className={"fx-panes" + (split ? " split" : "")}>{panes.map(renderPane)}</div>
-        {info && <aside className="fx-info glass"><Info pane={cur} one={one} count={activeSel.length} selSize={selSize} pathOf={e => pathOf(cur, e)} placeLabel={placeLabel(cur.place)} onOpen={e => open(act, e)} onDownload={() => download(act, activeSel)} /></aside>}
-      </div>
+    <div className="rf-root" style={themeStyle}>
+      {/* 1. Top Rounded Tab Strip (rustyfiles style) */}
+      <div className="rf-tabstrip">
+        <button
+          type="button"
+          className="rf-ib sm rf-mob-toggle"
+          aria-label="Toggle sidebar"
+          onClick={() => setMobileSide((v) => !v)}
+        >
+          <Icon name="panel-left" size={15} />
+        </button>
 
-      {menu && (() => {
-        const p = panes[menu.pane], s = selected(p), w = p.writable;
-        const item = (ic: string, l: string, fn: () => void, dis = false, kbd = "") => <button disabled={dis} onClick={() => { setMenu(null); fn(); }}><Icon name={ic} size={15} /><span>{l}</span>{kbd && <kbd>{kbd}</kbd>}</button>;
-        return <div className="fx-menu glass" style={{ left: menu.x, top: menu.y }} onClick={e => e.stopPropagation()} onContextMenu={e => e.preventDefault()}>
-          {menu.entry ? <>
-            {item(menu.entry.dir ? "folder-open" : "eye", menu.entry.dir ? "Open" : OFFICE.test(menu.entry.name) ? `Open in ${officeApp(menu.entry.name)}` : "Open / preview", () => open(menu.pane, menu.entry!), s.length > 1, "Enter")}
-            {!menu.entry.dir && OFFICE.test(menu.entry.name) && item("pencil", `Edit in ${officeApp(menu.entry.name)}`, () => nav(docUrl(p.place, pathOf(p, menu.entry!), "edit")), !w || s.length > 1)}
-            {split && menu.entry.dir && item("columns", "Open in the other pane", () => go(1 - menu.pane, p.place, pathOf(p, menu.entry!)))}
-            {item("download", s.length > 1 || menu.entry.dir ? "Download as .tar" : "Download", () => download(menu.pane, s))}
-            <hr />
-            {item("cut", "Cut", () => copyCut(menu.pane, "cut"), !w, "Ctrl+X")}
-            {item("copy", "Copy", () => copyCut(menu.pane, "copy"), false, "Ctrl+C")}
-            {menu.entry.dir && clip && item("paste", "Paste into this folder", () => paste(menu.pane, pathOf(p, menu.entry!)), !w)}
-            {item("pencil", "Rename", () => { setDlgText(menu.entry!.name); setDlg({ kind: "rename", pane: menu.pane, entry: menu.entry! }); }, !w || s.length !== 1 || !!menu.entry.rel, "F2")}
-            {menu.entry.dir && item("star", "Add to favourites", () => setFavs(f => [...f, { place: p.place, path: pathOf(p, menu.entry!), label: menu.entry!.name }]))}
-            <hr />
-            {item("trash", `Delete${s.length > 1 ? ` ${s.length} items` : ""}`, () => setDlg({ kind: "delete", pane: menu.pane, names: s.map(e => e.name) }), !w, "Del")}
-            {item("info", "Properties", () => setInfo(true))}
-          </> : <>
-            {item("folder-plus", "New folder", () => { setDlgText("New folder"); setDlg({ kind: "mkdir", pane: menu.pane }); }, !w, "Ctrl+Shift+N")}
-            {item("paste", `Paste${clip ? ` ${clip.paths.length} item${clip.paths.length > 1 ? "s" : ""}` : ""}`, () => paste(menu.pane), !w || !clip, "Ctrl+V")}
-            {item("check-square", "Select all", () => upd(menu.pane, x => ({ ...x, sel: new Set(shown(x).map(e => e.rel ?? e.name)) })), false, "Ctrl+A")}
-            <hr />
-            {item("grid", "Icons", () => setView("icons"))}{item("list", "Compact", () => setView("compact"))}{item("columns", "Details", () => setView("details"))}
-            <hr />
-            {item("refresh", "Refresh", () => refresh(menu.pane), false, "F5")}
-          </>}
-        </div>;
-      })()}
+        <div className="rf-tabs" role="tablist" aria-label="Explorer tabs">
+          {tabs.map((t) => {
+            const isAct = t.id === activeTabId;
+            return (
+              <div
+                key={t.id}
+                role="tab"
+                aria-selected={isAct}
+                tabIndex={0}
+                draggable
+                className={"rf-tab" + (isAct ? " on" : "") + (dropOn === `tab:${t.id}` ? " drop" : "")}
+                title={`${placeLabel(t.pane.place)}${t.pane.path ? ` / ${t.pane.path}` : ""}`}
+                onClick={() => {
+                  setActiveTabId(t.id);
+                  setActPane(0);
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    closeTab(t.id);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") setActiveTabId(t.id);
+                }}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DT_TAB, t.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (e.dataTransfer.types.includes(DT)) setDropOn(`tab:${t.id}`);
+                }}
+                onDragLeave={() => {
+                  if (dropOn === `tab:${t.id}`) setDropOn("");
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropOn("");
+                  const fromTab = e.dataTransfer.getData(DT_TAB);
+                  if (fromTab && fromTab !== t.id) {
+                    setTabs((prev) => {
+                      const next = [...prev];
+                      const fi = next.findIndex((x) => x.id === fromTab);
+                      const ti = next.findIndex((x) => x.id === t.id);
+                      if (fi < 0 || ti < 0) return prev;
+                      const [moved] = next.splice(fi, 1);
+                      next.splice(ti, 0, moved);
+                      return next;
+                    });
+                    return;
+                  }
+                  const fileRaw = e.dataTransfer.getData(DT);
+                  if (fileRaw && !t.pane.archive && !t.pane.special) {
+                    try {
+                      const d = JSON.parse(fileRaw) as { place: string; paths: string[] };
+                      transfer(
+                        e.ctrlKey || e.altKey ? "copy" : "move",
+                        d.place,
+                        d.paths,
+                        t.pane.path,
+                        t.pane.place
+                      );
+                    } catch {
+                      /* ignore */
+                    }
+                  }
+                }}
+              >
+                <Icon
+                  name={
+                    t.pane.special?.kind === "trash"
+                      ? "trash"
+                      : t.pane.special?.kind === "tags"
+                      ? "tag"
+                      : t.pane.archive
+                      ? "file-archive"
+                      : "folder"
+                  }
+                  size={13}
+                />
+                <span className="rf-tab-lbl">{t.label}</span>
+                <button
+                  type="button"
+                  className="rf-tab-x"
+                  aria-label={`Close ${t.label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeTab(t.id);
+                  }}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            className="rf-tab-add"
+            title="New tab (Ctrl+T)"
+            aria-label="New tab"
+            onClick={() => addTab()}
+          >
+            <Icon name="plus" size={14} />
+          </button>
+        </div>
 
-      {dlg && dlg.kind !== "replace" && <Modal title={{ rename: "Rename", mkdir: "New folder", delete: "Delete" }[dlg.kind]} onClose={() => setDlg(null)} width={460}
-        footer={<><button className="btn" onClick={() => setDlg(null)}>Cancel</button><button className={"btn " + (dlg.kind === "delete" ? "danger" : "primary")} disabled={dlg.kind !== "delete" && !dlgText.trim()} onClick={doDialog}>{dlg.kind === "delete" ? "Delete" : dlg.kind === "mkdir" ? "Create" : "Rename"}</button></>}>
-        {dlg.kind === "delete" ? <p>Delete {dlg.names!.length === 1 ? <b>{dlg.names![0]}</b> : <b>{dlg.names!.length} items</b>}? {dlg.names!.length > 1 && <small className="faint" style={{ display: "block" }}>{dlg.names!.slice(0, 8).join(", ")}{dlg.names!.length > 8 ? "…" : ""}</small>}This can't be undone from here (ask IT for the NAS snapshots).</p>
-          : <input className="input" autoFocus value={dlgText} onChange={e => setDlgText(e.target.value)} onFocus={e => { const v = e.target.value, d = v.lastIndexOf("."); e.target.setSelectionRange(0, dlg.kind === "rename" && d > 0 ? d : v.length); }} onKeyDown={e => { if (e.key === "Enter" && dlgText.trim()) doDialog(); }} />}
-      </Modal>}
-      {dlg && dlg.kind === "replace" && <Modal title="Already there" onClose={() => { dlg.resolve?.(false); setDlg(null); }} width={440}
-        footer={<><button className="btn" onClick={() => { dlg.resolve?.(false); setDlg(null); }}>Skip</button><button className="btn primary" onClick={() => { dlg.resolve?.(true); setDlg(null); }}>Replace</button></>}>
-        <p><b>{dlg.names?.[0]}</b> already exists in this folder. Replace it with the one you're uploading?</p>
-      </Modal>}
-      {netDlg && <Modal title={netDlg.add ? "Add a network location" : netDlg.label} onClose={() => setNetDlg(null)} width={560}
-        footer={netDlg.add ? <><button className="btn" onClick={() => setNetDlg(null)}>Cancel</button><button className="btn primary" disabled={!netDlg.label.trim() || !netDlg.addr.trim()} onClick={() => { setNets(x => [...x, { label: netDlg.label.trim(), addr: netDlg.addr.trim() }]); setNetDlg(null); }}>Add</button></> : <button className="btn" onClick={() => setNetDlg(null)}>Close</button>}>
-        {netDlg.add ? <div style={{ display: "grid", gap: 12 }}>
-          <div className="field"><label>Name</label><input className="input" autoFocus placeholder="e.g. Finance shared drive" value={netDlg.label} onChange={e => setNetDlg({ ...netDlg, label: e.target.value })} /></div>
-          <div className="field"><label>Address</label><input className="input mono" placeholder="\\192.168.1.10\Share  ·  smb://server/share  ·  https://…" value={netDlg.addr} onChange={e => setNetDlg({ ...netDlg, addr: e.target.value })} /></div>
-          <small className="faint">Saved in this browser. Web addresses open directly; network shares show how to connect from each kind of computer.</small></div>
-          : <NetHelp addr={netDlg.addr} smb={netDlg.smb} onCopy={t => navigator.clipboard?.writeText(t).then(() => toast("Copied")).catch(() => toast("Copy failed"))} />}
-      </Modal>}
-      {viewer && <Viewer pane={panes[viewer.pane]} entry={viewer.entry} list={shown(panes[viewer.pane]).filter(e => !e.dir && ["image", "video", "audio", "pdf", "text"].includes(kind(e)))} pathOf={e => pathOf(panes[viewer.pane], e)}
-        onClose={() => setViewer(null)} onPick={e => setViewer({ ...viewer, entry: e })} onDownload={e => download(viewer.pane, [e])} />}
-    </div>
-  );
-}
-
-function Info({ pane, one, count, selSize, pathOf, placeLabel, onOpen, onDownload }: { pane: Pane; one: Entry | null; count: number; selSize: number; pathOf: (e: Entry) => string; placeLabel: string; onOpen: (e: Entry) => void; onDownload: () => void }) {
-  const [du, setDu] = useState<{ bytes: number; files: number; folders: number } | null>(null), [busy, setBusy] = useState(false);
-  const [txt, setTxt] = useState<string | null>(null);
-  const key = one ? pathOf(one) : pane.path;
-  useEffect(() => { setDu(null); setTxt(null); }, [key]);
-  useEffect(() => {
-    if (one && kind(one) === "text" && one.size < 256e3) fetch(fileUrl(pane.place, pathOf(one), true), { credentials: "same-origin" }).then(r => (r.ok ? r.text() : "")).then(t => setTxt(t.slice(0, 4000))).catch(() => undefined);
-  }, [key]); // eslint-disable-line
-  const measure = async (path: string) => { setBusy(true); try { setDu(await jget(`/size?place=${encodeURIComponent(pane.place)}&path=${encodeURIComponent(path)}`)); } catch { /* shown as nothing */ } finally { setBusy(false); } };
-  if (count > 1) return <div className="fx-infob"><div className="fx-prev"><Icon name="layers" size={56} /></div><h3>{count} items selected</h3><p className="faint">{size(selSize)} in files</p><button className="btn sm" onClick={onDownload}><Icon name="download" size={14} />Download as .tar</button></div>;
-  const e = one, k = e ? kind(e) : "folder", [ic, col] = ICON[k];
-  const url = e ? fileUrl(pane.place, pathOf(e), true) : "";
-  return (
-    <div className="fx-infob">
-      <div className="fx-prev" style={{ color: col }}>
-        {e && k === "image" ? <img src={url} alt="" /> : e && k === "video" ? <video src={url} controls preload="metadata" /> : e && k === "audio" ? <audio src={url} controls preload="none" /> : e && k === "text" && txt !== null ? <pre>{txt || "(empty)"}</pre> : <Icon name={ic} size={64} />}
-      </div>
-      <h3 title={e ? e.name : pane.path}>{e ? e.name : pane.path.split("/").pop() || placeLabel}</h3>
-      <dl className="fx-props">
-        <dt>Type</dt><dd>{e ? (e.dir ? "Folder" : e.type || `${ext(e.name) || "Unknown"} file`) : "Folder"}</dd>
-        {e && !e.dir && <><dt>Size</dt><dd>{size(e.size)} <small className="faint">({e.size.toLocaleString()} bytes)</small></dd></>}
-        {e && <><dt>Modified</dt><dd>{when(e.mtime)}</dd></>}
-        <dt>Location</dt><dd>{placeLabel}{pane.path ? ` / ${e?.rel ? pathOf(e).split("/").slice(0, -1).join(" / ") : pane.path.split("/").join(" / ")}` : ""}</dd>
-        {(!e || e.dir) && <><dt>Contents</dt><dd>{du ? `${size(du.bytes)} · ${du.files.toLocaleString()} files · ${du.folders.toLocaleString()} folders` : <button className="linkbtn" disabled={busy} onClick={() => measure(e ? pathOf(e) : pane.path)}>{busy ? "Measuring…" : "Calculate size"}</button>}</dd></>}
-        {!e && <><dt>Items</dt><dd>{pane.items?.length ?? "—"}</dd><dt>Access</dt><dd>{pane.writable ? "Read & write" : "Read only"}</dd></>}
-      </dl>
-      {e && <div className="row-flex"><button className="btn sm primary" onClick={() => onOpen(e)}><Icon name={e.dir ? "folder-open" : "eye"} size={14} />Open</button><button className="btn sm" onClick={onDownload}><Icon name="download" size={14} />Download</button></div>}
-    </div>
-  );
-}
-
-function Viewer({ pane, entry, list, pathOf, onClose, onPick, onDownload }: { pane: Pane; entry: Entry; list: Entry[]; pathOf: (e: Entry) => string; onClose: () => void; onPick: (e: Entry) => void; onDownload: (e: Entry) => void }) {
-  const i = list.findIndex(e => e === entry || (e.rel ?? e.name) === (entry.rel ?? entry.name));
-  const [txt, setTxt] = useState<string | null>(null);
-  const url = fileUrl(pane.place, pathOf(entry), true), k = kind(entry);
-  useEffect(() => {
-    setTxt(null);
-    if (k !== "text") return;
-    let alive = true;
-    fetch(url, { credentials: "same-origin" })
-      .then(r => {
-        if (r.status === 401 && !location.pathname.startsWith("/signin")) {
-          location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
-          throw new Error("Not signed in");
-        }
-        if (!r.ok) throw new Error(r.statusText);
-        return r.text();
-      })
-      .then(t => { if (alive) setTxt(t.slice(0, 500000)); })
-      .catch(() => { if (alive) setTxt("(couldn't read the file)"); });
-    return () => { alive = false; };
-  }, [url, k]);
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowRight" && i < list.length - 1) onPick(list[i + 1]); if (e.key === "ArrowLeft" && i > 0) onPick(list[i - 1]); };
-    addEventListener("keydown", h); return () => removeEventListener("keydown", h);
-  }, [i, list, onClose, onPick]);
-  const big = useMemo(() => k, [k]);
-  return (
-    <div className="scrim center fx-viewer" onClick={onClose}>
-      <div className="fx-vbox" onClick={e => e.stopPropagation()}>
-        <header><b>{entry.name}</b><small className="faint">{size(entry.size)} · {i + 1} of {list.length}</small><span className="spacer" style={{ flex: 1 }} />
-          <button className="ib" title="Previous (←)" disabled={i <= 0} onClick={() => onPick(list[i - 1])}><Icon name="arrow-left" /></button>
-          <button className="ib" title="Next (→)" disabled={i >= list.length - 1} onClick={() => onPick(list[i + 1])}><Icon name="arrow-right" /></button>
-          <button className="ib" title="Download" onClick={() => onDownload(entry)}><Icon name="download" /></button>
-          <button className="ib" title="Close (Esc)" onClick={onClose}><Icon name="x" /></button></header>
-        <div className="fx-vbody">
-          {big === "image" ? <img src={url} alt={entry.name} /> : big === "video" ? <video src={url} controls autoPlay /> : big === "audio" ? <audio src={url} controls autoPlay /> : big === "pdf" ? <iframe src={url} title={entry.name} /> : <pre>{txt ?? "Loading…"}</pre>}
+        <div className="rf-tabstrip-right">
+          {headerExtra}
+          <button
+            type="button"
+            className="rf-btn xs rf-desktop-only"
+            title="Quick search (Ctrl+K / Alt+Space)"
+            onClick={() => setQuickSearch(true)}
+          >
+            <Icon name="search" size={12} /> Quick Jump <kbd style={{ opacity: 0.7 }}>Ctrl+K</kbd>
+          </button>
+          <button
+            type="button"
+            className="rf-ib sm"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+            onClick={() => setShortcutsOpen(true)}
+          >
+            <Icon name="help" size={15} />
+          </button>
+          <button
+            type="button"
+            className={"rf-ib sm" + (showSettings ? " on" : "")}
+            title="Themes & settings"
+            aria-label="Settings"
+            onClick={() => setShowSettings((v) => !v)}
+          >
+            <Icon name="settings" size={15} />
+          </button>
+          {showSettings && (
+            <SettingsPopover
+              themeId={themeId}
+              onTheme={(id) => setThemeId(id)}
+              showHiddenInfo={showPreview}
+              onTogglePreview={() => setShowPreview((v) => !v)}
+              onOpenShortcuts={() => setShortcutsOpen(true)}
+              onClose={() => setShowSettings(false)}
+            />
+          )}
         </div>
       </div>
-    </div>
-  );
-}
 
-function NetHelp({ addr, smb, onCopy }: { addr: string; smb?: string; onCopy: (t: string) => void }) {
-  const web = /^https?:/i.test(addr);
-  const unc = web ? "" : addr.startsWith("smb://") ? "\\\\" + addr.slice(6).replace(/\//g, "\\") : addr;
-  const smbUrl = web ? "" : smb || (addr.startsWith("smb://") ? addr : "smb://" + addr.replace(/^\\\\/, "").replace(/\\/g, "/"));
-  const [os, setOs] = useState(() => (/Mac/.test(navigator.platform) ? "mac" : /Android/.test(navigator.userAgent) ? "android" : /Linux/.test(navigator.platform) ? "linux" : "windows"));
-  if (web) return <div style={{ display: "grid", gap: 10 }}><pre className="code">{addr}</pre><div className="row-flex"><a className="btn sm primary" href={addr} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Open</a><button className="btn sm" onClick={() => onCopy(addr)}><Icon name="copy" size={14} />Copy</button></div></div>;
-  const steps: Record<string, [string, string[]]> = {
-    windows: [unc, ["Press Win+E (File Explorer).", "Paste the address into the address bar and press Enter — or right-click This PC → Map network drive… and paste it as the folder.", "Sign in with your company user name and password if asked (CORP\\username)."]],
-    mac: [smbUrl, ["In Finder press Cmd+K (Go → Connect to Server).", "Paste the address and press Connect.", "Choose Registered User and sign in with your company user name and password."]],
-    linux: [smbUrl, ["In Files (Nautilus/Dolphin) open Other Locations / Network.", "Paste the address into Connect to Server.", "Sign in with your company account (domain CORP)."]],
-    android: [smbUrl, ["Install a file app with SMB support (e.g. CX File Explorer or Solid Explorer).", "Add a network location (SMB) with server 192.168.1.10 and your company account.", "Works on the office Wi-Fi or with the VPN on."]],
-  };
-  return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <div className="seg">{[["windows", "Windows"], ["mac", "macOS"], ["linux", "Linux"], ["android", "Android"]].map(([k, l]) => <button key={k} className={os === k ? "on" : ""} onClick={() => setOs(k)}>{l}</button>)}</div>
-      <pre className="code">{steps[os][0]}</pre>
-      <div className="row-flex"><button className="btn sm primary" onClick={() => onCopy(steps[os][0])}><Icon name="copy" size={14} />Copy address</button></div>
-      <ol className="en-steps">{steps[os][1].map((t, i) => <li key={i}><span>{i + 1}</span><div>{t}</div></li>)}</ol>
-      <small className="faint">Network folders open only in the office or with the VPN connected. Here in the browser the same folders work from anywhere.</small>
+      {/* 2. Global Toolbar */}
+      <div className="rf-globalbar">
+        {cur.writable && !cur.archive && !cur.special && (
+          <>
+            <label className="rf-btn sm primary rf-desktop-only">
+              <Icon name="upload" size={13} /> Upload
+              <input
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const fl = [...(e.target.files || [])];
+                  e.target.value = "";
+                  if (fl.length) upload(actPane, fl.map((f) => ({ file: f, rel: f.name })));
+                }}
+              />
+            </label>
+            <label className="rf-btn sm rf-desktop-only" title="Upload an entire folder">
+              <Icon name="folder-plus" size={13} /> Folder
+              <input
+                type="file"
+                hidden
+                {...{ webkitdirectory: "", directory: "" }}
+                onChange={(e) => {
+                  const fl = [...(e.target.files || [])];
+                  e.target.value = "";
+                  if (fl.length) {
+                    upload(
+                      actPane,
+                      fl.map((f) => ({
+                        file: f,
+                        rel: (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name,
+                      }))
+                    );
+                  }
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="rf-btn sm rf-desktop-only"
+              title="New folder (Ctrl+Shift+N)"
+              onClick={() => {
+                setDlgText("New folder");
+                setDlg({ kind: "mkdir", pane: actPane });
+              }}
+            >
+              <Icon name="plus" size={13} /> New folder
+            </button>
+          </>
+        )}
+
+        {/* View Switcher (Ctrl+1..5) */}
+        <div className="rf-seg" title="View (Ctrl+1..5)">
+          {(
+            [
+              ["details", "list", "Details"],
+              ["grid", "layout-grid", "Grid"],
+              ["list", "check-square", "List"],
+              ["columns", "columns", "Columns"],
+              ["photos", "file-image", "Photos"],
+            ] as [ViewMode, string, string][]
+          ).map(([v, ic, lbl]) => (
+            <button
+              key={v}
+              type="button"
+              className={view === v ? "on" : ""}
+              title={lbl}
+              onClick={() => setView(v)}
+            >
+              <Icon name={ic} size={13} />
+              <span className="rf-desktop-only">{lbl}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Group By */}
+        <label className="rf-select-wrap rf-desktop-only" title="Group by">
+          <Icon name="layers" size={13} />
+          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
+            <option value="none">No grouping</option>
+            <option value="type">Group: Type</option>
+            <option value="date">Group: Date</option>
+            <option value="size">Group: Size</option>
+          </select>
+        </label>
+
+        {/* Filter */}
+        <div className="rf-filter-box">
+          <Icon name="filter" size={12} />
+          <input
+            id="rf-filter-input"
+            placeholder="Filter (Ctrl+F)"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          {filter && (
+            <button type="button" className="rf-ib xs" onClick={() => setFilter("")}>
+              <Icon name="x" size={11} />
+            </button>
+          )}
+        </div>
+
+        <span className="rf-spacer" />
+
+        {/* Undo / Redo */}
+        <button
+          type="button"
+          className="rf-ib sm rf-desktop-only"
+          disabled={!undoStack.length}
+          title={undoStack.length ? `Undo: ${undoStack[undoStack.length - 1].label} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
+          onClick={() => undoRef.current()}
+        >
+          <Icon name="undo" size={14} />
+        </button>
+        <button
+          type="button"
+          className="rf-ib sm rf-desktop-only"
+          disabled={!redoStack.length}
+          title={redoStack.length ? `Redo: ${redoStack[redoStack.length - 1].label} (Ctrl+Y)` : "Redo (Ctrl+Y)"}
+          onClick={() => redoRef.current()}
+        >
+          <Icon name="rotate" size={14} />
+        </button>
+
+        {clip && (
+          <span className="rf-chip">
+            <Icon name={clip.op === "cut" ? "cut" : "copy"} size={11} />
+            {clip.paths.length}
+            {cur.writable && !cur.archive && !cur.special && (
+              <button type="button" className="rf-link" onClick={() => paste(actPane)}>
+                Paste
+              </button>
+            )}
+            <button type="button" className="rf-link" onClick={() => setClip(null)}>
+              ×
+            </button>
+          </span>
+        )}
+
+        {canCompareSelected && (
+          <button
+            type="button"
+            className="rf-btn sm primary"
+            onClick={() => openDirectLook(actPane)}
+          >
+            <Icon name="columns" size={13} /> Compare
+          </button>
+        )}
+
+        {!cur.archive && !cur.special && (
+          <button
+            type="button"
+            className="rf-btn sm rf-desktop-only"
+            disabled={sizingBusy}
+            title="Calculate folder sizes in this view"
+            onClick={() => calculateAllFolderSizes(actPane)}
+          >
+            <Icon name="gauge" size={13} /> {sizingBusy ? "Measuring…" : "Sizes"}
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={"rf-btn sm rf-desktop-only" + (dualPane ? " on" : "")}
+          title="Dual pane (F3)"
+          onClick={() => setDualPane((v) => !v)}
+        >
+          <Icon name="columns" size={13} /> Dual
+        </button>
+
+        <button
+          type="button"
+          className={"rf-btn sm" + (showShelf ? " on" : "")}
+          title="Toggle Shelf drawer"
+          onClick={() => setShowShelf((v) => !v)}
+        >
+          <Icon name="inbox" size={13} />
+          <span className="rf-desktop-only">Shelf</span>
+          {shelf.length > 0 && ` (${shelf.length})`}
+        </button>
+
+        <button
+          type="button"
+          className={"rf-btn sm" + (showPreview ? " on" : "")}
+          title="Preview pane (Alt+P)"
+          onClick={() => setShowPreview((v) => !v)}
+        >
+          <Icon name="panel-right" size={13} />
+          <span className="rf-desktop-only">Preview</span>
+        </button>
+
+        <button
+          type="button"
+          className="rf-ib sm"
+          title="Refresh"
+          onClick={() => refresh(actPane)}
+        >
+          <Icon name="refresh" size={14} />
+        </button>
+      </div>
+
+      {/* 3. Main Workspace */}
+      <div className="rf-workspace">
+        <div
+          className={"rf-sidebar-scrim" + (mobileSide ? " open" : "")}
+          onClick={() => setMobileSide(false)}
+        />
+        <aside className={"rf-sidebar" + (mobileSide ? " open" : "")}>
+          <div className="rf-side-sec">Places</div>
+          {places.map((pl) => (
+            <button
+              key={pl.key}
+              type="button"
+              className={
+                "rf-place" +
+                (!cur.special && cur.place === pl.key && !cur.path && !cur.archive ? " on" : "") +
+                (dropOn === `p:${pl.key}` ? " drop" : "")
+              }
+              onClick={() => {
+                go(actPane, pl.key, "");
+                setMobileSide(false);
+              }}
+              onDragOver={dragOverKey(`p:${pl.key}`)}
+              onDrop={(ev) => {
+                if (pl.key === cur.place) onDropTarget(actPane, "", ev);
+              }}
+            >
+              <Icon name={pl.key === "me" ? "home" : pl.key === "nas" || pl.key === "all" ? "hard-drive" : "users"} size={15} />
+              <span>{pl.label}</span>
+              {!pl.writable && <small>RO</small>}
+            </button>
+          ))}
+
+          {onDevice && (
+            <button type="button" className="rf-place" onClick={onDevice}>
+              <Icon name="laptop" size={15} />
+              <span>This device</span>
+              <small>tab</small>
+            </button>
+          )}
+
+          <div className="rf-side-sec">Collections</div>
+          <button
+            type="button"
+            className={"rf-place" + (cur.special?.kind === "tags" ? " on" : "")}
+            onClick={() => {
+              openSpecialTags(null);
+              setMobileSide(false);
+            }}
+          >
+            <Icon name="tag" size={15} />
+            <span>Tags</span>
+            {Object.keys(tags).length > 0 && <small>{Object.keys(tags).length}</small>}
+          </button>
+          <div className="rf-tag-filter-row">
+            {TAG_COLOURS.map((tc) => (
+              <button
+                key={tc.id}
+                type="button"
+                title={`Filter ${tc.label} tags`}
+                className={
+                  "rf-tag-pick" +
+                  (cur.special?.kind === "tags" && cur.special.colour === tc.id ? " on" : "")
+                }
+                style={{ background: tc.hex }}
+                onClick={() => {
+                  openSpecialTags(tc.id);
+                  setMobileSide(false);
+                }}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={"rf-place" + (cur.special?.kind === "trash" ? " on" : "")}
+            onClick={() => {
+              openSpecialTrash();
+              setMobileSide(false);
+            }}
+          >
+            <Icon name="trash" size={15} />
+            <span>Recycle bin</span>
+            {trashItems.length > 0 && <small>{trashItems.length}</small>}
+          </button>
+
+          <div className="rf-side-sec">
+            <span>Favourites</span>
+            {!cur.special && !cur.archive && (
+              <button
+                type="button"
+                className="rf-ib xs"
+                title="Pin current folder"
+                onClick={() =>
+                  setFavs((f) =>
+                    f.some((x) => x.place === cur.place && x.path === cur.path)
+                      ? f
+                      : [
+                          ...f,
+                          {
+                            place: cur.place,
+                            path: cur.path,
+                            label: basename(cur.path) || placeLabel(cur.place),
+                          },
+                        ]
+                  )
+                }
+              >
+                <Icon name="plus" size={12} />
+              </button>
+            )}
+          </div>
+          {favs.length === 0 && (
+            <small className="rf-faint" style={{ padding: "2px 8px" }}>
+              Press + to pin current folder.
+            </small>
+          )}
+          {favs.map((f, k) => (
+            <div key={`${f.place}|${f.path}|${k}`} className="rf-fav-row">
+              <button
+                type="button"
+                className={
+                  "rf-place" +
+                  (!cur.special && cur.place === f.place && cur.path === f.path ? " on" : "")
+                }
+                title={`${placeLabel(f.place)} / ${f.path}`}
+                onClick={() => {
+                  go(actPane, f.place, f.path);
+                  setMobileSide(false);
+                }}
+              >
+                <Icon name="star" size={14} />
+                <span>{f.label}</span>
+              </button>
+              <button
+                type="button"
+                className="rf-ib xs rf-fav-rm"
+                title="Remove favourite"
+                onClick={() => setFavs((x) => x.filter((_, j) => j !== k))}
+              >
+                <Icon name="x" size={11} />
+              </button>
+            </div>
+          ))}
+
+          {recent.length > 0 && (
+            <>
+              <div className="rf-side-sec">Recent</div>
+              {recent.slice(0, 6).map((f, k) => (
+                <button
+                  key={`${f.place}|${f.path}|${k}`}
+                  type="button"
+                  className="rf-place"
+                  title={`${placeLabel(f.place)} / ${f.path}`}
+                  onClick={() => {
+                    go(actPane, f.place, f.path);
+                    setMobileSide(false);
+                  }}
+                >
+                  <Icon name="history" size={14} />
+                  <span>{f.label}</span>
+                </button>
+              ))}
+            </>
+          )}
+
+          <div className="rf-side-sec">
+            <span>Network</span>
+            <button
+              type="button"
+              className="rf-ib xs"
+              title="Add network location"
+              onClick={() => setNetDlg({ label: "", addr: "", add: true })}
+            >
+              <Icon name="plus" size={12} />
+            </button>
+          </div>
+          {places
+            .filter((p) => p.unc)
+            .map((p) => (
+              <button
+                key={"net:" + p.key}
+                type="button"
+                className="rf-place"
+                title={p.unc}
+                onClick={() => setNetDlg({ label: p.label, addr: p.unc!, smb: p.smb })}
+              >
+                <Icon name="network" size={14} />
+                <span>{p.label} (SMB)</span>
+              </button>
+            ))}
+          {nets.map((n, k) => (
+            <div key={"u:" + k} className="rf-fav-row">
+              <button
+                type="button"
+                className="rf-place"
+                title={n.addr}
+                onClick={() => setNetDlg(n)}
+              >
+                <Icon name="globe" size={14} />
+                <span>{n.label}</span>
+              </button>
+              <button
+                type="button"
+                className="rf-ib xs rf-fav-rm"
+                title="Remove"
+                onClick={() => setNets((x) => x.filter((_, j) => j !== k))}
+              >
+                <Icon name="x" size={11} />
+              </button>
+            </div>
+          ))}
+
+          {xfers.length > 0 && (
+            <>
+              <div className="rf-side-sec">
+                <span>Transfers {upXfers.length > 0 ? `(${upXfers.length})` : ""}</span>
+                <button
+                  type="button"
+                  className="rf-link"
+                  onClick={() => setXfers((x) => x.filter((t) => t.state === "up" || t.state === "queued"))}
+                >
+                  clear
+                </button>
+              </div>
+              <div className="rf-xfers">
+                {xfers
+                  .slice(-20)
+                  .reverse()
+                  .map((t) => (
+                    <div key={t.id} className={"rf-xfer " + t.state}>
+                      <span className="rf-xfer-n" title={t.name}>
+                        {t.name}
+                      </span>
+                      <div className="rf-xfer-bar">
+                        <i
+                          style={{
+                            width: `${t.size ? (100 * t.done) / t.size : t.state === "ok" ? 100 : 0}%`,
+                          }}
+                        />
+                      </div>
+                      <small className="rf-muted">
+                        {t.state === "up"
+                          ? `${formatSize(t.done)} / ${formatSize(t.size)}`
+                          : t.state === "ok"
+                          ? "Done"
+                          : t.state === "err"
+                          ? t.err || "Failed"
+                          : "Queued"}
+                        {t.state === "up" && (
+                          <button type="button" className="rf-link" onClick={() => t.xhr?.abort()}>
+                            {" "}
+                            cancel
+                          </button>
+                        )}
+                      </small>
+                    </div>
+                  ))}
+              </div>
+            </>
+          )}
+        </aside>
+
+        {/* Panes */}
+        <div className={"rf-panes" + (dualPane ? " split" : "")}>
+          {renderPane(activeTab.pane, 0)}
+          {dualPane && renderPane(secondPane, 1)}
+        </div>
+
+        {/* Preview Pane (Alt+P) */}
+        {showPreview && (
+          <PreviewPane
+            pane={cur}
+            selected={activeSel}
+            pathOf={(e) => pathOf(cur, e)}
+            placeLabel={placeLabel(one?.vPlace || cur.place)}
+            tags={tags}
+            folderSizes={folderSizes}
+            onMeasureFolder={measureFolder}
+            onSetTag={applyTag}
+            onOpen={(e) => open(actPane, e)}
+            onEditOffice={(e) => nav(docUrl(cur.place, pathOf(cur, e), "edit"))}
+            onDirectLook={() => openDirectLook(actPane)}
+            onDownload={() => download(actPane, activeSel)}
+            onCompare={() => openDirectLook(actPane)}
+            onClose={() => setShowPreview(false)}
+          />
+        )}
+
+        {/* The Shelf Drawer */}
+        {showShelf && (
+          <ShelfDrawer
+            items={shelf}
+            places={places}
+            curPlace={cur.place}
+            curPath={cur.path}
+            curWritable={cur.writable && !cur.archive && !cur.special}
+            onAddDrop={addToShelf}
+            onCopyHere={(pl, paths) => transfer("copy", pl, paths, cur.path, cur.place)}
+            onMoveHere={(pl, paths) => transfer("move", pl, paths, cur.path, cur.place)}
+            onRemove={(it) =>
+              setShelf((prev) => prev.filter((x) => !(x.place === it.place && x.path === it.path)))
+            }
+            onClear={() => setShelf([])}
+            onClose={() => setShowShelf(false)}
+          />
+        )}
+      </div>
+
+      {/* 4. Mobile Bottom Action Bar (Android) */}
+      <nav className="rf-mob-bar" aria-label="Mobile actions">
+        <button
+          type="button"
+          className="rf-mob-act"
+          disabled={!cur.back.length}
+          onClick={() => goBack(actPane)}
+        >
+          <Icon name="arrow-left" size={16} />
+          <span>Back</span>
+        </button>
+        <button
+          type="button"
+          className="rf-mob-act"
+          disabled={(!cur.path && !cur.archive) || !!cur.special}
+          onClick={() => goUp(actPane)}
+        >
+          <Icon name="arrow-up" size={16} />
+          <span>Up</span>
+        </button>
+        {activeSel.length > 0 ? (
+          <>
+            <button
+              type="button"
+              className="rf-mob-act"
+              onClick={() => openDirectLook(actPane)}
+            >
+              <Icon name="eye" size={16} />
+              <span>Look</span>
+            </button>
+            <button
+              type="button"
+              className="rf-mob-act"
+              onClick={() => copyCut(actPane, "copy")}
+            >
+              <Icon name="copy" size={16} />
+              <span>Copy</span>
+            </button>
+            {cur.writable && !cur.archive && !cur.special && (
+              <button
+                type="button"
+                className="rf-mob-act"
+                onClick={() =>
+                  setDlg({
+                    kind: "delete",
+                    pane: actPane,
+                    names: activeSel.map((e) => e.name),
+                  })
+                }
+              >
+                <Icon name="trash" size={16} />
+                <span>Delete</span>
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            {cur.writable && !cur.archive && !cur.special && (
+              <label className="rf-mob-act">
+                <Icon name="upload" size={16} />
+                <span>Upload</span>
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const fl = [...(e.target.files || [])];
+                    e.target.value = "";
+                    if (fl.length) upload(actPane, fl.map((f) => ({ file: f, rel: f.name })));
+                  }}
+                />
+              </label>
+            )}
+            {cur.writable && !cur.archive && !cur.special && (
+              <button
+                type="button"
+                className="rf-mob-act"
+                onClick={() => {
+                  setDlgText("New folder");
+                  setDlg({ kind: "mkdir", pane: actPane });
+                }}
+              >
+                <Icon name="folder-plus" size={16} />
+                <span>Folder</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="rf-mob-act"
+              onClick={() => setQuickSearch(true)}
+            >
+              <Icon name="search" size={16} />
+              <span>Search</span>
+            </button>
+          </>
+        )}
+      </nav>
+
+      {/* Context Menu */}
+      {menu && (() => {
+        const p = panes[menu.pane];
+        const s = selected(p);
+        const w = p.writable && !p.archive && !p.special;
+        const inArch = !!p.archive;
+        const inTags = p.special?.kind === "tags";
+        const menuFlip = menu.x > innerWidth - 430;
+        const mItem = (
+          ic: string,
+          lbl: string,
+          fn: () => void,
+          dis = false,
+          kbd = "",
+          danger = false
+        ) => (
+          <button
+            type="button"
+            className={"rf-menu-btn" + (danger ? " danger" : "")}
+            disabled={dis}
+            onClick={() => {
+              setMenu(null);
+              fn();
+            }}
+          >
+            <Icon name={ic} size={14} />
+            <span>{lbl}</span>
+            {kbd && <kbd>{kbd}</kbd>}
+          </button>
+        );
+
+        const targetPlace = menu.entry?.vPlace || p.place;
+        const targetPaths = s.map((e) => e.vPath ?? pathOf(p, e));
+
+        return (
+          <div
+            className="rf-menu rf-portal"
+            style={{ ...themeStyle, left: menu.x, top: menu.y }}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            {menu.entry ? (
+              <>
+                {mItem(
+                  menu.entry.dir ? "folder-open" : "eye",
+                  menu.entry.dir
+                    ? "Open"
+                    : isArchiveName(menu.entry.name) && !inArch
+                    ? "Browse archive"
+                    : OFFICE_RE.test(menu.entry.name)
+                    ? `Open in ${officeApp(menu.entry.name)}`
+                    : "Open",
+                  () => open(menu.pane, menu.entry!),
+                  s.length > 1,
+                  "Enter"
+                )}
+                {(menu.entry.dir || isArchiveName(menu.entry.name)) && !inArch &&
+                  mItem("plus", "Open in new tab", () =>
+                    addTab(targetPlace, menu.entry!.vPath ?? pathOf(p, menu.entry!))
+                  )}
+                {(menu.entry.dir || isArchiveName(menu.entry.name)) && !inArch &&
+                  mItem("columns", "Open in other pane", () => {
+                    const destPath = menu.entry!.vPath ?? pathOf(p, menu.entry!);
+                    if (!dualPane) setDualPane(true);
+                    const other: 0 | 1 = menu.pane === 0 ? 1 : 0;
+                    if (isArchiveName(menu.entry!.name)) {
+                      loadArchive(other, targetPlace, destPath, "");
+                    } else {
+                      go(other, targetPlace, destPath);
+                    }
+                  })}
+                {mItem(
+                  "maximize",
+                  s.length === 2 && s.every((x) => !x.dir && kindOf(x) === "text")
+                    ? "Compare files"
+                    : "DirectLook",
+                  () => openDirectLook(menu.pane),
+                  false,
+                  "Space"
+                )}
+                {!menu.entry.dir &&
+                  OFFICE_RE.test(menu.entry.name) &&
+                  w &&
+                  mItem("pencil", `Edit in ${officeApp(menu.entry.name)}`, () =>
+                    nav(docUrl(p.place, pathOf(p, menu.entry!), "edit"))
+                  )}
+                {mItem(
+                  "download",
+                  s.length > 1 || menu.entry.dir ? "Download as .tar" : "Download",
+                  () => download(menu.pane, s),
+                  inArch && (s.length > 1 || menu.entry.dir)
+                )}
+                {!inArch &&
+                  mItem("copy", "Copy UNC path", () => {
+                    const unc = buildUncPath(
+                      places.find((x) => x.key === targetPlace),
+                      menu.entry!.vPath ?? pathOf(p, menu.entry!)
+                    );
+                    navigator.clipboard
+                      ?.writeText(unc)
+                      .then(() => toast(`Copied ${unc}`))
+                      .catch(() => toast("Copy failed"));
+                  })}
+
+                {!inArch && (
+                  <>
+                    <hr />
+                    {w && mItem("cut", "Cut", () => copyCut(menu.pane, "cut"), false, "Ctrl+X")}
+                    {!inTags && mItem("copy", "Copy", () => copyCut(menu.pane, "copy"), false, "Ctrl+C")}
+                    {w && menu.entry.dir && clip &&
+                      mItem("paste", "Paste into folder", () =>
+                        paste(menu.pane, pathOf(p, menu.entry!))
+                      )}
+                    {w && s.length === 1 && !menu.entry.rel &&
+                      mItem(
+                        "pencil",
+                        "Rename",
+                        () => {
+                          setDlgText(menu.entry!.name);
+                          setDlg({ kind: "rename", pane: menu.pane, entry: menu.entry! });
+                        },
+                        false,
+                        "F2"
+                      )}
+                    {w && s.length > 1 &&
+                      mItem(
+                        "pencil",
+                        "Bulk rename…",
+                        () =>
+                          setBulkDlg({
+                            pane: menu.pane,
+                            items: s.map((e) => ({ entry: e, fullPath: pathOf(p, e) })),
+                          }),
+                        false,
+                        "F2"
+                      )}
+                    <div className={"rf-menu-sub" + (menuFlip ? " flip-left" : "")}>
+                      <button type="button" className="rf-menu-btn">
+                        <Icon name="tag" size={14} />
+                        <span>Tag</span>
+                        <Icon name="chevron" size={12} />
+                      </button>
+                      <div className="rf-menu-submenu">
+                        {TAG_COLOURS.map((tc) => (
+                          <button
+                            key={tc.id}
+                            type="button"
+                            className="rf-menu-btn"
+                            onClick={() => {
+                              setMenu(null);
+                              applyTag(targetPlace, targetPaths, tc.id);
+                            }}
+                          >
+                            <i className="rf-tag-dot" style={{ background: tc.hex }} />
+                            <span>{tc.label}</span>
+                          </button>
+                        ))}
+                        <hr />
+                        <button
+                          type="button"
+                          className="rf-menu-btn"
+                          onClick={() => {
+                            setMenu(null);
+                            applyTag(targetPlace, targetPaths, null);
+                          }}
+                        >
+                          <Icon name="x" size={12} />
+                          <span>None</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {mItem("inbox", "Add to Shelf", () => addToShelf(targetPlace, targetPaths))}
+
+                    {w && !inTags && (
+                      <div className={"rf-menu-sub" + (menuFlip ? " flip-left" : "")}>
+                        <button type="button" className="rf-menu-btn">
+                          <Icon name="archive" size={14} />
+                          <span>Compress</span>
+                          <Icon name="chevron" size={12} />
+                        </button>
+                        <div className="rf-menu-submenu">
+                          <button
+                            type="button"
+                            className="rf-menu-btn"
+                            onClick={() => {
+                              setMenu(null);
+                              compressSelected(menu.pane, "zip");
+                            }}
+                          >
+                            <Icon name="file-archive" size={13} />
+                            <span>Compress to .zip</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="rf-menu-btn"
+                            onClick={() => {
+                              setMenu(null);
+                              compressSelected(menu.pane, "7z");
+                            }}
+                          >
+                            <Icon name="file-archive" size={13} />
+                            <span>Compress to .7z</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {w && s.length === 1 && isArchiveName(menu.entry.name) && (
+                      <div className={"rf-menu-sub" + (menuFlip ? " flip-left" : "")}>
+                        <button type="button" className="rf-menu-btn">
+                          <Icon name="folder-open" size={14} />
+                          <span>Extract</span>
+                          <Icon name="chevron" size={12} />
+                        </button>
+                        <div className="rf-menu-submenu">
+                          <button
+                            type="button"
+                            className="rf-menu-btn"
+                            onClick={() => {
+                              setMenu(null);
+                              extractArchive(p.place, pathOf(p, menu.entry!));
+                            }}
+                          >
+                            <span>Extract here</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="rf-menu-btn"
+                            onClick={() => {
+                              setMenu(null);
+                              setExtractDlg({
+                                place: p.place,
+                                archivePath: pathOf(p, menu.entry!),
+                                archiveName: menu.entry!.name,
+                                defaultDir: p.path,
+                              });
+                            }}
+                          >
+                            <span>Extract to…</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {inArch && places.find((x) => x.key === p.archive!.place)?.writable && (
+                  <>
+                    <hr />
+                    {mItem("archive", "Extract selected here", () =>
+                      extractArchive(
+                        p.archive!.place,
+                        p.archive!.archivePath,
+                        undefined,
+                        s.map((e) => e.archiveEntry!).filter(Boolean)
+                      )
+                    )}
+                    {mItem("folder-open", "Extract selected to…", () =>
+                      setExtractDlg({
+                        place: p.archive!.place,
+                        archivePath: p.archive!.archivePath,
+                        archiveName: basename(p.archive!.archivePath),
+                        defaultDir: parent(p.archive!.archivePath),
+                        entries: s.map((e) => e.archiveEntry!).filter(Boolean),
+                      })
+                    )}
+                  </>
+                )}
+
+                {menu.entry.dir && !inArch && (
+                  <>
+                    {mItem("pie", "Disk usage", () =>
+                      setUsageDlg({ place: targetPlace, path: menu.entry!.vPath ?? pathOf(p, menu.entry!) })
+                    )}
+                    {mItem("star", "Add to favourites", () =>
+                      setFavs((f) => [
+                        ...f,
+                        {
+                          place: targetPlace,
+                          path: menu.entry!.vPath ?? pathOf(p, menu.entry!),
+                          label: menu.entry!.name,
+                        },
+                      ])
+                    )}
+                  </>
+                )}
+
+                <hr />
+                {mItem("info", "Properties", () => setShowPreview(true))}
+                {w && (
+                  <>
+                    {mItem(
+                      "trash",
+                      `Delete${s.length > 1 ? ` ${s.length} items` : ""}`,
+                      () =>
+                        setDlg({
+                          kind: "delete",
+                          pane: menu.pane,
+                          names: s.map((e) => e.name),
+                        }),
+                      false,
+                      "Del",
+                      true
+                    )}
+                    {mItem(
+                      "danger",
+                      "Delete permanently",
+                      () =>
+                        setDlg({
+                          kind: "perm-delete",
+                          pane: menu.pane,
+                          names: s.map((e) => e.name),
+                        }),
+                      false,
+                      "Shift+Del",
+                      true
+                    )}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                {w &&
+                  mItem(
+                    "folder-plus",
+                    "New folder",
+                    () => {
+                      setDlgText("New folder");
+                      setDlg({ kind: "mkdir", pane: menu.pane });
+                    },
+                    false,
+                    "Ctrl+Shift+N"
+                  )}
+                {w &&
+                  clip &&
+                  mItem(
+                    "paste",
+                    `Paste ${clip.paths.length} item${clip.paths.length > 1 ? "s" : ""}`,
+                    () => paste(menu.pane),
+                    false,
+                    "Ctrl+V"
+                  )}
+                {mItem(
+                  "check-square",
+                  "Select all",
+                  () => updPane(menu.pane, (x) => ({ ...x, sel: new Set(shown(x).map(itemKey)) })),
+                  false,
+                  "Ctrl+A"
+                )}
+                <hr />
+                <div className={"rf-menu-sub" + (menuFlip ? " flip-left" : "")}>
+                  <button type="button" className="rf-menu-btn">
+                    <Icon name="layout-grid" size={14} />
+                    <span>View</span>
+                    <Icon name="chevron" size={12} />
+                  </button>
+                  <div className="rf-menu-submenu">
+                    {(
+                      [
+                        ["details", "Details"],
+                        ["grid", "Grid"],
+                        ["list", "List"],
+                        ["columns", "Columns"],
+                        ["photos", "Photos"],
+                      ] as [ViewMode, string][]
+                    ).map(([vm, lbl]) => (
+                      <button
+                        key={vm}
+                        type="button"
+                        className="rf-menu-btn"
+                        onClick={() => {
+                          setMenu(null);
+                          setView(vm);
+                        }}
+                      >
+                        <Icon name={view === vm ? "check" : "circle"} size={12} />
+                        <span>{lbl}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={"rf-menu-sub" + (menuFlip ? " flip-left" : "")}>
+                  <button type="button" className="rf-menu-btn">
+                    <Icon name="layers" size={14} />
+                    <span>Group by</span>
+                    <Icon name="chevron" size={12} />
+                  </button>
+                  <div className="rf-menu-submenu">
+                    {(
+                      [
+                        ["none", "None"],
+                        ["type", "Type"],
+                        ["date", "Date"],
+                        ["size", "Size"],
+                      ] as [GroupBy, string][]
+                    ).map(([gb, lbl]) => (
+                      <button
+                        key={gb}
+                        type="button"
+                        className="rf-menu-btn"
+                        onClick={() => {
+                          setMenu(null);
+                          setGroupBy(gb);
+                        }}
+                      >
+                        <Icon name={groupBy === gb ? "check" : "circle"} size={12} />
+                        <span>{lbl}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <hr />
+                {!inArch && !p.special && mItem("gauge", "Calculate folder sizes", () => calculateAllFolderSizes(menu.pane))}
+                {!inArch && !p.special && mItem("pie", "Disk usage", () => setUsageDlg({ place: p.place, path: p.path }))}
+                {inArch && places.find((x) => x.key === p.archive!.place)?.writable &&
+                  mItem("archive", "Extract all here", () =>
+                    extractArchive(p.archive!.place, p.archive!.archivePath)
+                  )}
+                <hr />
+                {mItem("refresh", "Refresh", () => refresh(menu.pane))}
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Standard Modals via Dashboard Modal helper */}
+      {dlg &&
+        dlg.kind !== "replace" && (
+          <Modal
+            title={
+              {
+                rename: "Rename",
+                mkdir: "New folder",
+                delete: "Move to Recycle bin",
+                "perm-delete": "Delete permanently",
+                "purge-sel": "Delete forever",
+                "purge-all": "Empty Recycle bin",
+              }[dlg.kind]
+            }
+            onClose={() => setDlg(null)}
+            width={460}
+            footer={
+              <>
+                <button className="btn" onClick={() => setDlg(null)}>
+                  Cancel
+                </button>
+                <button
+                  className={
+                    "btn " +
+                    (["delete", "perm-delete", "purge-sel", "purge-all"].includes(dlg.kind)
+                      ? "danger"
+                      : "primary")
+                  }
+                  disabled={
+                    (dlg.kind === "rename" || dlg.kind === "mkdir") && !dlgText.trim()
+                  }
+                  onClick={doDialog}
+                >
+                  {dlg.kind === "delete"
+                    ? "Move to bin"
+                    : dlg.kind === "perm-delete" || dlg.kind === "purge-sel"
+                    ? "Delete forever"
+                    : dlg.kind === "purge-all"
+                    ? "Empty bin"
+                    : dlg.kind === "mkdir"
+                    ? "Create"
+                    : "Rename"}
+                </button>
+              </>
+            }
+          >
+            {dlg.kind === "delete" ? (
+              <p>
+                Move{" "}
+                {dlg.names!.length === 1 ? (
+                  <b>{dlg.names![0]}</b>
+                ) : (
+                  <b>{dlg.names!.length} items</b>
+                )}{" "}
+                to the Recycle bin?
+                {dlg.names!.length > 1 && (
+                  <small className="faint" style={{ display: "block", marginTop: 4 }}>
+                    {dlg.names!.slice(0, 8).join(", ")}
+                    {dlg.names!.length > 8 ? "…" : ""}
+                  </small>
+                )}
+              </p>
+            ) : dlg.kind === "perm-delete" ? (
+              <p>
+                Permanently delete{" "}
+                {dlg.names!.length === 1 ? (
+                  <b>{dlg.names![0]}</b>
+                ) : (
+                  <b>{dlg.names!.length} items</b>
+                )}
+                ? This skips the Recycle bin and cannot be undone.
+              </p>
+            ) : dlg.kind === "purge-sel" ? (
+              <p>
+                Permanently delete <b>{dlg.ids?.length}</b> item
+                {(dlg.ids?.length || 0) > 1 ? "s" : ""} from the Recycle bin? This cannot be undone.
+              </p>
+            ) : dlg.kind === "purge-all" ? (
+              <p>Empty the entire Recycle bin permanently? This cannot be undone.</p>
+            ) : (
+              <input
+                className="input"
+                autoFocus
+                value={dlgText}
+                onChange={(e) => setDlgText(e.target.value)}
+                onFocus={(e) => {
+                  const v = e.target.value;
+                  const d = v.lastIndexOf(".");
+                  e.target.setSelectionRange(0, dlg.kind === "rename" && d > 0 ? d : v.length);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && dlgText.trim()) doDialog();
+                }}
+              />
+            )}
+          </Modal>
+        )}
+
+      {dlg && dlg.kind === "replace" && (
+        <Modal
+          title="Already exists"
+          onClose={() => {
+            dlg.resolve?.(false);
+            setDlg(null);
+          }}
+          width={440}
+          footer={
+            <>
+              <button
+                className="btn"
+                onClick={() => {
+                  dlg.resolve?.(false);
+                  setDlg(null);
+                }}
+              >
+                Skip
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  dlg.resolve?.(true);
+                  setDlg(null);
+                }}
+              >
+                Replace
+              </button>
+            </>
+          }
+        >
+          <p>
+            <b>{dlg.names?.[0]}</b> already exists in this folder. Replace it with the uploaded file?
+          </p>
+        </Modal>
+      )}
+
+      {netDlg && (
+        <Modal
+          title={netDlg.add ? "Add a network location" : netDlg.label}
+          onClose={() => setNetDlg(null)}
+          width={560}
+          footer={
+            netDlg.add ? (
+              <>
+                <button className="btn" onClick={() => setNetDlg(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="btn primary"
+                  disabled={!netDlg.label.trim() || !netDlg.addr.trim()}
+                  onClick={() => {
+                    setNets((x) => [
+                      ...x,
+                      { label: netDlg.label.trim(), addr: netDlg.addr.trim() },
+                    ]);
+                    setNetDlg(null);
+                  }}
+                >
+                  Add
+                </button>
+              </>
+            ) : (
+              <button className="btn" onClick={() => setNetDlg(null)}>
+                Close
+              </button>
+            )
+          }
+        >
+          {netDlg.add ? (
+            <div style={{ display: "grid", gap: 12 }}>
+              <div className="field">
+                <label>Name</label>
+                <input
+                  className="input"
+                  autoFocus
+                  placeholder="e.g. Finance shared drive"
+                  value={netDlg.label}
+                  onChange={(e) => setNetDlg({ ...netDlg, label: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Address</label>
+                <input
+                  className="input mono"
+                  placeholder="\\192.168.1.10\Share  ·  smb://server/share  ·  https://…"
+                  value={netDlg.addr}
+                  onChange={(e) => setNetDlg({ ...netDlg, addr: e.target.value })}
+                />
+              </div>
+              <small className="faint">
+                Saved in this browser. Web addresses open directly; network shares show how to connect.
+              </small>
+            </div>
+          ) : (
+            <NetHelp
+              addr={netDlg.addr}
+              smb={netDlg.smb}
+              onCopy={(t) =>
+                navigator.clipboard
+                  ?.writeText(t)
+                  .then(() => toast("Copied"))
+                  .catch(() => toast("Copy failed"))
+              }
+            />
+          )}
+        </Modal>
+      )}
+
+      {/* Rustyfiles Feature Modals */}
+      {directLook && (
+        <DirectLook
+          pane={panes[directLook.pane]}
+          entry={directLook.entry}
+          diffPair={directLook.diffPair}
+          list={shown(panes[directLook.pane])}
+          pathOf={(e) => pathOf(panes[directLook.pane], e)}
+          onClose={() => setDirectLook(null)}
+          onPick={(e) => setDirectLook({ ...directLook, entry: e })}
+          onDownload={(e) => download(directLook.pane, [e])}
+          onOpenArchive={(e) => {
+            const p = panes[directLook.pane];
+            goArchive(directLook.pane, e.vPlace || p.place, e.vPath ?? pathOf(p, e), "");
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+
+      {bulkDlg && (
+        <BulkRenameModal
+          place={panes[bulkDlg.pane].place}
+          items={bulkDlg.items}
+          onClose={() => setBulkDlg(null)}
+          onDone={(pairs) => {
+            pushUndo(
+              {
+                kind: "bulkrename",
+                label: `Bulk rename ${pairs.length} item${pairs.length > 1 ? "s" : ""}`,
+                place: panes[bulkDlg.pane].place,
+                pairs,
+              },
+              `Renamed ${pairs.length} item${pairs.length > 1 ? "s" : ""}`
+            );
+            refreshAllVisible();
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+
+      {usageDlg && (
+        <DiskUsageModal
+          place={usageDlg.place}
+          placeLabel={placeLabel(usageDlg.place)}
+          initialPath={usageDlg.path}
+          onClose={() => setUsageDlg(null)}
+          onNavigate={(pa) => go(actPane, usageDlg.place, pa)}
+          themeStyle={themeStyle}
+        />
+      )}
+
+      {extractDlg && (
+        <ExtractToModal
+          archiveName={extractDlg.archiveName}
+          defaultDir={extractDlg.defaultDir}
+          selectedCount={extractDlg.entries?.length || 0}
+          onClose={() => setExtractDlg(null)}
+          onConfirm={(to) => {
+            const { place, archivePath, entries } = extractDlg;
+            setExtractDlg(null);
+            extractArchive(place, archivePath, to, entries);
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+
+      {quickSearch && (
+        <QuickSearchPalette
+          curPlace={cur.place || places[0].key}
+          curPath={cur.path}
+          places={places}
+          favs={favs}
+          recent={recent}
+          curItems={cur.items || []}
+          onClose={() => setQuickSearch(false)}
+          onPickFolder={(pl, pa) => go(actPane, pl, pa)}
+          onPickEntry={(pl, pa, entry) => {
+            const folder = parent(pa);
+            go(actPane, pl, folder);
+            if (isArchiveName(entry.name)) {
+              goArchive(actPane, pl, pa, "");
+            } else {
+              setDirectLook({
+                pane: actPane,
+                entry: { ...entry, vPlace: pl, vPath: pa },
+              });
+            }
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+
+      {shortcutsOpen && (
+        <ShortcutsModal onClose={() => setShortcutsOpen(false)} themeStyle={themeStyle} />
+      )}
     </div>
   );
 }
