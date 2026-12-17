@@ -75,6 +75,8 @@ def startup():
     with engine.begin() as c:   # columns added after the first release
         for col, typ in (("unlock_blob", "BYTEA"), ("unlock_at", "TIMESTAMPTZ"), ("unlock_t0", "TIMESTAMPTZ")):
             c.exec_driver_sql(f"ALTER TABLE sessions ADD COLUMN IF NOT EXISTS {col} {typ}")
+    from . import perf_indexes
+    perf_indexes.ensure(engine)
     seed.run()
     cal.seed()
     with SessionLocal() as _db:

@@ -12,23 +12,49 @@ const ago = (s: string) => { const m = Math.round((Date.now() - Date.parse(s)) /
 
 export default function Announcements() {
   const { toast } = useApp();
-  const { data: d, error: dErr, refresh } = usePoll<Item>("/api/announcements", 60000);
+  const { data: d, error: dErr, refresh, mutate } = usePoll<Item>("/api/announcements", 60000);
   const [form, setForm] = useState(false), [show, setShow] = useState<"all" | "unread">("all"), [busyAll, setBusyAll] = useState(false);
   if (dErr && !d) return <div className="page"><PageHeader title="Announcements" icon="bell" /><div className="glass empty err"><p>{dErr}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const items = ((d.items || []) as Item[]).filter(a => show === "all" || !a.read);
-  const read = async (a: Item) => { if (a.read) return; try { await api.post(`/api/announcements/${a.id}/read`); refresh(); } catch { /* the next refresh fixes it */ } };
+  const read = async (a: Item, silent = false) => {
+    if (a.read) return;
+    const prev = d;
+    mutate(cur => cur ? { ...cur, unread: Math.max(0, Number(cur.unread || 0) - 1), items: (cur.items as Item[]).map(x => (x.id === a.id ? { ...x, read: true, reads: (x.reads || 0) + 1 } : x)) } : cur);
+    try {
+      await api.post(`/api/announcements/${a.id}/read`);
+      refresh();
+    } catch (e) {
+      mutate(prev);
+      if (!silent) toast((e as Error).message || "Could not mark as read");
+    }
+  };
   const del = async (a: Item) => { if (!(await uiConfirm({ title: "Remove announcement", text: `Remove “${a.title}”?`, danger: true, confirmLabel: "Remove" }))) return; try { await api.del(`/api/announcements/${a.id}`); toast("Announcement removed"); refresh(); } catch (e) { toast((e as Error).message); } };
+  const markAllRead = async () => {
+    if (busyAll) return;
+    setBusyAll(true);
+    const prev = d;
+    mutate(cur => cur ? { ...cur, unread: 0, items: (cur.items as Item[]).map(x => ({ ...x, read: true })) } : cur);
+    try {
+      await api.post("/api/announcements/read-all");
+      refresh();
+    } catch (e) {
+      mutate(prev);
+      toast((e as Error).message || "Could not mark all as read");
+    } finally {
+      setBusyAll(false);
+    }
+  };
   return (
     <div className="page">
       <PageHeader title="Announcements" sub={d.unread ? `${d.unread} you haven't read yet` : "You're all caught up."} icon="bell" color={["#ff9f0a", "#ff453a"]}
-        actions={<>{d.unread > 0 && <button className="btn" disabled={busyAll} onClick={async () => { if (busyAll) return; setBusyAll(true); try { await api.post("/api/announcements/read-all"); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusyAll(false); } }}>Mark all read</button>}
+        actions={<>{d.unread > 0 && <button className="btn" disabled={busyAll} onClick={markAllRead}>Mark all read</button>}
           {d.poster && <button className="btn primary" onClick={() => setForm(true)}><Icon name="plus" size={14} />New announcement</button>}</>} />
       <div className="nt-modes" role="tablist" style={{ justifyContent: "flex-start" }}>{(["all", "unread"] as const).map(k => <button key={k} role="tab" aria-selected={show === k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{k === "all" ? "All" : "Unread"}</button>)}</div>
       {!items.length ? <section className="panel glass"><div className="faint">{show === "unread" ? "Nothing unread." : "No announcements yet."}</div></section>
         : items.map(a => (
-          <section key={a.id} className={"panel glass an-card an-" + a.level + (a.read ? " an-read" : "")} onMouseEnter={() => { if (a.level === "info") void read(a); }}>
-            <header><h2>{a.pinned && "📌 "}{a.title}</h2><Badge tone={TONE[a.level]}>{a.level}</Badge>{a.expired && <Badge tone="warn">expired</Badge>}</header>
+          <section key={a.id} className={"panel glass an-card an-" + a.level + (a.read ? " an-read" : "")} onMouseEnter={() => { if (a.level === "info") void read(a, true); }}>
+            <header><h2 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{a.pinned && <Icon name="pin" size={15} />}{a.title}</h2><Badge tone={TONE[a.level]}>{a.level}</Badge>{a.expired && <Badge tone="warn">expired</Badge>}</header>
             <p className="an-body">{a.body}</p>
             <footer><small>{a.by} · {ago(a.at)}{a.expires && !a.expired ? ` · until ${new Date(a.expires).toLocaleDateString([], { day: "numeric", month: "short" })}` : ""}{d.poster ? ` · read by ${a.reads} of ${d.people}` : ""}</small>
               <span className="spacer" />{!a.read && <button className="btn sm" onClick={() => read(a)}>Mark as read</button>}{d.poster && <button className="btn sm" onClick={() => del(a)}>Remove</button>}</footer>

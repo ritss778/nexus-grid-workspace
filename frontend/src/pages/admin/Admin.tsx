@@ -4,7 +4,7 @@ const AccessGroups = lazy(() => import("./AccessGroups"));
 const LauncherDevices = lazy(() => import("./LauncherDevices"));
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
-import { PageHeader, uiConfirm } from "../../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../../components/ui";
 import { ProgressButton } from "../../motion";
 import { useApp } from "../../store";
 import type { Layout, Tab, Theme } from "../../types";
@@ -74,7 +74,7 @@ function UserDetail({ username }: { username: string }) {
     return () => { alive = false; };
   }, [username]);
   if (err) return <section className="panel glass empty err">{err}</section>;
-  if (!d || !cat) return <section className="panel glass empty">Loading…</section>;
+  if (!d || !cat) return <section className="panel glass"><Skeleton rows={6} /></section>;
   const sections: Record<string, string[]> = {};
   for (const [a, info] of Object.entries(cat.areas)) (sections[info.section] ||= []).push(a);
   return (
@@ -104,7 +104,7 @@ function Rules() {
   const [f, setF] = useState({ subject_kind: "department", subject: "", area: "", level: "read", note: "" });
   const load = () => api.get<Rule[]>("/api/admin/rules").then(r => setRules(Array.isArray(r) ? r : [])).catch(() => undefined);
   useEffect(() => { load(); }, []);
-  if (!cat) return <div className="glass empty">Loading…</div>;
+  if (!cat) return <div className="page"><Skeleton cards={3} /></div>;
   const subjects = f.subject_kind === "department" ? (cat.departments || []).map(d => [d.key, d.name]) : f.subject_kind === "division" ? (cat.divisions || []).map(d => [d.key, d.name])
     : f.subject_kind === "role" ? Object.entries(cat.roles || {}) : f.subject_kind === "group" ? (cat.groups || []).map(g => [g.toLowerCase(), g]) : [];
   const levels = (cat.areas || {})[f.area]?.levels || cat.levels || [];
@@ -173,7 +173,7 @@ function Layouts() {
     for (const r of templates) for (const t of r.data.tabs || []) if (!m.has(t.key)) m.set(t.key, t);
     return [...m.values()];
   }, [rows]); // eslint-disable-line
-  if (!cat) return <div className="glass empty">Loading…</div>;
+  if (!cat) return <div className="page"><Skeleton cards={3} /></div>;
   const opts = scope.kind === "department" ? (cat.departments || []).map(d => [d.key, `${d.name} (${d.members})`]) : scope.kind === "division" ? (cat.divisions || []).map(d => [d.key, d.name])
     : scope.kind === "role" ? Object.entries(cat.roles || {}) : scope.kind === "group" ? (cat.groups || []).map(g => [g.toLowerCase(), g]) : [];
   const theme: Theme = draft.theme || {};
@@ -301,9 +301,9 @@ export default function Admin() {
   const canPerms = can("feature:permissions") || me.user.manager;
   if (page === "layouts") return canLayouts ? <Layouts /> : <div className="glass empty">Department designs are not part of your access.</div>;
   if (!canPerms) return <div className="glass empty">Only the dashboard managers or viewers can open this.</div>;
-  if (page === "access") return <Suspense fallback={null}><AccessGroups /></Suspense>;
-  if (page === "rules") return <Suspense fallback={null}><Permissions /></Suspense>;
-  if (page === "launcher") return <Suspense fallback={null}><LauncherDevices /></Suspense>;
+  if (page === "access") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><AccessGroups /></Suspense>;
+  if (page === "rules") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><Permissions /></Suspense>;
+  if (page === "launcher") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><LauncherDevices /></Suspense>;
   if (page === "rules-classic") return <ClassicPermissions />;
   if (page === "rules-table") return <Rules />;
   if (page === "system") return <System />;

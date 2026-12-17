@@ -467,7 +467,7 @@ export function WfFileInput({
           {files.map((f, i) => (
             <div key={`${f.name}-${i}`} className="wf-file-item">
               {isSafeImageMime(f.mime) ? (
-                <img className="wf-file-thumb" src={`data:${f.mime};base64,${f.data}`} alt={f.name} />
+                <img className="wf-file-thumb" src={`data:${f.mime};base64,${f.data}`} alt={f.name} width={44} height={44} loading="lazy" decoding="async" />
               ) : (
                 <span className="wf-file-ic">
                   <Icon name="file-text" size={18} />

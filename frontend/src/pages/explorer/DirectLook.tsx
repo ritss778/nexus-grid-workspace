@@ -315,7 +315,7 @@ export function DirectLook({
             )
           ) : entry ? (
             entryKind === "image" ? (
-              <img className="rf-dl-media" src={entryUrl} alt={entry.name} />
+              <img className="rf-dl-media" src={entryUrl} alt={entry.name} loading="lazy" decoding="async" />
             ) : entryKind === "video" ? (
               <video className="rf-dl-media" src={entryUrl} controls autoPlay />
             ) : entryKind === "audio" ? (

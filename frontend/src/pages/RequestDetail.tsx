@@ -461,7 +461,7 @@ export default function RequestDetail() {
                     <div key={f.id} className="wf-file-item">
                       {isImg ? (
                         <a href={href} target="_blank" rel="noopener noreferrer">
-                          <img className="wf-file-thumb" src={href} alt={f.name} loading="lazy" />
+                          <img className="wf-file-thumb" src={href} alt={f.name} width={44} height={44} loading="lazy" decoding="async" />
                         </a>
                       ) : (
                         <span className="wf-file-ic">

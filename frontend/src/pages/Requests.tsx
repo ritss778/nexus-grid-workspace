@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { ago, fmt, Icon } from "../components/bits";
+import { ago, EmptyState, fmt, Icon } from "../components/bits";
 import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import {
   DelegateCard,
@@ -699,7 +699,7 @@ export default function Requests() {
             ) : catErr ? (
               <div className="glass empty err">{catErr} <button type="button" className="btn sm" onClick={() => setCatRetry(n => n + 1)}>Retry</button></div>
             ) : groupedCatalog.length === 0 ? (
-              <div className="glass empty">No matching request types.</div>
+              <div className="glass"><EmptyState icon="search" title="No matching request types" hint="Try a different keyword or clear your search to browse everything." /></div>
             ) : (
               groupedCatalog.map(([category, items]) => (
                 <section key={category} className="wf-cat-sec">
@@ -750,7 +750,7 @@ export default function Requests() {
           ) : listErr ? (
             <div className="glass empty err">{listErr} <button type="button" className="btn sm" onClick={() => setReloadSeq(n => n + 1)}>Retry</button></div>
           ) : listItems.length === 0 ? (
-            <div className="glass empty">Nothing is waiting for your action right now.</div>
+            <div className="glass"><EmptyState icon="clipboard-check" title="You're all caught up" hint="Nothing is waiting for your approval or action right now." /></div>
           ) : (
             <div className="wf-list">
               {listItems.map(r => (
@@ -769,8 +769,12 @@ export default function Requests() {
           ) : listErr ? (
             <div className="glass empty err">{listErr} <button type="button" className="btn sm" onClick={() => setReloadSeq(n => n + 1)}>Retry</button></div>
           ) : listItems.length === 0 ? (
-            <div className="glass empty">
-              {tab === "mine" ? "You haven't raised any requests yet." : "You aren't watching any requests."}
+            <div className="glass">
+              <EmptyState
+                icon="clipboard-list"
+                title={tab === "mine" ? "No requests raised yet" : "Nothing on your watch list"}
+                hint={tab === "mine" ? "Open the New request tab whenever you need an approval or form." : "Requests you follow or are copied on will appear here."}
+              />
             </div>
           ) : (
             <div className="wf-list">
@@ -852,7 +856,7 @@ export default function Requests() {
           ) : listErr ? (
             <div className="glass empty err">{listErr} <button type="button" className="btn sm" onClick={() => setReloadSeq(n => n + 1)}>Retry</button></div>
           ) : listItems.length === 0 ? (
-            <div className="glass empty">No requests match these filters.</div>
+            <div className="glass"><EmptyState icon="search" title="No requests match these filters" hint="Try clearing a status or workflow filter to see more." /></div>
           ) : (
             <div className="wf-list">
               {listItems.map(r => (
@@ -881,8 +885,12 @@ export default function Requests() {
           ) : schedErr ? (
             <div className="glass empty err">{schedErr} <button type="button" className="btn sm" onClick={() => void loadSchedules()}>Retry</button></div>
           ) : schedules.length === 0 ? (
-            <div className="glass empty">
-              No repeating requests yet. Open a request type in &ldquo;New request&rdquo; and turn on &ldquo;Repeat automatically&rdquo;.
+            <div className="glass">
+              <EmptyState
+                icon="calendar-clock"
+                title="No repeating requests yet"
+                hint='Open a request type in "New request" and turn on "Repeat automatically".'
+              />
             </div>
           ) : (
             <div className="wf-list">
@@ -944,7 +952,7 @@ export default function Requests() {
           {statsLoading && !stats ? (
             <Skeleton rows={5} />
           ) : statsItems.length === 0 ? (
-            <div className="glass empty">No report data yet.</div>
+            <div className="glass"><EmptyState icon="clipboard" title="No report data yet" hint="Volume and turnaround figures will appear here once requests are submitted." /></div>
           ) : (
             <>
               <section className="panel glass">

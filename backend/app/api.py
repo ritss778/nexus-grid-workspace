@@ -167,9 +167,10 @@ def gate(req: Request, p: authz.Principal = Depends(current)):
 # ================================================================ managers
 @router.get("/admin/catalog")
 def catalog(p=Depends(manager_read), db: DB = Depends(get_db)):
+    members = dict(db.execute(select(User.department_id, func.count(User.id)).where(User.enabled, User.department_id.is_not(None)).group_by(User.department_id)).all())
     return {"areas": {k: {**v, "locked": k in authz.SUPERADMIN_ONLY} for k, v in authz.areas().items()}, "levels": authz.LEVELS, "roles": authz.ROLE_LABELS,
             "departments": [{"key": d.key, "name": d.name, "ad_group": d.ad_group,
-                             "members": db.scalar(select(func.count(User.id)).where(User.department_id == d.id, User.enabled))}
+                             "members": members.get(d.id, 0)}
                             for d in db.scalars(select(Department).order_by(Department.sort))],
             "divisions": [{"key": k or "company", "name": v} for k, v in ad.division_labels().items()],
             "groups": sorted(g.name for g in db.scalars(select(Group))),

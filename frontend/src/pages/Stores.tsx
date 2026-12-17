@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { downloadCsv, localDateOffsetIso } from "../lib/safe";
-import { fmt, Icon } from "../components/bits";
+import { EmptyState, fmt, Icon } from "../components/bits";
 import { lookupStockByCode, StockScanButton, type StockLookupItem } from "../components/StockScanner";
 import { Confirm, Drawer, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
@@ -1331,7 +1331,7 @@ export default function Stores() {
               </div>
             </>
           ) : (
-            <div className="glass empty">No store data yet.</div>
+            <div className="glass"><EmptyState icon="warehouse" title="No store data yet" hint="Create a store and add stock items to see live inventory figures here." /></div>
           )}
         </div>
       )}
@@ -1427,7 +1427,7 @@ export default function Stores() {
           {itemsLoading && items.length === 0 ? (
             <Skeleton rows={6} />
           ) : items.length === 0 ? (
-            <div className="glass empty">No matching items found.</div>
+            <div className="glass"><EmptyState icon="package" title="No matching items found" hint="Try clearing your search, store, or category filter." /></div>
           ) : (
             <div className="st-item-list">
               {items.map(it => (
@@ -1763,7 +1763,7 @@ export default function Stores() {
           {reorderLoading && reorderItems.length === 0 ? (
             <Skeleton rows={5} />
           ) : reorderGroups.length === 0 ? (
-            <div className="glass empty">All stock levels are above their reorder points.</div>
+            <div className="glass"><EmptyState icon="check" title="Stock levels look healthy" hint="All tracked items are currently above their reorder points." /></div>
           ) : (
             reorderGroups.map(group => {
               const selectedCount = group.rows.filter(r => reorderSel[`${r.store_id}:${r.item_id}`]).length;
@@ -2172,7 +2172,7 @@ export default function Stores() {
           {mvLoading && mvRows.length === 0 ? (
             <Skeleton rows={6} />
           ) : mvRows.length === 0 ? (
-            <div className="glass empty">No movements found for this filter.</div>
+            <div className="glass"><EmptyState icon="package" title="No movements match this filter" hint="Try widening the date range or clearing the store filter." /></div>
           ) : (
             <div className="panel glass st-table-wrap">
               <table className="t">
@@ -2252,7 +2252,7 @@ export default function Stores() {
           </div>
 
           {stores.length === 0 ? (
-            <div className="glass empty">No stores yet. Click “New store” to add one.</div>
+            <div className="glass"><EmptyState icon="warehouse" title="No stores yet" hint='Click "New store" above to set up your first warehouse or store.' /></div>
           ) : (
             <div className="st-item-list">
               {stores.map(s => (
@@ -2289,7 +2289,7 @@ export default function Stores() {
           {myLoading && myMoves.length === 0 ? (
             <Skeleton rows={5} />
           ) : myMoves.length === 0 ? (
-            <div className="glass empty">Nothing has been issued to you from stores yet.</div>
+            <div className="glass"><EmptyState icon="package" title="Nothing issued to you yet" hint="Items checked out to your name from stores will appear here." /></div>
           ) : (
             <div className="st-item-list">
               {myMoves.map(m => (

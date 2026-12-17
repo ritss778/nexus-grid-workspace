@@ -2,6 +2,7 @@
 // Backend: engage.py /api/kudos.
 import { useState } from "react";
 import { api } from "../api";
+import { Icon } from "../components/bits";
 import { MultiPicker, type Hit } from "../components/pickers";
 import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
@@ -15,7 +16,7 @@ export default function Kudos() {
   const [who, setWho] = useState<Hit[]>([]), [badge, setBadge] = useState("thanks"), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
   if (err && !d) return <div className="page"><PageHeader title="Shout-outs" icon="heart" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
-  const send = async () => { if (busy || !who.length || msg.trim().length < 3) return; setBusy(true); try { await api.post("/api/kudos", { to: who[0].key, message: msg, badge }); toast("Shout-out sent 🎉"); setMsg(""); setWho([]); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const send = async () => { if (busy || !who.length || msg.trim().length < 3) return; setBusy(true); try { await api.post("/api/kudos", { to: who[0].key, message: msg, badge }); toast("Shout-out sent"); setMsg(""); setWho([]); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   const del = async (k: Item) => { if (!(await uiConfirm({ title: "Remove shout-out", text: `Remove this shout-out for ${k.to}?`, danger: true, confirmLabel: "Remove" }))) return; try { await api.del(`/api/kudos/${k.id}`); refresh(); } catch (e) { toast((e as Error).message); } };
   const mine = me.user.username;
   const badges = (d.badges || {}) as Record<string, string>, items = (d.items || []) as Item[], top = (d.top || []) as Item[];
@@ -38,7 +39,7 @@ export default function Kudos() {
           {!items.length && <section className="panel glass"><div className="faint">No shout-outs yet — be the first.</div></section>}
         </div>
         <aside className="panel glass nt-focus"><header><h2>Most thanked</h2><small>last 30 days</small></header>
-          {top.length ? <div className="rows">{top.map((t, i) => <div key={t.user} className="bk-mine"><span><b>{["🥇", "🥈", "🥉"][i] || "⭐"} {t.name}</b></span><small>{t.count}</small></div>)}</div> : <div className="faint">Nobody yet.</div>}</aside>
+          {top.length ? <div className="rows">{top.map((t, i) => <div key={t.user} className="bk-mine"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><b>{i < 3 ? ["🥇", "🥈", "🥉"][i] : <Icon name="star" size={14} />} {t.name}</b></span><small>{t.count}</small></div>)}</div> : <div className="faint">Nobody yet.</div>}</aside>
       </div>
     </div>
   );

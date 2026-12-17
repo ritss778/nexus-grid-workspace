@@ -206,13 +206,20 @@ export default function Shift() {
 
   const ackLog = async (id: number) => {
     if (ackBusyId !== null) return;
+    const prevLogs = logs;
+    const prevToAck = toAck;
+    const nowIso = new Date().toISOString();
     setAckBusyId(id);
+    setLogs(cur => cur.map(x => (x.id === id ? { ...x, acked_at: nowIso } : x)));
+    setToAck(cur => cur.filter(x => x.id !== id));
     try {
       await api.post(`/api/shift/logs/${id}/ack`, {});
       toast("Marked as read");
       await loadLogs();
     } catch (ex) {
-      toast((ex as Error).message);
+      setLogs(prevLogs);
+      setToAck(prevToAck);
+      toast((ex as Error).message || "Could not mark shift handover as read");
     } finally {
       setAckBusyId(null);
     }

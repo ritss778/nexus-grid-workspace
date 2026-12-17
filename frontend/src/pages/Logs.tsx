@@ -1,7 +1,7 @@
 // Logs — search the company log store (Loki, container 137) without leaving the dashboard (backend/app/logs.py). IT staff only.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { PageHeader } from "../components/ui";
+import { PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
 import "./infra.css";
 
@@ -66,6 +66,7 @@ export default function Logs() {
         {res && <><Spark v={res.volume || []} /><small className="faint">{(res.rows || []).length}{res.truncated ? "+" : ""} lines · newest first{res.truncated ? " · showing the latest 400, narrow the search to see more" : ""}</small></>}
       </section>
       <section className="panel glass lg-list" aria-live="polite">
+        {!res && busy && !err && <Skeleton rows={8} />}
         {res && !(res.rows || []).length && <p className="faint">Nothing matched. Try a longer time range or fewer filters.</p>}
         {(res?.rows || []).map((r, i) => (
           <div key={i} className={`lg-row ${lvl(r.level)} ${open === i ? "open" : ""}`} onClick={() => setOpen(open === i ? null : i)}>

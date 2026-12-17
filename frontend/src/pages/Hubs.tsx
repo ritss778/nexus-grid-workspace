@@ -240,6 +240,8 @@ function CamTile({
           key={nonce}
           src={svc("cctv", `mjpeg/${cam.ch}?q=sub&t=${nonce}`)}
           alt={cam.name}
+          loading="lazy"
+          decoding="async"
           onLoad={() => {
             retryRef.current = 0;
             window.clearTimeout(errTimer.current);
@@ -255,7 +257,7 @@ function CamTile({
           }}
         />
       ) : (
-        <img src={svc("cctv", `snap/${cam.ch}?t=${nonce}`)} alt={cam.name} loading="lazy" />
+        <img src={svc("cctv", `snap/${cam.ch}?t=${nonce}`)} alt={cam.name} loading="lazy" decoding="async" />
       )}
       {armed && status !== "ok" && (
         <span className="cam-wait">
@@ -423,7 +425,7 @@ export function Cctv() {
           <div style={{ display: "grid", gap: 8 }}>
             {cams.map(c => (
               <div key={c.ch} className="row-flex" style={{ flexWrap: "nowrap" }}>
-                <img src={svc("cctv", `snap/${c.ch}`)} alt="" style={{ width: 96, height: 54, objectFit: "cover", borderRadius: 10, background: "#000", flex: "none" }} />
+                <img src={svc("cctv", `snap/${c.ch}`)} alt="" width={96} height={54} loading="lazy" decoding="async" style={{ width: 96, height: 54, objectFit: "cover", borderRadius: 10, background: "#000", flex: "none" }} />
                 <span className="chip2" style={{ flex: "none" }}>ch {c.ch}</span>
                 <input className="input" style={{ flex: 1 }} value={ren[String(c.ch)] ?? ""} placeholder={(c as Cam & { nvr_name?: string }).nvr_name} onChange={e => setRen({ ...ren, [String(c.ch)]: e.target.value })} />
               </div>
@@ -449,7 +451,7 @@ export function Cctv() {
         <div className="cams">
           {ev.slice(0, 24).map(e => (
             <div key={e.id} className="cam">
-              <img loading="lazy" src={svc("cctv", `event/${e.id}.jpg`)} alt="" />
+              <img loading="lazy" decoding="async" src={svc("cctv", `event/${e.id}.jpg`)} alt="" />
               <div className="lbl"><b>{e.name}</b><small>{ago(e.start)} · {e.hits}×{e.armed ? " · after hours" : ""}</small></div>
             </div>
           ))}
@@ -505,12 +507,13 @@ export function Cctv() {
             </header>
             <div className="cctv-stage">
               {/* Instant snapshot poster behind live stream so screen is never blank */}
-              <img className="cctv-poster" src={svc("cctv", `snap/${big.ch}`)} alt="" />
+              <img className="cctv-poster" src={svc("cctv", `snap/${big.ch}`)} alt="" decoding="async" />
               <img
                 key={`${big.ch}-${qual}-${zoomNonce}`}
                 className={`cctv-live ${zoomStatus === "ok" ? "ready" : ""}`}
                 src={svc("cctv", `mjpeg/${big.ch}?q=${qual}&t=${zoomNonce}`)}
                 alt={big.name}
+                decoding="async"
                 onLoad={() => { window.clearTimeout(zoomErrTimer.current); setZoomStatus("ok"); }}
                 onError={() => {
                   setZoomStatus("err");

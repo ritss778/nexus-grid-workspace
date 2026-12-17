@@ -15,7 +15,7 @@ const CHECK = /^\s*\[( |x|X)\]\s?(.*)$/;
 
 export default function Notes() {
   const { toast } = useApp();
-  const { data, error: err, refresh } = usePoll<{ notes: Note[] }>("/api/notes", 60000);
+  const { data, error: err, refresh, mutate } = usePoll<{ notes: Note[] }>("/api/notes", 60000);
   const [q, setQ] = useState(""), [edit, setEdit] = useState<Partial<Note> | null>(null), [busy, setBusy] = useState(false);
   const notes = data?.notes;
   const shown = useMemo(() => (notes || []).filter(n => !q || (n.title + " " + n.body).toLowerCase().includes(q.toLowerCase())), [notes, q]);
@@ -27,8 +27,20 @@ export default function Notes() {
     try { const b = { title: n.title || "", body: n.body || "", color: n.color || "", pinned: !!n.pinned, done: !!n.done }; if (n.id) await api.put(`/api/notes/${n.id}`, b); else if (b.title.trim() || b.body.trim()) await api.post("/api/notes", b); refresh(); return true; }
     catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
   };
+  const optimisticUpdate = async (n: Note, patch: Partial<Note>) => {
+    const prev = data;
+    const merged = { ...n, ...patch };
+    mutate(cur => cur ? { ...cur, notes: cur.notes.map(x => (x.id === n.id ? merged : x)) } : cur);
+    try {
+      await api.put(`/api/notes/${n.id}`, { title: merged.title || "", body: merged.body || "", color: merged.color || "", pinned: !!merged.pinned, done: !!merged.done });
+      refresh();
+    } catch (e) {
+      mutate(prev);
+      toast((e as Error).message || "Could not update note");
+    }
+  };
   const del = async (n: Note) => { if (busy) return; if (!(await uiConfirm({ title: "Delete note", text: "Delete this note?", danger: true, confirmLabel: "Delete" }))) return; setBusy(true); try { await api.del(`/api/notes/${n.id}`); toast("Note deleted"); setEdit(null); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
-  const tick = (n: Note, line: number) => { const L = n.body.split("\n"), m = CHECK.exec(L[line]); if (!m) return; L[line] = `[${m[1] === " " ? "x" : " "}] ${m[2]}`; void save({ ...n, body: L.join("\n") }); };
+  const tick = (n: Note, line: number) => { const L = n.body.split("\n"), m = CHECK.exec(L[line]); if (!m) return; L[line] = `[${m[1] === " " ? "x" : " "}] ${m[2]}`; void optimisticUpdate(n, { body: L.join("\n") }); };
   const card = (n: Note) => (
     <article key={n.id} className="nt-card glass" style={{ ["--nt" as string]: tint(n.color) || "transparent" }} onClick={() => setEdit(n)} tabIndex={0} onKeyDown={e => { if (e.key === "Enter") setEdit(n); }}>
       <header><b>{n.title || (n.body.split("\n")[0] || "Note").slice(0, 60)}</b>
@@ -40,7 +52,7 @@ export default function Notes() {
           label={n.pinned ? "Unpin note" : "Pin note to top"}
           title={n.pinned ? "Unpin" : "Pin to the top"}
           stopPropagation
-          onToggle={() => void save({ ...n, pinned: !n.pinned })}
+          onToggle={() => void optimisticUpdate(n, { pinned: !n.pinned })}
         /></header>
       <div className="nt-body">{n.body.split("\n").slice(0, 14).map((l, i) => { const m = CHECK.exec(l); return m
         ? <label key={i} className={"nt-chk" + (m[1] !== " " ? " on" : "")} onClick={e => e.stopPropagation()}><input type="checkbox" checked={m[1] !== " "} onChange={() => tick(n, i)} /><span>{m[2]}</span></label>

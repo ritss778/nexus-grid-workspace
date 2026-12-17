@@ -141,7 +141,7 @@ function syncPollSchedule(path: string, entry: PollEntry) {
 }
 
 // shared visibility-aware poller: deduplicates concurrent subscribers for the same path
-export function usePoll<T>(path: string | null, every = 20000): { data: T | null; error: string; refresh: () => void } {
+export function usePoll<T>(path: string | null, every = 20000): { data: T | null; error: string; refresh: () => void; mutate: (updater: T | null | ((prev: T | null) => T | null)) => void } {
   const [state, setState] = useState<{ data: T | null; error: string }>(() => {
     const cached = path ? POLL_HUB.get(path) : undefined;
     return cached && cached.lastAt > 0
@@ -178,5 +178,15 @@ export function usePoll<T>(path: string | null, every = 20000): { data: T | null
     if (entry) pollFetch(path, entry, true);
   }, [path]);
 
-  return { data: state.data, error: state.error, refresh };
+  const mutate = useCallback((updater: T | null | ((prev: T | null) => T | null)) => {
+    if (!path) return;
+    const entry = POLL_HUB.get(path);
+    if (!entry) return;
+    const prev = entry.data as T | null;
+    const next = typeof updater === "function" ? (updater as (p: T | null) => T | null)(prev) : updater;
+    entry.data = next;
+    entry.subs.forEach(s => s.notify(next, entry.error));
+  }, [path]);
+
+  return { data: state.data, error: state.error, refresh, mutate };
 }

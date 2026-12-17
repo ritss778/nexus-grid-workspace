@@ -67,7 +67,7 @@ export default function AndroidApps() {
             <div key={a.pkg} className="aa-card">
               <button type="button" className={"aa-app glass" + (a.state === "block" ? " blocked" : "")} onClick={() => open(a)}
                 onContextMenu={e => { e.preventDefault(); launcher("details", { pkg: a.pkg }).catch(() => undefined); }} title={a.state === "block" ? "Blocked by IT" : a.label}>
-                {a.icon ? <img src={a.icon} alt="" /> : <span className="aa-ph"><Icon name="smartphone" size={24} /></span>}
+                {a.icon ? <img src={a.icon} alt="" width={52} height={52} loading="lazy" decoding="async" /> : <span className="aa-ph"><Icon name="smartphone" size={24} /></span>}
                 <span className="aa-l">{a.label}</span>
                 {a.state === "block" && <span className="aa-lock"><Icon name="lock" size={12} /></span>}
               </button>

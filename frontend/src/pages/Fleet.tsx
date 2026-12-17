@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
-import { fmt, Icon } from "../components/bits";
+import { EmptyState, fmt, Icon } from "../components/bits";
 import { Drawer, KpiStrip, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/fleet.css";
@@ -466,12 +466,18 @@ function DriverView({
         {tripsLoading && myTrips.length === 0 ? (
           <Skeleton rows={3} />
         ) : myTrips.length === 0 ? (
-          <div className="glass empty">
-            <div>No active or recent trips assigned to you.</div>
-            <Link to="/requests?new=vehicle_trip" className="btn fl-btn-md">
-              <Icon name="car" size={16} />
-              <span>Request a vehicle</span>
-            </Link>
+          <div className="glass">
+            <EmptyState
+              icon="car"
+              title="No active or recent trips assigned to you"
+              hint="Need transport? Raise a vehicle request and dispatch will assign one."
+              action={
+                <Link to="/requests?new=vehicle_trip" className="btn fl-btn-md">
+                  <Icon name="car" size={16} />
+                  <span>Request a vehicle</span>
+                </Link>
+              }
+            />
           </div>
         ) : (
           <div className="fl-trips">
@@ -1497,7 +1503,7 @@ export default function Fleet() {
                     </button>
                   </header>
                   {!overview?.trips_today?.length ? (
-                    <div className="glass empty">No trips scheduled for today.</div>
+                    <EmptyState icon="truck" title="No trips scheduled for today" hint="Trips created by dispatch or approved requests will show up here." />
                   ) : (
                     <div className="fl-trips">
                       {overview.trips_today.map(t => (
@@ -1547,7 +1553,7 @@ export default function Fleet() {
                     <small>Next 30 days &amp; services due</small>
                   </header>
                   {!overview?.expiring?.length ? (
-                    <div className="glass empty">Nothing expiring in the next 30 days.</div>
+                    <EmptyState icon="calendar" title="Nothing expiring soon" hint="Vehicle documents and service intervals are clear for the next 30 days." />
                   ) : (
                     <div className="fl-exp-list">
                       {overview.expiring.map((ex, i) => {
@@ -1584,7 +1590,7 @@ export default function Fleet() {
                   <small>{(overview?.fuel_month || []).length} vehicles</small>
                 </header>
                 {!overview?.fuel_month?.length ? (
-                  <div className="glass empty">No fuel logged this month yet.</div>
+                  <EmptyState icon="truck" title="No fuel logged this month" hint="Fuel entries recorded by drivers or fleet staff will appear here." />
                 ) : (
                   <div className="fl-table-wrap">
                     <table className="t">
@@ -1636,7 +1642,7 @@ export default function Fleet() {
               {deskTripsLoading && deskTrips.length === 0 ? (
                 <Skeleton rows={5} />
               ) : deskTrips.length === 0 ? (
-                <div className="glass empty">No trips in this view.</div>
+                <div className="glass"><EmptyState icon="truck" title="No trips in this view" hint="Switch between upcoming and past trips, or schedule a new one." /></div>
               ) : (
                 <div className="fl-trips">
                   {deskTrips.map(t => (
@@ -1732,7 +1738,7 @@ export default function Fleet() {
 
               <section className="panel glass">
                 {filteredVehicles.length === 0 ? (
-                  <div className="glass empty">No vehicles match this filter.</div>
+                  <EmptyState icon="car" title="No vehicles match this filter" hint="Adjust your search or site filter, or register a new vehicle." />
                 ) : (
                   <div className="fl-table-wrap">
                     <table className="t">
@@ -1793,7 +1799,7 @@ export default function Fleet() {
 
               <section className="panel glass">
                 {drivers.length === 0 ? (
-                  <div className="glass empty">No drivers registered yet.</div>
+                  <EmptyState icon="users" title="No drivers registered yet" hint="Add a driver above so they can be assigned to scheduled trips." />
                 ) : (
                   <div className="fl-table-wrap">
                     <table className="t">
@@ -1895,7 +1901,7 @@ export default function Fleet() {
                 {fuelLoading && fuelList.length === 0 ? (
                   <Skeleton rows={5} />
                 ) : fuelList.length === 0 ? (
-                  <div className="glass empty">No fuel entries in this period.</div>
+                  <EmptyState icon="truck" title="No fuel entries in this period" hint="Try widening the date range or selecting another vehicle." />
                 ) : (
                   <div className="fl-table-wrap">
                     <table className="t">
@@ -1955,7 +1961,7 @@ export default function Fleet() {
               {defectsLoading && defectList.length === 0 ? (
                 <Skeleton rows={4} />
               ) : defectList.length === 0 ? (
-                <div className="glass empty">No defects in this list.</div>
+                <div className="glass"><EmptyState icon="clipboard-check" title="No defects in this list" hint="Reported vehicle issues will appear here for repair tracking." /></div>
               ) : (
                 <div className="fl-trips">
                   {defectList.map(d => (

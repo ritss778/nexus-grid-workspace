@@ -263,7 +263,7 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
       {prev && (() => {
         const canNewTab = isSafeImageMime(prev.e.type) || /^video\/(mp4|webm|ogg)$/.test(prev.e.type) || /^audio\/(mpeg|wav|ogg|webm)$/.test(prev.e.type) || /pdf$/.test(prev.e.type);
         return <Modal title={prev.e.name} width={900} onClose={() => { if (prev.url.startsWith("blob:")) URL.revokeObjectURL(prev.url); setPrev(null); }} footer={<>{prev.dl && <a className="btn" href={prev.dl}><Icon name="download" size={14} />Download</a>}{canNewTab && <a className="btn" href={prev.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Open in a new tab</a>}</>}>
-        {isSafeImageMime(prev.e.type) ? <img src={prev.url} alt="" style={{ maxWidth: "100%", maxHeight: "calc(var(--vh1, 100vh) * 0.7)", display: "block", margin: "auto" }} />
+        {isSafeImageMime(prev.e.type) ? <img src={prev.url} alt="" loading="lazy" decoding="async" style={{ maxWidth: "100%", maxHeight: "calc(var(--vh1, 100vh) * 0.7)", display: "block", margin: "auto" }} />
           : /^video\//.test(prev.e.type) ? <video src={prev.url} controls style={{ width: "100%", maxHeight: "calc(var(--vh1, 100vh) * 0.7)" }} />
           : /^audio\//.test(prev.e.type) ? <audio src={prev.url} controls style={{ width: "100%" }} />
           : /pdf$/.test(prev.e.type) ? <iframe title={prev.e.name} src={prev.url} style={{ width: "100%", height: "calc(var(--vh1, 100vh) * 0.7)", border: 0, borderRadius: 12 }} />

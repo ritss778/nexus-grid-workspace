@@ -359,7 +359,7 @@ export default function Team() {
                           const tipParts = [d.iso];
                           if (isHol) tipParts.push("Public holiday");
                           if (lv) tipParts.push(`${lv.kind} leave (${lv.status}): ${lv.start} – ${lv.end}`);
-                          if (bday) tipParts.push("Birthday 🎂");
+                          if (bday) tipParts.push("Birthday");
                           return (
                             <td
                               key={d.iso}
@@ -367,7 +367,7 @@ export default function Team() {
                               className={[d.weekend ? "wknd" : "", isHol ? "hol" : ""].filter(Boolean).join(" ")}
                             >
                               <div className={`hr-cal-cell ${lv ? leaveCellClass(lv) : ""}`}>
-                                {bday ? "🎂" : ""}
+                                {bday ? <Icon name="cake" size={13} /> : null}
                               </div>
                             </td>
                           );
@@ -400,7 +400,7 @@ export default function Team() {
                 <i className="hr-cal-swatch" style={{ background: "color-mix(in srgb, var(--st-accent) 14%, var(--st-card))" }} />
                 Public holiday
               </span>
-              <span>🎂 Birthday</span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Icon name="cake" size={13} /> Birthday</span>
             </div>
           </section>
         </>

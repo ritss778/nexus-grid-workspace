@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { inApp, winProps } from "../api";
 import { useApp } from "../store";
 import { ProgressButton } from "../motion";
-import { Icon } from "./bits";
+import { EmptyState, Icon } from "./bits";
 import { CardsGrid } from "./CardsGrid";
 
 const SPEED = {
@@ -105,5 +105,5 @@ export function KpiCards() {
   const { me } = useApp();
   const home = me.layout.tabs.find(t => t.key === "home");
   const keys = home?.groups.flatMap(g => g.cards) || [];
-  return keys.length ? <CardsGrid keys={keys} /> : <div className="empty">No cards here.</div>;
+  return keys.length ? <CardsGrid keys={keys} /> : <EmptyState icon="activity" title="No cards pinned yet" hint="Choose cards for your Home layout to see live numbers here." />;
 }

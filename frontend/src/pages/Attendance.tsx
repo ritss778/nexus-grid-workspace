@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { Icon } from "../components/bits";
+import { EmptyState, Icon } from "../components/bits";
 import { Confirm, PageHeader, Skeleton, useDialogFocus } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import { CODE_LABEL, fmtTimeIso, performPunch } from "../lib/attendanceUtils";
@@ -1284,7 +1284,11 @@ export default function Attendance() {
               </div>
             </header>
             {meData.days.length === 0 ? (
-              <div className="faint">No attendance days recorded for {fmtMonthTitle(meData.month || month)}.</div>
+              <EmptyState
+                icon="users"
+                title={`No attendance days for ${fmtMonthTitle(meData.month || month)}`}
+                hint="Check-ins and status entries for this month will appear here."
+              />
             ) : (
               <div className="att-list">
                 {meData.days.map(r => (
@@ -1457,7 +1461,7 @@ export default function Attendance() {
           {sheetLoading && !sheetData ? (
             <Skeleton rows={6} />
           ) : filteredPeople.length === 0 ? (
-            <div className="faint">No attendance rows match your filters.</div>
+            <EmptyState icon="users" title="No attendance rows match" hint="Try clearing the search box or switching division or scope." />
           ) : (
             <div className="att-sheet-wrap">
               <table className="att-sheet">

@@ -236,8 +236,8 @@ class CaseIn(BaseModel):
     checklist: list[str] | None = None
 
 
-def _case_view(db: DB, c: OffboardCase, with_job=True):
-    j = db.get(LifecycleJob, c.job_id) if (c.job_id and with_job) else None
+def _case_view(db: DB, c: OffboardCase, with_job=True, jobs=None):
+    j = ((jobs.get(c.job_id) if jobs is not None else db.get(LifecycleJob, c.job_id)) if (c.job_id and with_job) else None)
     return {"id": c.id, "username": c.username, "name": c.name, "division": c.division, "department": c.department, "title": c.title, "manager": c.manager, "reason": c.reason,
             "reason_label": REASONS.get(c.reason, c.reason), "last_day": c.last_day.isoformat() if c.last_day else None, "disable_now": c.disable_now, "notes": c.notes, "checklist": c.checklist,
             "status": c.status, "by": c.requested_by, "created": c.created_at.isoformat(), "days_left": (c.last_day - _today()).days if c.last_day else None,
@@ -255,7 +255,9 @@ def list_cases(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     rows = db.scalars(select(OffboardCase).order_by(OffboardCase.status.in_(("done", "cancelled")), OffboardCase.last_day.asc().nulls_last(), OffboardCase.id.desc()).limit(300)).all()
     jobs = db.scalars(select(LifecycleJob).where(LifecycleJob.kind.in_(("joiner", "mover"))).order_by(LifecycleJob.id.desc()).limit(40)).all()
     month = _today() - timedelta(days=30)
-    return {"cases": [_case_view(db, c) for c in rows], "reasons": REASONS, "checklist": DEFAULT_CHECKLIST,
+    ids = [c.job_id for c in rows if c.job_id]
+    jmap = {j.id: j for j in db.scalars(select(LifecycleJob).where(LifecycleJob.id.in_(ids)))} if ids else {}
+    return {"cases": [_case_view(db, c, jobs=jmap) for c in rows], "reasons": REASONS, "checklist": DEFAULT_CHECKLIST,
             "counts": {"upcoming": sum(1 for c in rows if c.status == "scheduled"), "running": sum(1 for c in rows if c.status == "running"),
                        "done30": sum(1 for c in rows if c.status in ("done", "issues") and c.last_day and c.last_day >= month), "attention": sum(1 for c in rows if c.status in ("issues", "failed"))},
             "people": [{"id": j.id, "kind": j.kind, "user": j.username, "name": j.name, "status": j.status, "at": j.created_at.isoformat(), "steps": j.steps, "source": j.source} for j in jobs]}

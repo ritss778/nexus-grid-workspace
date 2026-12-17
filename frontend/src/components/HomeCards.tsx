@@ -233,7 +233,7 @@ export function AlertTriageCard({ alerts }: { alerts: Alerts | null }) {
       {!alerts ? (
         <div className="skel" style={{ height: 110 }} />
       ) : items.length === 0 ? (
-        <div className="st-ok-box">✓ No matching alerts right now.</div>
+        <div className="st-ok-box"><Icon name="check" size={15} /><span>No matching alerts right now.</span></div>
       ) : (
         <div className="st-list">
           {items.map(a => (
@@ -333,7 +333,7 @@ export function YourDayCard({ d }: { d: Today | null }) {
     rows.push(
       <div key={"bd" + b.username} className="st-row ok">
         <i />
-        <div><b>🎂 {b.first || b.name}'s birthday</b><small>Today</small></div>
+        <div><b style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="cake" size={14} />{b.first || b.name}&apos;s birthday</b><small>Today</small></div>
         {!b.wished && !wished.includes(b.username) && (
           <button type="button" className="st-btn sm" disabled={wishBusy === b.username} onClick={() => wish(b.username)}>{wishBusy === b.username ? "…" : "Wish"}</button>
         )}
@@ -351,7 +351,7 @@ export function YourDayCard({ d }: { d: Today | null }) {
 
   return (
     <Card title="Your Day & Schedule" icon="calendar" to="/today" action="Full schedule">
-      {rows.length ? <div className="st-list">{rows.slice(0, 6)}</div> : <div className="st-ok-box">✓ Clear schedule — no meetings or visitors today.</div>}
+      {rows.length ? <div className="st-list">{rows.slice(0, 6)}</div> : <div className="st-ok-box"><Icon name="check" size={15} /><span>Clear schedule — no meetings or visitors today.</span></div>}
     </Card>
   );
 }
@@ -399,7 +399,7 @@ export function MyTasksCard() {
       ) : !data ? (
         error ? <div className="muted" style={{ fontSize: 12.5 }}>Tasks service unavailable right now.</div> : <div className="skel" style={{ height: 70 }} />
       ) : list.length === 0 ? (
-        <div className="st-ok-box">✓ No pending tasks assigned to you.</div>
+        <div className="st-ok-box"><Icon name="check" size={15} /><span>No pending tasks assigned to you.</span></div>
       ) : (
         <div className="st-list">
           {list.slice(0, 5).map(t => (

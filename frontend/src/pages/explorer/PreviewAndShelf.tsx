@@ -141,7 +141,7 @@ export function PreviewPane({
         <div className="rf-prev-body">
           <div className="rf-prev-stage" style={{ color: col }}>
             {one && itemKind === "image" ? (
-              <img src={previewUrl} alt={one.name} />
+              <img src={previewUrl} alt={one.name} loading="lazy" decoding="async" />
             ) : one && itemKind === "video" ? (
               <video src={previewUrl} controls preload="metadata" />
             ) : one && itemKind === "audio" ? (

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
-import { usePoll } from "../store";
+import { useApp, usePoll } from "../store";
 import "./infra.css";
 
 type T = { id: string; title: string; every: "daily" | "weekly" | "monthly"; note: string; done: boolean; by: string | null; at: number | null };
@@ -10,18 +10,35 @@ type D = { tasks: T[]; can_edit: boolean };
 const EV = { daily: "Every day", weekly: "Every week", monthly: "Every month" } as const;
 
 export default function Checklist() {
-  const { data: d, error: pollErr, refresh } = usePoll<D>("/api/checklist", 30000);
+  const { me, toast } = useApp();
+  const { data: d, error: pollErr, refresh, mutate } = usePoll<D>("/api/checklist", 30000);
   const [title, setTitle] = useState(""), [every, setEvery] = useState<T["every"]>("weekly"), [note, setNote] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   if (pollErr && !d) return <div className="page im"><PageHeader title="IT checklist" icon="speed" /><div className="glass empty err"><p>{pollErr}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
-  const tick = async (t: T) => { setErr(""); try { await api.post(`/api/checklist/${t.id}/done`, { done: !t.done }); refresh(); } catch (e) { setErr((e as Error).message); } };
+  const tick = async (t: T) => {
+    setErr("");
+    const prev = d;
+    const nextDone = !t.done;
+    const by = nextDone ? (me.user.name || me.user.username || null) : null;
+    const at = nextDone ? Math.floor(Date.now() / 1000) : null;
+    mutate(cur => cur ? { ...cur, tasks: cur.tasks.map(x => (x.id === t.id ? { ...x, done: nextDone, by, at } : x)) } : cur);
+    try {
+      await api.post(`/api/checklist/${t.id}/done`, { done: nextDone });
+      refresh();
+    } catch (e) {
+      mutate(prev);
+      const msg = (e as Error).message || "Could not update check";
+      setErr(msg);
+      toast(msg);
+    }
+  };
   const add = async () => { if (busy || title.trim().length < 2) return; setBusy(true); setErr(""); try { await api.post("/api/checklist", { title, every, note }); setTitle(""); setNote(""); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   const del = async (t: T) => { if (busy) return; if (await uiConfirm({ title: "Remove check", text: `Remove “${t.title}”?`, danger: true, confirmLabel: "Remove" })) { setBusy(true); setErr(""); try { await api.del(`/api/checklist/${t.id}`); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } } };
   const tasks = d.tasks || [];
   const left = tasks.filter(t => !t.done).length;
   return (
     <div className="page im">
-      <PageHeader title="IT checklist" sub={left ? `${left} check${left === 1 ? "" : "s"} still to do this period.` : "All checks done for this period. 🎉"} icon="speed" color={["#30d158", "#64d2ff"]} />
+      <PageHeader title="IT checklist" sub={left ? `${left} check${left === 1 ? "" : "s"} still to do this period.` : "All checks done for this period."} icon="speed" color={["#30d158", "#64d2ff"]} />
       {(["daily", "weekly", "monthly"] as const).map(e => { const l = tasks.filter(t => t.every === e); return l.length ? (
         <section key={e} className="panel glass"><header><h2>{EV[e]}</h2><small>{l.filter(t => t.done).length}/{l.length} done</small></header>
           <div className="rows">{l.map(t => (

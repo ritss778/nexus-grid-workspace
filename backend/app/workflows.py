@@ -402,7 +402,15 @@ def _delegated_from(db: DB, p) -> list[str]:
     return [d.username for d in db.scalars(select(WfDelegate).where(func.lower(WfDelegate.to_user) == p.username.lower(), WfDelegate.until >= now()))]
 
 
-def can_act(db: DB, p, r: WfRequest, delegators=None) -> bool:
+class _Ctx:
+    """Per-request lookups for list endpoints: same answers as can_act/can_view, without one query per row."""
+    def __init__(self, db: DB, p):
+        self.dl = _delegated_from(db, p)
+        self.dps = [_principal_for(db, d) for d in self.dl]
+        self.acted = set(db.scalars(select(WfEvent.request_id).where(WfEvent.actor == p.username.lower())))
+
+
+def can_act(db: DB, p, r: WfRequest, delegators=None, ctx: "_Ctx | None" = None) -> bool:
     if r.status not in ("open", "returned"):
         return False
     if r.status == "returned":
@@ -417,22 +425,22 @@ def can_act(db: DB, p, r: WfRequest, delegators=None) -> bool:
         return False
     if matches(p, who, r):
         return True
-    for u in (delegators if delegators is not None else _delegated_from(db, p)):
-        dp = _principal_for(db, u)
+    dps = ctx.dps if ctx is not None else (_principal_for(db, u) for u in (delegators if delegators is not None else _delegated_from(db, p)))
+    for dp in dps:
         if dp and matches(dp, who, r) and dp.username.lower() != r.requester:
             return True
     return False
 
 
-def can_view(db: DB, p, r: WfRequest) -> bool:
+def can_view(db: DB, p, r: WfRequest, ctx: "_Ctx | None" = None) -> bool:
     u = p.username.lower()
     if _is_admin(p) or r.requester == u or u in (r.watchers or []):
         return True
     if matches(p, r.spec.get("viewers"), r) and r.spec.get("viewers"):
         return True
-    if db.scalar(select(WfEvent.id).where(WfEvent.request_id == r.id, WfEvent.actor == u).limit(1)):
+    if (r.id in ctx.acted) if ctx is not None else db.scalar(select(WfEvent.id).where(WfEvent.request_id == r.id, WfEvent.actor == u).limit(1)):
         return True
-    return can_act(db, p, r)
+    return can_act(db, p, r, ctx=ctx)
 
 
 def _webhook(db: DB, event: str, r: WfRequest, extra=None):
@@ -611,8 +619,9 @@ def catalog(p=Depends(current), db: DB = Depends(get_db)):
 def definitions(p=Depends(current), db: DB = Depends(get_db)):
     if not _is_admin(p):
         raise HTTPException(403, "Only workflow admins can see every definition.")
+    open_n = dict(db.execute(select(WfRequest.def_key, func.count()).where(WfRequest.status.in_(["open", "returned"])).group_by(WfRequest.def_key)).all())
     return {"items": [{"key": d.key, "enabled": d.enabled, "builtin": d.builtin, "spec": d.spec, "updated_at": _iso(d.updated_at), "updated_by": d.updated_by,
-                       "open": db.scalar(select(func.count()).select_from(WfRequest).where(WfRequest.def_key == d.key, WfRequest.status.in_(["open", "returned"]))) or 0}
+                       "open": open_n.get(d.key, 0)}
                       for d in sorted(_defs(db, False), key=lambda d: ((d.spec or {}).get("category") or "", (d.spec or {}).get("name") or ""))],
             "field_types": sorted(FIELD_TYPES), "hooks": sorted(HOOKS)}
 
@@ -749,26 +758,26 @@ def list_requests(box: str = Query("mine", pattern="^(mine|todo|all|watching|don
     if q:
         like = f"%{q.lower()}%"
         sel = sel.where(func.lower(WfRequest.title).like(like) | func.lower(WfRequest.ref).like(like) | func.lower(WfRequest.requester_name).like(like))
-    dl = _delegated_from(db, p)
+    cx = _Ctx(db, p)
     if box == "mine":
         rows = db.scalars(sel.where(WfRequest.requester == u).limit(limit)).all()
     elif box == "todo":
-        rows = [r for r in db.scalars(sel.where(WfRequest.status.in_(["open", "returned"])).limit(2000)) if can_act(db, p, r, dl)][:limit]
+        rows = [r for r in db.scalars(sel.where(WfRequest.status.in_(["open", "returned"])).limit(2000)) if can_act(db, p, r, ctx=cx)][:limit]
     elif box == "watching":
         rows = [r for r in db.scalars(sel.limit(2000)) if u in (r.watchers or [])][:limit]
     elif box == "done_by_me":
         ids = select(WfEvent.request_id).where(WfEvent.actor == u, WfEvent.action != "submitted")
         rows = db.scalars(sel.where(WfRequest.id.in_(ids)).limit(limit)).all()
     else:
-        rows = [r for r in db.scalars(sel.limit(3000)) if can_view(db, p, r)][:limit]
-    return {"items": [_brief(r, p, can_act(db, p, r, dl)) for r in rows]}
+        rows = [r for r in db.scalars(sel.limit(3000)) if can_view(db, p, r, cx)][:limit]
+    return {"items": [_brief(r, p, can_act(db, p, r, ctx=cx)) for r in rows]}
 
 
 @router.get("/counts")
 def counts(p=Depends(current), db: DB = Depends(get_db)):
     """Badges for the menu and Home: how many wait for me, how many of mine are open."""
-    dl = _delegated_from(db, p)
-    todo = sum(1 for r in db.scalars(select(WfRequest).where(WfRequest.status.in_(["open", "returned"]))) if can_act(db, p, r, dl))
+    cx = _Ctx(db, p)
+    todo = sum(1 for r in db.scalars(select(WfRequest).where(WfRequest.status.in_(["open", "returned"]))) if can_act(db, p, r, ctx=cx))
     mine = db.scalar(select(func.count()).select_from(WfRequest).where(WfRequest.requester == p.username.lower(), WfRequest.status.in_(["open", "returned"]))) or 0
     return {"todo": todo, "mine_open": mine}
 
@@ -971,7 +980,8 @@ def put_settings(b: dict, req: Request, p=Depends(current), db: DB = Depends(get
 def stats(days: int = Query(90, le=730), p=Depends(current), db: DB = Depends(get_db)):
     """For managers and finance: volume, money and speed per workflow."""
     since = now() - timedelta(days=days)
-    rows = [r for r in db.scalars(select(WfRequest).where(WfRequest.created_at >= since)) if can_view(db, p, r)]
+    cx = _Ctx(db, p)
+    rows = [r for r in db.scalars(select(WfRequest).where(WfRequest.created_at >= since)) if can_view(db, p, r, cx)]
     by = {}
     for r in rows:
         b = by.setdefault(r.def_key, {"key": r.def_key, "name": r.spec.get("name"), "total": 0, "open": 0, "approved": 0, "rejected": 0, "cancelled": 0,
@@ -1004,7 +1014,8 @@ def export_csv(def_key: str = "", p=Depends(current), db: DB = Depends(get_db)):
     sel = select(WfRequest).order_by(WfRequest.id)
     if def_key:
         sel = sel.where(WfRequest.def_key == def_key)
-    rows = [r for r in db.scalars(sel) if can_view(db, p, r)]
+    cx = _Ctx(db, p)
+    rows = [r for r in db.scalars(sel) if can_view(db, p, r, cx)]
     keys = sorted({k for r in rows for k in (r.data or {})})
     buf = io.StringIO()
     w = SafeCsv(buf)

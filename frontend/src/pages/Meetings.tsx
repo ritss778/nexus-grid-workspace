@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { Icon } from "../components/bits";
+import { EmptyState, Icon } from "../components/bits";
 import { Confirm, Drawer, KpiStrip, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/requests.css";
@@ -214,12 +214,19 @@ export default function Meetings() {
   const toggleActionDone = async (a: Act) => {
     if (toggleBusyId !== null) return;
     const nextStatus: ActionStatus = a.status === "done" ? "open" : "done";
+    const prevResp = actsResp;
     setToggleBusyId(a.id);
+    setActsResp(cur => cur ? {
+      ...cur,
+      items: cur.items.map(x => (x.id === a.id ? { ...x, status: nextStatus } : x)),
+      open: Math.max(0, cur.open + (nextStatus === "done" ? -1 : 1)),
+    } : cur);
     try {
       await api.patch(`/api/meetings/actions/${a.id}`, { status: nextStatus });
       toast(nextStatus === "done" ? "Action completed" : "Action reopened");
       await loadActions();
     } catch (ex) {
+      setActsResp(prevResp);
       toast((ex as Error).message || "Could not update action.");
     } finally {
       setToggleBusyId(null);
@@ -538,8 +545,12 @@ export default function Meetings() {
           ) : actsErr ? (
             <div className="glass empty err">{actsErr} <button type="button" className="btn sm" onClick={() => void loadActions()}>Retry</button></div>
           ) : actionsList.length === 0 ? (
-            <div className="glass empty">
-              {showDone ? "No completed actions here." : "Nothing open here."}
+            <div className="glass">
+              <EmptyState
+                icon="clipboard-check"
+                title={showDone ? "No completed actions here" : "Nothing open here"}
+                hint={showDone ? "Completed follow-ups from your meetings will appear here." : "Open action items assigned to or created by you will appear here."}
+              />
             </div>
           ) : (
             <div className="exp-list">
@@ -674,7 +685,7 @@ export default function Meetings() {
           ) : meetingsErr ? (
             <div className="glass empty err">{meetingsErr} <button type="button" className="btn sm" onClick={() => void loadMeetings()}>Retry</button></div>
           ) : meetings.length === 0 ? (
-            <div className="glass empty">No meetings match your search.</div>
+            <div className="glass"><EmptyState icon="calendar" title="No meetings match your search" hint="Try a different keyword or widen the date range." /></div>
           ) : (
             <div className="exp-list">
               {meetings.map(m => (

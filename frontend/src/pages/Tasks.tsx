@@ -80,11 +80,34 @@ export default function Tasks() {
     api.get<PD>("/api/tasks/project/" + pid).then(d => { if (alive) setPd(d); }).catch(e => { if (alive) setErr((e as Error).message); });
     return () => { alive = false; };
   }, [pid]);
+  const { toast } = useApp();
   const [busy, setBusy] = useState(false);
   const refresh = () => { loadOv(); loadP(); };
   const save = async (id: number, b: Record<string, unknown>) => { if (busy) return; setBusy(true); try { await api.post("/api/tasks/task/" + id, b); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   const del = async (t: Task) => { if (busy) return; setBusy(true); try { await api.del("/api/tasks/task/" + t.id); setSel(null); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
-  const toggle = (t: Task) => save(t.id, { done: !t.done });
+  const toggle = async (t: Task) => {
+    const nextDone = !t.done;
+    const prevOv = ov;
+    const prevPd = pd;
+    setOv(cur => cur ? {
+      ...cur,
+      tasks: cur.tasks.map(x => (x.id === t.id ? { ...x, done: nextDone } : x)),
+      counts: { ...cur.counts, open: Math.max(0, cur.counts.open + (nextDone ? -1 : 1)) },
+    } : cur);
+    setPd(cur => cur ? {
+      ...cur,
+      tasks: cur.tasks.map(x => (x.id === t.id ? { ...x, done: nextDone } : x)),
+      buckets: cur.buckets.map(b => ({ ...b, tasks: b.tasks.map(x => (x.id === t.id ? { ...x, done: nextDone } : x)) })),
+    } : cur);
+    try {
+      await api.post("/api/tasks/task/" + t.id, { done: nextDone });
+      refresh();
+    } catch (e) {
+      setOv(prevOv);
+      setPd(prevPd);
+      toast((e as Error).message || "Could not update task");
+    }
+  };
   const add = async (e: React.FormEvent) => { e.preventDefault(); const pr = pid || ov?.projects[0]?.id; if (busy || !title.trim() || !pr) return; setBusy(true); try { await api.post("/api/tasks/task", { project_id: pr, title }); setTitle(""); refresh(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
   const newProject = async () => { if (busy) return; const n = await uiPrompt({ title: "New project", label: "Name of the new project", placeholder: "Project name…", confirmLabel: "Create" }); if (!n?.trim()) return; setBusy(true); try { const r = await api.post<{ id: number }>("/api/tasks/project", { title: n.trim() }); await loadOv(); setSp({ p: String(r.id) }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
   if (!ov) return <div className="page">{err ? <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={loadOv}>Retry</button></div> : <Skeleton cards={3} />}</div>;

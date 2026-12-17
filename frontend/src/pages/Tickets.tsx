@@ -209,8 +209,18 @@ function TaskBoard() {
   const { toast } = useApp();
   const load = () => api.get<{ mine: Task[]; sent: Task[] }>(T("tasks")).then(x => { setD(x); setErr(""); }).catch(e => setErr((e as Error).message));
   useEffect(() => { load(); }, []);
-  const done = async (t: Task) => { try { await api.post(T(`t/${t.id}/done`), { close: true }); toast("Marked done"); load(); } catch (e) { toast((e as Error).message); } };
-  const reopen = async (t: Task) => { try { await api.post(T(`t/${t.id}/reopen`), {}); load(); } catch (e) { toast((e as Error).message); } };
+  const done = async (t: Task) => {
+    const prev = d;
+    setD(cur => cur ? { mine: cur.mine.map(x => (x.id === t.id ? { ...x, done: true } : x)), sent: cur.sent.map(x => (x.id === t.id ? { ...x, done: true } : x)) } : cur);
+    try { await api.post(T(`t/${t.id}/done`), { close: true }); toast("Marked done"); load(); }
+    catch (e) { setD(prev); toast((e as Error).message || "Could not mark task done"); }
+  };
+  const reopen = async (t: Task) => {
+    const prev = d;
+    setD(cur => cur ? { mine: cur.mine.map(x => (x.id === t.id ? { ...x, done: null } : x)), sent: cur.sent.map(x => (x.id === t.id ? { ...x, done: null } : x)) } : cur);
+    try { await api.post(T(`t/${t.id}/reopen`), {}); load(); }
+    catch (e) { setD(prev); toast((e as Error).message || "Could not reopen task"); }
+  };
   if (err && !d) return <div className="glass empty err">{err} <button className="btn sm" style={{ marginLeft: 10 }} onClick={load}>Retry</button></div>;
   if (!d) return <Skeleton cards={6} />;
   const f = (l: Task[]) => l.filter(t => show === "all" || (show === "open" ? !t.done : !!t.done));

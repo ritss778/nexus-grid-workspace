@@ -291,3 +291,60 @@ html { scroll-padding-top: 72px; }
 :is(.nx-item, .st-nav-item):hover svg {
   transform: translateX(1.5px);
 }
+
+/* ---------- 11. Reusable EmptyState & hairline line-draw illustration ---------- */
+.ga-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--sp-2, 8px);
+  padding: var(--sp-8, 32px) var(--sp-5, 20px);
+}
+.ga-empty-art {
+  width: 56px;
+  height: 56px;
+  color: var(--st-muted, var(--muted));
+  opacity: 0.82;
+  margin-bottom: var(--sp-1, 4px);
+}
+@keyframes ga-draw {
+  to { stroke-dashoffset: 0; }
+}
+.ga-empty-art .ga-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: ga-draw 740ms var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+.ga-empty-art .ga-draw.d2 { animation-delay: 110ms; }
+.ga-empty-art .ga-draw.d3 { animation-delay: 200ms; }
+.ga-empty-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--st-text, var(--text));
+  line-height: 1.35;
+}
+.ga-empty-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--st-muted, var(--muted));
+  max-width: 40ch;
+}
+.ga-empty-act {
+  margin-top: var(--sp-2, 8px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2, 8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ga-empty-art .ga-draw {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
+html:is([data-effects="light"], [data-perf="lite"]) .ga-empty-art .ga-draw {
+  animation: none !important;
+  stroke-dashoffset: 0 !important;
+}

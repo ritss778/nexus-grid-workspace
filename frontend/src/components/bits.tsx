@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Activity, ActivitySquare, AppWindow, Bell, BellOff, BookOpen, Box, Camera, ChevronRight, CircleHelp, Cloud, Cpu, Database, Disc, Folder,
   Gauge, HardDrive, Home, KeyRound, Laptop, LayoutGrid, LifeBuoy, Lock, LogOut, Monitor, Network, PanelLeft, PanelRight, Phone,
@@ -47,6 +48,131 @@ export const ICON_NAMES = Object.keys(ICONS);
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
   const I = ICONS[name] || Circle;
   return <I size={size} strokeWidth={2} />;
+}
+
+function EmptyArt({ icon }: { icon: string }) {
+  const k = icon.toLowerCase();
+  const common = {
+    viewBox: "0 0 64 64",
+    width: 56,
+    height: 56,
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.45,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className: "ga-empty-art",
+    "aria-hidden": true as const,
+  };
+  if (k === "truck" || k === "car" || k === "fleet") {
+    return (
+      <svg {...common}>
+        <path className="ga-draw" pathLength={100} d="M8 40V22a2 2 0 0 1 2-2h26v20H8Z" />
+        <path className="ga-draw d2" pathLength={100} d="M36 27h10.5a2 2 0 0 1 1.7 1l5.1 8.5A2 2 0 0 1 53.6 38V40H36" />
+        <circle className="ga-draw d3" pathLength={100} cx="18" cy="44" r="4.5" />
+        <circle className="ga-draw d3" pathLength={100} cx="45" cy="44" r="4.5" />
+        <line className="ga-draw d2" pathLength={100} x1="6" y1="52" x2="58" y2="52" />
+      </svg>
+    );
+  }
+  if (k === "warehouse" || k === "package" || k === "box" || k === "stores" || k === "barcode") {
+    return (
+      <svg {...common}>
+        <path className="ga-draw" pathLength={100} d="M32 10 52 20v24L32 54 12 44V20L32 10Z" />
+        <path className="ga-draw d2" pathLength={100} d="M12 20 32 30l20-10" />
+        <line className="ga-draw d3" pathLength={100} x1="32" y1="30" x2="32" y2="54" />
+        <path className="ga-draw d3" pathLength={100} d="M22 15 42 25" />
+      </svg>
+    );
+  }
+  if (k === "graduation" || k === "book-open" || k === "training" || k === "award") {
+    return (
+      <svg {...common}>
+        <path className="ga-draw" pathLength={100} d="M10 24 32 14l22 10-22 10-22-10Z" />
+        <path className="ga-draw d2" pathLength={100} d="M18 29v12c0 4 6.3 7 14 7s14-3 14-7V29" />
+        <path className="ga-draw d3" pathLength={100} d="M52 25v14" />
+      </svg>
+    );
+  }
+  if (k === "calendar" || k === "meetings" || k === "calendar-clock" || k === "clock") {
+    return (
+      <svg {...common}>
+        <rect className="ga-draw" pathLength={100} x="11" y="15" width="42" height="38" rx="6" />
+        <line className="ga-draw d2" pathLength={100} x1="11" y1="26" x2="53" y2="26" />
+        <line className="ga-draw d2" pathLength={100} x1="23" y1="10" x2="23" y2="19" />
+        <line className="ga-draw d2" pathLength={100} x1="41" y1="10" x2="41" y2="19" />
+        <path className="ga-draw d3" pathLength={100} d="M24 38l5 5 11-11" />
+      </svg>
+    );
+  }
+  if (k === "users" || k === "user" || k === "attendance") {
+    return (
+      <svg {...common}>
+        <circle className="ga-draw" pathLength={100} cx="26" cy="24" r="7.5" />
+        <path className="ga-draw d2" pathLength={100} d="M12 50c0-7.7 6.3-13 14-13s14 5.3 14 13" />
+        <circle className="ga-draw d2" pathLength={100} cx="43" cy="26" r="5.5" />
+        <path className="ga-draw d3" pathLength={100} d="M41 37.5c6 .8 11 5.4 11 12.5" />
+      </svg>
+    );
+  }
+  if (k === "folder" || k === "folder-open" || k === "files" || k === "hard-drive") {
+    return (
+      <svg {...common}>
+        <path className="ga-draw" pathLength={100} d="M10 18a4 4 0 0 1 4-4h12l4 5h20a4 4 0 0 1 4 4v23a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V18Z" />
+        <line className="ga-draw d2" pathLength={100} x1="22" y1="31" x2="42" y2="31" />
+        <line className="ga-draw d3" pathLength={100} x1="22" y1="38" x2="35" y2="38" />
+      </svg>
+    );
+  }
+  if (k === "search") {
+    return (
+      <svg {...common}>
+        <circle className="ga-draw" pathLength={100} cx="28" cy="28" r="15" />
+        <line className="ga-draw d2" pathLength={100} x1="39" y1="39" x2="53" y2="53" />
+        <path className="ga-draw d3" pathLength={100} d="M21 24a8 8 0 0 1 7-4" />
+      </svg>
+    );
+  }
+  if (k === "clipboard" || k === "clipboard-list" || k === "clipboard-check" || k === "file-text" || k === "requests" || k === "check" || k === "circle-check") {
+    return (
+      <svg {...common}>
+        <rect className="ga-draw" pathLength={100} x="15" y="13" width="34" height="41" rx="5" />
+        <path className="ga-draw d2" pathLength={100} d="M25 13v-2a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v2" />
+        <path className="ga-draw d3" pathLength={100} d="M24 33l5 5 11-11" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path className="ga-draw" pathLength={100} d="M12 36V20a4 4 0 0 1 4-4h32a4 4 0 0 1 4 4v16" />
+      <path className="ga-draw d2" pathLength={100} d="M10 36h13l3 5h12l3-5h13v10a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V36Z" />
+      <path className="ga-draw d3" pathLength={100} d="M24 25h16" />
+    </svg>
+  );
+}
+
+/** Friendly empty state with a self-drawing hairline SVG illustration. */
+export function EmptyState({
+  icon = "inbox",
+  title,
+  hint,
+  action,
+  className = "",
+}: {
+  icon?: string;
+  title: ReactNode;
+  hint?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`ga-empty${className ? ` ${className}` : ""}`}>
+      <EmptyArt icon={icon} />
+      <p className="ga-empty-title">{title}</p>
+      {hint && <p className="ga-empty-hint">{hint}</p>}
+      {action && <div className="ga-empty-act">{action}</div>}
+    </div>
+  );
 }
 
 export function Spark({ pts, color = "var(--accent)", className = "spark" }: { pts: number[]; color?: string; className?: string }) {

@@ -77,8 +77,9 @@ class PollIn(BaseModel):
     days: int = Field(7, ge=0, le=90)
 
 
-def _poll_view(db: DB, r: Poll, me: str, show_results: bool):
-    votes = db.scalars(select(PollVote).where(PollVote.poll_id == r.id)).all()
+def _poll_view(db: DB, r: Poll, me: str, show_results: bool, votes=None):
+    if votes is None:
+        votes = db.scalars(select(PollVote).where(PollVote.poll_id == r.id)).all()
     mine = sorted(v.opt for v in votes if v.username == me)
     counts = [sum(1 for v in votes if v.opt == i) for i in range(len(r.options))]
     closed = r.closed or bool(r.closes_at and r.closes_at <= _now())
@@ -90,7 +91,11 @@ def _poll_view(db: DB, r: Poll, me: str, show_results: bool):
 def polls(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     maker = authz.can(p, "feature:announce", "full")
     rows = db.scalars(select(Poll).order_by(Poll.id.desc()).limit(40)).all()
-    return {"maker": maker, "items": [_poll_view(db, r, p.username, maker) for r in rows]}
+    by_poll: dict[int, list] = {r.id: [] for r in rows}
+    if rows:
+        for v in db.scalars(select(PollVote).where(PollVote.poll_id.in_(list(by_poll)))):
+            by_poll[v.poll_id].append(v)
+    return {"maker": maker, "items": [_poll_view(db, r, p.username, maker, by_poll[r.id]) for r in rows]}
 
 
 @router.post("/polls")

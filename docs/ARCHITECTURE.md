@@ -53,6 +53,13 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.10.4
+
+- Faster pages: images below the first screen load lazily; ticks, read marks, pins, task done and shift acknowledgements update instantly and roll back with a message if the server refuses (never for deletes, approvals or admin actions).
+- Empty states with a short line drawing that draws itself (respects reduced motion); loading skeletons instead of bare spinners; dark-mode contrast and icon fixes.
+- Backend: one query instead of one per row in the admin catalog, workflow definitions, polls, leavers, and the request list / counts / stats / CSV export permission checks (same answers, verified on 54,648 synthetic checks).
+- 29 indexes on frequently filtered columns, created at start-up (`backend/app/perf_indexes.py`, idempotent).
+
 ## Status of release 0.10.3
 
 0.10.3 adds on top of 0.10.2:

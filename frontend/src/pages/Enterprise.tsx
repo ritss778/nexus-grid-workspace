@@ -239,7 +239,7 @@ export function ComplianceCenter() {
             <Link to="/consoles/certs" className="h2-more">Manage <Icon name="chevron" size={13} /></Link>
           </header>
           {!certList.length ? (
-            <div className="empty">Loading certificate telemetry…</div>
+            <Skeleton rows={4} />
           ) : (
             <div style={{ overflowX: "auto" }}>
               <table className="tbl" style={{ width: "100%" }}>

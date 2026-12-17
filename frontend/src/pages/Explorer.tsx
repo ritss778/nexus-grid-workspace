@@ -10,7 +10,7 @@ import {
   type TouchEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { Icon } from "../components/bits";
+import { EmptyState, Icon } from "../components/bits";
 import { Modal, PageHeader, Skeleton, useWide } from "../components/ui";
 import { ProgressButton, type ProgressState, useMenuHighlight } from "../motion";
 import { useApp } from "../store";
@@ -2223,10 +2223,11 @@ export default function Explorer({
                 <Skeleton rows={6} />
               </div>
             ) : trashItems.length === 0 ? (
-              <div className="rf-empty">
-                <Icon name="trash" size={38} />
-                <p>Recycle bin is empty.</p>
-              </div>
+              <EmptyState
+                icon="folder"
+                title="Recycle bin is empty"
+                hint="Deleted files and folders appear here briefly before permanent removal."
+              />
             ) : (
               <div className="rf-trash-wrap">
                 <table className="rf-trash-table">
@@ -2334,21 +2335,25 @@ export default function Explorer({
               <Skeleton rows={7} />
             </div>
           ) : list.length === 0 ? (
-            <div className="rf-empty">
-              <Icon name="folder-open" size={38} />
-              <p>
-                {filter
-                  ? "Nothing matches the filter."
+            <EmptyState
+              icon={filter || p.search ? "search" : "folder-open"}
+              title={
+                filter
+                  ? "Nothing matches the filter"
                   : p.search
-                  ? "No results."
+                  ? "No results found"
                   : p.special?.kind === "tags"
-                  ? "No tagged items yet. Right-click any item › Tag."
-                  : "This folder is empty."}
-              </p>
-              {p.writable && !p.search && !p.archive && !p.special && (
-                <small className="rf-faint">Drop files or folders here to upload them.</small>
-              )}
-            </div>
+                  ? "No tagged items yet"
+                  : "This folder is empty"
+              }
+              hint={
+                p.special?.kind === "tags"
+                  ? "Right-click any file or folder and choose Tag to organise it here."
+                  : p.writable && !p.search && !p.archive && !p.special
+                  ? "Drop files or folders here to upload them."
+                  : "Try another folder or adjust your search."
+              }
+            />
           ) : (
             <PaneContentView
               paneIndex={i}

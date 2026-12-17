@@ -51,7 +51,7 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
 
   const notes = useNotices();
   const mine = (notes.data?.items || []).filter(n => !n.read).slice(0, 6);
-  const { data: tasksData, refresh: reloadTasks } = usePoll<{ mine?: { id: number; title: string; done?: unknown; overdue?: boolean; by_name?: string; due?: string }[] }>(
+  const { data: tasksData, refresh: reloadTasks, mutate: mutateTasks } = usePoll<{ mine?: { id: number; title: string; done?: unknown; overdue?: boolean; by_name?: string; due?: string }[] }>(
     can("tab:tickets") ? "/svc/tickets/api/tasks" : null,
     120000
   );
@@ -179,12 +179,15 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
   const toMorningHours = +((tom8.getTime() - Date.now()) / 3600e3).toFixed(3);
 
   const markTaskDone = async (id: number) => {
+    const prev = tasksData;
+    mutateTasks(cur => cur ? { ...cur, mine: (cur.mine || []).map(t => (t.id === id ? { ...t, done: true } : t)) } : cur);
     try {
       await api.post(`/svc/tickets/api/t/${id}/done`, {});
       toast("Task marked done");
       reloadTasks();
     } catch (e) {
-      toast((e as Error).message);
+      mutateTasks(prev);
+      toast((e as Error).message || "Could not mark task done");
     }
   };
 
@@ -406,14 +409,32 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
             <section style={{ marginBottom: 14 }}>
               <div className="sec row-flex" style={{ justifyContent: "space-between", marginBottom: 6 }}>
                 <span>For you · {mine.length}</span>
-                <button type="button" className="btn xs" onClick={() => api.post("/api/notices/read", {}).then(notes.refresh).catch((e: Error) => toast(e.message || "Could not mark notifications as read"))}>Mark all read</button>
+                <button
+                  type="button"
+                  className="btn xs"
+                  onClick={() => {
+                    const prev = notes.data;
+                    notes.mutate(cur => cur ? { ...cur, unread: 0, items: cur.items.map(x => ({ ...x, read: true })) } : cur);
+                    api.post("/api/notices/read", {}).then(notes.refresh).catch((e: Error) => {
+                      notes.mutate(prev);
+                      toast(e.message || "Could not mark notifications as read");
+                    });
+                  }}
+                >
+                  Mark all read
+                </button>
               </div>
               {mine.map(n => (
                 <Link
                   key={n.id}
                   to={safeInternalPath(n.link, "/inbox")}
                   onClick={() => {
-                    api.post("/api/notices/read", { ids: [n.id] }).then(notes.refresh).catch(() => undefined);
+                    const prev = notes.data;
+                    notes.mutate(cur => cur ? { ...cur, unread: Math.max(0, cur.unread - 1), items: cur.items.map(x => (x.id === n.id ? { ...x, read: true } : x)) } : cur);
+                    api.post("/api/notices/read", { ids: [n.id] }).then(notes.refresh).catch((e: Error) => {
+                      notes.mutate(prev);
+                      toast(e.message || "Could not mark notification as read");
+                    });
                     onClose();
                   }}
                   className="alert-row"

@@ -479,7 +479,7 @@ function GridVirtualView(p: PaneViewProps) {
                   >
                     <div className="rf-card-thumb" style={{ color: col }}>
                       {thumbUrl ? (
-                        <img loading="lazy" src={thumbUrl} alt="" draggable={false} />
+                        <img loading="lazy" decoding="async" src={thumbUrl} alt="" draggable={false} />
                       ) : (
                         <Icon name={ic} size={40} />
                       )}
@@ -789,6 +789,8 @@ function MillerColumnsView(p: PaneViewProps) {
           <div className="rf-miller-thumb">
             {isImageName(singleFile) ? (
               <img
+                loading="lazy"
+                decoding="async"
                 src={
                   p.pane.archive && singleFile.archiveEntry
                     ? archiveFileUrl(p.pane.archive.place, p.pane.archive.archivePath, singleFile.archiveEntry, true)
@@ -927,6 +929,9 @@ function PhotosJustifiedView(p: PaneViewProps) {
                       >
                         <img
                           loading="lazy"
+                          decoding="async"
+                          width={Math.round(w)}
+                          height={Math.round(h)}
                           src={url}
                           alt={e.name}
                           draggable={false}

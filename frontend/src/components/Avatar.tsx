@@ -10,13 +10,13 @@ import { useApp } from "../store";
 const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const initials = (n = "") => { const w = (n || "").split(/\s+/).filter(Boolean); return ((w[0]?.[0] || "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
 
-export function Avatar({ name, username, photo, size = 48, dot, round, onEdit }: { name: string; username?: string; photo?: string | null; size?: number; dot?: boolean; round?: boolean; onEdit?: () => void }) {
+export function Avatar({ name, username, photo, size = 48, dot, round, eager, onEdit }: { name: string; username?: string; photo?: string | null; size?: number; dot?: boolean; round?: boolean; eager?: boolean; onEdit?: () => void }) {
   const [bad, setBad] = useState(false);
   useEffect(() => setBad(false), [photo, username]);
   const h = hue(name || "?"), has = !!(photo && username && !bad);
   return (
     <span className={"av2" + (round ? " round" : "") + (has ? " has" : "")} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ["--h" as string]: h }} aria-label={name}>
-      {has ? <img src={`${BASE}/api/people/${encodeURIComponent(username!)}/photo?v=${photo}`} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : <b aria-hidden>{initials(name)}</b>}
+      {has ? <img src={`${BASE}/api/people/${encodeURIComponent(username!)}/photo?v=${photo}`} alt="" width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setBad(true)} /> : <b aria-hidden>{initials(name)}</b>}
       {dot && <i className="av2-dot" title="Uses NEXUS-GRID" />}
       {onEdit && <button className="av2-edit" onClick={e => { e.preventDefault(); e.stopPropagation(); onEdit(); }} title="Change photo" aria-label="Change photo"><Icon name="camera" size={14} /></button>}
     </span>

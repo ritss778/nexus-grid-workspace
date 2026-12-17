@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
+import { Skeleton } from "../components/ui";
 import "./office.css";
 
 declare global { interface Window { DocsAPI?: { DocEditor: new (id: string, cfg: unknown) => { destroyEditor?: () => void } } } }
@@ -48,7 +49,7 @@ export default function OfficeEditor() {
         {info && mode === "view" && !info.can_edit && <small className="faint">read-only for you</small>}
       </header>
       {err && <section className="panel glass"><p className="bad">{err}</p><button className="btn" onClick={() => location.reload()}>Try again</button></section>}
-      <div className={`oe-host ${ready ? "ready" : ""}`}><div id="oo-editor" />{!ready && !err && <div className="oe-wait"><span className="oe-spin" />Opening {info?.name || "the document"}…</div>}</div>
+      <div className={`oe-host ${ready ? "ready" : ""}`}><div id="oo-editor" />{!ready && !err && <div className="oe-wait" style={{ width: "min(680px, 90%)", padding: 24, display: "grid", gap: 12 }}><Skeleton rows={6} /><span className="faint" style={{ fontSize: 13 }}>Opening {info?.name || "the document"}…</span></div>}</div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { fmt, Icon } from "../components/bits";
+import { EmptyState, fmt, Icon } from "../components/bits";
 import { Confirm, Drawer, KpiStrip, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfFileInput, WfPersonPicker, type WfFileUpload } from "../components/WfForm";
 import { localDateIso, safeHref } from "../lib/safe";
@@ -682,7 +682,7 @@ export default function Training() {
               <section style={{ display: "grid", gap: 10 }}>
                 <div className="wf-cat-h">My courses</div>
                 {myItems.length === 0 ? (
-                  <div className="glass empty">No training assigned to you right now.</div>
+                  <div className="glass"><EmptyState icon="graduation" title="No training assigned right now" hint="Assigned mandatory courses and certifications will show up here." /></div>
                 ) : (
                   <div className="exp-list">
                     {myItems.map(r => {
@@ -757,7 +757,7 @@ export default function Training() {
               <section style={{ display: "grid", gap: 10 }}>
                 <div className="wf-cat-h">Available courses</div>
                 {myCatalogue.length === 0 ? (
-                  <div className="glass empty">No additional courses available for self-enrolment.</div>
+                  <div className="glass"><EmptyState icon="book-open" title="No self-enrolment courses available" hint="Check back later when new optional courses are published." /></div>
                 ) : (
                   <div className="wf-cat-grid">
                     {myCatalogue.map(c => {
@@ -868,7 +868,7 @@ export default function Training() {
               ) : coursesErr ? (
                 <div className="glass empty err">{coursesErr} <button type="button" className="btn sm" onClick={() => void loadCourses()}>Retry</button></div>
               ) : courses.length === 0 ? (
-                <div className="glass empty">No courses yet. Create one with "New course".</div>
+                <EmptyState icon="graduation" title="No courses yet" hint='Create your first course with "New course" to start assigning training.' />
               ) : (
                 <div className="fl-table-wrap">
                   <table className="t">
@@ -971,7 +971,7 @@ export default function Training() {
               ) : recsErr ? (
                 <div className="glass empty err">{recsErr} <button type="button" className="btn sm" onClick={() => void loadRecords()}>Retry</button></div>
               ) : adminRecs.length === 0 ? (
-                <div className="glass empty">No training records match these filters.</div>
+                <div className="glass"><EmptyState icon="search" title="No training records match" hint="Adjust the course, state, or search filter to see more records." /></div>
               ) : (
                 <div className="exp-list">
                   {adminRecs.map(r => (
@@ -1093,7 +1093,7 @@ export default function Training() {
                   />
 
                   {matrix.people.length === 0 || matrix.courses.length === 0 ? (
-                    <div className="glass empty">No mandatory courses or people in this view.</div>
+                    <div className="glass"><EmptyState icon="users" title="No mandatory courses in this view" hint="Choose another division or mark courses as mandatory to track compliance." /></div>
                   ) : (
                     <section className="panel glass">
                       <div className="fl-table-wrap">
