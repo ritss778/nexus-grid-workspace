@@ -53,6 +53,28 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.10.3
+
+0.10.3 adds on top of 0.10.2:
+- **Interaction polish across the workspace:**
+  - hold to confirm on every dangerous action;
+  - progress buttons (spinner, then a tick or a shake) for uploads, syncs and saves;
+  - menus that open from where you clicked;
+  - search boxes that expand;
+  - sliders with velocity stretch, a sliding highlight on tabs, a liquid fill on favourites;
+  - squash on switches, a magnetic pull on primary buttons, and skeletons that fade into content.
+  
+  All of it is in `frontend/src/motion/`, and it honours reduced motion and the light-effects setting.
+- **Offline banner:** it now checks with a real request before saying you are offline, hides as soon as the server answers, rechecks every 10 seconds, and can be dismissed. Phones often report "offline" wrongly when a VPN or private DNS is on.
+- **UI/UX audit:**
+  - a Retry button on every error state;
+  - double-click guards on busy buttons;
+  - timers and listeners cleaned up when a page closes;
+  - focus and Escape handling shared by all dialogs;
+  - labels for screen readers, better contrast, no sideways scrolling on phones;
+  - safe links everywhere.
+- **HR scope fix:** leave administrators no longer get company-wide HR access to profiles, bank details and payslips. Only the HR teams and superadmins do.
+
 ## Status of release 0.10.2
 
 0.10.2 adds on top of 0.10.1:

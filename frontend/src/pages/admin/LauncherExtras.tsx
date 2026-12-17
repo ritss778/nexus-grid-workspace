@@ -63,7 +63,7 @@ export function RequiredApps({ list, onSave, busy }: { list: ReqApp[]; onSave: (
     <div>
       <div className="chips" style={{ marginBottom: 6 }}>
         {list.map(r => <span key={r.pkg} className="chip on">{r.name || r.pkg}{r.url ? " (APK)" : " (Play)"}
-          <button type="button" className="ib sm" title="Remove" disabled={busy} onClick={() => onSave(list.filter(x => x.pkg !== r.pkg))}><Icon name="x" size={12} /></button></span>)}
+          <button type="button" className="ib sm" title="Remove" aria-label={`Remove ${r.name || r.pkg}`} disabled={busy} onClick={() => onSave(list.filter(x => x.pkg !== r.pkg))}><Icon name="x" size={12} /></button></span>)}
         {!list.length && <span className="faint" style={{ fontSize: 12 }}>None</span>}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -79,7 +79,7 @@ export function RequiredApps({ list, onSave, busy }: { list: ReqApp[]; onSave: (
 
 export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }) {
   const el = useRef<HTMLDivElement>(null);
-  const [hours, setHours] = useState(24), [pts, setPts] = useState<Loc[] | null>(null), [err, setErr] = useState("");
+  const [hours, setHours] = useState(24), [pts, setPts] = useState<Loc[] | null>(null), [err, setErr] = useState(""), [rev, setRev] = useState(0);
   const [light, setLight] = useState(() => document.documentElement.dataset.appearance !== "dark");
   useEffect(() => {
     const sync = () => setLight(document.documentElement.dataset.appearance !== "dark");
@@ -88,10 +88,11 @@ export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }
   }, []);
   useEffect(() => {
     let alive = true;
+    setErr("");
     api.get<{ points: Loc[] }>(`/api/launcher/devices/${encodeURIComponent(deviceId)}/locations?hours=${hours}`)
       .then(d => alive && setPts(Array.isArray(d.points) ? d.points : [])).catch(e => alive && setErr((e as Error).message));
     return () => { alive = false; };
-  }, [deviceId, hours]);
+  }, [deviceId, hours, rev]);
   useEffect(() => {
     if (!el.current || !pts) return;
     const map = L.map(el.current, { zoomControl: true, attributionControl: false });
@@ -116,7 +117,7 @@ export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }
         </select>
         {last && <a className="btn sm" href={`https://www.openstreetmap.org/?mlat=${last.lat}&mlon=${last.lon}#map=16/${last.lat}/${last.lon}`} target="_blank" rel="noopener noreferrer">Open map</a>}
       </div>
-      {err ? <div className="glass empty err">{err}</div> : <div ref={el} style={{ height: 300, borderRadius: 16, overflow: "hidden" }} />}
+      {err ? <div className="glass empty err"><p>{err}</p><button type="button" className="btn sm" onClick={() => setRev(v => v + 1)}>Retry</button></div> : <div ref={el} style={{ height: 300, borderRadius: 16, overflow: "hidden" }} />}
     </div>
   );
 }

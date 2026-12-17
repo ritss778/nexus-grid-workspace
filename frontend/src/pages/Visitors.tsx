@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { MultiPicker, type Hit } from "../components/pickers";
-import { Badge, Modal, PageHeader, Skeleton, Tile } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, Tile, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -16,7 +16,7 @@ export default function Visitors() {
   const [q, setQ] = useState("");
   const { data: d, error: dErr, refresh } = usePoll<Item>(`/api/visitors?q=${encodeURIComponent(q)}`, 30000);
   const [form, setForm] = useState<"in" | "expect" | null>(null), [busyAct, setBusyAct] = useState(false);
-  if (dErr && !d) return <div className="page"><PageHeader title="Visitors" icon="users" /><div className="glass empty err">{dErr}</div></div>;
+  if (dErr && !d) return <div className="page"><PageHeader title="Visitors" icon="users" /><div className="glass empty err"><p>{dErr}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const act = async (path: string, ok: string) => { if (busyAct) return; setBusyAct(true); try { await api.post(path); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusyAct(false); } };
   const row = (v: Item, kind: "inside" | "expected" | "past") => (
@@ -24,7 +24,7 @@ export default function Visitors() {
       <small>{v.host_name ? `to see ${v.host_name}` : "no host"}{v.purpose ? ` · ${v.purpose}` : ""}{v.badge ? ` · badge ${v.badge}` : ""}{kind === "inside" ? ` · in ${since(v.arrived)}` : kind === "past" ? ` · ${new Date(v.arrived).toLocaleDateString([], { day: "numeric", month: "short" })} ${hm(v.arrived)}–${v.left ? hm(v.left) : "…"}` : v.note ? ` · ${v.note}` : ""}</small></span>
       {kind === "inside" && d.reception && <button className="btn sm primary" onClick={() => act(`/api/visitors/${v.id}/out`, `${v.name} checked out`)}>Check out</button>}
       {kind === "expected" && d.reception && <button className="btn sm primary" onClick={() => act(`/api/visitors/${v.id}/arrive`, `${v.name} checked in`)}>Arrived</button>}
-      {kind === "expected" && <button className="btn sm" onClick={() => act(`/api/visitors/${v.id}/cancel`, "Removed")}>Remove</button>}
+      {kind === "expected" && <button className="btn sm" onClick={async () => { if (await uiConfirm({ title: "Remove expected visitor", text: `Remove expected visitor ${v.name}?`, danger: true, confirmLabel: "Remove" })) act(`/api/visitors/${v.id}/cancel`, "Removed"); }}>Remove</button>}
       {kind === "past" && !v.left && <Badge tone="warn">no check-out</Badge>}</div>);
   return (
     <div className="page">
@@ -45,21 +45,21 @@ function VisitorForm({ mode, onClose, onDone }: { mode: "in" | "expect"; onClose
   const { toast } = useApp();
   const [v, setV] = useState<Item>({ name: "", company: "", phone: "", purpose: "", badge: "", note: "", when: "" }), [host, setHost] = useState<Hit[]>([]), [busy, setBusy] = useState(false);
   const set = (k: string, x: unknown) => setV(s => ({ ...s, [k]: x }));
-  const go = async () => { setBusy(true); try {
+  const go = async () => { if (busy || !v.name.trim()) return; setBusy(true); try {
     if (mode === "in") await api.post("/api/visitors", { ...v, host: host[0]?.key || "" }); else await api.post("/api/visitors/expect", { name: v.name, company: v.company, purpose: v.purpose, when: v.when });
     toast(mode === "in" ? "Visitor checked in" : "Reception has been told"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title={mode === "in" ? "Check in a visitor" : "I'm expecting someone"} onClose={onClose} width={540} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !v.name.trim()} onClick={go}>{mode === "in" ? "Check in" : "Tell reception"}</button></>}>
-      <div className="bk-form">
-        <label className="field"><span>Visitor's name</span><input autoFocus value={v.name} onChange={e => set("name", e.target.value)} /></label>
+    <Modal title={mode === "in" ? "Check in a visitor" : "I'm expecting someone"} onClose={onClose} width={540} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-visitor-form" className="btn primary" disabled={busy || !v.name.trim()}>{busy ? "Saving…" : mode === "in" ? "Check in" : "Tell reception"}</button></>}>
+      <form id="ga-visitor-form" className="bk-form" onSubmit={e => { e.preventDefault(); void go(); }}>
+        <label className="field"><span>Visitor's name <em aria-hidden="true">*</em></span><input autoFocus required value={v.name} onChange={e => set("name", e.target.value)} /></label>
         <label className="field"><span>Company</span><input value={v.company} onChange={e => set("company", e.target.value)} /></label>
         <label className="field"><span>Purpose</span><input value={v.purpose} onChange={e => set("purpose", e.target.value)} placeholder="Meeting, delivery, interview…" /></label>
         {mode === "in" ? <>
           <div className="field"><span>Visiting (they get a notice)</span><MultiPicker value={host} onChange={h => setHost(h.slice(-1))} kinds="user" placeholder="Search a colleague…" /></div>
-          <div className="bk-3"><label className="field"><span>Phone</span><input value={v.phone} onChange={e => set("phone", e.target.value)} /></label>
+          <div className="bk-3"><label className="field"><span>Phone</span><input type="tel" value={v.phone} onChange={e => set("phone", e.target.value)} /></label>
             <label className="field"><span>Badge no.</span><input value={v.badge} onChange={e => set("badge", e.target.value)} /></label></div>
         </> : <label className="field"><span>When (optional)</span><input value={v.when} onChange={e => set("when", e.target.value)} placeholder="Tomorrow 11:00" /></label>}
-      </div>
+      </form>
     </Modal>
   );
 }

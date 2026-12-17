@@ -10,9 +10,9 @@ const TONE: Record<string, string> = { up: "ok", down: "crit", pending: "warn", 
 const LABEL: Record<string, string> = { up: "Working", down: "Down", pending: "Checking", maintenance: "Maintenance", unknown: "No data" };
 
 export default function Status() {
-  const { data: d, error: err } = usePoll<Item>("/api/status", 30000);
+  const { data: d, error: err, refresh } = usePoll<Item>("/api/status", 30000);
   void api;
-  if (err && !d) return <div className="page"><PageHeader title="Service status" icon="activity" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page"><PageHeader title="Service status" icon="activity" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   if (!d.configured) return (
     <div className="page"><PageHeader title="Service status" sub="Is everything working?" icon="activity" color={["#30d158", "#00a86b"]} />

@@ -11,7 +11,7 @@ import GUIDES from "../guides.json";
 interface Guide { cat: string; icon: string; colors: string[]; title: string; who: string; summary: string; steps: string[]; tip: string }
 
 export default function Guides() {
-  const { me, can } = useApp();
+  const { me, can, toast } = useApp();
   const [sp, setSp] = useSearchParams();
   const cat = sp.get("cat") || "All", q = (sp.get("q") || "").toLowerCase();
   const [open, setOpen] = useState<string | null>(sp.get("g"));
@@ -46,7 +46,7 @@ export default function Guides() {
                   <ol>{g.steps.map((s, i) => <li key={i} className={d.has(i) ? "done" : ""}><button className="guide-n" title="Mark this step done" onClick={() => tick(g.title, i)}>{d.has(i) ? "✓" : i + 1}</button><span dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(s) }} /></li>)}</ol>
                   {g.tip && <div className="guide-tip"><Icon name="info" size={14} /> <span dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(g.tip) }} /></div>}
                   <div className="row-flex"><span className="chip2">{g.cat}</span><span className="spacer" style={{ flex: 1 }} />
-                    <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(`${location.origin}/guides?g=${encodeURIComponent(g.title)}`); }}><Icon name="share" size={14} />Copy link</button>
+                    <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(`${location.origin}/guides?g=${encodeURIComponent(g.title)}`).then(() => toast("Link copied")).catch(() => toast("Copy failed")); }}><Icon name="share" size={14} />Copy link</button>
                     <a className="btn sm" href="/tickets?new=ticket"><Icon name="help" size={14} />Still stuck? Ask IT</a></div>
                 </div>}
               </article>

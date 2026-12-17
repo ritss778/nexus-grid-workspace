@@ -81,7 +81,9 @@ export function ExecutiveOverview() {
         }
       />
 
-      {!d && !al ? (
+      {(infra.error || alerts.error) && !d && !al ? (
+        <div className="glass empty err"><p>{infra.error || alerts.error}</p><button className="btn sm" onClick={() => { infra.refresh(); alerts.refresh(); }}>Retry</button></div>
+      ) : !d && !al ? (
         <Skeleton cards={4} />
       ) : (
         <div className="h2">
@@ -292,7 +294,7 @@ export function ComplianceCenter() {
 export function AlertsCenter() {
   const { can } = useApp();
   const allowed = can("feature:alerts");
-  const { data } = usePoll<Alerts>(allowed ? "/api/live/alerts" : null, 20000);
+  const { data, error, refresh } = usePoll<Alerts>(allowed ? "/api/live/alerts" : null, 20000);
   const [sev, setSev] = useState<"all" | "critical" | "warning" | "info">("all");
   const [, setSyncTick] = useState(0);
   useEffect(() => {
@@ -326,7 +328,9 @@ export function AlertsCenter() {
           </div>
         }
       />
-      {!data ? (
+      {error && !data ? (
+        <div className="glass empty err"><p>{error}</p><button className="btn sm" onClick={refresh}>Retry</button></div>
+      ) : !data ? (
         <Skeleton cards={4} />
       ) : (
         <div className="h2">

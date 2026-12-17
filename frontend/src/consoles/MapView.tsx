@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/bits";
 import { Badge } from "../components/ui";
 import { escHtml } from "../core/sanitize";
+import { useApp } from "../store";
 import type { Item, View } from "./types";
 
 const LAYERS: Record<string, [string, string?]> = {
@@ -30,6 +31,7 @@ export default function MapView({ items, view, onOpen, track }: { items: Item[];
     } catch { /* private */ }
     return document.documentElement.dataset.appearance === "light" ? "Streets" : "Dark";
   });
+  const { toast } = useApp();
   const [sel, setSel] = useState<Item | null>(null);
   const [tr, setTr] = useState<Track | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +84,8 @@ export default function MapView({ items, view, onOpen, track }: { items: Item[];
         map.current.fitBounds(L.latLngBounds(line).pad(0.15));
       }
       for (const s of t.stops) L.circleMarker([s.lat, s.lon], { radius: 5, color: "#ffd60a", fillOpacity: .9 }).bindTooltip(`Stopped ${Math.round(s.duration_s / 60)} min${s.address ? `<br>${escHtml(s.address)}` : ""}`).addTo(trackLayer.current);
-    } finally { setBusy(false); }
+    } catch (e) { toast((e as Error).message || "Could not load route"); }
+    finally { setBusy(false); }
   };
   return (
     <div className="mapwrap">

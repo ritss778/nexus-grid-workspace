@@ -1,10 +1,10 @@
 // Automations — routines the dashboard runs by itself (down watch, storage guard, morning digest, domain-join reminder). Superadmins only.
 // Backend: backend/app/automations.py. Every recipe only reads the estate and sends a phone push; none changes a server.
 import { Icon } from "../components/bits";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 import "./infra.css";
 
@@ -23,6 +23,8 @@ const ST: Record<string, string> = { waiting: "Waiting", approved: "Approved", r
 function ITDesk() {
   const { data: d, refresh } = usePoll<Desk>("/api/automations/desk", 60000);
   const [p, setP] = useState({ item: "", approver: "", amount: "" }), [r, setR] = useState({ name: "", due: "", owner: "", cost: "" }), [err, setErr] = useState(""), [copied, setCopied] = useState(false);
+  const copyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   if (!d) return null;
   const go = async (f: () => Promise<unknown>) => { setErr(""); try { await f(); refresh(); } catch (e) { setErr((e as Error).message); } };
   return (
@@ -34,7 +36,7 @@ function ITDesk() {
           <header><h2>Requests waiting for approval</h2><small>{(d.purchases || []).filter(x => x.status === "waiting").length} waiting</small></header>
           <div className="rows">{(d.purchases || []).map(x => <div key={x.id} className="bk-mine"><span><b>{x.item}</b><small>{[x.approver && "to " + x.approver, x.amount, ago(x.sent)].filter(Boolean).join(" · ")}</small></span>
             <span style={{ display: "flex", gap: 6, alignItems: "center" }}><select value={x.status} onChange={e => go(() => api.post(`/api/automations/desk/purchase/${x.id}`, { status: e.target.value }))}>{Object.entries(ST).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-              <button className="btn" aria-label="Remove" onClick={() => go(() => api.del(`/api/automations/desk/purchase/${x.id}`))}>✕</button></span></div>)}
+              <button className="btn" aria-label={`Remove ${x.item}`} onClick={async () => { if (await uiConfirm({ title: "Remove purchase request", text: `Remove “${x.item}”?`, danger: true, confirmLabel: "Remove" })) go(() => api.del(`/api/automations/desk/purchase/${x.id}`)); }}>✕</button></span></div>)}
             {!(d.purchases || []).length && <p className="faint">Nothing yet — add a request below (printer, Wi-Fi extender, NAS, licence, vendor invoice…).</p>}</div>
           <form className="rows" onSubmit={e => { e.preventDefault(); if (!p.item.trim()) return; go(async () => { await api.post("/api/automations/desk/purchase", p); setP({ item: "", approver: "", amount: "" }); }); }} style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
             <input placeholder="What (e.g. Colour laser printer)" value={p.item} onChange={e => setP({ ...p, item: e.target.value })} style={{ flex: "2 1 180px" }} />
@@ -45,7 +47,7 @@ function ITDesk() {
           <header><h2>Renewals &amp; licences</h2><small>{(d.renewals || []).length} tracked</small></header>
           <div className="rows">{(d.renewals || []).map(x => { const n = days(x.due); return <div key={x.id} className="bk-mine"><span><b>{x.name}</b><small>{[x.due, x.owner, x.cost].filter(Boolean).join(" · ")}</small></span>
             <span style={{ display: "flex", gap: 6, alignItems: "center" }}><small style={{ color: n < 0 ? "var(--bad,#ff453a)" : n <= 14 ? "var(--warn,#ff9f0a)" : undefined }}>{n < 0 ? `overdue ${-n} d` : n === 0 ? "today" : `in ${n} d`}</small>
-              <button className="btn" aria-label="Remove" onClick={() => go(() => api.del(`/api/automations/desk/renewal/${x.id}`))}>✕</button></span></div>; })}
+              <button className="btn" aria-label={`Remove ${x.name}`} onClick={async () => { if (await uiConfirm({ title: "Remove renewal", text: `Remove “${x.name}”?`, danger: true, confirmLabel: "Remove" })) go(() => api.del(`/api/automations/desk/renewal/${x.id}`)); }}>✕</button></span></div>; })}
             {!(d.renewals || []).length && <p className="faint">Add what expires: TallyPrime rental, SIM plans, domains, certificates, support contracts…</p>}</div>
           <form onSubmit={e => { e.preventDefault(); if (!r.name.trim() || !r.due) return; go(async () => { await api.post("/api/automations/desk/renewal", r); setR({ name: "", due: "", owner: "", cost: "" }); }); }} style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
             <input placeholder="What (e.g. TallyPrime rental)" value={r.name} onChange={e => setR({ ...r, name: e.target.value })} style={{ flex: "2 1 170px" }} />
@@ -53,7 +55,7 @@ function ITDesk() {
             <input placeholder="Owner" value={r.owner} onChange={e => setR({ ...r, owner: e.target.value })} style={{ flex: "1 1 80px" }} /><button className="btn primary">＋ Add</button></form>
         </section>
         <section className="panel glass">
-          <header><h2>Today's work log</h2><small>{d.worklog?.date || ""}</small><span style={{ flex: 1 }} /><button className="btn" onClick={() => { navigator.clipboard?.writeText(d.worklog?.text || ""); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy"}</button></header>
+          <header><h2>Today's work log</h2><small>{d.worklog?.date || ""}</small><span style={{ flex: 1 }} /><button className="btn" onClick={() => { navigator.clipboard?.writeText(d.worklog?.text || "").then(() => { setCopied(true); window.clearTimeout(copyTimer.current); copyTimer.current = window.setTimeout(() => setCopied(false), 1500); }).catch(() => setErr("Copy failed")); }}>{copied ? "Copied" : "Copy"}</button></header>
           {(d.worklog?.lines || []).length ? <ul style={{ margin: 0, paddingLeft: 18 }}>{(d.worklog?.lines || []).map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="faint">Nothing recorded yet today. It fills in as you change things in the dashboard; paste it into the daily timesheet at the end of the day.</p>}
         </section>
       </div>
@@ -67,11 +69,11 @@ export default function Automations() {
   const { data: d, error: err, refresh } = usePoll<D>(isSuper ? "/api/automations" : null, 20000);
   const [busy, setBusy] = useState(""), [note, setNote] = useState("");
   if (!isSuper) return <div className="page am"><PageHeader title="Automations" icon="speed" /><div className="glass empty">Automations are not part of your access.</div></div>;
-  if (err && !d) return <div className="page am"><PageHeader title="Automations" icon="speed" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page am"><PageHeader title="Automations" icon="speed" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const recipes = d.recipes || [], log = d.log || [];
   const name = (id: string) => recipes.find(r => r.id === id)?.name || id;
-  const toggle = async (r: R) => { setBusy(r.id); try { await api.post(`/api/automations/${r.id}`, { on: !r.on }); refresh(); } finally { setBusy(""); } };
+  const toggle = async (r: R) => { setBusy(r.id); setNote(""); try { await api.post(`/api/automations/${r.id}`, { on: !r.on }); refresh(); } catch (e) { setNote(String((e as Error).message)); } finally { setBusy(""); } };
   const run = async (r: R) => { setBusy(r.id); setNote(""); try { const x = await api.post<{ msg: string; sent: number }>(`/api/automations/${r.id}/run`); setNote(`${r.name}: ${x.msg}${x.sent ? ` — sent to ${x.sent} phone(s)` : ""}`); refresh(); } catch (e) { setNote(String((e as Error).message)); } finally { setBusy(""); } };
   return (
     <div className="page am">

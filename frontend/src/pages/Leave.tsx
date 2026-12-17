@@ -16,7 +16,7 @@ export default function Leave() {
   const { toast } = useApp();
   const { data: d, error: err, refresh } = usePoll<Item>("/api/leave", 60000);
   const [form, setForm] = useState(false), [decide, setDecide] = useState<Item | null>(null), [busy, setBusy] = useState(false);
-  if (err && !d) return <div className="page"><PageHeader title="Leave planner" icon="calendar" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page"><PageHeader title="Leave planner" icon="calendar" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const act = async (path: string, ok: string, body?: unknown) => { if (busy) return; setBusy(true); try { await api.post(path, body); toast(ok); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   const mine = (d.mine || []) as Item[], kinds = (d.kinds || {}) as Record<string, string>;
@@ -60,17 +60,17 @@ function AskForm({ kinds, onClose, onDone }: { kinds: Record<string, string>; on
   const t = iso(new Date());
   const [v, setV] = useState<Item>({ kind: "annual", start: t, end: t, half: false, note: "" }), [busy, setBusy] = useState(false);
   const set = (k: string, x: unknown) => setV(s => ({ ...s, [k]: x, ...(k === "start" && s.end < (x as string) ? { end: x } : {}) }));
-  const go = async () => { setBusy(true); try { const r = await api.post<Item>("/api/leave", v); toast(r.message); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const go = async () => { if (busy) return; setBusy(true); try { const r = await api.post<Item>("/api/leave", v); toast(r.message); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="Ask for leave" onClose={onClose} width={460} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={go}><Icon name="check" size={14} />Send request</button></>}>
-      <div className="bk-form">
+    <Modal title="Ask for leave" onClose={onClose} width={460} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-leave-form" className="btn primary" disabled={busy}><Icon name="check" size={14} />{busy ? "Sending…" : "Send request"}</button></>}>
+      <form id="ga-leave-form" className="bk-form" onSubmit={e => { e.preventDefault(); void go(); }}>
         <label className="field"><span>Type</span><select value={v.kind} onChange={e => set("kind", e.target.value)}>{Object.entries(kinds).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <div className="bk-3"><label className="field"><span>First day</span><input type="date" value={v.start} onChange={e => set("start", e.target.value)} /></label>
           <label className="field"><span>Last day</span><input type="date" min={v.start} value={v.end} onChange={e => set("end", e.target.value)} /></label></div>
         <label className="push-sw"><input type="checkbox" checked={v.half} disabled={v.start !== v.end} onChange={e => set("half", e.target.checked)} /><i />Half day (single day only)</label>
         <label className="field"><span>Note (optional)</span><input value={v.note} onChange={e => set("note", e.target.value)} placeholder="Family event, travel…" /></label>
         <p className="faint">Weekends are not counted. Your approvers get a notice and you get the answer in your notices.</p>
-      </div>
+      </form>
     </Modal>
   );
 }

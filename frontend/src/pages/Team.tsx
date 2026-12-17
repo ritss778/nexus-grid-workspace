@@ -59,7 +59,9 @@ export default function Team() {
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [drawerErr, setDrawerErr] = useState("");
 
-  const { data, error } = usePoll<TeamResp>(`/api/hr/team?scope=${scope}`, 60000);
+  const [drawerNonce, setDrawerNonce] = useState(0);
+
+  const { data, error, refresh } = usePoll<TeamResp>(`/api/hr/team?scope=${scope}`, 60000);
 
   useEffect(() => {
     if (!selected) return;
@@ -93,7 +95,7 @@ export default function Team() {
     return () => {
       alive = false;
     };
-  }, [selected]);
+  }, [selected, drawerNonce]);
 
   const members = useMemo(() => data?.members || [], [data?.members]);
   const calendar = useMemo(() => data?.calendar || [], [data?.calendar]);
@@ -149,7 +151,7 @@ export default function Team() {
     return (
       <div className="page hr-page">
         <PageHeader title="My team" icon="users" />
-        <div className="glass empty err">{error}</div>
+        <div className="glass empty err">{error} <button type="button" className="btn sm" onClick={() => refresh()}>Retry</button></div>
       </div>
     );
   }
@@ -447,7 +449,7 @@ export default function Team() {
             {drawerLoading ? (
               <Skeleton rows={6} />
             ) : drawerErr ? (
-              <div className="empty err">{drawerErr}</div>
+              <div className="empty err">{drawerErr} <button type="button" className="btn sm" onClick={() => setDrawerNonce(n => n + 1)}>Retry</button></div>
             ) : drawerRows.length === 0 ? (
               <div className="faint">No attendance terminal records in the last 30 days.</div>
             ) : (

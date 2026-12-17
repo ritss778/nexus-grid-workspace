@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Confirm, PageHeader, Skeleton, useEsc } from "../components/ui";
+import { Confirm, PageHeader, Skeleton, useDialogFocus } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import { CODE_LABEL, fmtTimeIso, performPunch } from "../lib/attendanceUtils";
 import { localDateIso, safeHref } from "../lib/safe";
@@ -294,7 +294,8 @@ function DayBottomSheet({
   onChanged: () => void;
 }) {
   const { toast } = useApp();
-  useEsc(onClose);
+  const bsRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(bsRef, onClose);
 
   const [detail, setDetail] = useState<AttDayResp | null>(null);
   const [loading, setLoading] = useState(true);
@@ -416,7 +417,9 @@ function DayBottomSheet({
   return (
     <div className="att-bs-scrim" onClick={onClose}>
       <div
+        ref={bsRef}
         className="att-bs"
+        tabIndex={-1}
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -443,7 +446,7 @@ function DayBottomSheet({
           {loading && !record ? (
             <Skeleton rows={4} />
           ) : err && !record ? (
-            <div className="att-err-box">{err}</div>
+            <div className="att-err-box">{err} <button type="button" className="btn sm" onClick={() => void loadDay()}>Retry</button></div>
           ) : record ? (
             <>
               <div className="att-kv-grid">
@@ -1027,7 +1030,7 @@ export default function Attendance() {
     return (
       <div className="page att-page">
         <PageHeader title="Attendance" icon="clock" />
-        <div className="glass empty err">{meErr}</div>
+        <div className="glass empty err">{meErr} <button type="button" className="btn sm" onClick={() => void loadMe(month)}>Retry</button></div>
       </div>
     );
   }
@@ -1449,7 +1452,7 @@ export default function Attendance() {
             </label>
           </div>
 
-          {sheetErr && <div className="att-err-box" style={{ marginBottom: 12 }}>{sheetErr}</div>}
+          {sheetErr && <div className="att-err-box" style={{ marginBottom: 12 }}>{sheetErr} <button type="button" className="btn sm" onClick={() => void loadSheet()}>Retry</button></div>}
 
           {sheetLoading && !sheetData ? (
             <Skeleton rows={6} />
@@ -1684,7 +1687,7 @@ export default function Attendance() {
               </button>
             </header>
 
-            {recentErr && <div className="att-err-box">{recentErr}</div>}
+            {recentErr && <div className="att-err-box">{recentErr} <button type="button" className="btn sm" onClick={() => void loadCorrectionsList()}>Retry</button></div>}
             {recentLoading && recentCorrs.length === 0 ? (
               <Skeleton rows={4} />
             ) : recentCorrs.length === 0 ? (
@@ -1752,7 +1755,7 @@ export default function Attendance() {
               </div>
             </header>
 
-            {editorsErr && <div className="att-err-box" style={{ marginBottom: 10 }}>{editorsErr}</div>}
+            {editorsErr && <div className="att-err-box" style={{ marginBottom: 10 }}>{editorsErr} <button type="button" className="btn sm" onClick={() => void loadEditors()}>Retry</button></div>}
 
             {editorsLoading && editors.length === 0 ? (
               <Skeleton rows={2} />

@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, Modal, Skeleton } from "../components/ui";
+import { Badge, Modal, Skeleton, uiConfirm } from "../components/ui";
+import { ProgressButton } from "../motion";
 import { useApp } from "../store";
 import type { Item } from "./types";
 
@@ -47,7 +48,7 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
   const [lang, setLang] = useState<Lang>("powershell"), [code, setCode] = useState(""), [name, setName] = useState("");
   const [via, setVia] = useState<"mesh" | "fleet">("mesh"), [lib, setLib] = useState("templates"), [lq, setLq] = useState("");
   const [sel, setSel] = useState<Set<string>>(() => new Set(new URLSearchParams(location.search).getAll("pc"))), [dq, setDq] = useState(""), [dflt, setDflt] = useState("online");
-  const [confirm, setConfirm] = useState(false), [results, setResults] = useState<Res[] | null>(null), [running, setRunning] = useState(false), [open, setOpen] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false), [results, setResults] = useState<Res[] | null>(null), [running, setRunning] = useState(false), [savingSnip, setSavingSnip] = useState(false), [open, setOpen] = useState<string | null>(null);
   const [hist, setHist] = useState<Item[]>(() => { try { return JSON.parse(localStorage.getItem("nexus-script-runs") || "[]"); } catch { return []; } });
   const can = level === "full";
   const aliveRef = useRef(true);
@@ -55,9 +56,9 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
   const pickSeq = useRef(0);
   useEffect(() => () => { aliveRef.current = false; window.clearTimeout(pollTimer.current); }, []);
   useEffect(() => {
-    call<Item>("GET", "devices").then(d => setDevs((d.devices || d) as Item[])).catch(() => setDevs([]));
-    call<Item[]>("GET", "list?kind=scripts").then(r => setFleet((r || []).map(s => ({ id: "f:" + s.id, name: s.name, lang: "powershell" as Lang, code: "", fleet: s.id, note: `Fleet library · updated ${new Date(s.updated).toLocaleDateString()}` })))).catch(() => undefined);
-    api.get<{ snippets: Snip[] }>("/api/live/snippets").then(r => setMine(r.snippets)).catch(() => undefined);
+    call<Item>("GET", "devices").then(d => { if (aliveRef.current) setDevs((d.devices || d) as Item[]); }).catch(() => { if (aliveRef.current) setDevs([]); });
+    call<Item[]>("GET", "list?kind=scripts").then(r => { if (aliveRef.current) setFleet((r || []).map(s => ({ id: "f:" + s.id, name: s.name, lang: "powershell" as Lang, code: "", fleet: s.id, note: `Fleet library · updated ${new Date(s.updated).toLocaleDateString()}` }))); }).catch(() => undefined);
+    api.get<{ snippets: Snip[] }>("/api/live/snippets").then(r => { if (aliveRef.current) setMine(r.snippets); }).catch(() => undefined);
   }, [call]);
   const fleetScript = async (s: Snip) => { const r = await call<Item>("GET", `list?kind=script&id=${s.fleet}`); return String(r.contents || ""); };
   const pick = async (s: Snip) => {
@@ -70,7 +71,13 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
     } else setCode(s.code);
     if (s.lang === "batch") setVia("mesh");
   };
-  const saveSnip = async (list: Snip[]) => { try { const r = await api.put<{ snippets: Snip[] }>("/api/live/snippets", { snippets: list }); setMine(r.snippets); return true; } catch (e) { toast((e as Error).message); return false; } };
+  const saveSnip = async (list: Snip[]) => {
+    if (savingSnip) return false;
+    setSavingSnip(true);
+    try { const r = await api.put<{ snippets: Snip[] }>("/api/live/snippets", { snippets: list }); if (aliveRef.current) setMine(r.snippets); return true; }
+    catch (e) { toast((e as Error).message); return false; }
+    finally { if (aliveRef.current) setSavingSnip(false); }
+  };
   const libList = (lib === "templates" ? TEMPLATES : lib === "team" ? mine : fleet).filter(s => !lq || `${s.name} ${s.note || ""}`.toLowerCase().includes(lq.toLowerCase()));
   const pcs = useMemo(() => (devs || []).filter(d => (via === "mesh" ? d.mesh : d.fleet)), [devs, via]);
   const shown = pcs.filter(d => (dflt === "all" || (dflt === "online" ? d.online : dflt === "offline" ? !d.online : dflt === "selected" ? sel.has(d.key) : true)) && (!dq || `${d.name} ${d.mesh?.users || ""} ${d.fleet?.os || ""} ${d.mesh?.group || ""}`.toLowerCase().includes(dq.toLowerCase())));
@@ -129,7 +136,7 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
         <div className="search2"><Icon name="search" size={14} /><input placeholder="Find a script…" value={lq} onChange={e => setLq(e.target.value)} /></div>
         <div className="sr-list">{libList.map(s => <div key={s.id} className={"sr-item " + s.lang + (name === s.name ? " on" : "")}>
           <button onClick={() => pick(s)}><span className="sr-lang">{s.lang === "batch" ? "BAT" : "PS"}</span><span><b>{s.name}</b><small>{s.note || (s.by ? `by ${s.by}` : "")}</small></span></button>
-          {lib === "team" && can && <button className="ib sm" title="Delete" onClick={() => saveSnip(mine.filter(x => x.id !== s.id)).then(ok => ok && toast("Deleted"))}><Icon name="trash" size={13} /></button>}
+          {lib === "team" && can && <button className="ib sm" disabled={savingSnip} title="Delete" aria-label={`Delete ${s.name}`} onClick={async () => { if (await uiConfirm({ title: "Delete saved script", text: `Delete “${s.name}” from the team library?`, danger: true, confirmLabel: "Delete" })) { const ok = await saveSnip(mine.filter(x => x.id !== s.id)); if (ok) toast("Deleted"); } }}><Icon name="trash" size={13} /></button>}
         </div>)}{!libList.length && <div className="faint" style={{ padding: 10 }}>{lib === "team" ? "Nothing saved yet — write a script and press Save to library." : "No script matches."}</div>}</div>
         {hist.length > 0 && <><h4>Recent runs</h4><div className="sr-hist">{hist.slice(0, 6).map((h, i) => <div key={i}><b>{h.name}</b><small>{new Date(h.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {h.n} PC{h.n > 1 ? "s" : ""} · {h.via === "mesh" ? "instant" : "queued"}</small></div>)}</div></>}
       </aside>
@@ -140,8 +147,8 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
             <div className="seg">{([["powershell", "PowerShell"], ["batch", "Batch (cmd)"]] as [Lang, string][]).map(([k, l]) => <button key={k} className={lang === k ? "on" : ""} onClick={() => { setLang(k); if (k === "batch") setVia("mesh"); }}>{l}</button>)}</div>
             <input className="input sr-name" placeholder="Script name (to save it)" value={name} onChange={e => setName(e.target.value)} />
             <span className="spacer" style={{ flex: 1 }} />
-            {can && <button className="btn sm" disabled={!name.trim() || !code.trim()} onClick={() => { const ex = mine.find(m => m.name === name.trim()); const n: Snip = { id: ex?.id || "", name: name.trim(), lang, code, by: me.user.username, at: Math.floor(Date.now() / 1000) }; saveSnip(ex ? mine.map(m => (m.id === ex.id ? { ...n, id: ex.id } : m)) : [...mine, n]).then(ok => ok && toast(ex ? "Updated in the team library" : "Saved to the team library")); }}><Icon name="star" size={14} />Save to library</button>}
-            {can && lang === "powershell" && <button className="btn sm" disabled={!name.trim() || !code.trim()} title="Add to Fleet's script library (.ps1)" onClick={async () => { try { await call("POST", "fleet/script/upload", { name: name.trim().replace(/[^\w.-]+/g, "-").replace(/(\.ps1)?$/i, ".ps1"), contents: code }); toast("Uploaded to Fleet"); } catch (e) { toast((e as Error).message); } }}><Icon name="upload" size={14} />To Fleet</button>}
+            {can && <button className="btn sm" disabled={savingSnip || !name.trim() || !code.trim()} onClick={() => { const ex = mine.find(m => m.name === name.trim()); const n: Snip = { id: ex?.id || "", name: name.trim(), lang, code, by: me.user.username, at: Math.floor(Date.now() / 1000) }; saveSnip(ex ? mine.map(m => (m.id === ex.id ? { ...n, id: ex.id } : m)) : [...mine, n]).then(ok => ok && toast(ex ? "Updated in the team library" : "Saved to the team library")); }}><Icon name="star" size={14} />{savingSnip ? "Saving…" : "Save to library"}</button>}
+            {can && lang === "powershell" && <ProgressButton className="btn sm" disabled={savingSnip || !name.trim() || !code.trim()} title="Add to Fleet's script library (.ps1)" onAction={async () => { if (savingSnip) return false; setSavingSnip(true); try { await call("POST", "fleet/script/upload", { name: name.trim().replace(/[^\w.-]+/g, "-").replace(/(\.ps1)?$/i, ".ps1"), contents: code }); toast("Uploaded to Fleet"); return true; } catch (e) { toast((e as Error).message); return false; } finally { if (aliveRef.current) setSavingSnip(false); } }} doneLabel="Uploaded"><Icon name="upload" size={14} />To Fleet</ProgressButton>}
           </div>
           <textarea className="sr-code mono" spellCheck={false} placeholder={lang === "batch" ? "REM batch commands, one per line\nipconfig /flushdns" : "# PowerShell\nGet-Service | Where-Object Status -eq 'Running'"} value={code} onChange={e => setCode(e.target.value)}
             onKeyDown={e => { if (e.key === "Tab") { e.preventDefault(); const t = e.currentTarget, s = t.selectionStart; setCode(code.slice(0, s) + "    " + code.slice(t.selectionEnd)); requestAnimationFrame(() => { if (t.isConnected) t.setSelectionRange(s + 4, s + 4); }); } }} />
@@ -153,7 +160,7 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
             <small className="faint">{via === "mesh" ? "MeshCentral · online PCs · output in seconds (60 s max) · runs as SYSTEM" : "Fleet · PowerShell · waits for offline PCs · result kept"}</small>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="chip2">{chosen.length} PC{chosen.length === 1 ? "" : "s"} chosen</span>
-            <button className="btn primary" disabled={!can || !code.trim() || code.startsWith("Loading") || !chosen.length || running} onClick={() => setConfirm(true)}><Icon name="play" size={14} />{running ? "Running…" : "Run"}</button>
+            <ProgressButton className="btn primary" state={running ? "running" : "idle"} disabled={!can || !code.trim() || code.startsWith("Loading") || !chosen.length || running} onClick={() => setConfirm(true)}><Icon name="play" size={14} />Run</ProgressButton>
           </div>
           {!can && <small className="faint">Running scripts needs full access to Windows MDM.</small>}
         </div>
@@ -162,7 +169,7 @@ export default function Scripts({ call, level }: { call: Call; level: string }) 
           <header><h2>Results</h2><span className="chips sm"><Badge tone="ok">{okN} done</Badge>{errN > 0 && <Badge tone="crit">{errN} failed</Badge>}{waitN > 0 && <Badge tone="info">{waitN} waiting</Badge>}</span><span className="spacer" style={{ flex: 1 }} />
             <button className="btn xs" onClick={() => navigator.clipboard?.writeText((results || []).map(r => `=== ${r.name} (${r.state})\n${r.out || ""}`).join("\n\n")).then(() => toast("Copied")).catch(() => toast("Copy failed"))}><Icon name="copy" size={13} /><span>Copy all</span></button>
             <button className="btn xs" onClick={() => setSel(new Set((results || []).filter(r => r.state === "err").map(r => r.key)))}><Icon name="refresh" size={13} /><span>Select failed</span></button>
-            <button className="ib sm" onClick={() => setResults(null)}><Icon name="x" size={14} /></button></header>
+            <button className="ib sm" aria-label="Close results" onClick={() => setResults(null)}><Icon name="x" size={14} /></button></header>
           <div className="sr-rows">{results.map(r => <div key={r.key} className={"sr-row " + r.state}>
             <button onClick={() => setOpen(open === r.key ? null : r.key)}><span className={"sr-dot " + r.state} /><b>{r.name}</b><small>{r.state === "running" ? "running…" : r.state === "queued" ? "queued — runs when the PC is online" : r.state === "ok" ? `done${r.code != null ? ` · exit ${r.code}` : ""}` : `failed${r.code != null ? ` · exit ${r.code}` : ""}`}</small><Icon name="chevron-down" size={14} /></button>
             {(open === r.key || results.length === 1) && <pre className="code">{r.out || "(no output)"}</pre>}</div>)}</div>

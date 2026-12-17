@@ -1,5 +1,6 @@
 // Today — one page for "what do I need to know / do today": unread news, meetings, leave, who is out, visitors, birthdays, quick actions.
 // Backend: engage.py /api/today (everything is read from the dashboard's own data).
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
@@ -16,10 +17,11 @@ const ACTIONS: [string, string, string, string][] = [["/notes", "pencil", "New n
 export default function Today() {
   const { toast } = useApp();
   const nav = useNavigate();
+  const [wishBusy, setWishBusy] = useState<string | null>(null);
   const { data: d, error: err, refresh } = usePoll<Item>("/api/today", 60000);
-  if (err && !d) return <div className="page"><PageHeader title="Today" icon="calendar" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page"><PageHeader title="Today" icon="calendar" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
-  const wish = async (u: string) => { try { await api.post(`/api/birthdays/${u}/wish`, { message: "Happy birthday! 🎉" }); toast("Wish sent"); refresh(); } catch (e) { toast((e as Error).message); } };
+  const wish = async (u: string) => { if (wishBusy === u) return; setWishBusy(u); try { await api.post(`/api/birthdays/${encodeURIComponent(u)}/wish`, { message: "Happy birthday! 🎉" }); toast("Wish sent"); refresh(); } catch (e) { toast((e as Error).message); } finally { setWishBusy(null); } };
   const card = (title: string, link: string | null, body: React.ReactNode, count?: number) => (
     <section className="panel glass td-card"><header><h2>{title}</h2>{count != null && count > 0 && <Badge tone="info">{count}</Badge>}{link && <button className="btn sm" onClick={() => nav(link)}>Open</button>}</header>{body}</section>);
   return (
@@ -33,7 +35,7 @@ export default function Today() {
         {card("My leave", "/leave", ((d.leave || []) as Item[]).length ? <div className="rows">{((d.leave || []) as Item[]).map(l => <div key={l.id} className="bk-mine"><span><b>{dm(l.start)} → {dm(l.end)}</b><small>{l.kind}</small></span><Badge tone={l.status === "approved" ? "ok" : "warn"}>{l.status}</Badge></div>)}</div> : <div className="faint">No upcoming leave.</div>)}
         {((d.team_out || []) as Item[]).length > 0 && card("Out today in your team", null, <div className="rows">{((d.team_out || []) as Item[]).map((t, i) => <div key={i} className="bk-mine"><span><b>{t.name}</b><small>back after {dm(t.until)}</small></span></div>)}</div>)}
         {((d.visitors || []) as Item[]).length > 0 && card("Your visitors", "/visitors", <div className="rows">{((d.visitors || []) as Item[]).map((v, i) => <div key={i} className="bk-mine"><span><b>{v.name}{v.company ? ` · ${v.company}` : ""}</b></span><Badge tone={v.state === "here" ? "ok" : "info"}>{v.state === "here" ? "in the building" : "expected"}</Badge></div>)}</div>)}
-        {((d.birthdays || []) as Item[]).length > 0 && card("🎂 Birthdays today", "/birthdays", <div className="rows">{((d.birthdays || []) as Item[]).map(b => <div key={b.username} className="bk-mine"><span><b>{b.name}</b></span>{b.wished ? <Badge tone="ok">wished</Badge> : <button className="btn sm primary" onClick={() => wish(b.username)}>Wish them</button>}</div>)}</div>)}
+        {((d.birthdays || []) as Item[]).length > 0 && card("🎂 Birthdays today", "/birthdays", <div className="rows">{((d.birthdays || []) as Item[]).map(b => <div key={b.username} className="bk-mine"><span><b>{b.name}</b></span>{b.wished ? <Badge tone="ok">wished</Badge> : <button className="btn sm primary" disabled={wishBusy === b.username} onClick={() => wish(b.username)}>{wishBusy === b.username ? "Sending…" : "Wish them"}</button>}</div>)}</div>)}
         {((d.coming_up || []) as Item[]).length > 0 && card("Coming up", "/calendar", <div className="rows">{((d.coming_up || []) as Item[]).map(e => <div key={e.id} className="bk-mine"><span><b>{e.title}</b><small>{e.in_days === 0 ? "today" : e.in_days === 1 ? "tomorrow" : `in ${e.in_days} days`} · {e.site}</small></span></div>)}</div>)}
         {card("Community", null, <div className="rows">
           <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/polls")}><span><b>Polls</b><small>{d.polls_open ? `${d.polls_open} waiting for your vote` : "nothing waiting"}</small></span>{(d.polls_open || 0) > 0 && <Badge tone="warn">{d.polls_open}</Badge>}</div>

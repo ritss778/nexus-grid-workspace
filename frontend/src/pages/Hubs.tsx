@@ -1,12 +1,13 @@
 import AppIcon from "../icons/AppIcon";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, BASE, inApp, svc } from "../api";
 import { ago, Icon } from "../components/bits";
-import { Badge, Modal, PageHeader, Skeleton, useWindow } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, useDialogFocus, useWindow } from "../components/ui";
 import { CONSOLE_GROUPS, SPECS } from "../consoles/specs";
 import { useApp, usePoll } from "../store";
 import { safeHref } from "../lib/safe";
+import { LiquidHeart, SearchExpand } from "../motion";
 import { CCToolbar, QuickActions, StatusStrip, useCCPrefs } from "../components/CCExtras";
 
 type Vals = Record<string, { label: string; value: string }[] | null>;
@@ -46,7 +47,18 @@ export function ControlHub() {
   return (
     <div className="page">
       <PageHeader title="Control centre" sub={`${consoles.length} control centres you can open · each one asks for your password once every 30 minutes`} icon="layout-grid" color={["#64d2ff", "#5e5ce6"]}
-        actions={<div className="search2 cc-find"><Icon name="search" size={15} /><input ref={findRef} placeholder="Find a console or view  ( / )" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === "Escape") setQ(""); if (e.key === "Enter" && shown[0]) nav(`/consoles/${shown[0][0]}`); }} /></div>} />
+        actions={
+          <SearchExpand
+            inputRef={findRef}
+            value={q}
+            onChange={setQ}
+            placeholder="Find a console or view…"
+            ariaLabel="Find a console or view"
+            hint="/"
+            onSubmit={() => { if (shown[0]) nav(`/consoles/${shown[0][0]}`); }}
+            onEscape={() => { if (q) setQ(""); else findRef.current?.blur(); }}
+          />
+        } />
       <div className="cc-cats" role="tablist" aria-label="Categories">
         <button role="tab" aria-selected={cat === "all"} className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>All <i>{consoles.length}</i></button>
         {CONSOLE_GROUPS.map(([g, label]) => { const n = consoles.filter(([k]) => SPECS[k].group === g).length; return n ? <button key={g} role="tab" aria-selected={cat === g} className={cat === g ? "on" : ""} onClick={() => setCat(g)}>{label} <i>{n}</i></button> : null; })}
@@ -78,7 +90,16 @@ export function ControlHub() {
                 const s = SPECS[k], v = vals[cardFor[k]];
                 return (
                   <Link key={k} to={`/consoles/${k}`} className="card xcard hub a17-hub" style={{ ["--c1" as string]: s.color[0], ["--c2" as string]: s.color[1] }} onClick={() => P.bump(k)}>
-                    <button className={"cc-pin" + (P.pins.includes(k) ? " on" : "")} aria-pressed={P.pins.includes(k)} title={P.pins.includes(k) ? "Unpin" : "Pin to the top"} onClick={e => { e.preventDefault(); e.stopPropagation(); P.togglePin(k); }}><Icon name="star" size={15} /></button>
+                    <LiquidHeart
+                      variant="star"
+                      size={15}
+                      className="cc-pin"
+                      active={P.pins.includes(k)}
+                      label={P.pins.includes(k) ? `Unpin ${s.title}` : `Pin ${s.title} to the top`}
+                      title={P.pins.includes(k) ? "Unpin" : "Pin to the top"}
+                      stopPropagation
+                      onToggle={() => P.togglePin(k)}
+                    />
                     <div className="row"><AppIcon id={`/consoles/${k}`} label={s.title} icon={s.icon} hue={s.color[0]} size={42} />
                       <div style={{ minWidth: 0, flex: 1 }}><b>{s.title}</b><small>{s.sub}</small>{P.usage[k] ? <span className="cc-used">opened {P.usage[k]}×</span> : null}</div>{c.level !== "full" && <Badge>{c.level}</Badge>}</div>
                     {v && <div className="metrics">{joinOf(v).slice(0, 4).map((m, i) => <div className="metric" key={i}><b>{m.value}</b><span>{m.label}</span></div>)}</div>}
@@ -119,11 +140,12 @@ interface Site { key: string; label: string; host: string; conn: string; apps: {
 export function Erp() {
   const [d, setD] = useState<{ sites: Site[] } | null>(null), [err, setErr] = useState("");
   const { open } = useWindow();
-  useEffect(() => { api.get<{ sites: Site[] }>("/api/erp/catalog").then(setD).catch(e => setErr(e.message)); }, []);
+  const load = () => { setErr(""); api.get<{ sites: Site[] }>("/api/erp/catalog").then(setD).catch(e => setErr(e.message)); };
+  useEffect(() => { load(); }, []);
   return (
     <div className="page">
       <PageHeader title="Remote desktops" sub="Your ERP in the browser, or as a file for Windows Remote Desktop · each one asks for your ERP Windows password" icon="monitor" color={["#30d158", "#00a86b"]} />
-      {err && <div className="glass empty err">{err}</div>}
+      {err && <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div>}
       {!d && !err && <Skeleton cards={4} />}
       {d && (d.sites || []).length === 0 && <div className="glass empty">No ERP server is assigned to your account. Ask IT if you need one.</div>}
       <div className="erp-grid">{(d?.sites || []).map(s => (
@@ -265,16 +287,23 @@ export function Cctv() {
   useEffect(() => () => window.clearTimeout(zoomErrTimer.current), [big]);
   const [canRename, setCanRename] = useState(false);
   const [ren, setRen] = useState<Record<string, string> | null>(null);
+  const [renBusy, setRenBusy] = useState(false);
+  const [camErr, setCamErr] = useState("");
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const closeZoom = useCallback(() => setBig(null), []);
+  useDialogFocus(zoomRef, closeZoom, !!big);
   const { toast } = useApp();
   const ev = usePoll<{ events: Ev[] }>("/api/live/cctv/events", 20000).data?.events || [];
-  const loadCams = () =>
-    api
+  const loadCams = () => {
+    setCamErr("");
+    return api
       .get<{ cameras: Cam[]; can_rename?: boolean }>("/api/live/cctv/cameras")
       .then(d => {
         setCams(d.cameras);
         setCanRename(!!d.can_rename);
       })
-      .catch(() => setCams([]));
+      .catch((e: Error) => { setCamErr(e.message || "Could not load cameras"); setCams([]); });
+  };
   useEffect(() => {
     loadCams();
   }, []); // eslint-disable-line
@@ -318,8 +347,7 @@ export function Cctv() {
   useEffect(() => {
     if (!big) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setBig(null);
-      else if (e.key === "ArrowLeft") stepCam(-1);
+      if (e.key === "ArrowLeft") stepCam(-1);
       else if (e.key === "ArrowRight") stepCam(1);
     };
     window.addEventListener("keydown", onKey);
@@ -370,7 +398,10 @@ export function Cctv() {
               <button
                 type="button"
                 className="btn primary"
+                disabled={renBusy}
                 onClick={async () => {
+                  if (renBusy) return;
+                  setRenBusy(true);
                   try {
                     await api.put("/api/live/cctv/names", { names: ren });
                     toast("Camera names saved");
@@ -378,10 +409,12 @@ export function Cctv() {
                     loadCams();
                   } catch (e) {
                     toast((e as Error).message);
+                  } finally {
+                    setRenBusy(false);
                   }
                 }}
               >
-                Save
+                {renBusy ? "Saving…" : "Save"}
               </button>
             </>
           }
@@ -399,7 +432,9 @@ export function Cctv() {
         </Modal>
       )}
 
-      {!cams ? (
+      {camErr ? (
+        <div className="glass empty err"><p>{camErr}</p><button className="btn sm" onClick={loadCams}>Retry</button></div>
+      ) : !cams ? (
         <Skeleton cards={6} />
       ) : (
         <div className="camgrid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -422,10 +457,10 @@ export function Cctv() {
       </section>
 
       {big && (
-        <div className="scrim center cctv-scrim" onClick={() => setBig(null)}>
-          <div className="window glass cctv-win" onClick={e => e.stopPropagation()}>
+        <div className="scrim center cctv-scrim" onClick={closeZoom}>
+          <div ref={zoomRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={big.name} className="window glass cctv-win" onClick={e => e.stopPropagation()}>
             <header className="window-h">
-              <button type="button" className="ib" onClick={() => setBig(null)} title="Back"><Icon name="arrow-left" /></button>
+              <button type="button" className="ib" onClick={closeZoom} title="Back" aria-label="Back"><Icon name="arrow-left" /></button>
               <b className="window-t">{big.name}</b>
               <div className="seg sm" style={{ marginLeft: 4 }}>
                 <button
@@ -452,8 +487,8 @@ export function Cctv() {
                 </button>
               </div>
               <span className="spacer" />
-              <button type="button" className="ib sm" onClick={() => stepCam(-1)} title="Previous camera (←)"><Icon name="chevron-left" /></button>
-              <button type="button" className="ib sm" onClick={() => stepCam(1)} title="Next camera (→)"><Icon name="chevron" /></button>
+              <button type="button" className="ib sm" onClick={() => stepCam(-1)} title="Previous camera (←)" aria-label="Previous camera"><Icon name="chevron-left" /></button>
+              <button type="button" className="ib sm" onClick={() => stepCam(1)} title="Next camera (→)" aria-label="Next camera"><Icon name="chevron" /></button>
               <button
                 type="button"
                 className="ib sm"
@@ -462,10 +497,11 @@ export function Cctv() {
                   setZoomNonce(Date.now());
                 }}
                 title="Reload stream"
+                aria-label="Reload stream"
               >
                 <Icon name="refresh" />
               </button>
-              <button type="button" className="ib sm" onClick={() => setBig(null)} title="Close (Esc)"><Icon name="x" /></button>
+              <button type="button" className="ib sm" onClick={closeZoom} title="Close (Esc)" aria-label="Close"><Icon name="x" /></button>
             </header>
             <div className="cctv-stage">
               {/* Instant snapshot poster behind live stream so screen is never blank */}
@@ -500,7 +536,8 @@ export function Cctv() {
 interface DFile { id: string; title: string; filename: string; description: string; category: string; size: number; uploaded?: number; builtin?: boolean; url: string }
 export function Downloads() {
   const [d, setD] = useState<DFile[] | null>(null), [err, setErr] = useState(""), [q, setQ] = useState("");
-  useEffect(() => { api.get<{ files: DFile[] }>("/api/erp/downloads").then(r => setD(r.files)).catch(e => setErr(e.message)); }, []);
+  const load = () => { setErr(""); api.get<{ files: DFile[] }>("/api/erp/downloads").then(r => setD(r.files)).catch(e => setErr(e.message)); };
+  useEffect(() => { load(); }, []);
   const cats: Record<string, DFile[]> = {};
   for (const f of (d || []).filter(f => !q || `${f.title} ${f.filename} ${f.description}`.toLowerCase().includes(q.toLowerCase()))) (cats[f.category || "Other"] ||= []).push(f);
   const size = (n: number) => (!n ? "" : n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
@@ -508,7 +545,7 @@ export function Downloads() {
     <div className="page">
       <PageHeader title="Downloads" sub="Files IT shared with you — installers, forms, VPN profiles and your ERP apps" icon="download" color={["#ffe066", "#ff9f0a"]} />
       <div className="toolbar glass"><div className="search2"><Icon name="search" size={15} /><input placeholder="Search downloads…" value={q} onChange={e => setQ(e.target.value)} /></div></div>
-      {err && <div className="glass empty err">{err}</div>}
+      {err && <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div>}
       {!d && !err && <Skeleton cards={6} />}
       {d && d.length === 0 && <div className="glass empty">Nothing has been shared with you yet.</div>}
       {Object.entries(cats).map(([c, list]) => (

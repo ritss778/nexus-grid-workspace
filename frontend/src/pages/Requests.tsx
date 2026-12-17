@@ -160,9 +160,11 @@ export default function Requests() {
   const isWfAdmin = Boolean(me.user.superadmin || can("feature:workflows_admin", "full"));
 
   // Load catalogue
+  const [catRetry, setCatRetry] = useState(0);
   useEffect(() => {
     let alive = true;
     setCatLoading(true);
+    setCatErr("");
     api
       .get<{ items?: WfCatalogItem[] }>("/api/wf/catalog")
       .then(d => {
@@ -179,7 +181,7 @@ export default function Requests() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [catRetry]);
 
   // Load stats once (to decide if Reports tab should show)
   useEffect(() => {
@@ -695,7 +697,7 @@ export default function Requests() {
             {catLoading ? (
               <Skeleton cards={6} />
             ) : catErr ? (
-              <div className="glass empty err">{catErr}</div>
+              <div className="glass empty err">{catErr} <button type="button" className="btn sm" onClick={() => setCatRetry(n => n + 1)}>Retry</button></div>
             ) : groupedCatalog.length === 0 ? (
               <div className="glass empty">No matching request types.</div>
             ) : (
@@ -746,7 +748,7 @@ export default function Requests() {
           {listLoading ? (
             <Skeleton rows={5} />
           ) : listErr ? (
-            <div className="glass empty err">{listErr}</div>
+            <div className="glass empty err">{listErr} <button type="button" className="btn sm" onClick={() => setReloadSeq(n => n + 1)}>Retry</button></div>
           ) : listItems.length === 0 ? (
             <div className="glass empty">Nothing is waiting for your action right now.</div>
           ) : (
@@ -765,7 +767,7 @@ export default function Requests() {
           {listLoading ? (
             <Skeleton rows={5} />
           ) : listErr ? (
-            <div className="glass empty err">{listErr}</div>
+            <div className="glass empty err">{listErr} <button type="button" className="btn sm" onClick={() => setReloadSeq(n => n + 1)}>Retry</button></div>
           ) : listItems.length === 0 ? (
             <div className="glass empty">
               {tab === "mine" ? "You haven't raised any requests yet." : "You aren't watching any requests."}
@@ -848,7 +850,7 @@ export default function Requests() {
           {listLoading ? (
             <Skeleton rows={6} />
           ) : listErr ? (
-            <div className="glass empty err">{listErr}</div>
+            <div className="glass empty err">{listErr} <button type="button" className="btn sm" onClick={() => setReloadSeq(n => n + 1)}>Retry</button></div>
           ) : listItems.length === 0 ? (
             <div className="glass empty">No requests match these filters.</div>
           ) : (
@@ -877,7 +879,7 @@ export default function Requests() {
           {schedLoading && schedules.length === 0 ? (
             <Skeleton rows={4} />
           ) : schedErr ? (
-            <div className="glass empty err">{schedErr}</div>
+            <div className="glass empty err">{schedErr} <button type="button" className="btn sm" onClick={() => void loadSchedules()}>Retry</button></div>
           ) : schedules.length === 0 ? (
             <div className="glass empty">
               No repeating requests yet. Open a request type in &ldquo;New request&rdquo; and turn on &ldquo;Repeat automatically&rdquo;.

@@ -95,17 +95,16 @@ export function FocusAndNotesCard() {
     if (!running) return;
     const t = window.setInterval(() => {
       if (document.hidden) return;
-      setSec(s => {
-        if (s <= 1) {
-          setRunning(false);
-          toast("Focus session complete!");
-          return 0;
-        }
-        return s - 1;
-      });
+      setSec(s => (s <= 1 ? 0 : s - 1));
     }, 1000);
     return () => window.clearInterval(t);
-  }, [running, toast]);
+  }, [running]);
+  useEffect(() => {
+    if (running && sec === 0) {
+      setRunning(false);
+      toast("Focus session complete!");
+    }
+  }, [running, sec, toast]);
 
   const pickPreset = (m: 25 | 15 | 5) => {
     setRunning(false);
@@ -296,15 +295,20 @@ export function RequestsCard() {
 export function YourDayCard({ d }: { d: Today | null }) {
   const { toast } = useApp();
   const [wished, setWished] = useState<string[]>([]);
+  const [wishBusy, setWishBusy] = useState<string | null>(null);
   if (!d) return <Card title="Your Day" icon="calendar"><div className="skel" style={{ height: 110 }} /></Card>;
 
   const wish = async (u: string) => {
+    if (wishBusy === u) return;
+    setWishBusy(u);
     try {
-      await api.post(`/api/birthdays/${u}/wish`, { message: "Happy birthday! 🎉" });
+      await api.post(`/api/birthdays/${encodeURIComponent(u)}/wish`, { message: "Happy birthday! 🎉" });
       setWished(w => [...w, u]);
       toast("Birthday wish sent!");
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setWishBusy(null);
     }
   };
 
@@ -331,7 +335,7 @@ export function YourDayCard({ d }: { d: Today | null }) {
         <i />
         <div><b>🎂 {b.first || b.name}'s birthday</b><small>Today</small></div>
         {!b.wished && !wished.includes(b.username) && (
-          <button type="button" className="st-btn sm" onClick={() => wish(b.username)}>Wish</button>
+          <button type="button" className="st-btn sm" disabled={wishBusy === b.username} onClick={() => wish(b.username)}>{wishBusy === b.username ? "…" : "Wish"}</button>
         )}
       </div>,
     ),

@@ -4,7 +4,8 @@ const AccessGroups = lazy(() => import("./AccessGroups"));
 const LauncherDevices = lazy(() => import("./LauncherDevices"));
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
-import { PageHeader } from "../../components/ui";
+import { PageHeader, uiConfirm } from "../../components/ui";
+import { ProgressButton } from "../../motion";
 import { useApp } from "../../store";
 import type { Layout, Tab, Theme } from "../../types";
 
@@ -99,6 +100,7 @@ function Rules() {
   const { me, can, toast } = useApp();
   const canEdit = can("feature:permissions", "full") || me.user.manager;
   const [rules, setRules] = useState<Rule[]>([]);
+  const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ subject_kind: "department", subject: "", area: "", level: "read", note: "" });
   const load = () => api.get<Rule[]>("/api/admin/rules").then(r => setRules(Array.isArray(r) ? r : [])).catch(() => undefined);
   useEffect(() => { load(); }, []);
@@ -107,7 +109,9 @@ function Rules() {
     : f.subject_kind === "role" ? Object.entries(cat.roles || {}) : f.subject_kind === "group" ? (cat.groups || []).map(g => [g.toLowerCase(), g]) : [];
   const levels = (cat.areas || {})[f.area]?.levels || cat.levels || [];
   const add = async () => {
-    try { await api.post("/api/admin/rules", f); toast("Rule saved — applies on everyone's next click"); setF({ ...f, subject: "", note: "" }); load(); } catch (e) { toast((e as Error).message); }
+    if (busy || !f.subject || !f.area) return;
+    setBusy(true);
+    try { await api.post("/api/admin/rules", f); toast("Rule saved — applies on everyone's next click"); setF({ ...f, subject: "", note: "" }); load(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const label = (r: Rule) => r.subject_kind === "department" ? (cat.departments || []).find(d => d.key === r.subject)?.name || r.subject : r.subject;
   return (
@@ -129,7 +133,7 @@ function Rules() {
             </select></div>
           <div className="field"><label>Level</label><select className="input" value={f.level} onChange={e => setF({ ...f, level: e.target.value })}>{levels.map(l => <option key={l}>{l}</option>)}</select></div>
           <div className="field" style={{ flex: 1, minWidth: 160 }}><label>Note (why)</label><input className="input" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></div>
-          <button className="btn primary" disabled={!f.subject || !f.area} onClick={add}>Save rule</button>
+          <button className="btn primary" disabled={busy || !f.subject || !f.area} onClick={add}>{busy ? "Saving…" : "Save rule"}</button>
         </div>
       </section>}
       <section className="panel glass">
@@ -139,7 +143,7 @@ function Rules() {
           <tbody>{rules.map(r => (
             <tr key={r.id}><td><span className="faint">{r.subject_kind}</span> {label(r)}</td><td>{cat.areas[r.area]?.label || r.area}</td><td><Lv l={r.level} /></td>
               <td className="faint">{r.note}</td><td className="faint">{r.created_by}</td>
-              {canEdit && <td><button className="btn sm danger" onClick={async () => { try { await api.del(`/api/admin/rules/${r.id}`); load(); toast("Rule removed"); } catch (e) { toast((e as Error).message); } }}>Remove</button></td>}</tr>))}</tbody></table>
+              {canEdit && <td><button className="btn sm danger" disabled={busy} onClick={async () => { if (!(await uiConfirm({ title: "Remove permission rule", text: `Remove ${cat.areas[r.area]?.label || r.area} rule for ${label(r)}?`, danger: true, confirmLabel: "Remove" }))) return; setBusy(true); try { await api.del(`/api/admin/rules/${r.id}`); load(); toast("Rule removed"); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } }}>Remove</button></td>}</tr>))}</tbody></table>
         </div>
       </section>
     </div>
@@ -155,6 +159,7 @@ function Layouts() {
   const { me, can, toast, reload } = useApp();
   const canEdit = can("feature:layout_edit", "full") || me.user.manager;
   const [rows, setRows] = useState<LayoutRow[]>([]);
+  const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState<{ kind: string; scope: string }>({ kind: "department", scope: "management" });
   const [draft, setDraft] = useState<Partial<Layout> & { priority?: number }>({});
   const load = () => api.get<LayoutRow[]>("/api/admin/layouts").then(r => setRows(Array.isArray(r) ? r : [])).catch(e => toast((e as Error).message));
@@ -174,8 +179,10 @@ function Layouts() {
   const theme: Theme = draft.theme || {};
   const setTheme = (t: Partial<Theme>) => setDraft({ ...draft, theme: { ...theme, ...t } });
   const save = async () => {
+    if (busy) return;
+    setBusy(true);
     try { await api.put(`/api/admin/layouts/${scope.kind}/${scope.kind === "default" ? "-" : encodeURIComponent(scope.scope)}`, { name: "", data: draft }); toast("Saved — people see it on their next page load"); load(); reload(); }
-    catch (e) { toast((e as Error).message); }
+    catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const tabs = draft.tabs;
   const toggleTab = (t: Tab) => setDraft({ ...draft, tabs: tabs?.some(x => x.key === t.key) ? tabs.filter(x => x.key !== t.key) : [...(tabs || []), t] });
@@ -197,8 +204,8 @@ function Layouts() {
               : <input className="input" placeholder="user name" value={scope.scope} onChange={e => setScope({ ...scope, scope: e.target.value.toLowerCase() })} />}</div>}
           <span className="faint" style={{ fontSize: 12 }}>{cur ? `Saved by ${cur.updated_by} · ${new Date(cur.updated_at).toLocaleString()}` : "No design yet — everything inherits."}</span>
           <span className="spacer" />
-          {canEdit && cur && scope.kind !== "default" && <button className="btn danger" onClick={async () => { try { await api.del(`/api/admin/layouts/${scope.kind}/${encodeURIComponent(scope.scope)}`); load(); toast("Removed — inherits again"); } catch (e) { toast((e as Error).message); } }}>Remove design</button>}
-          {canEdit ? <button className="btn primary" disabled={scope.kind !== "default" && !scope.scope} onClick={save}>Save design</button> : <span className="pill lv-read">Read-only</span>}
+          {canEdit && cur && scope.kind !== "default" && <button className="btn danger" disabled={busy} onClick={async () => { if (!(await uiConfirm({ title: "Remove design", text: `Remove custom design for ${scope.kind} “${scope.scope}”? It will inherit again.`, danger: true, confirmLabel: "Remove" }))) return; setBusy(true); try { await api.del(`/api/admin/layouts/${scope.kind}/${encodeURIComponent(scope.scope)}`); load(); toast("Removed — inherits again"); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } }}>Remove design</button>}
+          {canEdit ? <button className="btn primary" disabled={busy || (scope.kind !== "default" && !scope.scope)} onClick={save}>{busy ? "Saving…" : "Save design"}</button> : <span className="pill lv-read">Read-only</span>}
         </div>
         <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Existing designs: {rows.map(r => <button key={r.scope_kind + r.scope} className="chip" style={{ margin: 2 }} onClick={() => setScope({ kind: r.scope_kind, scope: r.scope })}>{r.scope_kind}{r.scope ? `: ${r.scope}` : ""}</button>)}</div>
       </section>
@@ -229,7 +236,7 @@ function Layouts() {
             {tabs.map((t, i) => (
               <div key={t.key} className="rcard" style={{ marginBottom: 8 }}>
                 <div className="row-flex" style={{ justifyContent: "space-between" }}><b>{t.label}</b>
-                  <span className="row-flex"><button className="btn sm" onClick={() => moveTab(i, -1)}>▲</button><button className="btn sm" onClick={() => moveTab(i, 1)}>▼</button><button className="btn sm danger" onClick={() => toggleTab(t)}>Remove</button></span></div>
+                  <span className="row-flex"><button className="btn sm" aria-label={`Move ${t.label} up`} title="Move up" onClick={() => moveTab(i, -1)}>▲</button><button className="btn sm" aria-label={`Move ${t.label} down`} title="Move down" onClick={() => moveTab(i, 1)}>▼</button><button className="btn sm danger" onClick={() => toggleTab(t)}>Remove</button></span></div>
                 <div className="chips" style={{ marginTop: 6 }}>
                   {(allTabs.find(x => x.key === t.key)?.groups || t.groups).map(g => <label key={g.name} className="chk" style={{ padding: "3px 8px" }}><input type="checkbox" checked={t.groups.some(x => x.name === g.name)} onChange={() => toggleGroup(t.key, g)} />{g.name} <span className="faint">{g.cards.length}</span></label>)}
                 </div>
@@ -250,6 +257,7 @@ function System() {
   const [s, setS] = useState<{ id: string; user: string; name: string; ip: string; method: string; created: string; last_seen: string; agent: string }[]>([]);
   const [a, setA] = useState<{ at: string; actor: string; action: string; target: string; ip: string; detail: object }[]>([]);
   const [sw, setSw] = useState<{ pwlogin: boolean } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const load = () => {
     api.get<typeof s>("/api/admin/sessions").then(r => setS(Array.isArray(r) ? r : [])).catch(e => toast((e as Error).message));
     api.get<typeof a>("/api/admin/audit").then(r => setA(Array.isArray(r) ? r : [])).catch(() => undefined);
@@ -262,8 +270,8 @@ function System() {
       {canEdit && <section className="panel glass">
         <header><h2>Switches</h2></header>
         <div className="row-flex">
-          <label className="chk"><input type="checkbox" checked={!!sw?.pwlogin} onChange={async e => { try { const r = await api.put<{ pwlogin: boolean }>("/api/admin/switches/pwlogin", { on: e.target.checked }); setSw(r); toast(r.pwlogin ? "Password sign-in is ON (break-glass)" : "Password sign-in is off"); } catch (err) { toast((err as Error).message); } }} />Password sign-in (break-glass, for when single sign-on is down)</label>
-          <button className="btn sm" onClick={async () => { try { const r = await api.post<{ users: number }>("/api/admin/sync"); toast(`AD synced: ${r.users} people`); } catch (err) { toast((err as Error).message); } }}>Sync AD now</button>
+          <label className="sw"><input type="checkbox" checked={!!sw?.pwlogin} onChange={async e => { try { const r = await api.put<{ pwlogin: boolean }>("/api/admin/switches/pwlogin", { on: e.target.checked }); setSw(r); toast(r.pwlogin ? "Password sign-in is ON (break-glass)" : "Password sign-in is off"); } catch (err) { toast((err as Error).message); } }} /><i />Password sign-in (break-glass, for when single sign-on is down)</label>
+          <ProgressButton className="btn sm" onAction={async () => { try { const r = await api.post<{ users: number }>("/api/admin/sync"); toast(`AD synced: ${r.users} people`); return true; } catch (err) { toast((err as Error).message); return false; } }} doneLabel="Synced">Sync AD now</ProgressButton>
         </div>
       </section>}
       <section className="panel glass">
@@ -272,7 +280,7 @@ function System() {
         <table className="t"><thead><tr><th>Person</th><th>From</th><th>How</th><th>Since</th><th>Last seen</th>{canEdit && <th />}</tr></thead>
           <tbody>{s.map(x => <tr key={x.id}><td><b>{x.name}</b> <span className="faint">{x.user}</span></td><td>{x.ip}<div className="faint" style={{ fontSize: 11 }}>{x.agent}</div></td><td>{x.method}</td>
             <td>{new Date(x.created).toLocaleString()}</td><td>{new Date(x.last_seen).toLocaleTimeString()}</td>
-            {canEdit && <td><button className="btn sm danger" onClick={async () => { try { await api.del(`/api/admin/sessions/${x.id}`); load(); } catch (err) { toast((err as Error).message); } }}>Sign out</button></td>}</tr>)}</tbody></table>
+            {canEdit && <td><button className="btn sm danger" disabled={busyId === x.id} onClick={async () => { if (!(await uiConfirm({ title: "Sign out session", text: `End active session for ${x.name} (${x.user}) from ${x.ip}?`, danger: true, confirmLabel: "Sign out" }))) return; setBusyId(x.id); try { await api.del(`/api/admin/sessions/${x.id}`); load(); toast("Session ended"); } catch (err) { toast((err as Error).message); } finally { setBusyId(null); } }}>{busyId === x.id ? "Signing out…" : "Sign out"}</button></td>}</tr>)}</tbody></table>
         </div>
       </section>
       <section className="panel glass">

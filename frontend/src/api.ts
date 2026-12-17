@@ -22,6 +22,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     headers: { Accept: "application/json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(method !== "GET" ? { "X-CSRF-Token": csrf, ...(path.startsWith("/svc/") ? { "X-GA-Tix": "1" } : {}) } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  window.dispatchEvent(new Event("ga-net-ok"));   // a real answer from the server: the connection works (hides a stale "offline" banner)
   if (r.status === 401 && !path.startsWith("/auth/")) {
     if (!location.pathname.startsWith("/signin")) location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
     throw new ApiError(401, "Not signed in");

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -14,11 +14,11 @@ export default function Announcements() {
   const { toast } = useApp();
   const { data: d, error: dErr, refresh } = usePoll<Item>("/api/announcements", 60000);
   const [form, setForm] = useState(false), [show, setShow] = useState<"all" | "unread">("all"), [busyAll, setBusyAll] = useState(false);
-  if (dErr && !d) return <div className="page"><PageHeader title="Announcements" icon="bell" /><div className="glass empty err">{dErr}</div></div>;
+  if (dErr && !d) return <div className="page"><PageHeader title="Announcements" icon="bell" /><div className="glass empty err"><p>{dErr}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const items = ((d.items || []) as Item[]).filter(a => show === "all" || !a.read);
   const read = async (a: Item) => { if (a.read) return; try { await api.post(`/api/announcements/${a.id}/read`); refresh(); } catch { /* the next refresh fixes it */ } };
-  const del = async (a: Item) => { try { await api.del(`/api/announcements/${a.id}`); toast("Announcement removed"); refresh(); } catch (e) { toast((e as Error).message); } };
+  const del = async (a: Item) => { if (!(await uiConfirm({ title: "Remove announcement", text: `Remove “${a.title}”?`, danger: true, confirmLabel: "Remove" }))) return; try { await api.del(`/api/announcements/${a.id}`); toast("Announcement removed"); refresh(); } catch (e) { toast((e as Error).message); } };
   return (
     <div className="page">
       <PageHeader title="Announcements" sub={d.unread ? `${d.unread} you haven't read yet` : "You're all caught up."} icon="bell" color={["#ff9f0a", "#ff453a"]}
@@ -41,18 +41,18 @@ export default function Announcements() {
 function Post({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [v, setV] = useState({ title: "", body: "", level: "info", pinned: false, days: 14 }), [busy, setBusy] = useState(false);
-  const go = async () => { setBusy(true); try { await api.post("/api/announcements", v); toast(v.level === "info" ? "Posted" : "Posted — everyone has been notified"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const go = async () => { if (busy || v.title.trim().length < 2) return; setBusy(true); try { await api.post("/api/announcements", v); toast(v.level === "info" ? "Posted" : "Posted — everyone has been notified"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="New announcement" onClose={onClose} width={520} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || v.title.trim().length < 2} onClick={go}>Post</button></>}>
-      <div className="bk-form">
-        <label className="field"><span>Headline</span><input autoFocus value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></label>
+    <Modal title="New announcement" onClose={onClose} width={520} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-ann-form" className="btn primary" disabled={busy || v.title.trim().length < 2}>{busy ? "Posting…" : "Post"}</button></>}>
+      <form id="ga-ann-form" className="bk-form" onSubmit={e => { e.preventDefault(); void go(); }}>
+        <label className="field"><span>Headline <em aria-hidden="true">*</em></span><input autoFocus required value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></label>
         <label className="field"><span>Details</span><textarea rows={6} value={v.body} onChange={e => setV({ ...v, body: e.target.value })} /></label>
         <div className="bk-3">
           <label className="field"><span>Importance</span><select value={v.level} onChange={e => setV({ ...v, level: e.target.value })}><option value="info">Info — quiet</option><option value="important">Important — notifies everyone</option><option value="urgent">Urgent — notifies everyone</option></select></label>
           <label className="field"><span>Show for (days, 0 = always)</span><input type="number" min={0} max={365} value={v.days} onChange={e => setV({ ...v, days: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} /></label>
           <label className="field"><span>Pin to the top</span><input type="checkbox" checked={v.pinned} onChange={e => setV({ ...v, pinned: e.target.checked })} /></label>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }

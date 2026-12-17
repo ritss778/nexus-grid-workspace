@@ -297,11 +297,11 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
         {picked.size > 0 && multi.map(a => <button key={a.label} className={"btn sm" + (a.danger ? " danger" : "")} onClick={() => setAct({ a, items: items.filter(it => picked.has(view.id(it))) })}>{a.label} ({picked.size})</button>)}
         {picked.size > 0 && <button className="btn sm" onClick={() => setPicked(new Set())}>Clear selection</button>}
         {(view.toolbar || []).filter(canDo).map(a => <button key={a.label} className="btn sm primary" onClick={() => setAct({ a, items: [] })}>{a.icon && <Icon name={a.icon} size={14} />}{a.label}</button>)}
-        {!view.tree && !view.map && <div className="seg" title="Layout"><button className={mode === "cards" ? "on" : ""} onClick={() => setMode("cards")} title="Cards"><Icon name="grid" size={14} /></button><button className={mode === "table" ? "on" : ""} onClick={() => setMode("table")} title="Table — more on screen"><Icon name="list" size={14} /></button></div>}
-        {!view.tree && <button className="ib sm" title="Download as CSV (Excel)" disabled={!filtered.length} onClick={() => exportCsv(spec, view, filtered)}><Icon name="download" size={15} /></button>}
+        {!view.tree && !view.map && <div className="seg" title="Layout"><button className={mode === "cards" ? "on" : ""} onClick={() => setMode("cards")} title="Cards" aria-label="Cards view"><Icon name="grid" size={14} /></button><button className={mode === "table" ? "on" : ""} onClick={() => setMode("table")} title="Table — more on screen" aria-label="Table view"><Icon name="list" size={14} /></button></div>}
+        {!view.tree && <button className="ib sm" title="Download as CSV (Excel)" aria-label="Download as CSV" disabled={!filtered.length} onClick={() => exportCsv(spec, view, filtered)}><Icon name="download" size={15} /></button>}
         <label className="sw sm" title="Refresh by itself every 15 seconds"><input type="checkbox" checked={live} onChange={e => setLive(e.target.checked)} /><i />Live</label>
         {stamp > 0 && <span className="faint upd" title={new Date(stamp).toLocaleString()}>{new Date(stamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}
-        <button className="ib" title="Refresh" onClick={() => setN(x => x + 1)}><Icon name="refresh" /></button>
+        <button className="ib" title="Refresh" aria-label="Refresh" onClick={() => setN(x => x + 1)}><Icon name="refresh" /></button>
       </div>
       {view.tree ? (
         <Suspense fallback={<Skeleton rows={8} />}><TreeView call={call} onOpen={it => { setSelView(spec.views.find(v => v.key === KIND_VIEW[it.kind]) || view); setSel(it); }} /></Suspense>
@@ -317,7 +317,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
                 <td className="ct-name"><div className="ct-n"><span className="ct-ic" style={{ background: `linear-gradient(135deg, ${spec.color[1]}, ${spec.color[0]})` }}><Icon name={view.icon_of?.(it)?.toLowerCase() || view.icon || spec.icon} size={14} /></span><span><b>{view.title(it) || "—"}</b><small>{view.subtitle?.(it) || ""}</small>{m && <i className="ct-meter" title={m[1]}><i style={{ width: `${Math.min(100, Math.max(0, m[0]))}%`, background: m[0] > 90 ? "var(--crit)" : m[0] > 75 ? "var(--warn)" : undefined }} /></i>}</span></div></td>
                 {view.status && <td>{st && <Badge tone={st[1]}>{st[0]}</Badge>}</td>}
                 {(view.fields || []).slice(0, 6).map(f => <td key={f.label}>{fmtVal(get(it, f), f.fmt)}</td>)}
-                <td className="ct-acts" onClick={e => e.stopPropagation()}>{qa.slice(0, 3).map(a => <button key={a.label} className="ib sm" title={a.label} onClick={() => setAct({ a, items: [it] })}><Icon name={a.icon || "play"} size={14} /></button>)}</td>
+                <td className="ct-acts" onClick={e => e.stopPropagation()}>{qa.slice(0, 3).map(a => <button key={a.label} className="ib sm" title={a.label} aria-label={a.label} onClick={() => setAct({ a, items: [it] })}><Icon name={a.icon || "play"} size={14} /></button>)}</td>
               </tr>; })}</tbody></table></div></section>) :
         groups.map(([gname, rows]) => <section key={gname || "all"} className="cgroup">{gname && <h3 className="cgroup-h">{gname}<small>{rows.length}</small></h3>}<div className="cards anim-stagger">
           {rows.slice(0, 300).map(it => {
@@ -340,7 +340,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
                     {tg.map(t => { const can = RANK[level as keyof typeof RANK] >= RANK[t.need || "modify"]; return <label key={t.label} className="sw sm" title={can ? t.label : "Read-only for you"}><input type="checkbox" disabled={!can} checked={tog(t, it)} onChange={e => flip(t, it, e.target.checked)} /><i />{t.label}</label>; })}
                     <span className="spacer" />
                     {qa.map(a => <button key={a.label} className={"btn xs" + (a.danger ? " danger" : "")} title={a.label} onClick={() => setAct({ a, items: [it] })}><Icon name={a.icon || "play"} size={13} /><span>{a.label}</span></button>)}
-                    <button className="ib sm" title="Details" onClick={() => setSel(it)}><Icon name="more" size={15} /></button>
+                    <button className="ib sm" title="Details" aria-label="Details" onClick={() => setSel(it)}><Icon name="more" size={15} /></button>
                   </div>;
                 })()}
               </article></Safe>
@@ -369,7 +369,7 @@ function Detail({ spec, view, item, call, canDo, onClose, onAction, onStep, pos 
     const flat = (o: Item, pre = ""): string[] => Object.entries(o).flatMap(([k, v]) => v === null || v === "" || /pass|secret|token|key$/i.test(k) ? [] : typeof v === "object" && !Array.isArray(v) ? flat(v as Item, pre + k + ".") : [`${pre}${k}: ${Array.isArray(v) ? v.map(x => (typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v}`]);
     navigator.clipboard?.writeText([view.title(item), view.subtitle?.(item) || "", "", ...flat({ ...item, ...(more || {}) })].join("\n")).then(() => toast("Details copied")).catch(() => toast("Copy failed"));
   };
-  const stepper = onStep && pos && pos[1] > 1 ? <div className="dstep"><button className="ib sm" title="Previous (←)" disabled={pos[0] <= 0} onClick={() => onStep(-1)}><Icon name="arrow-left" size={14} /></button><span>{pos[0] + 1} / {pos[1]}</span><button className="ib sm" title="Next (→)" disabled={pos[0] >= pos[1] - 1} onClick={() => onStep(1)}><Icon name="arrow-right" size={14} /></button><button className="ib sm" title="Copy all details" onClick={copyAll}><Icon name="copy" size={14} /></button></div> : <div className="dstep"><button className="ib sm" title="Copy all details" onClick={copyAll}><Icon name="copy" size={14} /></button></div>;
+  const stepper = onStep && pos && pos[1] > 1 ? <div className="dstep"><button className="ib sm" title="Previous (←)" aria-label="Previous item" disabled={pos[0] <= 0} onClick={() => onStep(-1)}><Icon name="arrow-left" size={14} /></button><span>{pos[0] + 1} / {pos[1]}</span><button className="ib sm" title="Next (→)" aria-label="Next item" disabled={pos[0] >= pos[1] - 1} onClick={() => onStep(1)}><Icon name="arrow-right" size={14} /></button><button className="ib sm" title="Copy all details" aria-label="Copy all details" onClick={copyAll}><Icon name="copy" size={14} /></button></div> : <div className="dstep"><button className="ib sm" title="Copy all details" aria-label="Copy all details" onClick={copyAll}><Icon name="copy" size={14} /></button></div>;
   useEffect(() => {
     setMore(null);
     if (!view.detail) return;
@@ -508,12 +508,16 @@ function ActionForm({ spec, data, action, items, call, onClose, onDone }: { spec
       text={<>{action.label} {items.length > 1 ? `${items.length} items` : <b>{it ? action.confirmName?.(it) || "" : ""}</b>}?{action.danger && " This cannot be undone."}</>} />;
   }
   const wideForm = (action.form || []).some(f => f.suggest || f.type === "textarea") || (action.form || []).length >= 3;
+  const submitForm = async () => {
+    if (busy || (action.form || []).some(f => f.required && !form[f.key])) return;
+    setBusy(true); setErr("");
+    try { await run(); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
   return (
     <Modal title={action.label} onClose={onClose} width={wideForm ? 640 : 560} footer={<>
-      <button className="btn" onClick={onClose}>Cancel</button>
-      <button className={"btn " + (action.danger ? "danger" : "primary")} disabled={busy || (action.form || []).some(f => f.required && !form[f.key])}
-        onClick={async () => { setBusy(true); setErr(""); try { await run(); } catch (e) { setErr((e as Error).message); setBusy(false); } }}>{busy ? "Working…" : action.label}</button></>}>
-      <div style={{ display: "grid", gap: 12 }}>
+      <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      <button type="submit" form="ga-console-action-form" className={"btn " + (action.danger ? "danger" : "primary")} disabled={busy || (action.form || []).some(f => f.required && !form[f.key])}>{busy ? "Working…" : action.label}</button></>}>
+      <form id="ga-console-action-form" onSubmit={e => { e.preventDefault(); void submitForm(); }} style={{ display: "grid", gap: 12 }}>
         {items.length > 1 && <div className="muted">For {items.length} selected items.</div>}
         {(action.form || []).map(f => (
           <div className="field" key={f.key}>
@@ -527,7 +531,7 @@ function ActionForm({ spec, data, action, items, call, onClose, onDone }: { spec
           </div>
         ))}
         {err && <div className="err">{err}</div>}
-      </div>
+      </form>
     </Modal>
   );
 }
@@ -542,14 +546,18 @@ function SuggestInput({ s, call, value, onChange }: { s: Suggest; call: Call; va
   const [items, setItems] = useState<Item[]>([]), [q, setQ] = useState(""), [open, setOpen] = useState(false), [hi, setHi] = useState(0);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number }>({ left: 0, top: 0, width: 320, maxH: 280 });
   const boxRef = useRef<HTMLDivElement>(null);
+  const blurTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(blurTimer.current), []);
   useEffect(() => {
+    let alive = true;
     const now = Date.now(), key = callKey(call, s.route);
     const cached = SUGGEST_CACHE.get(key);
     if (!cached || now - cached.ts > 10_000) {
       const p = call<Item>("GET", s.route).catch(e => { SUGGEST_CACHE.delete(key); throw e; });
       SUGGEST_CACHE.set(key, { ts: now, p });
     }
-    SUGGEST_CACHE.get(key)!.p.then(d => setItems(s.pick(d) || [])).catch(() => setItems([]));
+    SUGGEST_CACHE.get(key)!.p.then(d => { if (alive) setItems(s.pick(d) || []); }).catch(() => { if (alive) setItems([]); });
+    return () => { alive = false; };
   }, [s, call]);
   const updatePos = useCallback(() => {
     const r = boxRef.current?.getBoundingClientRect();
@@ -582,7 +590,8 @@ function SuggestInput({ s, call, value, onChange }: { s: Suggest; call: Call; va
   return (
     <div className="ac" ref={boxRef}>
       <input className="input" value={open ? q : cur ? s.label(cur) : value || ""} placeholder={items.length ? "Type to search…" : "Loading suggestions…"}
-        onFocus={() => { setOpen(true); setQ(""); setHi(0); updatePos(); }} onBlur={() => setTimeout(() => setOpen(false), 160)}
+        onFocus={() => { window.clearTimeout(blurTimer.current); setOpen(true); setQ(""); setHi(0); updatePos(); }}
+        onBlur={() => { blurTimer.current = window.setTimeout(() => setOpen(false), 160); }}
         onChange={e => { setQ(e.target.value); setHi(0); if (!items.length || !e.target.value) onChange(e.target.value); }}
         onKeyDown={e => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } else if (e.key === "ArrowDown") { e.preventDefault(); setHi(h => Math.min(h + 1, hits.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); } else if (e.key === "Enter" && hits[hi]) { e.preventDefault(); pick(hits[hi]); } }} />
       {open && createPortal(
@@ -625,7 +634,12 @@ function Activity({ call }: { call: Call }) {
 function DetailPanel({ panel, item, call }: { panel: NonNullable<View["panels"]>[number]; item: Item; call: Call }) {
   const [open, setOpen] = useState(false), [d, setD] = useState<unknown>(null), [err, setErr] = useState("");
   const route = panel.route(item);
-  useEffect(() => { if (open && route && d === null) call<Item>("GET", route).then(r => setD(panel.pick ? panel.pick(r) : r)).catch(e => setErr(e.message)); }, [open, route]); // eslint-disable-line
+  useEffect(() => {
+    if (!open || !route || d !== null) return;
+    let alive = true;
+    call<Item>("GET", route).then(r => { if (alive) setD(panel.pick ? panel.pick(r) : r); }).catch(e => { if (alive) setErr(e.message); });
+    return () => { alive = false; };
+  }, [open, route]); // eslint-disable-line
   if (!route) return null;
   const rows = Array.isArray(d) ? (d as Item[]) : null;
   const cols = panel.cols || (rows && rows[0] ? Object.keys(rows[0]).filter(k => typeof rows[0][k] !== "object").slice(0, 6) : []);

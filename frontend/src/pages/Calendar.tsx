@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -17,12 +17,12 @@ export default function CalendarPage() {
   const first = new Date(month.getFullYear(), month.getMonth(), 1 - ((month.getDay() + 6) % 7)), last = new Date(first.getTime() + 41 * 864e5);
   const { data: d, error: err, refresh } = usePoll<Item>(`/api/calendar?frm=${iso(first)}&to=${iso(last)}`, 120000);
   const days = useMemo(() => Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)), [month]); // eslint-disable-line
-  if (err && !d) return <div className="page"><PageHeader title="Company calendar" icon="calendar" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page"><PageHeader title="Company calendar" icon="calendar" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const items = ((d.items || []) as Item[]).filter(e => site === "all" || e.site === "All" || e.site === site);
   const sites = (d.sites || []) as string[], todayStr = d.today || iso(new Date());
   const on = (k: string) => items.filter(e => e.day <= k && e.end >= k);
-  const del = async (e: Item) => { try { await api.del(`/api/calendar/${e.id}`); toast("Removed"); setSel(null); refresh(); } catch (x) { toast((x as Error).message); } };
+  const del = async (e: Item) => { if (!(await uiConfirm({ title: "Remove event", text: `Remove “${e.title}” from the calendar?`, danger: true, confirmLabel: "Remove" }))) return; try { await api.del(`/api/calendar/${e.id}`); toast("Removed"); setSel(null); refresh(); } catch (x) { toast((x as Error).message); } };
   const shown = sel ? on(sel) : items.filter(e => e.end >= todayStr).slice(0, 12);
   return (
     <div className="page">
@@ -54,16 +54,16 @@ export default function CalendarPage() {
 function Form({ v: init, sites, onClose, onDone }: { v: Item; sites: string[]; onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [v, setV] = useState<Item>(init), [busy, setBusy] = useState(false);
-  const go = async () => { setBusy(true); try { await api.post("/api/calendar", { title: v.title, day: v.day, end_day: v.end_day || null, kind: v.kind, site: v.site, note: v.note }); toast("Added"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const go = async () => { if (busy || v.title.trim().length < 2) return; setBusy(true); try { await api.post("/api/calendar", { title: v.title, day: v.day, end_day: v.end_day || null, kind: v.kind, site: v.site, note: v.note }); toast("Added"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="Add to the calendar" onClose={onClose} width={540} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || v.title.trim().length < 2} onClick={go}>Add</button></>}>
-      <div className="bk-form">
-        <label className="field"><span>What</span><input autoFocus value={v.title} onChange={e => setV({ ...v, title: e.target.value })} placeholder="Eid al-Fitr, audit deadline, town hall…" /></label>
+    <Modal title="Add to the calendar" onClose={onClose} width={540} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-cal-form" className="btn primary" disabled={busy || v.title.trim().length < 2}>{busy ? "Adding…" : "Add"}</button></>}>
+      <form id="ga-cal-form" className="bk-form" onSubmit={e => { e.preventDefault(); void go(); }}>
+        <label className="field"><span>What <em aria-hidden="true">*</em></span><input autoFocus required value={v.title} onChange={e => setV({ ...v, title: e.target.value })} placeholder="Eid al-Fitr, audit deadline, town hall…" /></label>
         <div className="bk-3"><label className="field"><span>From</span><input type="date" value={v.day} onChange={e => setV({ ...v, day: e.target.value })} /></label><label className="field"><span>To (optional)</span><input type="date" value={v.end_day} onChange={e => setV({ ...v, end_day: e.target.value })} /></label></div>
         <div className="bk-3"><label className="field"><span>Type</span><select value={v.kind} onChange={e => setV({ ...v, kind: e.target.value })}><option value="holiday">Holiday</option><option value="event">Event</option><option value="deadline">Deadline</option></select></label>
           <label className="field"><span>Office</span><select value={v.site} onChange={e => setV({ ...v, site: e.target.value })}>{sites.map(s => <option key={s}>{s}</option>)}</select></label></div>
         <label className="field"><span>Note (optional)</span><input value={v.note} onChange={e => setV({ ...v, note: e.target.value })} /></label>
-      </div>
+      </form>
     </Modal>
   );
 }

@@ -11,12 +11,12 @@ const EV = { daily: "Every day", weekly: "Every week", monthly: "Every month" } 
 
 export default function Checklist() {
   const { data: d, error: pollErr, refresh } = usePoll<D>("/api/checklist", 30000);
-  const [title, setTitle] = useState(""), [every, setEvery] = useState<T["every"]>("weekly"), [note, setNote] = useState(""), [err, setErr] = useState("");
-  if (pollErr && !d) return <div className="page im"><PageHeader title="IT checklist" icon="speed" /><div className="glass empty err">{pollErr}</div></div>;
+  const [title, setTitle] = useState(""), [every, setEvery] = useState<T["every"]>("weekly"), [note, setNote] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  if (pollErr && !d) return <div className="page im"><PageHeader title="IT checklist" icon="speed" /><div className="glass empty err"><p>{pollErr}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const tick = async (t: T) => { setErr(""); try { await api.post(`/api/checklist/${t.id}/done`, { done: !t.done }); refresh(); } catch (e) { setErr((e as Error).message); } };
-  const add = async () => { setErr(""); try { await api.post("/api/checklist", { title, every, note }); setTitle(""); setNote(""); refresh(); } catch (e) { setErr((e as Error).message); } };
-  const del = async (t: T) => { if (await uiConfirm({ title: "Remove check", text: `Remove “${t.title}”?`, danger: true, confirmLabel: "Remove" })) { setErr(""); try { await api.del(`/api/checklist/${t.id}`); refresh(); } catch (e) { setErr((e as Error).message); } } };
+  const add = async () => { if (busy || title.trim().length < 2) return; setBusy(true); setErr(""); try { await api.post("/api/checklist", { title, every, note }); setTitle(""); setNote(""); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const del = async (t: T) => { if (busy) return; if (await uiConfirm({ title: "Remove check", text: `Remove “${t.title}”?`, danger: true, confirmLabel: "Remove" })) { setBusy(true); setErr(""); try { await api.del(`/api/checklist/${t.id}`); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } } };
   const tasks = d.tasks || [];
   const left = tasks.filter(t => !t.done).length;
   return (
@@ -27,10 +27,10 @@ export default function Checklist() {
           <div className="rows">{l.map(t => (
             <label key={t.id} className={`ck ${t.done ? "done" : ""}`}><input type="checkbox" checked={t.done} onChange={() => tick(t)} /><i /><span><b>{t.title}</b><small>{t.done ? `Done by ${t.by} · ${new Date((t.at || 0) * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : t.note}</small></span>
               {d.can_edit && <button type="button" className="ib" aria-label={`Remove ${t.title}`} onClick={ev => { ev.preventDefault(); del(t); }}>✕</button>}</label>))}</div></section>) : null; })}
-      {d.can_edit && <section className="panel glass tb"><header><h2>Add a check</h2></header>
-        <div className="tb-row"><input placeholder="What should be checked?" value={title} onChange={e => setTitle(e.target.value)} aria-label="Title" /><select value={every} onChange={e => setEvery(e.target.value as T["every"])} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
+      {d.can_edit && <form className="panel glass tb" onSubmit={e => { e.preventDefault(); void add(); }}><header><h2>Add a check</h2></header>
+        <div className="tb-row"><input required placeholder="What should be checked?" value={title} onChange={e => setTitle(e.target.value)} aria-label="Title" /><select value={every} onChange={e => setEvery(e.target.value as T["every"])} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
         <div className="tb-row"><input placeholder="Hint (optional)" value={note} onChange={e => setNote(e.target.value)} aria-label="Hint" /></div>
-        {err && <p className="tb-out bad">{err}</p>}<div className="tb-row"><button className="btn primary" disabled={title.trim().length < 2} onClick={add}>Add</button></div></section>}
+        {err && <p className="tb-out bad">{err}</p>}<div className="tb-row"><button type="submit" className="btn primary" disabled={busy || title.trim().length < 2}>{busy ? "Adding…" : "Add"}</button></div></form>}
     </div>
   );
 }

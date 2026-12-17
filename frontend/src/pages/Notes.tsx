@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { playTone } from "../lib/safe";
 import { Icon } from "../components/bits";
-import { Modal, PageHeader, Skeleton } from "../components/ui";
+import { Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
+import { LiquidHeart, SearchExpand } from "../motion";
 import { useApp, usePoll } from "../store";
 
 interface Note { id: number; title: string; body: string; color: string; pinned: boolean; done: boolean; updated: string }
@@ -15,21 +16,32 @@ const CHECK = /^\s*\[( |x|X)\]\s?(.*)$/;
 export default function Notes() {
   const { toast } = useApp();
   const { data, error: err, refresh } = usePoll<{ notes: Note[] }>("/api/notes", 60000);
-  const [q, setQ] = useState(""), [edit, setEdit] = useState<Partial<Note> | null>(null);
+  const [q, setQ] = useState(""), [edit, setEdit] = useState<Partial<Note> | null>(null), [busy, setBusy] = useState(false);
   const notes = data?.notes;
   const shown = useMemo(() => (notes || []).filter(n => !q || (n.title + " " + n.body).toLowerCase().includes(q.toLowerCase())), [notes, q]);
-  if (err && !notes) return <div className="page"><PageHeader title="Notes" icon="file-text" /><div className="glass empty err">{err}</div></div>;
+  if (err && !notes) return <div className="page"><PageHeader title="Notes" icon="file-text" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!notes) return <div className="page"><Skeleton cards={3} /></div>;
   const save = async (n: Partial<Note>): Promise<boolean> => {
+    if (busy) return false;
+    setBusy(true);
     try { const b = { title: n.title || "", body: n.body || "", color: n.color || "", pinned: !!n.pinned, done: !!n.done }; if (n.id) await api.put(`/api/notes/${n.id}`, b); else if (b.title.trim() || b.body.trim()) await api.post("/api/notes", b); refresh(); return true; }
-    catch (e) { toast((e as Error).message); return false; }
+    catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
   };
-  const del = async (n: Note) => { try { await api.del(`/api/notes/${n.id}`); toast("Note deleted"); refresh(); } catch (e) { toast((e as Error).message); } };
+  const del = async (n: Note) => { if (busy) return; if (!(await uiConfirm({ title: "Delete note", text: "Delete this note?", danger: true, confirmLabel: "Delete" }))) return; setBusy(true); try { await api.del(`/api/notes/${n.id}`); toast("Note deleted"); setEdit(null); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   const tick = (n: Note, line: number) => { const L = n.body.split("\n"), m = CHECK.exec(L[line]); if (!m) return; L[line] = `[${m[1] === " " ? "x" : " "}] ${m[2]}`; void save({ ...n, body: L.join("\n") }); };
   const card = (n: Note) => (
     <article key={n.id} className="nt-card glass" style={{ ["--nt" as string]: tint(n.color) || "transparent" }} onClick={() => setEdit(n)} tabIndex={0} onKeyDown={e => { if (e.key === "Enter") setEdit(n); }}>
       <header><b>{n.title || (n.body.split("\n")[0] || "Note").slice(0, 60)}</b>
-        <button className={"ib" + (n.pinned ? " on" : "")} title={n.pinned ? "Unpin" : "Pin to the top"} aria-label="Pin" onClick={e => { e.stopPropagation(); void save({ ...n, pinned: !n.pinned }); }}><Icon name="pin" size={15} /></button></header>
+        <LiquidHeart
+          variant="pin"
+          size={15}
+          className="ib"
+          active={n.pinned}
+          label={n.pinned ? "Unpin note" : "Pin note to top"}
+          title={n.pinned ? "Unpin" : "Pin to the top"}
+          stopPropagation
+          onToggle={() => void save({ ...n, pinned: !n.pinned })}
+        /></header>
       <div className="nt-body">{n.body.split("\n").slice(0, 14).map((l, i) => { const m = CHECK.exec(l); return m
         ? <label key={i} className={"nt-chk" + (m[1] !== " " ? " on" : "")} onClick={e => e.stopPropagation()}><input type="checkbox" checked={m[1] !== " "} onChange={() => tick(n, i)} /><span>{m[2]}</span></label>
         : <p key={i}>{l || " "}</p>; })}</div>
@@ -38,17 +50,19 @@ export default function Notes() {
   return (
     <div className="page">
       <PageHeader title="Notes & focus" sub="Quick notes and checklists that follow you to every device — only you can see them." icon="pencil" color={["#ffd60a", "#ff9f0a"]}
-        actions={<button className="btn primary" onClick={() => setEdit({ title: "", body: "", color: "" })}><Icon name="plus" size={14} />New note</button>} />
+        actions={<>
+          <SearchExpand value={q} onChange={setQ} placeholder="Search your notes…" ariaLabel="Search notes" hint="" />
+          <button className="btn primary" onClick={() => setEdit({ title: "", body: "", color: "" })}><Icon name="plus" size={14} />New note</button>
+        </>} />
       <div className="nt-layout">
         <div>
-          <label className="field" style={{ maxWidth: 360 }}><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search your notes…" aria-label="Search notes" /></label>
           {!shown.length ? <section className="panel glass"><div className="faint">{q ? "No notes match." : "No notes yet — press New note. Tip: start a line with [ ] to make a checklist."}</div></section>
             : <>{shown.some(n => n.pinned) && <h3 className="nt-h">Pinned</h3>}<div className="nt-grid">{shown.filter(n => n.pinned).map(card)}</div>
               {shown.some(n => n.pinned) && shown.some(n => !n.pinned) && <h3 className="nt-h">Others</h3>}<div className="nt-grid">{shown.filter(n => !n.pinned).map(card)}</div></>}
         </div>
         <Focus />
       </div>
-      {edit && <Editor note={edit} onClose={() => setEdit(null)} onSave={async n => { if (await save(n)) setEdit(null); }} onDelete={edit.id ? async () => { await del(edit as Note); setEdit(null); } : undefined} />}
+      {edit && <Editor note={edit} onClose={() => setEdit(null)} onSave={async n => { if (await save(n)) setEdit(null); }} onDelete={edit.id ? () => del(edit as Note) : undefined} />}
     </div>
   );
 }

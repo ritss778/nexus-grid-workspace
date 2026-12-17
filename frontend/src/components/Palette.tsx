@@ -6,7 +6,7 @@ import { safeHref } from "../lib/safe";
 import { useApp } from "../store";
 import { Icon } from "./bits";
 import { useNotices } from "../lib/notifyState";
-import { useEsc, useWindow } from "./ui";
+import { useDialogFocus, useWindow } from "./ui";
 
 interface PersonHit {
   key?: string;
@@ -18,18 +18,19 @@ interface PersonHit {
   title?: string;
 }
 
-export function Palette({ onClose }: { onClose: () => void }) {
+export function Palette({ onClose, initialQuery = "" }: { onClose: () => void; initialQuery?: string }) {
   const { me, can } = useApp();
   const unread = useNotices().data?.unread || 0;
   const nav = useNavigate();
   const { open } = useWindow();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [catFilter, setCatFilter] = useState("All");
   const [idx, setIdx] = useState(0);
   const [people, setPeople] = useState<PersonHit[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const palRef = useRef<HTMLDivElement>(null);
 
-  useEsc(onClose);
+  useDialogFocus(palRef, onClose);
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
@@ -117,7 +118,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="pal glass anim-pop" onClick={e => e.stopPropagation()} role="dialog" aria-label="Universal Command Palette">
+      <div ref={palRef} tabIndex={-1} className="pal glass anim-pop" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Universal Command Palette">
         <div className="pal-i">
           <Icon name="search" size={18} />
           <input

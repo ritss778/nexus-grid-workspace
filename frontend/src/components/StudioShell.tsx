@@ -80,6 +80,7 @@ export default function StudioShell() {
     () => presetById(getLocalVisualPrefs().presetId).mode
   );
   const [pal, setPal] = useState(false);
+  const [palQuery, setPalQuery] = useState("");
   const [launch, setLaunch] = useState(false);
   const [cc, setCc] = useState(false);
   useEffect(() => onLauncherEvent("open-quick-settings", () => setCc(true)), []);
@@ -164,7 +165,7 @@ export default function StudioShell() {
   useEffect(() => {
     window.NEXUS_INAPP = inApp;
     installBridge(me, to => nav(to), (url, title) => openWin(inApp(url), title));
-    window.GA_PAL = (o: boolean) => setPal(o !== false);
+    window.GA_PAL = (o: boolean) => { setPalQuery(""); setPal(o !== false); };
     // the NEXUS-GRID app's profile menu switches dashboards through this (and reads which one is on)
     (window as unknown as { GA_UI?: unknown }).GA_UI = { get: () => "next", set: () => undefined };   // one design since 30 Nov; older app versions still call set()
     // Populate window.GA_NAV so AppCentre, Launcher, and ContextMenu work everywhere in Studio mode
@@ -196,21 +197,23 @@ export default function StudioShell() {
     window.scrollTo({ top: 0 });
     maybeNative(loc.pathname);              // NEXUS-GRID app: pages already migrated open as native screens
     // guided tours: any address with ?tour=<name> starts that tour once the page has drawn (the parameter is then removed)
+    let tourTimer = 0;
     const want = new URLSearchParams(loc.search).get("tour");
     if (want) {
       const sp = new URLSearchParams(loc.search); sp.delete("tour");
       nav({ pathname: loc.pathname, search: sp.toString() ? `?${sp}` : "" }, { replace: true });
-      window.setTimeout(() => { void startTour(want); }, 900);
+      tourTimer = window.setTimeout(() => { void startTour(want); }, 900);
     } else if (loc.pathname === "/" && !inLauncher() && !tourSeen("home")) {
       // first visit to Home on this browser: offer the tour once (never forced)
       markTourSeen("home");
-      window.setTimeout(() => toast("New here? Take a one-minute tour of the dashboard.", { label: "Start tour", run: () => { void startTour("home"); } }), 2500);
+      tourTimer = window.setTimeout(() => toast("New here? Take a one-minute tour of the dashboard.", { label: "Start tour", run: () => { void startTour("home"); } }), 2500);
     }
     const crumbs = breadcrumbFor(loc.pathname, loc.search, tabsRef.current, navSectionsRef.current);
     const label = crumbs[crumbs.length - 1] || "Home";
     if (loc.pathname !== "/") {
       trackRecentPlace(loc.pathname + loc.search, label, loc.pathname.startsWith("/consoles/") ? "layout-grid" : "chevron");
     }
+    return () => { if (tourTimer) window.clearTimeout(tourTimer); };
   }, [loc.pathname, loc.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Global keyboard shortcuts (Ctrl+K, Ctrl+Space, Ctrl+Shift+C, [, ], Shift+M)
@@ -220,6 +223,7 @@ export default function StudioShell() {
       const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || !!(e.target as HTMLElement | null)?.isContentEditable;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setPalQuery("");
         setPal(v => !v);
       } else if ((e.ctrlKey || e.metaKey) && e.code === "Space") {
         e.preventDefault();
@@ -324,7 +328,7 @@ export default function StudioShell() {
           staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher()}
           sideOpen={sideOpen} mobNav={mobNav} setMobNav={setMobNav} toggleSide={toggleSide} closedSecs={closedSecs} toggleSec={toggleSec}
           create={createItems} famId={famHit?.fam.id || ""} famCur={famHit?.cur || ""} personal={navModel.personal}
-          openPalette={() => setPal(true)} openLauncher={() => setLaunch(true)} openQuick={() => setCc(true)} openBell={() => setBell(true)} openOverview={() => setTel(true)}
+          openPalette={(q?: string) => { setPalQuery(typeof q === "string" ? q : ""); setPal(true); }} openLauncher={() => setLaunch(true)} openQuick={() => setCc(true)} openBell={() => setBell(true)} openOverview={() => setTel(true)}
           flipMode={quickFlipMode} startTour={() => nav("/?tour=home")} signOut={signOut}
           musicPill={musicAllowed ? <Suspense fallback={null}><MusicTopbarPill /></Suspense> : null} pullDown={inLauncher() ? pullDown(() => setCc(true)) : {}}
           notice={showNotice ? (
@@ -343,7 +347,7 @@ export default function StudioShell() {
         </NextChrome>
 
       <Suspense fallback={null}>
-        {pal && <Palette onClose={() => setPal(false)} />}
+        {pal && <Palette initialQuery={palQuery} onClose={() => { setPal(false); setPalQuery(""); }} />}
         {launch && (
           <Launcher
             items={navModel.launcherItems as LItem[]}

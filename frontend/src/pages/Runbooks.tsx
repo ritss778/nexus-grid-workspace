@@ -27,14 +27,14 @@ export function Md({ text }: { text: string }) {
 export default function Runbooks() {
   const { data: d, error: pollErr, refresh } = usePoll<D>("/api/runbooks", 60000);
   const { data: inf } = usePoll<{ nodes: { id: string; label: string; kind: string }[] }>(d?.can_edit ? "/api/infra" : null, 300000);
-  const [sp, setSp] = useSearchParams(); const [q, setQ] = useState(""), [edit, setEdit] = useState<Partial<R> | null>(null), [err, setErr] = useState("");
+  const [sp, setSp] = useSearchParams(); const [q, setQ] = useState(""), [edit, setEdit] = useState<Partial<R> | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const list = useMemo(() => (d?.runbooks || []).filter(r => !q || (r.title + " " + r.body + " " + r.tags.join(" ")).toLowerCase().includes(q.toLowerCase())), [d, q]);
-  if (pollErr && !d) return <div className="page im"><PageHeader title="Runbooks" icon="book-open" /><div className="glass empty err">{pollErr}</div></div>;
+  if (pollErr && !d) return <div className="page im"><PageHeader title="Runbooks" icon="book-open" /><div className="glass empty err"><p>{pollErr}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const cur = (d.runbooks || []).find(r => r.id === sp.get("open")) || list[0];
-  const save = async () => { setErr(""); const b = { title: edit!.title || "", body: edit!.body || "", tags: edit!.tags || [], targets: edit!.targets || [] };
-    try { const r = edit!.id ? await api.put<R>(`/api/runbooks/${edit!.id}`, b) : await api.post<R>("/api/runbooks", b); setEdit(null); setSp({ open: r.id }); refresh(); } catch (e) { setErr((e as Error).message); } };
-  const del = async (r: R) => { if (await uiConfirm({ title: "Delete runbook", text: `Delete “${r.title}”?`, danger: true, confirmLabel: "Delete" })) { try { await api.del(`/api/runbooks/${r.id}`); setSp({}); refresh(); } catch (e) { setErr((e as Error).message); } } };
+  const save = async () => { if (busy || (edit!.title || "").trim().length < 2) return; setBusy(true); setErr(""); const b = { title: edit!.title || "", body: edit!.body || "", tags: edit!.tags || [], targets: edit!.targets || [] };
+    try { const r = edit!.id ? await api.put<R>(`/api/runbooks/${edit!.id}`, b) : await api.post<R>("/api/runbooks", b); setEdit(null); setSp({ open: r.id }); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const del = async (r: R) => { if (busy) return; if (await uiConfirm({ title: "Delete runbook", text: `Delete “${r.title}”?`, danger: true, confirmLabel: "Delete" })) { setBusy(true); try { await api.del(`/api/runbooks/${r.id}`); setSp({}); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } } };
   return (
     <div className="page im">
       <PageHeader title="Runbooks" sub="What to do when… short, tested procedures for IT." icon="guides" color={["#30d158", "#64d2ff"]} actions={d.can_edit ? <button className="btn primary" onClick={() => setEdit({ title: "", body: "", tags: [], targets: [] })}>New runbook</button> : undefined} />
@@ -48,7 +48,7 @@ export default function Runbooks() {
             <details><summary>Linked systems: {(edit.targets || []).length || "none"} — shown in that system's panel on the map</summary><div className="im-svcs" style={{ marginTop: 8 }}>{(inf?.nodes || []).filter(n => ["host", "ct", "vm", "svc", "net"].includes(n.kind)).map(n => { const on = (edit.targets || []).includes(n.id); return <button key={n.id} className={on ? "on" : ""} aria-pressed={on} onClick={() => setEdit({ ...edit, targets: on ? (edit.targets || []).filter(x => x !== n.id) : [...(edit.targets || []), n.id] })}>{on ? "✓ " : ""}{n.label}</button>; })}</div></details>
             <textarea className="rb-ta" rows={16} placeholder={"## Heading\n- step\n```\ncommand\n```"} value={edit.body || ""} onChange={e => setEdit({ ...edit, body: e.target.value })} aria-label="Body" />
             {err && <p className="tb-out bad">{err}</p>}
-            <div className="tb-row"><button className="btn primary" disabled={(edit.title || "").trim().length < 2} onClick={save}>Save</button><button className="btn" onClick={() => setEdit(null)}>Cancel</button></div></div>
+            <div className="tb-row"><button className="btn primary" disabled={busy || (edit.title || "").trim().length < 2} onClick={save}>{busy ? "Saving…" : "Save"}</button><button className="btn" onClick={() => setEdit(null)}>Cancel</button></div></div>
             : cur ? <><header><h2>{cur.title}</h2>{d.can_edit && <span style={{ display: "flex", gap: 8 }}><button className="btn" onClick={() => setEdit(cur)}>Edit</button><button className="btn" onClick={() => del(cur)}>Delete</button></span>}</header>
               <div className="im-tags">{cur.tags.map(t => <span key={t}>#{t}</span>)}</div><Md text={cur.body} />
               <small className="faint">Updated {new Date(cur.updated * 1000).toLocaleDateString()} · {cur.by}{cur.targets.length ? " · linked on the map" : ""}</small></>

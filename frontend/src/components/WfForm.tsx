@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useApp } from "../store";
 import { isSafeImageMime, localDateIso, readFileUpload } from "../lib/safe";
@@ -260,9 +260,12 @@ export function WfPersonPicker({
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [hits, setHits] = useState<PersonHit[]>([]);
   const [pickedName, setPickedName] = useState("");
   const [idx, setIdx] = useState(0);
+  const blurTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(blurTimer.current), []);
 
   useEffect(() => {
     const trimmed = q.trim();
@@ -306,6 +309,7 @@ export function WfPersonPicker({
     setQ("");
     setHits([]);
     setOpen(false);
+    setFocused(false);
   };
 
   if (value && !open) {
@@ -317,7 +321,7 @@ export function WfPersonPicker({
           <b>{shown}</b>
           <small>{value}</small>
         </span>
-        <button type="button" className="ib sm" title="Change" aria-label="Change person" onClick={() => setOpen(true)}>
+        <button type="button" className="ib sm" title="Change" aria-label="Change person" onClick={() => { setOpen(true); setFocused(true); }}>
           <Icon name="pencil" size={13} />
         </button>
         <button
@@ -344,11 +348,21 @@ export function WfPersonPicker({
         autoFocus={open}
         placeholder={placeholder}
         value={q}
+        onFocus={() => {
+          window.clearTimeout(blurTimer.current);
+          setFocused(true);
+        }}
         onChange={e => {
           setQ(e.target.value);
+          setFocused(true);
           setIdx(0);
         }}
-        onBlur={() => window.setTimeout(() => setOpen(false), 160)}
+        onBlur={() => {
+          blurTimer.current = window.setTimeout(() => {
+            setFocused(false);
+            setOpen(false);
+          }, 160);
+        }}
         onKeyDown={e => {
           if (e.key === "ArrowDown" && hits.length) {
             e.preventDefault();
@@ -360,11 +374,12 @@ export function WfPersonPicker({
             e.preventDefault();
             pick(hits[idx]);
           } else if (e.key === "Escape") {
+            setFocused(false);
             setOpen(false);
           }
         }}
       />
-      {hits.length > 0 && (
+      {focused && hits.length > 0 && (
         <ul className="wf-person-list">
           {hits.map((h, i) => (
             <li key={h.username}>

@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { safeInternalPath } from "../lib/safe";
-import { uiConfirm } from "../components/ui";
+import { uiConfirm, useEsc } from "../components/ui";
 import { Icon } from "../components/bits";
 import DeskStrip from "../components/DeskStrip";
 import { isMusicAllowedUser } from "../lib/musicAllow";
@@ -39,7 +39,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const actsRef = useRef<HTMLElement>(null), kpiRef = useRef<HTMLElement>(null);
   useTilt(actsRef); useTilt(kpiRef);
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<HomeLayout | null>(null);
-  useEffect(() => { if (!editing) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setDraft(null); setEditing(false); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [editing]);
+  useEsc(() => { if (editing) { setDraft(null); setEditing(false); } }, editing);
   const [view, setView] = useState<View>("all"), [q, setQ] = useState(""), [ins, setIns] = useState(false), [nSync, setNSync] = useState(0);
   useEffect(() => { const f = () => setNSync(v => v + 1); addEventListener("ga-notify-sync", f); return () => removeEventListener("ga-notify-sync", f); }, []);
 
@@ -130,7 +130,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
       </Card>) },
     { id: "switches", label: "Company switches", col: "right", show: isSuper && !!sw?.switches && sw.switches.length > 0, node: (
       <Card title="Company switches" icon="shield">
-        <div className="st-sw-mini">{(sw?.switches || []).map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} onChange={() => flip(s)} /></label>)}</div>
+        <div className="st-sw-mini">{(sw?.switches || []).map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} disabled={swBusy === s.key} onChange={() => flip(s)} /></label>)}</div>
       </Card>) },
     { id: "tools", label: "Workplace tools", col: "right", show: !staff || me.layout.home_panels.includes("for-you"), node: <Card title="Workplace tools" icon="sparkles"><ForYou /></Card> },
     { id: "quick-links", label: "Quick links", col: "right", show: true, node: <QuickLinks /> },

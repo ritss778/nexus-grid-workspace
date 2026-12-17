@@ -5,6 +5,7 @@ import NexusMark from "../icons/NexusMark";
 import AppIcon from "../icons/AppIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { LiquidHeart } from "../motion";
 import { Icon } from "./bits";
 import "./launcher.css";
 
@@ -23,9 +24,28 @@ const write = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.s
 
 export default function Launcher({ items, consoles, apps = [], inline = false, onGo, onClose }: { items: LItem[]; consoles: LConsole[]; apps?: LApp[]; inline?: boolean; onGo: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState(""), [cat, setCat] = useState("all"), [pins, setPins] = useState(() => read("ga-lx-pins")), [rec, setRec] = useState(() => read("ga-lx-recent")), [cur, setCur] = useState(0), [eco, setEco] = useState<Record<string, boolean | null>>({});
-  const inp = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null);
+  const inp = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null), panelRef = useRef<HTMLDivElement>(null);
   const [editIcons, setEditIcons] = useState(false), [picking, setPicking] = useState<Card | null>(null);
-  useEffect(() => { if (!inline) inp.current?.focus(); api.get<Eco>("/api/ecosystem/overview").then(d => setEco(Object.fromEntries(d.apps.map(a => [norm(a.route), a.up])))).catch(() => { }); }, []);
+  useEffect(() => {
+    if (!inline) inp.current?.focus();
+    let alive = true;
+    api.get<Eco>("/api/ecosystem/overview").then(d => { if (alive) setEco(Object.fromEntries(d.apps.map(a => [norm(a.route), a.up]))); }).catch(() => { });
+    return () => { alive = false; };
+  }, [inline]);
+  useEffect(() => {
+    if (inline) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || picking || !panelRef.current) return;
+      const list = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex='0']")].filter(x => x.offsetParent !== null);
+      if (!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    addEventListener("keydown", onTab, true);
+    return () => { removeEventListener("keydown", onTab, true); prev?.focus?.(); };
+  }, [inline, picking]);
 
   const cards = useMemo<Card[]>(() => {
     const out: Card[] = []; let sec = "";
@@ -100,13 +120,13 @@ export default function Launcher({ items, consoles, apps = [], inline = false, o
     <button key={c.id} className={`lx-card ${i === cur ? "cur" : ""}`} style={{ ["--c1" as string]: c.c1, ["--c2" as string]: c.c2 }} onClick={() => editIcons ? setPicking(c) : open(c)} onMouseMove={() => i !== cur && setCur(i)}>
       <AppIcon className="lx-ic" id={c.id} label={c.label} icon={c.svg || c.icon || "grid"} hue={c.c1} size={54} />
       <span className="lx-txt"><b>{c.label}{c.up !== null && <em className={`lx-dot ${c.up ? "up" : "down"}`} title={c.up ? "Running" : "Not answering"} />}</b><small>{c.tip || c.cat}</small></span>
-      <span className="lx-meta"><u>{c.kind}</u><span role="button" tabIndex={0} className={`lx-pin ${pins.includes(c.id) ? "on" : ""}`} title={pins.includes(c.id) ? "Unpin" : "Pin to the top"} onClick={e => { e.stopPropagation(); pin(c); }} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); pin(c); } }}><Icon name="star" size={13} /></span></span>
+      <span className="lx-meta"><u>{c.kind}</u><LiquidHeart as="span" variant="star" size={13} className="lx-pin" active={pins.includes(c.id)} label={pins.includes(c.id) ? `Unpin ${c.label}` : `Pin ${c.label} to the top`} title={pins.includes(c.id) ? "Unpin" : "Pin to the top"} stopPropagation onToggle={() => pin(c)} /></span>
     </button>); };
 
   return (
     <div className={`lx ${inline ? "inline" : ""} ${editIcons ? "ic-edit" : ""}`} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-label="Launcher">
       {!inline && <div className="lx-back" onClick={onClose} />}
-      <div className="lx-panel">
+      <div ref={panelRef} className="lx-panel">
         <header className="lx-top">
           <div className="lx-brand"><NexusMark size={34} /><b>{inline ? "Apps" : "Launcher"}</b></div>
           <button type="button" className={`btn sm lx-editic ${editIcons ? "primary" : ""}`} aria-pressed={editIcons} onClick={() => setEditIcons(v => !v)} title="Choose the icon for any app"><Icon name={editIcons ? "check" : "pencil"} size={14} />{editIcons ? "Done" : "Edit icons"}</button>

@@ -1,0 +1,867 @@
+/* Shared 10 High-Craft Motion Interactions — composited transforms, opacity, filter & clip-path only.
+   Honors light/dark themes via --st-* / --nx-* tokens and disables movement under prefers-reduced-motion. */
+
+/* =========================================================================
+   1. Toggle squash (every .sw switch + settings toggle checkboxes)
+   ========================================================================= */
+html .sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html .sw i {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-text, #94a3b8) 18%, transparent) !important;
+  border: 2px solid color-mix(in srgb, var(--st-text, #94a3b8) 22%, transparent) !important;
+  transition: background-color 220ms ease, border-color 220ms ease !important;
+}
+
+html .sw i::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transform-origin: left center;
+  transform: translateX(0) scaleX(1) scaleY(1);
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+html .sw input:checked + i {
+  background: var(--st-ok, #22c55e) !important;
+  border-color: var(--st-ok, #22c55e) !important;
+}
+
+html .sw input:checked + i::after {
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
+  transform-origin: right center;
+  transform: translateX(20px) scaleX(1) scaleY(1);
+}
+
+html .sw:active input:not(:disabled):not(:checked) + i::after {
+  width: 18px;
+  height: 18px;
+  left: 2px;
+  top: 2px;
+  transform-origin: left center;
+  transform: translateX(0) scaleX(1.34) scaleY(0.92);
+}
+
+html .sw:active input:not(:disabled):checked + i::after {
+  left: 2px;
+  top: 2px;
+  transform-origin: right center;
+  transform: translateX(20px) scaleX(1.34) scaleY(0.92);
+}
+
+html .sw.sm i {
+  width: 38px;
+  height: 22px;
+}
+
+html .sw.sm i::after,
+html .sw.sm input:checked + i::after,
+html .sw.sm:active input:not(:disabled) + i::after {
+  width: 14px;
+  height: 14px;
+  left: 2px;
+  top: 2px;
+}
+
+html .sw.sm input:checked + i::after {
+  transform: translateX(16px) scaleX(1) scaleY(1);
+}
+
+html .sw.sm:active input:not(:disabled):checked + i::after {
+  transform: translateX(16px) scaleX(1.34) scaleY(0.92);
+}
+
+/* Standalone settings toggle checkboxes (Home company switches, Notifications toggles, live switches) */
+.st-sw-row input[type="checkbox"],
+.gn-row input[type="checkbox"],
+.im-tg input[type="checkbox"],
+.lg-live input[type="checkbox"],
+.tk-live input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--st-text, #94a3b8) 20%, transparent);
+  border: 2px solid color-mix(in srgb, var(--st-text, #94a3b8) 20%, transparent);
+  cursor: pointer;
+  transition: background-color 220ms ease, border-color 220ms ease, opacity 150ms ease;
+}
+
+.st-sw-row input[type="checkbox"]::after,
+.gn-row input[type="checkbox"]::after,
+.im-tg input[type="checkbox"]::after,
+.lg-live input[type="checkbox"]::after,
+.tk-live input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transform-origin: left center;
+  transform: translateX(0) scaleX(1) scaleY(1);
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.st-sw-row input[type="checkbox"]:checked,
+.gn-row input[type="checkbox"]:checked,
+.im-tg input[type="checkbox"]:checked,
+.lg-live input[type="checkbox"]:checked,
+.tk-live input[type="checkbox"]:checked {
+  background-color: var(--st-ok, #22c55e);
+  border-color: var(--st-ok, #22c55e);
+}
+
+.st-sw-row input[type="checkbox"]:checked::after,
+.gn-row input[type="checkbox"]:checked::after,
+.im-tg input[type="checkbox"]:checked::after,
+.lg-live input[type="checkbox"]:checked::after,
+.tk-live input[type="checkbox"]:checked::after {
+  transform-origin: right center;
+  transform: translateX(18px) scaleX(1) scaleY(1);
+}
+
+:is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live):active input[type="checkbox"]:not(:disabled):not(:checked)::after,
+:is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live) input[type="checkbox"]:active:not(:disabled):not(:checked)::after {
+  transform-origin: left center;
+  transform: translateX(0) scaleX(1.34) scaleY(0.92);
+}
+
+:is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live):active input[type="checkbox"]:not(:disabled):checked::after,
+:is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live) input[type="checkbox"]:active:not(:disabled):checked::after {
+  transform-origin: right center;
+  transform: translateX(18px) scaleX(1.34) scaleY(0.92);
+}
+
+.st-sw-row input[type="checkbox"]:disabled,
+.gn-row input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* =========================================================================
+   2. Hold to confirm (<HoldButton>)
+   ========================================================================= */
+.gm-hold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: color-mix(in srgb, var(--st-crit, #dc2626) 14%, var(--st-card, transparent)) !important;
+  color: var(--st-crit, #ff453a) !important;
+  border: 1px solid color-mix(in srgb, var(--st-crit, #dc2626) 40%, transparent) !important;
+}
+
+.gm-hold:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-crit, #dc2626) 20%, var(--st-card, transparent)) !important;
+}
+
+.gm-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--st-crit, #dc2626);
+  transform-origin: left center;
+  transform: scaleX(var(--hold-p, 0));
+  pointer-events: none;
+}
+
+.gm-hold-fg {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.gm-hold-hi {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #ffffff;
+  pointer-events: none;
+  clip-path: inset(0 calc((1 - var(--hold-p, 0)) * 100%) 0 0);
+}
+
+.gm-hold[data-holding="1"] {
+  transform: scale(0.98);
+}
+
+/* =========================================================================
+   3. Magnetic primary CTA button (desktop fine pointer only)
+   ========================================================================= */
+@media (hover: hover) and (pointer: fine) {
+  html:not([data-effects="light"]):not([data-perf="lite"])
+    :is(.btn.primary, .btn.pri, .st-btn.primary, .nx-btn.primary, .nx-create, button.primary):not(:disabled):not(.gm-hold) {
+    translate: var(--mag-x, 0px) var(--mag-y, 0px);
+    transition:
+      translate 280ms cubic-bezier(0.22, 1.4, 0.36, 1),
+      transform var(--dur-fast, 150ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+      background-color var(--dur-fast, 150ms) ease-out,
+      border-color var(--dur-fast, 150ms) ease-out,
+      color var(--dur-fast, 150ms) ease-out;
+  }
+
+  html:not([data-effects="light"]):not([data-perf="lite"])
+    :is(.btn.primary, .btn.pri, .st-btn.primary, .nx-btn.primary, .nx-create, button.primary).gm-mag-on:not(:disabled) {
+    transition:
+      translate 60ms linear,
+      transform var(--dur-fast, 150ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+      background-color var(--dur-fast, 150ms) ease-out,
+      border-color var(--dur-fast, 150ms) ease-out,
+      color var(--dur-fast, 150ms) ease-out;
+  }
+}
+
+/* =========================================================================
+   4. Tap pill glide (segmented controls & tab bars)
+   ========================================================================= */
+.gm-pg-host {
+  position: relative;
+}
+
+.gm-pg-host > :not(.gm-pg-pill) {
+  position: relative;
+  z-index: 1;
+}
+
+.gm-pg-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--nx-r-sm, 8px);
+  background: var(--st-card, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 0 0 1px var(--st-line, rgba(255, 255, 255, 0.12)), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+:is(.im-seg, .e3-seg, .pal-tabs, .ctabs2, .cc-seg) > .gm-pg-pill[data-mode="pill"] {
+  background: var(--st-accent, var(--accent, #2563eb));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--st-accent, var(--accent, #2563eb)) 34%, transparent);
+}
+
+:is(.ctabs, .tabs2) > .gm-pg-pill[data-mode="pill"] {
+  background: var(--tonal, color-mix(in srgb, var(--st-accent, var(--accent, #2563eb)) 18%, var(--st-card, transparent)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-accent, var(--accent, #2563eb)) 45%, transparent);
+}
+
+.gm-pg-pill[data-tone="ok"] {
+  background: color-mix(in srgb, var(--st-ok, #16a34a) 18%, var(--st-card, transparent)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-ok, #16a34a) 45%, transparent) !important;
+}
+.gm-pg-pill[data-tone="warn"] {
+  background: color-mix(in srgb, var(--st-warn, #d97706) 18%, var(--st-card, transparent)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-warn, #d97706) 45%, transparent) !important;
+}
+.gm-pg-pill[data-tone="crit"] {
+  background: color-mix(in srgb, var(--st-crit, #dc2626) 18%, var(--st-card, transparent)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-crit, #dc2626) 45%, transparent) !important;
+}
+.gm-pg-pill[data-tone="accent"] {
+  background: color-mix(in srgb, var(--st-accent, #2563eb) 16%, var(--st-card, transparent)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-accent, #2563eb) 45%, transparent) !important;
+}
+
+.gm-pg-pill[data-mode="underline"] {
+  background: var(--st-text, currentColor);
+  box-shadow: none;
+}
+
+html .gm-pg-host.gm-pg-ready > :is(.on, [aria-selected="true"], [aria-pressed="true"]) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-ui="next"] .fam-list.gm-pg-ready a.on::after {
+  display: none !important;
+}
+
+/* =========================================================================
+   5. Skeleton handoff (opacity + slight blur -> sharp, ~250 ms)
+   ========================================================================= */
+@keyframes gm-handoff {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: none;
+  }
+}
+
+.gm-handoff {
+  animation: gm-handoff 250ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both !important;
+}
+
+/* =========================================================================
+   6. Button to progress (<ProgressButton>)
+   ========================================================================= */
+.gm-pb {
+  position: relative;
+  display: inline-grid !important;
+  place-items: center;
+  overflow: hidden;
+  min-width: 96px;
+}
+
+.gm-pb-face,
+.gm-pb-prog,
+.gm-pb-done {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.gm-pb-prog,
+.gm-pb-done {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  width: 100%;
+}
+
+.gm-pb-track {
+  position: relative;
+  flex: 1;
+  min-width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+  overflow: hidden;
+}
+
+.gm-pb-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: left center;
+  transition: transform 140ms linear;
+}
+
+@keyframes gm-pb-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.gm-pb-indet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 48%;
+  border-radius: 999px;
+  background: currentColor;
+  animation: gm-pb-slide 1.05s ease-in-out infinite;
+}
+
+.gm-pb-pct {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.gm-pb.is-running .gm-pb-face,
+.gm-pb.is-done .gm-pb-face {
+  opacity: 0;
+  transform: scaleY(0.45);
+}
+
+.gm-pb.is-running .gm-pb-prog {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.gm-pb.is-done {
+  background: var(--st-ok, #16a34a) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+.gm-pb.is-done .gm-pb-done {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* =========================================================================
+   7. Origin-aware menus & gliding hover highlight
+   ========================================================================= */
+@keyframes gm-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes gm-menu-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+.gm-origin-menu {
+  animation: gm-menu-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.gm-origin-menu.gm-closing {
+  pointer-events: none !important;
+  animation: gm-menu-out 140ms cubic-bezier(0.4, 0, 1, 1) both !important;
+}
+
+.gm-menu-host {
+  position: relative;
+}
+
+.gm-menu-host > :not(.gm-menu-hi) {
+  position: relative;
+  z-index: 1;
+}
+
+.gm-menu-hi {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--nx-hover, rgba(120, 170, 255, 0.16));
+  transition:
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms ease;
+}
+
+.ga-ctx.gm-menu-host .gm-menu-hi {
+  background: rgba(120, 170, 255, 0.22);
+}
+
+.ga-ctx.gm-menu-host .ci.on {
+  background: transparent !important;
+}
+
+.nx-menu.gm-menu-host a:hover,
+.nx-menu.gm-menu-host button:hover,
+.rf-menu.gm-menu-host .rf-menu-btn:hover,
+.rf-popover.gm-menu-host .rf-pop-item:hover {
+  background: transparent !important;
+}
+
+.pb-custom[open] .pb-pop {
+  transform-origin: top left;
+  animation: gm-menu-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* =========================================================================
+   8. Search expand (<SearchExpand>)
+   ========================================================================= */
+.gm-search-exp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.gm-search-exp.compact {
+  width: 32px;
+  height: 32px;
+}
+
+.gm-search-trigger {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--st-line, rgba(255, 255, 255, 0.14));
+  background: var(--st-card, rgba(255, 255, 255, 0.06));
+  color: var(--st-muted, var(--muted, currentColor));
+  cursor: pointer;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.gm-search-trigger:hover {
+  background: var(--nx-hover, rgba(255, 255, 255, 0.12));
+  color: var(--st-text, currentColor);
+}
+
+.gm-search-exp.is-open .gm-search-trigger {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gm-search-pill {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  width: min(270px, 66vw);
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 12px;
+  border-radius: 999px;
+  background: var(--st-card, #181c24);
+  border: 1px solid var(--st-line-hi, var(--line, rgba(255, 255, 255, 0.18)));
+  box-shadow: var(--nx-raise, 0 8px 24px rgba(0, 0, 0, 0.22));
+  color: var(--st-text, inherit);
+  z-index: 24;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(0 0 0 calc(100% - 36px) round 999px);
+  transition: clip-path 230ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+}
+
+.gm-search-exp.compact .gm-search-pill {
+  height: 32px;
+  width: min(220px, 56vw);
+  clip-path: inset(0 0 0 calc(100% - 32px) round 999px);
+}
+
+.gm-search-exp.align-left .gm-search-pill {
+  right: auto;
+  left: 0;
+  clip-path: inset(0 calc(100% - 36px) 0 0 round 999px);
+}
+
+.gm-search-exp.align-left.is-open {
+  width: min(230px, 58vw);
+}
+
+.gm-search-exp.is-open:not(.is-closing) .gm-search-pill {
+  opacity: 1;
+  pointer-events: auto;
+  clip-path: inset(0 0 0 0 round 999px);
+}
+
+.gm-search-pill svg {
+  flex: none;
+  color: var(--st-muted, var(--muted, currentColor));
+}
+
+.gm-search-pill input {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  background: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: var(--st-text, inherit);
+  font: inherit;
+  font-size: 13px;
+  padding: 0;
+}
+
+.gm-search-pill input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.gm-search-pill:focus-within {
+  border-color: var(--st-accent, var(--accent, #2563eb));
+}
+
+.gm-search-clear {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--st-text, #fff) 12%, transparent);
+  color: var(--st-muted, currentColor);
+  cursor: pointer;
+}
+
+.gm-search-kbd {
+  flex: none;
+  font-size: 10.5px;
+  font-family: var(--nx-mono, ui-monospace, monospace);
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--st-line, rgba(255, 255, 255, 0.16));
+  background: var(--st-bg-2, rgba(255, 255, 255, 0.08));
+  color: var(--st-muted, currentColor);
+  line-height: 1.2;
+}
+
+/* =========================================================================
+   9. Velocity tilt slider (<Slider>)
+   ========================================================================= */
+.gm-slider {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+:is(.pe-sl, .a17-slider, .pb-time) > .gm-slider {
+  width: 100%;
+}
+
+.gm-slider input[type="range"] {
+  touch-action: pan-y;
+}
+
+.gm-slider-bubble {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 9px);
+  z-index: 40;
+  pointer-events: none;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--st-text, #0f1722);
+  color: var(--st-card, #ffffff);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  transform-origin: center bottom;
+  transform: translate3d(var(--sl-x, 0px), 4px, 0) translateX(-50%) rotate(var(--sl-rot, 0deg)) scale(0.84);
+  transition:
+    opacity 130ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gm-slider-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 6px;
+  height: 6px;
+  background: inherit;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.gm-slider.is-active .gm-slider-bubble {
+  opacity: 1;
+  transform: translate3d(var(--sl-x, 0px), 0px, 0) translateX(-50%) rotate(var(--sl-rot, 0deg)) scale(1);
+}
+
+/* =========================================================================
+   10. Liquid heart / pin / star (<LiquidHeart>)
+   ========================================================================= */
+.gm-lh {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.gm-lh-svg {
+  display: block;
+  overflow: visible;
+  fill: none !important;
+}
+
+.gm-lh-wave {
+  transform: translate(0px, 22px);
+}
+
+.gm-lh.on .gm-lh-wave {
+  transform: translate(-24px, -6px);
+}
+
+@keyframes gm-lh-rise {
+  0% {
+    transform: translate(0px, 22px);
+  }
+  38% {
+    transform: translate(-10px, 10px);
+  }
+  72% {
+    transform: translate(-18px, 1px);
+  }
+  100% {
+    transform: translate(-24px, -6px);
+  }
+}
+
+@keyframes gm-lh-pop {
+  0%,
+  65% {
+    transform: scale(1);
+  }
+  82% {
+    transform: scale(1.26);
+  }
+  92% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.gm-lh.is-anim .gm-lh-wave {
+  animation: gm-lh-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gm-lh.is-anim .gm-lh-svg {
+  animation: gm-lh-pop 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* QuickLinks favourite corner button */
+.ql-fav {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 160ms ease, background-color 160ms ease;
+}
+
+.ql-card:hover .ql-fav,
+.ql-fav.on,
+.ql-fav:focus-visible {
+  opacity: 0.95;
+}
+
+.ql-fav:hover {
+  background: color-mix(in srgb, var(--st-text, #fff) 10%, transparent);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ql-fav {
+    opacity: 0.72;
+  }
+  .ql-fav.on {
+    opacity: 1;
+  }
+}
+
+/* =========================================================================
+   Reduced motion / Light effects: zero movement, instant state changes
+   ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+  html .sw i,
+  html .sw i::after,
+  .st-sw-row input[type="checkbox"],
+  .st-sw-row input[type="checkbox"]::after,
+  .gn-row input[type="checkbox"],
+  .gn-row input[type="checkbox"]::after,
+  .im-tg input[type="checkbox"],
+  .im-tg input[type="checkbox"]::after,
+  .lg-live input[type="checkbox"],
+  .lg-live input[type="checkbox"]::after,
+  .tk-live input[type="checkbox"],
+  .tk-live input[type="checkbox"]::after,
+  .gm-pb-face,
+  .gm-pb-prog,
+  .gm-pb-done,
+  .gm-pb-fill,
+  .gm-menu-hi,
+  .gm-search-trigger,
+  .gm-search-pill,
+  .gm-slider-bubble {
+    transition: none !important;
+  }
+
+  html .sw:active input + i::after,
+  :is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live):active input[type="checkbox"]::after,
+  :is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live) input[type="checkbox"]:active::after {
+    transform: translateX(0) scaleX(1) scaleY(1) !important;
+  }
+  html .sw:active input:checked + i::after {
+    transform: translateX(20px) scaleX(1) scaleY(1) !important;
+  }
+  html .sw.sm:active input:checked + i::after {
+    transform: translateX(16px) scaleX(1) scaleY(1) !important;
+  }
+  :is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live):active input[type="checkbox"]:checked::after,
+  :is(.st-sw-row, .gn-row, .im-tg, .lg-live, .tk-live) input[type="checkbox"]:active:checked::after {
+    transform: translateX(18px) scaleX(1) scaleY(1) !important;
+  }
+
+  .gm-handoff,
+  .gm-pb-indet,
+  .gm-origin-menu,
+  .gm-origin-menu.gm-closing,
+  .gm-lh.is-anim .gm-lh-wave,
+  .gm-lh.is-anim .gm-lh-svg,
+  .pb-custom[open] .pb-pop {
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+  }
+
+  .gm-lh.on .gm-lh-wave {
+    transform: translate(-24px, -6px) !important;
+  }
+}
+
+html:is([data-effects="light"], [data-perf="lite"]) :is(.gm-handoff, .gm-origin-menu, .gm-origin-menu.gm-closing) {
+  animation: none !important;
+  filter: none !important;
+}

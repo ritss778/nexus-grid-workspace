@@ -4,6 +4,7 @@ import { api } from "../api";
 import { downloadCsv } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Drawer, PageHeader, Skeleton } from "../components/ui";
+import { ProgressButton } from "../motion";
 import { WfFileInput, WfPersonPicker, type WfFileUpload } from "../components/WfForm";
 import "../next/requests.css";
 import "../next/fleet.css";
@@ -357,25 +358,25 @@ export default function Expiry() {
           <span>Archived</span>
         </button>
 
-        <button type="button" className="btn sm" onClick={() => void load()} title="Refresh">
+        <button type="button" className="btn sm" onClick={() => void load()} title="Refresh" aria-label="Refresh expiry list">
           <Icon name="refresh" size={14} />
         </button>
 
-        <button
-          type="button"
+        <ProgressButton
           className="btn sm"
-          onClick={exportCsv}
+          onAction={async () => { exportCsv(); return true; }}
           disabled={visibleItems.length === 0}
+          doneLabel="Exported"
         >
           <Icon name="download" size={14} />
           <span>Download CSV</span>
-        </button>
+        </ProgressButton>
       </div>
 
       {loading && !data ? (
         <Skeleton rows={6} />
       ) : err ? (
-        <div className="glass empty err">{err}</div>
+        <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div>
       ) : visibleItems.length === 0 ? (
         <div className="glass empty">No documents match these filters.</div>
       ) : (

@@ -528,7 +528,7 @@ export default function Meetings() {
               </button>
             </div>
 
-            <button type="button" className="btn sm" onClick={() => void loadActions()} title="Refresh">
+            <button type="button" className="btn sm" onClick={() => void loadActions()} title="Refresh" aria-label="Refresh actions">
               <Icon name="refresh" size={14} />
             </button>
           </div>
@@ -536,7 +536,7 @@ export default function Meetings() {
           {actsLoading && !actsResp ? (
             <Skeleton rows={5} />
           ) : actsErr ? (
-            <div className="glass empty err">{actsErr}</div>
+            <div className="glass empty err">{actsErr} <button type="button" className="btn sm" onClick={() => void loadActions()}>Retry</button></div>
           ) : actionsList.length === 0 ? (
             <div className="glass empty">
               {showDone ? "No completed actions here." : "Nothing open here."}
@@ -664,7 +664,7 @@ export default function Meetings() {
               <option value="365">Last 365 days</option>
             </select>
 
-            <button type="button" className="btn sm" onClick={() => void loadMeetings()} title="Refresh">
+            <button type="button" className="btn sm" onClick={() => void loadMeetings()} title="Refresh" aria-label="Refresh meetings">
               <Icon name="refresh" size={14} />
             </button>
           </div>
@@ -672,7 +672,7 @@ export default function Meetings() {
           {meetingsLoading && meetings.length === 0 ? (
             <Skeleton rows={5} />
           ) : meetingsErr ? (
-            <div className="glass empty err">{meetingsErr}</div>
+            <div className="glass empty err">{meetingsErr} <button type="button" className="btn sm" onClick={() => void loadMeetings()}>Retry</button></div>
           ) : meetings.length === 0 ? (
             <div className="glass empty">No meetings match your search.</div>
           ) : (

@@ -15,23 +15,30 @@ export default function TreeView({ call, onOpen }: { call: Call; onOpen: (it: It
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState("");
+  const [n, setN] = useState(0);
 
   useEffect(() => {
+    let alive = true;
+    setErr("");
     call<{ root: string; domain: string; nodes: Node[] }>("GET", "tree")
       .then(t => {
+        if (!alive) return;
         setTree(t);
         setSel(t.root);
         setOpen(new Set([t.root]));
       })
-      .catch(e => setErr(e.message));
-  }, [call]);
+      .catch(e => { if (alive) setErr(e.message); });
+    return () => { alive = false; };
+  }, [call, n]);
 
   useEffect(() => {
     if (!sel) return;
+    let alive = true;
     setItems(null);
     call<{ items: Item[] }>("GET", `list?base=${encodeURIComponent(sel)}`)
-      .then(r => setItems(r.items))
-      .catch(e => setErr(e.message));
+      .then(r => { if (alive) setItems(r.items); })
+      .catch(e => { if (alive) setErr(e.message); });
+    return () => { alive = false; };
   }, [sel, call]);
 
   const { kids, byDn } = useMemo(() => {
@@ -66,7 +73,7 @@ export default function TreeView({ call, onOpen }: { call: Call; onOpen: (it: It
     });
   };
 
-  if (err) return <div className="glass empty err">{err}</div>;
+  if (err) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => setN(x => x + 1)}>Retry</button></div>;
   if (!tree) return <Skeleton rows={10} />;
 
   const expandAll = () => setOpen(new Set([tree.root, ...tree.nodes.map(n => n.dn)]));

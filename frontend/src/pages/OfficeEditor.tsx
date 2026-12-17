@@ -29,7 +29,7 @@ export default function OfficeEditor() {
         setInfo(o); rememberDoc({ place, path, name: o.name });
         await load(o.server + "/web-apps/apps/api/documents/api.js");
         if (dead || !window.DocsAPI) return;
-        ed.current = new window.DocsAPI.DocEditor("oo-editor", { ...o.config, events: { onAppReady: () => setReady(true), onError: (e: { data?: { errorDescription?: string } }) => setErr(e?.data?.errorDescription || "The editor reported a problem.") } });
+        ed.current = new window.DocsAPI.DocEditor("oo-editor", { ...o.config, events: { onAppReady: () => { if (!dead) setReady(true); }, onError: (e: { data?: { errorDescription?: string } }) => { if (!dead) setErr(e?.data?.errorDescription || "The editor reported a problem."); } } });
       } catch (e) { if (!dead) setErr((e as Error).message); }
     })();
     return () => { dead = true; try { ed.current?.destroyEditor?.(); } catch { /* already gone */ } ed.current = null; };

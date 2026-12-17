@@ -3,7 +3,8 @@
 import { Icon } from "../components/bits";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, useEsc } from "../components/ui";
+import { Slider } from "../motion";
 import { usePoll } from "../store";
 import { GLStage, TIER_NAMES, type PNode, type Quality, type SceneData, type SceneKind, type Stats } from "../lib/gl3d";
 import { safeHref } from "../lib/safe";
@@ -20,7 +21,7 @@ const SCENES: { k: SceneKind; name: string; sub: string }[] = [
 const pc = (v?: number | null) => (v == null ? "—" : Math.round(v * 100) + "%");
 
 export default function Estate3D() {
-  const { data: d, error: err } = usePoll<D>("/api/infra", 15000);
+  const { data: d, error: err, refresh } = usePoll<D>("/api/infra", 15000);
   const [scene, setScene] = useState<SceneKind>("cortex"), [sel, setSel] = useState<string | null>(null), [hov, setHov] = useState<string | null>(null);
   const [auto, setAuto] = useState(true), [ex, setEx] = useState(0), [fs, setFs] = useState(false);
   const cv = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), st = useRef<GLStage | null>(null), [noGL, setNoGL] = useState(false), [stats, setStats] = useState<Stats | null>(null), [q, setQ] = useState<Quality>(() => { try { const v = localStorage.getItem("nexus-3d-q"); return v === "0" || v === "1" || v === "2" ? (+v as Quality) : "auto"; } catch { return "auto"; } });
@@ -41,10 +42,10 @@ export default function Estate3D() {
   useEffect(() => { st.current?.setQuality(q); try { localStorage.setItem("nexus-3d-q", String(q)); } catch { /* private mode */ } }, [q]);
   useEffect(() => { if (st.current) st.current.auto = auto && !reduced; }, [auto, reduced]);
   useEffect(() => { if (st.current) st.current.explode = ex / 100; }, [ex]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(null); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  useEsc(() => setSel(null), !!sel);
   useEffect(() => { const f = () => setFs(!!document.fullscreenElement); document.addEventListener("fullscreenchange", f); return () => document.removeEventListener("fullscreenchange", f); }, []);
 
-  if (err && !d) return <div className="page e3"><PageHeader title="Estate 3D" icon="network" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page e3"><PageHeader title="Estate 3D" icon="network" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d || !data) return <div className="page"><Skeleton cards={4} /></div>;
   const nodesList = d.nodes || [], edgesList = d.edges || [], groupsList = d.groups || [];
   const servers = nodesList.filter(n => n.kind === "ct" || n.kind === "vm"), down = nodesList.filter(n => n.status === "down"), top = [...servers].filter(n => n.metrics?.cpu != null).sort((a, b) => (b.metrics.cpu || 0) - (a.metrics.cpu || 0)).slice(0, 6);
@@ -71,7 +72,7 @@ export default function Estate3D() {
             <button className={auto ? "on" : ""} onClick={() => setAuto(a => !a)} title="Auto-rotate" aria-pressed={auto} aria-label="Auto-rotate"><Icon name="rotate" size={16} /></button>
             <button onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else box.current?.requestFullscreen?.().catch(() => undefined); }} title="Full screen" aria-label="Full screen"><Icon name="maximize" size={16} /></button>
           </div>
-          <label className="e3-ex" title="Pull the scene apart"><span>Teardown</span><input type="range" min={0} max={100} value={ex} onChange={e => setEx(+e.target.value)} aria-label="Teardown" /></label>
+          <label className="e3-ex" title="Pull the scene apart"><span>Teardown</span><Slider min={0} max={100} value={ex} formatValue={v => `${v}%`} onChange={e => setEx(+e.target.value)} aria-label="Teardown" /></label>
           {shown && <div className="e3-card" style={{ ["--gc" as string]: G[shown.group]?.color }}>
             <b>{shown.label}</b><small>{G[shown.group]?.name}{shown.ip ? ` · ${shown.ip}` : ""}</small>
             <em className={shown.status}>{shown.status === "up" ? "Working" : shown.status === "down" ? "Not responding" : "No data"}</em>

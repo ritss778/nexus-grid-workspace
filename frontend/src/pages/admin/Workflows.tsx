@@ -436,7 +436,7 @@ export default function Workflows() {
     return (
       <div className="page">
         <PageHeader title="Workflows" icon="clipboard-check" />
-        <div className="glass empty err">{err}</div>
+        <div className="glass empty err"><p>{err}</p><button type="button" className="btn sm" onClick={() => void loadAll()}>Retry</button></div>
       </div>
     );
   }
@@ -798,6 +798,7 @@ export default function Workflows() {
                                 type="button"
                                 className="ib sm"
                                 title="Move up"
+                                aria-label="Move field up"
                                 disabled={i === 0}
                                 onClick={() => setFieldDrafts(moveItem(fieldDrafts, i, -1))}
                               >
@@ -807,6 +808,7 @@ export default function Workflows() {
                                 type="button"
                                 className="ib sm"
                                 title="Move down"
+                                aria-label="Move field down"
                                 disabled={i === fieldDrafts.length - 1}
                                 onClick={() => setFieldDrafts(moveItem(fieldDrafts, i, 1))}
                               >
@@ -816,6 +818,7 @@ export default function Workflows() {
                                 type="button"
                                 className="ib sm"
                                 title="Remove field"
+                                aria-label="Remove field"
                                 onClick={() => setFieldDrafts(fieldDrafts.filter((_, j) => j !== i))}
                               >
                                 <Icon name="trash" size={13} />
@@ -865,6 +868,8 @@ export default function Workflows() {
                             <button
                               type="button"
                               className="ib sm"
+                              title="Move step up"
+                              aria-label="Move step up"
                               disabled={i === 0}
                               onClick={() => setStepDrafts(moveItem(stepDrafts, i, -1))}
                             >
@@ -873,6 +878,8 @@ export default function Workflows() {
                             <button
                               type="button"
                               className="ib sm"
+                              title="Move step down"
+                              aria-label="Move step down"
                               disabled={i === stepDrafts.length - 1}
                               onClick={() => setStepDrafts(moveItem(stepDrafts, i, 1))}
                             >
@@ -881,6 +888,8 @@ export default function Workflows() {
                             <button
                               type="button"
                               className="ib sm"
+                              title="Remove step"
+                              aria-label="Remove step"
                               onClick={() => setStepDrafts(stepDrafts.filter((_, j) => j !== i))}
                             >
                               <Icon name="trash" size={13} />

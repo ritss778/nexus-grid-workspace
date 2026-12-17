@@ -937,21 +937,29 @@ export default function Stores() {
     }
   };
 
+  const [countClosing, setCountClosing] = useState(false);
   const runCountClose = async (cancel: boolean) => {
-    if (!openCount) return;
-    if (!cancel) await flushCountChanges(openCount.id);
-    const res = await api.post<{ ok: boolean; differences?: number }>(
-      `/api/stock/counts/${openCount.id}/close`,
-      cancel ? { cancel: true } : {},
-    );
-    toast(
-      cancel
-        ? "Stock count cancelled"
-        : `Count closed (${res.differences ?? 0} difference${res.differences === 1 ? "" : "s"} posted)`,
-    );
-    setOpenCount(null);
-    void loadCounts();
-    void loadOverview();
+    if (!openCount || countClosing) return;
+    setCountClosing(true);
+    try {
+      if (!cancel) await flushCountChanges(openCount.id);
+      const res = await api.post<{ ok: boolean; differences?: number }>(
+        `/api/stock/counts/${openCount.id}/close`,
+        cancel ? { cancel: true } : {},
+      );
+      toast(
+        cancel
+          ? "Stock count cancelled"
+          : `Count closed (${res.differences ?? 0} difference${res.differences === 1 ? "" : "s"} posted)`,
+      );
+      setOpenCount(null);
+      void loadCounts();
+      void loadOverview();
+    } catch (e) {
+      toast((e as Error).message || "Could not update stock count");
+    } finally {
+      setCountClosing(false);
+    }
   };
 
   // ------------------------------------------------------------------ Movements Tab state
@@ -1084,7 +1092,7 @@ export default function Stores() {
     return (
       <div className="page st-page">
         <PageHeader title="Stores & inventory" icon="package" />
-        <div className="glass empty err">{metaErr}</div>
+        <div className="glass empty err">{metaErr} <button type="button" className="btn sm" onClick={() => { setMetaLoading(true); void loadMeta(); }}>Retry</button></div>
       </div>
     );
   }

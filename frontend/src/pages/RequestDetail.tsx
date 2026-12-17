@@ -242,7 +242,7 @@ export default function RequestDetail() {
     return (
       <div className="page">
         <PageHeader title="Request" icon="clipboard-check" />
-        <div className="glass empty err">{err}</div>
+        <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div>
         <div>
           <Link to="/requests" className="btn">Back to requests</Link>
         </div>

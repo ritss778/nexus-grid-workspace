@@ -12,7 +12,7 @@
   --st-glass: rgba(255, 255, 255, 0.78);
   --st-text: #0f172a;
   --st-text-2: #334155;
-  --st-muted: #64748b;
+  --st-muted: #475569;
   --st-line: rgba(15, 23, 42, 0.085);
   --st-line-hi: rgba(37, 99, 235, 0.35);
   --st-accent: #2563eb;
@@ -29,7 +29,7 @@
   --bg: var(--st-bg);
   --text: var(--st-text);
   --muted: var(--st-muted);
-  --faint: #94a3b8;
+  --faint: #526075;
   --line: var(--st-line);
   --accent: var(--st-accent);
   --accent2: var(--st-accent2);
@@ -59,7 +59,7 @@ html.st-studio[data-appearance="dark"] {
   --st-glass: rgba(22, 27, 38, 0.78);
   --st-text: #f1f5f9;
   --st-text-2: #cbd5e1;
-  --st-muted: #94a3b8;
+  --st-muted: #a1b0c7;
   --st-line: rgba(255, 255, 255, 0.08);
   --st-line-hi: rgba(96, 165, 250, 0.4);
   --st-accent: #3b82f6;
@@ -69,7 +69,7 @@ html.st-studio[data-appearance="dark"] {
   --st-crit: #ef4444;
   --st-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 30px -14px rgba(0, 0, 0, 0.55);
   --st-shadow-hi: 0 8px 20px rgba(0, 0, 0, 0.35), 0 24px 48px -16px rgba(0, 0, 0, 0.7);
-  --faint: #64748b;
+  --faint: #8b9cb3;
   --glass-hi: rgba(255, 255, 255, 0.06);
 }
 

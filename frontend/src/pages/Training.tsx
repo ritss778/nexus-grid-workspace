@@ -676,7 +676,7 @@ export default function Training() {
           {myLoading && !my ? (
             <Skeleton rows={5} />
           ) : myErr ? (
-            <div className="glass empty err">{myErr}</div>
+            <div className="glass empty err">{myErr} <button type="button" className="btn sm" onClick={() => void loadMy()}>Retry</button></div>
           ) : (
             <>
               <section style={{ display: "grid", gap: 10 }}>
@@ -858,7 +858,7 @@ export default function Training() {
                 <h2>Courses</h2>
                 <small>{courses.length} configured</small>
                 <span style={{ flex: 1 }} />
-                <button type="button" className="btn sm" onClick={() => void loadCourses()}>
+                <button type="button" className="btn sm" onClick={() => void loadCourses()} title="Refresh courses" aria-label="Refresh courses">
                   <Icon name="refresh" size={14} />
                 </button>
               </header>
@@ -866,7 +866,7 @@ export default function Training() {
               {coursesLoading && courses.length === 0 ? (
                 <Skeleton rows={5} />
               ) : coursesErr ? (
-                <div className="glass empty err">{coursesErr}</div>
+                <div className="glass empty err">{coursesErr} <button type="button" className="btn sm" onClick={() => void loadCourses()}>Retry</button></div>
               ) : courses.length === 0 ? (
                 <div className="glass empty">No courses yet. Create one with "New course".</div>
               ) : (
@@ -961,7 +961,7 @@ export default function Training() {
                   />
                 </div>
 
-                <button type="button" className="btn sm" onClick={() => void loadRecords()} title="Refresh">
+                <button type="button" className="btn sm" onClick={() => void loadRecords()} title="Refresh" aria-label="Refresh training records">
                   <Icon name="refresh" size={14} />
                 </button>
               </div>
@@ -969,7 +969,7 @@ export default function Training() {
               {recsLoading && adminRecs.length === 0 ? (
                 <Skeleton rows={6} />
               ) : recsErr ? (
-                <div className="glass empty err">{recsErr}</div>
+                <div className="glass empty err">{recsErr} <button type="button" className="btn sm" onClick={() => void loadRecords()}>Retry</button></div>
               ) : adminRecs.length === 0 ? (
                 <div className="glass empty">No training records match these filters.</div>
               ) : (
@@ -1068,7 +1068,7 @@ export default function Training() {
                   ))}
                 </select>
 
-                <button type="button" className="btn sm" onClick={() => void loadMatrix()} title="Refresh">
+                <button type="button" className="btn sm" onClick={() => void loadMatrix()} title="Refresh" aria-label="Refresh compliance matrix">
                   <Icon name="refresh" size={14} />
                 </button>
               </div>
@@ -1076,7 +1076,7 @@ export default function Training() {
               {matLoading && !matrix ? (
                 <Skeleton rows={6} />
               ) : matErr ? (
-                <div className="glass empty err">{matErr}</div>
+                <div className="glass empty err">{matErr} <button type="button" className="btn sm" onClick={() => void loadMatrix()}>Retry</button></div>
               ) : matrix ? (
                 <>
                   <KpiStrip

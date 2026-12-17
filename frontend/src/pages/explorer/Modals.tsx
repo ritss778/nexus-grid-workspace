@@ -46,7 +46,7 @@ export function SettingsPopover({
   }, [onClose]);
 
   return (
-    <div ref={ref} className="rf-popover" role="dialog" aria-label="Explorer settings">
+    <div ref={ref} className="rf-popover gm-origin-menu" role="dialog" aria-label="Explorer settings">
       <div className="rf-pop-h">
         <b>Theme</b>
         <span className="rf-muted">Saved in browser</span>

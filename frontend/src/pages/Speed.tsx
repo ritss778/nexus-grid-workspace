@@ -1,5 +1,5 @@
 // Internet speed — tests to a nearby server every 3 hours (nexus-speedtest), history + "Run now". Backend: extras.py /api/speed.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { SERIES } from "../components/charts";
@@ -14,10 +14,12 @@ export default function Speed() {
   const { toast } = useApp();
   const { data: d, error: err, refresh } = usePoll<Item>("/api/speed", 60000);
   const [days, setDays] = useState(7), [busy, setBusy] = useState(false);
+  const pollTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(pollTimer.current), []);
   const pts = useMemo(() => ((d?.history || []) as Item[]).filter(r => r.ok && Date.now() / 1000 - r.t < days * 86400), [d, days]);
-  if (err && !d) return <div className="page speed"><PageHeader title="Internet speed" icon="signal" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page speed"><PageHeader title="Internet speed" icon="signal" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
-  const L = d.latest, run = async () => { setBusy(true); try { const r = await api.post<Item>("/api/speed/run"); toast(r.message); setTimeout(refresh, 70000); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const L = d.latest, run = async () => { if (busy) return; setBusy(true); try { const r = await api.post<Item>("/api/speed/run"); toast(r.message); window.clearTimeout(pollTimer.current); pollTimer.current = window.setTimeout(refresh, 70000); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   const tone = (v?: number | null) => (v == null ? "" : v >= 100 ? "ok" : v >= 50 ? "warn" : "bad");
   return (
     <div className="page speed">

@@ -81,7 +81,7 @@ export function QuickActions({ onGo }: { onGo?: (to: string) => void }) {
 export function CCToolbar({ P, groups }: { P: ReturnType<typeof useCCPrefs>; groups: string[] }) {
   const allClosed = groups.length > 0 && groups.every(g => P.collapsed[g]);
   return <div className="cc-tools" role="toolbar" aria-label="Control centre view">
-    <div className="cc-seg" role="group" aria-label="Layout">{(["grid", "list", "big"] as Mode[]).map(m => <button key={m} className={P.mode === m ? "on" : ""} onClick={() => P.setMode(m)} aria-pressed={P.mode === m} title={{ grid: "Cards", list: "Compact list", big: "Large cards" }[m]}>
+    <div className="cc-seg" role="group" aria-label="Layout">{(["grid", "list", "big"] as Mode[]).map(m => <button key={m} className={P.mode === m ? "on" : ""} onClick={() => P.setMode(m)} aria-pressed={P.mode === m} aria-label={{ grid: "Cards view", list: "Compact list view", big: "Large cards view" }[m]} title={{ grid: "Cards", list: "Compact list", big: "Large cards" }[m]}>
       <Icon name={{ grid: "grid", list: "list", big: "layout-grid" }[m]} size={15} /></button>)}</div>
     <label className="cc-sort">Sort <select value={P.sort} onChange={e => P.setSort(e.target.value as Sort)}><option value="group">By category</option><option value="az">A to Z</option><option value="used">Most used</option></select></label>
     <button className="cc-mini" onClick={() => P.collapseAll(groups, !allClosed)}>{allClosed ? "Expand all" : "Collapse all"}</button>

@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { ago, Icon } from "../components/bits";
 import { PersonPicker } from "../components/pickers";
-import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp } from "../store";
 import { Avatar } from "../components/Avatar";
 import { PersonLink } from "../components/PersonLink";
@@ -22,7 +22,7 @@ export default function Birthdays() {
   const [month, setMonth] = useState(new Date().getMonth());
   const [wishTo, setWishTo] = useState<P | null>(null), [mine, setMine] = useState(false), [edit, setEdit] = useState(false);
   const [wishes, setWishes] = useState<{ from: string; username: string; message: string; at: string }[] | null>(null);
-  const load = () => api.get<D>("/api/birthdays").then(setD).catch(e => setErr((e as Error).message));
+  const load = () => { setErr(""); api.get<D>("/api/birthdays").then(setD).catch(e => setErr((e as Error).message)); };
   useEffect(() => { load(); }, []);
   useEffect(() => { if (!d) return; const w = sp.get("wish"); if (w) { const p = (d.people || []).find(x => x.username === w && x.today); if (p && !p.wished) setWishTo(p); setSp(x => { x.delete("wish"); return x; }, { replace: true }); } }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const meToday = (d?.people || []).find(p => p.username === me.user.username && p.today);
@@ -30,7 +30,7 @@ export default function Birthdays() {
   const today = (d?.people || []).filter(p => p.today);
   const soon = (d?.people || []).filter(p => !p.today && p.in_days <= 45);
   const inMonth = useMemo(() => (d?.people || []).filter(p => p.month === month + 1).sort((a, b) => a.day - b.day), [d, month]);
-  if (err) return <div className="page"><PageHeader title="Birthdays" icon="cake" /><div className="glass empty err">{err}</div></div>;
+  if (err) return <div className="page"><PageHeader title="Birthdays" icon="cake" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div></div>;
   if (!d) return <div className="page"><PageHeader title="Birthdays" icon="cake" /><Skeleton cards={6} /></div>;
   const y = new Date().getFullYear(), first = (new Date(y, month, 1).getDay() + 6) % 7, days = new Date(y, month + 1, 0).getDate();
   const byDay: Record<number, P[]> = {}; for (const p of inMonth) (byDay[p.day] ||= []).push(p);
@@ -90,7 +90,7 @@ export default function Birthdays() {
 function WishDlg({ p, onClose, onDone }: { p: P; onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
   const [msg, setMsg] = useState(IDEAS[0]), [busy, setBusy] = useState(false);
-  const send = async () => { setBusy(true); try { await api.post(`/api/birthdays/${p.username}/wish`, { message: msg }); onDone(); } catch (e) { toast((e as Error).message); setBusy(false); } };
+  const send = async () => { if (busy || !msg.trim()) return; setBusy(true); try { await api.post(`/api/birthdays/${encodeURIComponent(p.username)}/wish`, { message: msg }); onDone(); } catch (e) { toast((e as Error).message); setBusy(false); } };
   return (
     <Modal title={`Wish ${p.first} a happy birthday 🎂`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !msg.trim()} onClick={send}><Icon name="send" size={14} />Send</button></>}>
       <div className="chips" style={{ marginBottom: 8 }}>{IDEAS.map(x => <button key={x} className={"chip" + (msg === x ? " on" : "")} onClick={() => setMsg(x)}>{x}</button>)}</div>
@@ -104,28 +104,33 @@ function MyBirthday({ d, onClose, onDone }: { d: D; onClose: () => void; onDone:
   const { me, toast } = useApp();
   const pad = (n: number | null) => String(n ?? "").padStart(2, "0");
   const [dt, setDt] = useState(d.me.set ? (d.me.year ? `${d.me.year}-${pad(d.me.month)}-${pad(d.me.day)}` : `2000-${pad(d.me.month)}-${pad(d.me.day)}`) : "");
-  const [year, setYear] = useState(!!d.me.year), [age, setAge] = useState(d.me.show_age), [hidden, setHidden] = useState(d.me.hidden);
-  const save = async () => { try { await api.put(`/api/birthdays/${me.user.username}`, { date: year ? dt : dt.slice(5), show_age: year && age, hidden }); toast("Saved"); onDone(); } catch (e) { toast((e as Error).message); } };
+  const [year, setYear] = useState(!!d.me.year), [age, setAge] = useState(d.me.show_age), [hidden, setHidden] = useState(d.me.hidden), [busy, setBusy] = useState(false);
+  const save = async () => { if (busy || !dt) return; setBusy(true); try { await api.put(`/api/birthdays/${encodeURIComponent(me.user.username)}`, { date: year ? dt : dt.slice(5), show_age: year && age, hidden }); toast("Saved"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const remove = async () => { if (busy) return; if (!(await uiConfirm({ title: "Remove birthday", text: "Remove your birthday from the company calendar?", danger: true, confirmLabel: "Remove" }))) return; setBusy(true); try { await api.del(`/api/birthdays/${encodeURIComponent(me.user.username)}`); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="My birthday" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button>{d.me.set && <button className="btn danger" onClick={async () => { try { await api.del(`/api/birthdays/${me.user.username}`); onDone(); } catch (e) { toast((e as Error).message); } }}>Remove</button>}<button className="btn primary" disabled={!dt} onClick={save}>Save</button></>}>
-      <div className="field"><label>Date</label><input className="input" type="date" value={dt} onChange={e => setDt(e.target.value)} /></div>
-      <label className="chk"><input type="checkbox" checked={year} onChange={e => setYear(e.target.checked)} />Keep the year too</label>
-      {year && <label className="chk"><input type="checkbox" checked={age} onChange={e => setAge(e.target.checked)} />Show my age to colleagues</label>}
-      <label className="chk"><input type="checkbox" checked={hidden} onChange={e => setHidden(e.target.checked)} />Don't celebrate me (keep it private)</label>
-      <p className="faint small">On your birthday everyone gets a notice to wish you, and you get a greeting from the team.</p>
+    <Modal title="My birthday" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button>{d.me.set && <button type="button" className="btn danger" disabled={busy} onClick={remove}>Remove</button>}<button type="submit" form="ga-my-bday" className="btn primary" disabled={busy || !dt}>{busy ? "Saving…" : "Save"}</button></>}>
+      <form id="ga-my-bday" onSubmit={e => { e.preventDefault(); void save(); }} style={{ display: "grid", gap: 10 }}>
+        <div className="field"><label>Date</label><input className="input" type="date" value={dt} onChange={e => setDt(e.target.value)} /></div>
+        <label className="chk"><input type="checkbox" checked={year} onChange={e => setYear(e.target.checked)} />Keep the year too</label>
+        {year && <label className="chk"><input type="checkbox" checked={age} onChange={e => setAge(e.target.checked)} />Show my age to colleagues</label>}
+        <label className="chk"><input type="checkbox" checked={hidden} onChange={e => setHidden(e.target.checked)} />Don't celebrate me (keep it private)</label>
+        <p className="faint small">On your birthday everyone gets a notice to wish you, and you get a greeting from the team.</p>
+      </form>
     </Modal>
   );
 }
 
 function EditOther({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { toast } = useApp();
-  const [u, setU] = useState(""), [n, setN] = useState(""), [dt, setDt] = useState("");
-  const save = async () => { try { await api.put(`/api/birthdays/${u}`, { date: dt }); toast(`Saved ${n}'s birthday`); onDone(); } catch (e) { toast((e as Error).message); } };
+  const [u, setU] = useState(""), [n, setN] = useState(""), [dt, setDt] = useState(""), [busy, setBusy] = useState(false);
+  const save = async () => { if (busy || !u || !dt) return; setBusy(true); try { await api.put(`/api/birthdays/${encodeURIComponent(u)}`, { date: dt }); toast(`Saved ${n}'s birthday`); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title="Add a colleague's birthday" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!u || !dt} onClick={save}>Save</button></>}>
-      <div className="field"><label>Person</label><PersonPicker value={u} label={n} onChange={(a, b) => { setU(a); setN(b); }} /></div>
-      <div className="field"><label>Date of birth</label><input className="input" type="date" value={dt} onChange={e => setDt(e.target.value)} /></div>
-      <p className="faint small">Colleagues see the day and month only. New joiners are added automatically from the onboarding form.</p>
+    <Modal title="Add a colleague's birthday" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-other-bday" className="btn primary" disabled={busy || !u || !dt}>{busy ? "Saving…" : "Save"}</button></>}>
+      <form id="ga-other-bday" onSubmit={e => { e.preventDefault(); void save(); }} style={{ display: "grid", gap: 10 }}>
+        <div className="field"><label>Person</label><PersonPicker value={u} label={n} onChange={(a, b) => { setU(a); setN(b); }} /></div>
+        <div className="field"><label>Date of birth</label><input className="input" type="date" value={dt} onChange={e => setDt(e.target.value)} /></div>
+        <p className="faint small">Colleagues see the day and month only. New joiners are added automatically from the onboarding form.</p>
+      </form>
     </Modal>
   );
 }

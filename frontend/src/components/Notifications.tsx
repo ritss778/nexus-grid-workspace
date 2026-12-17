@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, BASE, inApp } from "../api";
 import {
@@ -13,11 +13,11 @@ import {
   useNotices,
   type NotifyState,
 } from "../lib/notifyState";
-import { safeHref } from "../lib/safe";
+import { safeHref, safeInternalPath } from "../lib/safe";
 import { useApp, usePoll } from "../store";
 import type { Alert, Alerts } from "../types";
 import { ago, Icon, Spark } from "./bits";
-import { useEsc } from "./ui";
+import { useDialogFocus } from "./ui";
 
 export { dndSummaryText, getVisibleAlerts, isNotifyMutedNow, readNotifyState, saveNotifyState };
 export { useNotificationWatcher } from "./NotifyWatcher";
@@ -57,10 +57,12 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
   );
   const openTasks = (tasksData?.mine || []).filter(t => !t.done);
 
-  useEsc(() => {
+  const panelRef = useRef<HTMLElement>(null);
+  const handleEsc = useCallback(() => {
     if (full) setFull(false);
     else onClose();
-  });
+  }, [full, onClose]);
+  useDialogFocus(panelRef, handleEsc);
 
   const patch = (fn: (draft: NotifyState) => void) => {
     setSt(prev => {
@@ -198,7 +200,7 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
 
   return (
     <div className="scrim clear" onClick={onClose}>
-      <aside className={`notif glass ${full ? "full" : ""}`} onClick={e => e.stopPropagation()} role="dialog" aria-label="Notification Center">
+      <aside ref={panelRef} tabIndex={-1} className={`notif glass ${full ? "full" : ""}`} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Notification Center">
         <header className="drawer-h">
           <span className="phead-ic sm" style={{ background: "linear-gradient(135deg,#ff6a3d,#ff453a)" }}><Icon name="bell" size={16} /></span>
           <div style={{ flex: 1 }}>
@@ -214,6 +216,7 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
             className={`ib sm ${mutedNow || muteOpen ? "on" : ""}`}
             onClick={() => setMuteOpen(m => !m)}
             title="Mute, Do Not Disturb & Quiet Hours (Shift+M)"
+            aria-label="Mute, Do Not Disturb and Quiet Hours"
           >
             <Icon name={mutedNow ? "bell-off" : "bell"} size={15} />
           </button>
@@ -222,10 +225,11 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
             className={`ib sm ${full ? "on" : ""}`}
             onClick={() => setFull(f => !f)}
             title={full ? "Back to drawer" : "Full-screen long format inspector"}
+            aria-label={full ? "Back to drawer" : "Full-screen inspector"}
           >
             <Icon name={full ? "minimize" : "maximize"} size={15} />
           </button>
-          <button type="button" className="ib sm" onClick={onClose} title="Close (Esc)"><Icon name="x" size={16} /></button>
+          <button type="button" className="ib sm" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="x" size={16} /></button>
         </header>
 
         {mutedNow && (
@@ -402,12 +406,12 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
             <section style={{ marginBottom: 14 }}>
               <div className="sec row-flex" style={{ justifyContent: "space-between", marginBottom: 6 }}>
                 <span>For you · {mine.length}</span>
-                <button type="button" className="btn xs" onClick={() => api.post("/api/notices/read", {}).then(notes.refresh).catch(() => undefined)}>Mark all read</button>
+                <button type="button" className="btn xs" onClick={() => api.post("/api/notices/read", {}).then(notes.refresh).catch((e: Error) => toast(e.message || "Could not mark notifications as read"))}>Mark all read</button>
               </div>
               {mine.map(n => (
                 <Link
                   key={n.id}
-                  to={n.link || "/inbox"}
+                  to={safeInternalPath(n.link, "/inbox")}
                   onClick={() => {
                     api.post("/api/notices/read", { ids: [n.id] }).then(notes.refresh).catch(() => undefined);
                     onClose();

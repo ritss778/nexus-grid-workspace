@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, BASE } from "../api";
+import { safeHref } from "../lib/safe";
 import {
   applyThemeTokens,
   getLocalVisualPrefs,
@@ -86,7 +87,7 @@ export default function LiveWallpaper() {
       return;
     }
     const id = setInterval(() => {
-      setSlideIdx(i => (i + 1) % slides.length);
+      if (!document.hidden) setSlideIdx(i => (i + 1) % slides.length);
     }, 18000);
     return () => clearInterval(id);
   }, [wall, slides.length]);
@@ -97,7 +98,7 @@ export default function LiveWallpaper() {
       : wall.startsWith("media:")
       ? `${BASE}/svc/media/wall/f/${encodeURIComponent(wall.slice(6))}`
       : wall.startsWith("url:")
-      ? wall.slice(4)
+      ? safeHref(wall.slice(4))
       : "";
 
   const isVideo = /\.(mp4|webm|mov|m4v|mkv)(\?|$)/i.test(customUrl);

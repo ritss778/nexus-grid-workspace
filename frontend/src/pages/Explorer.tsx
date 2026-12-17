@@ -12,6 +12,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../components/bits";
 import { Modal, PageHeader, Skeleton, useWide } from "../components/ui";
+import { ProgressButton, type ProgressState, useMenuHighlight } from "../motion";
 import { useApp } from "../store";
 import { buildArchiveIndex, listArchiveDir, type ArchiveIndex } from "./explorer/archive";
 import { BulkRenameModal } from "./explorer/BulkRenameModal";
@@ -185,6 +186,30 @@ export default function Explorer({
   const [xfers, setXfers] = useState<Xfer[]>([]);
   const xid = useRef(0);
   const archiveCache = useRef<Map<string, ArchiveIndex>>(new Map());
+  const rfMenuRef = useRef<HTMLDivElement>(null);
+  const [uploadDone, setUploadDone] = useState(false);
+  const wasUploading = useRef(false);
+  const activeUploads = xfers.filter((x) => x.state === "queued" || x.state === "up");
+  const uploadState: ProgressState = activeUploads.length > 0 ? "running" : uploadDone ? "done" : "idle";
+  const uploadTotalBytes = activeUploads.reduce((s, x) => s + (x.size || 0), 0);
+  const uploadDoneBytes = activeUploads.reduce((s, x) => s + (x.done || 0), 0);
+  const uploadPct = activeUploads.length > 0 && uploadTotalBytes > 0 ? Math.min(100, Math.round((uploadDoneBytes / uploadTotalBytes) * 100)) : null;
+
+  useEffect(() => {
+    if (activeUploads.length > 0) {
+      wasUploading.current = true;
+      setUploadDone(false);
+    } else if (wasUploading.current) {
+      wasUploading.current = false;
+      if (xfers.some((x) => x.state === "ok")) {
+        setUploadDone(true);
+        const t = window.setTimeout(() => setUploadDone(false), 950);
+        return () => window.clearTimeout(t);
+      }
+    }
+  }, [activeUploads.length, xfers]);
+
+  useMenuHighlight(rfMenuRef, ".rf-menu-btn");
 
   // Undo / Redo
   const [undoStack, setUndoStack] = useState<UndoOp[]>([]);
@@ -2544,19 +2569,18 @@ export default function Explorer({
       <div className="rf-globalbar">
         {cur.writable && !cur.archive && !cur.special && (
           <>
-            <label className="rf-btn sm primary rf-desktop-only">
+            <ProgressButton
+              className="rf-btn sm primary rf-desktop-only"
+              state={uploadState}
+              progress={uploadPct}
+              multiple
+              onFiles={(fl) => {
+                upload(actPane, [...fl].map((f) => ({ file: f, rel: f.name })));
+              }}
+              doneLabel="Uploaded"
+            >
               <Icon name="upload" size={13} /> Upload
-              <input
-                type="file"
-                multiple
-                hidden
-                onChange={(e) => {
-                  const fl = [...(e.target.files || [])];
-                  e.target.value = "";
-                  if (fl.length) upload(actPane, fl.map((f) => ({ file: f, rel: f.name })));
-                }}
-              />
-            </label>
+            </ProgressButton>
             <label className="rf-btn sm rf-desktop-only" title="Upload an entire folder">
               <Icon name="folder-plus" size={13} /> Folder
               <input
@@ -3108,20 +3132,19 @@ export default function Explorer({
         ) : (
           <>
             {cur.writable && !cur.archive && !cur.special && (
-              <label className="rf-mob-act">
+              <ProgressButton
+                className="rf-mob-act"
+                state={uploadState}
+                progress={uploadPct}
+                multiple
+                onFiles={(fl) => {
+                  upload(actPane, [...fl].map((f) => ({ file: f, rel: f.name })));
+                }}
+                doneLabel="Sent"
+              >
                 <Icon name="upload" size={16} />
                 <span>Upload</span>
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    const fl = [...(e.target.files || [])];
-                    e.target.value = "";
-                    if (fl.length) upload(actPane, fl.map((f) => ({ file: f, rel: f.name })));
-                  }}
-                />
-              </label>
+              </ProgressButton>
             )}
             {cur.writable && !cur.archive && !cur.special && (
               <button
@@ -3184,8 +3207,9 @@ export default function Explorer({
 
         return (
           <div
-            className="rf-menu rf-portal"
-            style={{ ...themeStyle, left: menu.x, top: menu.y }}
+            ref={rfMenuRef}
+            className="rf-menu rf-portal gm-origin-menu"
+            style={{ ...themeStyle, left: menu.x, top: menu.y, transformOrigin: "top left" }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
           >

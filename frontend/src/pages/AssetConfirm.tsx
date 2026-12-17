@@ -59,6 +59,14 @@ export default function AssetConfirm() {
       load();
     } catch (e) { toast((e as Error).message); load(); } finally { setDeciding(0); }
   };
+  const [reminding, setReminding] = useState(0);
+  const sendReminder = async (id: number) => {
+    if (reminding) return;
+    setReminding(id);
+    try { await api.post(`/api/asset-confirm/${id}/remind`); toast("Reminder sent"); }
+    catch (e) { toast((e as Error).message); }
+    finally { setReminding(0); }
+  };
   useEffect(() => { if (allowed) load(); }, [load, allowed]);
   const review = sp.get("review");
   if (!allowed) return <div className="page"><PageHeader title="Asset confirmation" icon="clipboard-check" /><div className="empty">You don't have access to this.</div></div>;
@@ -93,7 +101,7 @@ export default function AssetConfirm() {
           </div>
         </section>
       )}
-      {err ? <div className="empty err">{err}</div> : !d ? <Skeleton rows={6} /> : <>
+      {err ? <div className="empty err">{err} <button type="button" className="btn sm" onClick={() => { setErr(""); void load(); }}>Retry</button></div> : !d ? <Skeleton rows={6} /> : <>
         <section className="tiles bill-tiles anim-stagger">
           {[["submitted", "To review", "warn"], ["sent", "Waiting for answers", "info"], ["reviewed", "Done", "ok"]].map(([k, l]) => <button key={k} className={"kpi-tile glass" + (st === k ? " on" : "")} onClick={() => setSt(k)}><small>{l}</small><b>{n(k)}</b><em>{k === "submitted" ? "answers to check" : k === "sent" ? "people yet to reply" : "updated in Snipe-IT"}</em></button>)}
           <div className="kpi-tile glass"><small>Reported missing</small><b>{d.requests.reduce((s, r) => s + (r.missing || 0), 0)}</b><em>{d.requests.reduce((s, r) => s + (r.extra || 0), 0)} extra item(s) reported</em></div>
@@ -115,7 +123,7 @@ export default function AssetConfirm() {
                   <span className="grow"><PersonLink username={r.username} name={r.name} /><small>{r.username} · sent {t(r.created_at)} by {r.created_by}{r.due ? ` · due ${r.due}` : ""}</small></span>
                   <span className="chips sm">{r.count > 0 && <Badge>{r.count} listed</Badge>}{!!r.missing && <Badge tone="crit">{r.missing} not with them</Badge>}{!!r.different && <Badge tone="warn">{r.different} differ</Badge>}{!!r.extra && <Badge tone="warn">{r.extra} extra</Badge>}</span>
                   <Badge tone={TONE[r.status]}>{LABEL[r.status] || r.status}</Badge>
-                  {r.status === "sent" && d.can_edit && <span className="ib sm" role="button" title="Send a reminder" onClick={async e => { e.stopPropagation(); await api.post(`/api/asset-confirm/${r.id}/remind`); }}><Icon name="bell" size={14} /></span>}
+                  {r.status === "sent" && d.can_edit && <span className="ib sm" role="button" tabIndex={reminding === r.id ? -1 : 0} aria-label="Send a reminder" aria-disabled={reminding === r.id} title="Send a reminder" onClick={e => { e.stopPropagation(); void sendReminder(r.id); }} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); void sendReminder(r.id); } }}><Icon name="bell" size={14} /></span>}
                 </button>
               ))}
             </div>
@@ -243,8 +251,14 @@ export function MyAssets() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const [d, setD] = useState<Req[] | null>(null);
-  const load = () => api.get<{ requests: Req[] }>("/api/asset-confirm/mine").then(x => setD(x.requests)).catch(() => setD([]));
-  useEffect(() => { load(); }, []);
+  const [mineErr, setMineErr] = useState("");
+  const load = useCallback(() => {
+    setMineErr("");
+    return api.get<{ requests: Req[] }>("/api/asset-confirm/mine")
+      .then(x => setD(x.requests))
+      .catch(e => { setMineErr((e as Error).message || "Could not load your confirmations"); setD([]); });
+  }, []);
+  useEffect(() => { load(); }, [load]);
   const want = sp.get("r");
   const r = useMemo(() => (d || []).find(x => String(x.id) === want) || (d || []).find(x => x.status === "sent") || (d || [])[0], [d, want]);
   const [ans, setAns] = useState<Item[]>([]), [extra, setExtra] = useState<Item[]>([]), [comment, setComment] = useState(""), [loc, setLoc] = useState(""), [busy, setBusy] = useState(false);
@@ -264,7 +278,7 @@ export function MyAssets() {
   return (
     <div className="page">
       <PageHeader title="My IT equipment" sub="Confirm what you have, so the company's equipment register is right" icon="clipboard-check" color={["#22a86a", "#1797c8"]} />
-      {!d ? <Skeleton rows={5} /> : !r ? <div className="empty"><Icon name="clipboard-check" size={30} /><p>No confirmation form for you right now.</p><button className="btn" onClick={() => nav("/")}>Home</button></div> : (
+      {mineErr ? <div className="empty err">{mineErr} <button type="button" className="btn sm" onClick={() => { setD(null); void load(); }}>Retry</button></div> : !d ? <Skeleton rows={5} /> : !r ? <div className="empty"><Icon name="clipboard-check" size={30} /><p>No confirmation form for you right now.</p><button type="button" className="btn" onClick={() => nav("/")}>Home</button></div> : (
         <section className="glass myassets">
           <header className="ma-head">
             <div><b>{open ? "Please confirm your equipment" : r.status === "reviewed" ? "Checked by IT — thank you" : "Answers sent — thank you"}</b><small>From {r.created_by} · {t(r.created_at)}{r.due ? ` · reply by ${r.due}` : ""}</small></div>
@@ -302,7 +316,7 @@ export function MyAssets() {
                 <AssetSuggestInput disabled={!open} placeholder={ph1} value={x.make_model} onChange={val => setExtra(v => v.map((y, j) => (j === i ? { ...y, make_model: val } : y)))} onPick={fillAsset} />
                 <AssetSuggestInput disabled={!open} noSuggest={x.type === "Software"} placeholder={ph2} value={x.serial} onChange={val => setExtra(v => v.map((y, j) => (j === i ? { ...y, serial: val } : y)))} onPick={fillAsset} />
                 <AssetSuggestInput disabled={!open} placeholder="Asset tag (optional)" value={x.tag} onChange={val => setExtra(v => v.map((y, j) => (j === i ? { ...y, tag: val } : y)))} onPick={fillAsset} />
-                {open && <button className="ib" title="Remove" onClick={() => setExtra(v => v.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>}
+                {open && <button type="button" className="ib" title="Remove" aria-label="Remove item" onClick={() => setExtra(v => v.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>}
               </div>
             );
           })}

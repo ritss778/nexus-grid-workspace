@@ -1,10 +1,10 @@
 // Documents — start a new Word, Excel or PowerPoint file, or pick up where you left off. Files live in your folders on the NAS ("My files"); the editors run on the company's own document server.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { warmOffice } from "../lib/officeWarm";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { PageHeader } from "../components/ui";
+import { PageHeader, useDialogFocus } from "../components/ui";
 import "./office.css";
 
 type Place = { key: string; label: string; writable: boolean };
@@ -21,6 +21,9 @@ export default function Documents() {
   const nav = useNavigate(), [sp, setSp] = useSearchParams();
   const [places, setPlaces] = useState<Place[]>([]), [recent, setRecent] = useState<Rec[]>([]), [dlg, setDlg] = useState<(typeof APPS)[number] | null>(null);
   const [name, setName] = useState(""), [place, setPlace] = useState(""), [folder, setFolder] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const dlgRef = useRef<HTMLFormElement>(null);
+  const close = useCallback(() => { setDlg(null); if (sp.get("new")) setSp({}); }, [sp, setSp]);
+  useDialogFocus(dlgRef, close, !!dlg);
   useEffect(() => {
     let alive = true;
     fetch("/files/api/places", { credentials: "same-origin" })
@@ -37,17 +40,10 @@ export default function Documents() {
     try { setRecent(JSON.parse(localStorage.getItem("ga-office-recent") || "[]")); } catch { /* none */ }
     return () => { alive = false; };
   }, []);
-  useEffect(() => {
-    if (!dlg) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [dlg]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => { warmOffice(); }, 1200); return () => clearTimeout(t); }, []);
   useEffect(() => { const n = sp.get("new"); const a = APPS.find(x => x.id === n); if (a) { setDlg(a); setName(""); setErr(""); } }, [sp]);
-  const close = () => { setDlg(null); if (sp.get("new")) setSp({}); };
   const create = async () => {
-    if (!dlg) return; setBusy(true); setErr("");
+    if (!dlg || busy || !place) return; setBusy(true); setErr("");
     try { const r = await api.post<{ place: string; path: string }>("/api/office/new", { place, path: folder, name: name.trim() || "Untitled", kind: dlg.id }); nav(`/doc?place=${encodeURIComponent(r.place)}&path=${encodeURIComponent(r.path)}&mode=edit`); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -59,13 +55,13 @@ export default function Documents() {
         {recent.length ? <div className="od-list">{recent.map(r => { const a = appOf(r.name); return <button key={r.place + r.path} className="od-row" style={{ ["--c" as string]: a.c }} onClick={() => nav(`/doc?place=${encodeURIComponent(r.place)}&path=${encodeURIComponent(r.path)}&mode=view`)}>
           <i><Icon name={a.icon} size={18} /></i><span><b>{r.name}</b><small>{r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/")) : "top folder"}</small></span><em>{a.name}</em></button>; })}</div>
           : <p className="faint">Nothing yet. Open a Word, Excel or PowerPoint file from My files — or start a new one above.</p>}</section>
-      {dlg && <div className="ql-bg" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><div className="ql-dlg" role="dialog" aria-modal="true" aria-label={`New ${dlg.name} file`}>
+      {dlg && <div className="ql-bg" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><form ref={dlgRef} tabIndex={-1} className="ql-dlg" role="dialog" aria-modal="true" aria-label={`New ${dlg.name} file`} onSubmit={e => { e.preventDefault(); void create(); }}>
         <h3>New {dlg.name} file</h3>
-        <label>Name<input autoFocus value={name} maxLength={100} placeholder={`e.g. Monthly report.${dlg.ext}`} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") create(); }} /></label>
+        <label>Name<input autoFocus value={name} maxLength={100} placeholder={`e.g. Monthly report.${dlg.ext}`} onChange={e => setName(e.target.value)} /></label>
         <label>Where<select value={place} onChange={e => setPlace(e.target.value)}>{places.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
         <label>Folder <small>(optional, e.g. Reports/2026)</small><input value={folder} maxLength={200} onChange={e => setFolder(e.target.value)} /></label>
         {!places.length && <p className="bad">You have no folder you can save to.</p>}{err && <p className="bad">{err}</p>}
-        <div className="ql-row"><span style={{ flex: 1 }} /><button className="btn" onClick={close}>Cancel</button><button className="btn primary" disabled={busy || !place} onClick={create}>{busy ? "Creating…" : "Create and open"}</button></div></div></div>}
+        <div className="ql-row"><span style={{ flex: 1 }} /><button type="button" className="btn" onClick={close}>Cancel</button><button type="submit" className="btn primary" disabled={busy || !place}>{busy ? "Creating…" : "Create and open"}</button></div></form></div>}
     </div>
   );
 }

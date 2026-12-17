@@ -38,7 +38,13 @@ function Directory() {
   const nav = useNavigate();
   const [q, setQ] = useState(""), [div, setDiv] = useState("all");
   const [d, setD] = useState<{ people: Item[]; me: string } | null>(null), [pic, setPic] = useState(false);
-  useEffect(() => { const t = setTimeout(() => api.get<{ people: Item[]; me: string }>(`/api/people?q=${encodeURIComponent(q)}`).then(setD).catch(() => setD({ people: [], me: "" })), 160); return () => clearTimeout(t); }, [q]);
+  const aliveRef = useRef(true);
+  useEffect(() => () => { aliveRef.current = false; }, []);
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => api.get<{ people: Item[]; me: string }>(`/api/people?q=${encodeURIComponent(q)}`).then(res => { if (alive) setD(res); }).catch(() => { if (alive) setD({ people: [], me: "" }); }), 160);
+    return () => { alive = false; clearTimeout(t); };
+  }, [q]);
   useEffect(() => { if (d && !(d.people || []).length && !q) nav(`/people/${me.user.username}`, { replace: true }); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const divs = useMemo(() => ["all", ...Array.from(new Set((d?.people || []).map(p => p.division || "company")))], [d]);
   const shown = (d?.people || []).filter(p => div === "all" || (p.division || "company") === div);
@@ -61,7 +67,7 @@ function Directory() {
           {shown.length === 0 && <div className="empty">Nobody matches.</div>}
         </div>
       )}
-      {pic && <PhotoDialog username={me.user.username} name={me.user.name} photo={(d?.people || []).find(x => x.username === me.user.username)?.photo} mine onClose={() => setPic(false)} onChanged={() => { api.get<{ people: Item[]; me: string }>(`/api/people?q=${encodeURIComponent(q)}`).then(setD).catch(() => undefined); }} />}
+      {pic && <PhotoDialog username={me.user.username} name={me.user.name} photo={(d?.people || []).find(x => x.username === me.user.username)?.photo} mine onClose={() => setPic(false)} onChanged={() => { api.get<{ people: Item[]; me: string }>(`/api/people?q=${encodeURIComponent(q)}`).then(res => { if (aliveRef.current) setD(res); }).catch(() => undefined); }} />}
     </div>
   );
 }
@@ -98,7 +104,7 @@ function Person({ username }: { username: string }) {
     loadReqs();
     return () => { alive = false; };
   }, [username, loadReqs, rev]);
-  if (err) return <div className="page"><PageHeader title="Person" icon="user" /><div className="glass empty err">{err}</div></div>;
+  if (err) return <div className="page"><PageHeader title="Person" icon="user" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={reload}>Retry</button></div></div>;
   if (!d) return <div className="page"><PageHeader title="Loading…" icon="user" /><Skeleton cards={6} /></div>;
   if (!d.user) return <div className="page"><PageHeader title="Person" icon="user" /><div className="glass empty">Person not found.</div></div>;
   const u = d.user, s = d.sources || {};
@@ -180,11 +186,11 @@ function Person({ username }: { username: string }) {
 
       <div className="p360-grid">
         <Card k="assets" title="Equipment" icon="box" color="#ffd60a" s={s.assets} focus={focus} go={SVC[0].go!(u)}
-          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or report equipment" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} /></button>}>
+          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or report equipment" aria-label="Add or report equipment" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} /></button>}>
           {(s.assets?.items || []).map((x, i) => (
             <div key={i} className="row-flex" style={{ gap: 6, alignItems: "center" }}>
               <div style={{ flex: 1, minWidth: 0 }}><Row icon={itemIcon(x)} title={x.name} sub={[x.tag, x.serial && `S/N ${x.serial}`, x.category].filter(Boolean).join(" · ")} {...(x.kind === "asset" ? { to: `/devices/${encodeURIComponent("s:" + x.id)}` } : { href: x.url })} /></div>
-              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request modification" onClick={() => setEditItem({ action: "modify", category: "equipment", item_id: String(x.id || ""), snipe_id: x.kind === "asset" ? Number(x.id) : undefined, title: x.name || "", make_model: [x.manufacturer, x.model].filter(Boolean).join(" ") || x.name || "", serial: x.serial || "", tag: x.tag || "", original: `${x.name} (${x.tag || x.serial || ""})` })}><Icon name="pencil" size={13} /></button>}
+              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request modification" aria-label={`Request modification for ${x.name}`} onClick={() => setEditItem({ action: "modify", category: "equipment", item_id: String(x.id || ""), snipe_id: x.kind === "asset" ? Number(x.id) : undefined, title: x.name || "", make_model: [x.manufacturer, x.model].filter(Boolean).join(" ") || x.name || "", serial: x.serial || "", tag: x.tag || "", original: `${x.name} (${x.tag || x.serial || ""})` })}><Icon name="pencil" size={13} /></button>}
             </div>
           ))}
         </Card>
@@ -193,17 +199,17 @@ function Person({ username }: { username: string }) {
             meter={x.disk_free_pct != null ? 100 - x.disk_free_pct : undefined} to={`/devices/${encodeURIComponent("w:" + x.key)}`} />)}
         </Card>
         <Card k="sim" title="Company SIM" icon="sim" color="#1797c8" s={s.sim} focus={focus} go="/billing"
-          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or update SIM" onClick={() => setEditItem({ action: "add", category: "sim" })}><Icon name="plus" size={14} /></button>}>
+          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or update SIM" aria-label="Add or update SIM" onClick={() => setEditItem({ action: "add", category: "sim" })}><Icon name="plus" size={14} /></button>}>
           {(s.sim?.items || []).map((l, i) => (
             <div key={i} className="p360-sim">
               <Row icon="sim" title={fmtNum(l.number)} sub={`${l.operator} · ${l.plan} · plan AED ${money(l.price_vat)}`} to="/billing" />
               <span className="minibars lg" aria-label="Monthly bills">{(l.bills as Item[]).map((b, j) => { const mx = Math.max(...(l.bills as Item[]).map(z => z.amount || 0), 1); return <i key={j} title={`${b.month}: AED ${money(b.amount)}`} style={{ height: `${Math.max(8, ((b.amount || 0) / mx) * 100)}%`, background: (b.amount || 0) > l.price_vat + 0.01 ? SERIES[1] : SERIES[0] }} />; })}</span>
-              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request SIM change" onClick={() => setEditItem({ action: "modify", category: "sim", item_id: String(l.number || ""), number: String(l.number || ""), title: `${l.operator || ""} ${l.plan || ""}`.trim(), original: String(l.number || "") })}><Icon name="pencil" size={13} /></button>}
+              {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request SIM change" aria-label={`Request change for SIM ${l.number}`} onClick={() => setEditItem({ action: "modify", category: "sim", item_id: String(l.number || ""), number: String(l.number || ""), title: `${l.operator || ""} ${l.plan || ""}`.trim(), original: String(l.number || "") })}><Icon name="pencil" size={13} /></button>}
             </div>))}
         </Card>
         <section className="glass p360-card" style={{ ["--c" as string]: "#a855f7" }}>
           <h3><span className="ic3d"><Icon name="key" size={15} /></span>Software &amp; self-reported items <small>{itemReqs.requests.filter(r => r.status === "approved" && !(r.payload || {}).snipe_id).length}</small>
-            {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add software or item" onClick={() => setEditItem({ action: "add", category: "software" })}><Icon name="plus" size={14} /></button>}
+            {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add software or item" aria-label="Add software or item" onClick={() => setEditItem({ action: "add", category: "software" })}><Icon name="plus" size={14} /></button>}
           </h3>
           {itemReqs.requests.filter(r => r.status === "approved" && !(r.payload || {}).snipe_id).length === 0
             ? <div className="p360-na faint">No approved self-reported software or items yet.</div>
@@ -214,7 +220,7 @@ function Person({ username }: { username: string }) {
                 return (
                   <div key={ir.id} className="row-flex" style={{ gap: 6, alignItems: "center" }}>
                     <div style={{ flex: 1, minWidth: 0 }}><Row icon={ir.category === "software" ? "key" : ir.category === "sim" ? "sim" : "box"} title={title} sub={sub} badge="approved" /></div>
-                    {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Modify" onClick={() => setEditItem({ action: "modify", category: ir.category, item_id: String(ir.id), title: p.title || "", make_model: p.make_model || "", serial: p.serial || "", tag: p.tag || "", number: p.number || "", license: p.license || "", original: title })}><Icon name="pencil" size={13} /></button>}
+                    {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Modify" aria-label={`Modify ${title}`} onClick={() => setEditItem({ action: "modify", category: ir.category, item_id: String(ir.id), title: p.title || "", make_model: p.make_model || "", serial: p.serial || "", tag: p.tag || "", number: p.number || "", license: p.license || "", original: title })}><Icon name="pencil" size={13} /></button>}
                   </div>
                 );
               })}</div>}
@@ -254,6 +260,7 @@ function ProfileItemModal({ username, init, onClose, onDone }: { username: strin
     ? { ...x, category: "sim", snipe_id: undefined, title: a.name || x.title, make_model: [a.manufacturer, a.model].filter(Boolean).join(" ") || x.make_model, number: a.serial || x.number, serial: "", tag: "" }
     : { ...x, snipe_id: Number(a.id) || undefined, title: a.name || x.title, make_model: [a.manufacturer, a.model].filter(Boolean).join(" ") || a.name || x.make_model, serial: a.serial || x.serial, tag: a.tag || x.tag });
   const submit = async () => {
+    if (busy || ![f.title, f.make_model, f.serial, f.tag, f.number, f.license].some(v => v.trim())) return;
     setBusy(true);
     try {
       // only send the fields that belong to the chosen category (hidden leftovers would end up in the request)
@@ -265,8 +272,8 @@ function ProfileItemModal({ username, init, onClose, onDone }: { username: strin
   };
   return (
     <Modal title={init.action === "modify" ? "Request item modification" : "Add or report equipment / SIM / software"} onClose={onClose} width={600}
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || ![f.title, f.make_model, f.serial, f.tag, f.number, f.license].some(v => v.trim())} onClick={submit}>{busy ? "Submitting…" : "Submit for approval"}</button></>}>
-      <div style={{ display: "grid", gap: 12 }}>
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-profile-item-form" className="btn primary" disabled={busy || ![f.title, f.make_model, f.serial, f.tag, f.number, f.license].some(v => v.trim())}>{busy ? "Submitting…" : "Submit for approval"}</button></>}>
+      <form id="ga-profile-item-form" onSubmit={e => { e.preventDefault(); void submit(); }} style={{ display: "grid", gap: 12 }}>
         <div className="field"><label>Category</label>
           <select className="input" value={f.category} onChange={e => setF(x => ({ ...x, category: e.target.value }))}>
             <option value="equipment">Equipment / Hardware</option>
@@ -282,10 +289,10 @@ function ProfileItemModal({ username, init, onClose, onDone }: { username: strin
           <div className="field"><label>Make &amp; model</label><AssetSuggestInput placeholder="e.g. Lenovo ThinkPad" value={f.make_model} onChange={v => setF(x => ({ ...x, make_model: v }))} onPick={fillAsset} /></div>
           <div className="field"><label>Serial number</label><AssetSuggestInput placeholder="Serial no." noSuggest={f.category === "software"} value={f.serial} onChange={v => setF(x => ({ ...x, serial: v, snipe_id: undefined }))} onPick={fillAsset} /></div>
           <div className="field"><label>Asset tag</label><AssetSuggestInput placeholder="e.g. GA-0123" value={f.tag} onChange={v => setF(x => ({ ...x, tag: v, snipe_id: undefined }))} onPick={fillAsset} /></div>
-          <div className="field"><label>{f.category === "sim" ? "SIM / Mobile number" : "License key / Plan"}</label><input className="input" value={f.category === "sim" ? f.number : f.license} onChange={e => setF(x => f.category === "sim" ? { ...x, number: e.target.value } : { ...x, license: e.target.value })} placeholder={f.category === "sim" ? "050…" : "Optional"} /></div>
+          <div className="field"><label>{f.category === "sim" ? "SIM / Mobile number" : "License key / Plan"}</label><input className="input" type={f.category === "sim" ? "tel" : "text"} value={f.category === "sim" ? f.number : f.license} onChange={e => setF(x => f.category === "sim" ? { ...x, number: e.target.value } : { ...x, license: e.target.value })} placeholder={f.category === "sim" ? "050…" : "Optional"} /></div>
         </div>
         <div className="field"><label>Note / reason for change</label><textarea className="input" rows={2} value={f.note} onChange={e => setF(x => ({ ...x, note: e.target.value }))} placeholder="Details for IT approval…" /></div>
-      </div>
+      </form>
     </Modal>
   );
 }
@@ -294,7 +301,7 @@ function Card({ k, title, icon, color, s, focus, go, extra, children }: { k: str
   const n = s?.items?.length || 0;
   return (
     <section id={"p360-" + k} className={"glass p360-card" + (focus === k ? " focus" : "")} style={{ ["--c" as string]: color }}>
-      <h3><span className="ic3d"><Icon name={icon} size={15} /></span>{title} <small>{s?.ok ? n : ""}</small>{extra}{go && <Link className="ib sm" to={go} title={`Open in ${title}`}><Icon name="arrow-right" size={14} /></Link>}</h3>
+      <h3><span className="ic3d"><Icon name={icon} size={15} /></span>{title} <small>{s?.ok ? n : ""}</small>{extra}{go && <Link className="ib sm" to={go} title={`Open in ${title}`} aria-label={`Open in ${title}`}><Icon name="arrow-right" size={14} /></Link>}</h3>
       {!s ? null : !s.ok ? <div className="p360-na"><Icon name="circle-alert" size={14} />Unavailable right now — {s.error}</div> : n === 0 ? <div className="p360-na faint">Nothing here.</div> : <div className="p360-rows">{children}</div>}
     </section>
   );

@@ -672,7 +672,7 @@ export default function Shift() {
           {logsLoading && logs.length === 0 ? (
             <Skeleton rows={4} />
           ) : logsErr ? (
-            <div className="glass empty err">{logsErr}</div>
+            <div className="glass empty err">{logsErr} <button type="button" className="btn sm" onClick={() => void loadLogs()}>Retry</button></div>
           ) : logs.length === 0 ? (
             <div className="glass empty">No shift handovers match these filters.</div>
           ) : (
@@ -768,7 +768,7 @@ export default function Shift() {
           {sumLoading && !summary ? (
             <Skeleton cards={4} />
           ) : sumErr ? (
-            <div className="glass empty err">{sumErr}</div>
+            <div className="glass empty err">{sumErr} <button type="button" className="btn sm" onClick={() => void loadSummary()}>Retry</button></div>
           ) : summary ? (
             <>
               <KpiStrip

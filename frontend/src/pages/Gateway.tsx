@@ -12,9 +12,9 @@ const ago = (t: number) => { if (!t) return "never"; const s = Date.now() / 1000
 export default function Gateway() {
   const { me } = useApp();
   const isSuper = !!me.user.superadmin;
-  const { data: d, error: err } = usePoll<D>(isSuper ? "/api/gateway/overview" : null, 10000);
+  const { data: d, error: err, refresh } = usePoll<D>(isSuper ? "/api/gateway/overview" : null, 10000);
   if (!isSuper) return <div className="page im gwp"><PageHeader title="API gateway" icon="shield" /><div className="glass empty">API gateway is not part of your access.</div></div>;
-  if (err && !d) return <div className="page im gwp"><PageHeader title="API gateway" icon="shield" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page im gwp"><PageHeader title="API gateway" icon="shield" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const svcs = Object.entries(d.services || {}), recent = d.recent || [], tot = svcs.reduce((a, [, v]) => a + v.calls_24h, 0), blocked = svcs.reduce((a, [, v]) => a + v.blocked_24h, 0), errs = svcs.reduce((a, [, v]) => a + v.errors_24h, 0);
   const max = Math.max(1, ...svcs.map(([, v]) => v.calls_24h));

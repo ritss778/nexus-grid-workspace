@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "./bits";
-import { uiConfirm } from "./ui";
+import { uiConfirm, useDialogFocus } from "./ui";
 import { safeHref } from "../lib/safe";
+import { HoldButton, LiquidHeart } from "../motion";
 import "./quicklinks.css";
 
-type QL = { n: string; u: string; c?: string; f?: string; s?: string; i?: string };
+type QL = { n: string; u: string; c?: string; f?: string; s?: string; i?: string; fav?: boolean };
 type Store = { links: () => QL[]; set: (l: QL[]) => void; reset: () => void; ctx: () => string };
 const store = () => (window as unknown as { GA_QL?: Store }).GA_QL;
 const COLORS = ["#64d2ff", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff6ad5", "#ff2d55", "#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#00c7be", "#8e8e93"];
@@ -40,20 +41,22 @@ const col = (c?: string) => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c : "#64d2ff");
 function Editor({ cur, onSave, onDelete, onClose }: { cur: QL; onSave: (q: QL) => void; onDelete?: () => void; onClose: () => void }) {
   const [n, setN] = useState(cur.n), [u, setU] = useState(cur.u), [f, setF] = useState(cur.f || ""), [c, setC] = useState(col(cur.c)), [i, setI] = useState(cur.i || ""), [err, setErr] = useState("");
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { ref.current?.focus(); const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }; addEventListener("keydown", k, true); return () => removeEventListener("keydown", k, true); }, [onClose]);
+  const dlgRef = useRef<HTMLFormElement>(null);
+  useDialogFocus(dlgRef, onClose);
+  useEffect(() => { ref.current?.focus(); }, []);
   const auto = iconFor({ n, u, i: "" });
   const go = () => { if (!n.trim()) return setErr("Give the link a name."); if (!okUrl(u.trim())) return setErr("The address must start with https://, http:// or /"); onSave({ ...cur, n: n.trim().slice(0, 40), u: u.trim().slice(0, 500), c, ...(f.trim() ? { f: f.trim().slice(0, 30) } : { f: undefined }), ...(i ? { i } : { i: undefined }) }); };
-  return <div className="ql-bg" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className="ql-dlg" role="dialog" aria-modal="true" aria-label="Quick link">
+  return <div className="ql-bg" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><form ref={dlgRef} tabIndex={-1} className="ql-dlg" role="dialog" aria-modal="true" aria-label="Quick link" onSubmit={e => { e.preventDefault(); go(); }}>
     <h3>{cur.n ? "Edit link" : "Add a quick link"}</h3><p className="faint">Saved to your account — it follows you to every browser and device.</p>
     <div className="ql-prev" style={{ ["--c" as string]: c }}><i><Icon name={i || auto} size={26} /></i><span><b>{n || "Name"}</b><small>{hostOf(u)}</small></span></div>
-    <label>Name<input ref={ref} value={n} maxLength={40} onChange={e => setN(e.target.value)} placeholder="e.g. Proxmox" /></label>
-    <label>Address<input value={u} maxLength={500} onChange={e => setU(e.target.value)} placeholder="https://… or /page" spellCheck={false} /></label>
+    <label>Name <span aria-hidden="true">*</span><input ref={ref} required value={n} maxLength={40} onChange={e => setN(e.target.value)} placeholder="e.g. Proxmox" /></label>
+    <label>Address <span aria-hidden="true">*</span><input required value={u} maxLength={500} onChange={e => setU(e.target.value)} placeholder="https://… or /page" spellCheck={false} /></label>
     <label>Folder <small>(optional — same folder = grouped)</small><input value={f} maxLength={30} onChange={e => setF(e.target.value)} placeholder="e.g. Infrastructure" /></label>
-    <div className="ql-sw" aria-label="Colour">{COLORS.map(x => <button key={x} type="button" className={x === c ? "on" : ""} style={{ ["--c" as string]: x }} onClick={() => setC(x)} aria-label={x} />)}</div>
-    <div className="ql-ic" aria-label="Icon"><button type="button" className={!i ? "on" : ""} onClick={() => setI("")} title="Chosen from the name and address"><Icon name={auto} size={18} /><small>Auto</small></button>
-      {PICK.map(x => <button key={x} type="button" className={x === i ? "on" : ""} onClick={() => setI(x)} title={x}><Icon name={x} size={18} /></button>)}</div>
+    <div className="ql-sw" aria-label="Colour">{COLORS.map(x => <button key={x} type="button" className={x === c ? "on" : ""} style={{ ["--c" as string]: x }} onClick={() => setC(x)} aria-label={`Colour ${x}`} />)}</div>
+    <div className="ql-ic" aria-label="Icon"><button type="button" className={!i ? "on" : ""} onClick={() => setI("")} title="Chosen from the name and address" aria-label="Auto icon"><Icon name={auto} size={18} /><small>Auto</small></button>
+      {PICK.map(x => <button key={x} type="button" className={x === i ? "on" : ""} onClick={() => setI(x)} title={x} aria-label={`${x} icon`}><Icon name={x} size={18} /></button>)}</div>
     {err && <p className="bad">{err}</p>}
-    <div className="ql-row">{onDelete && <button className="btn danger" onClick={onDelete}>Remove</button>}<span style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={go}>Save</button></div></div></div>;
+    <div className="ql-row">{onDelete && <HoldButton className="btn danger" onConfirm={onDelete} aria-label="Hold to remove quick link">Hold to remove</HoldButton>}<span style={{ flex: 1 }} /><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className="btn primary">Save</button></div></form></div>;
 }
 
 export default function QuickLinks() {
@@ -61,7 +64,9 @@ export default function QuickLinks() {
   const [links, setLinks] = useState<QL[] | null>(null), [edit, setEdit] = useState(false), [dlg, setDlg] = useState<{ i: number } | null>(null), [drag, setDrag] = useState(-1), [over, setOver] = useState(-1);
   useEffect(() => {
     const read = () => { const s = store(); if (s) setLinks(s.links()); };
-    read(); const t = setInterval(() => { if (store()) { read(); clearInterval(t); } }, 300);
+    read();
+    let tries = 0;
+    const t = setInterval(() => { if (store()) { read(); clearInterval(t); } else if (++tries >= 20) clearInterval(t); }, 300);
     addEventListener("ga:ql", read); return () => { clearInterval(t); removeEventListener("ga:ql", read); };
   }, []);
   if (!links) return null;
@@ -75,6 +80,18 @@ export default function QuickLinks() {
       onDrop={e => { e.preventDefault(); if (drag >= 0 && drag !== i) { const l = links.slice(), [m] = l.splice(drag, 1); l.splice(i, 0, m); save(l); } setDrag(-1); setOver(-1); }}>
       <button className="ql-main" onClick={() => (edit ? setDlg({ i }) : open(q))} title={q.u}>
         <i><Icon name={iconFor(q)} size={24} /></i><span><b>{q.n}</b><small>{hostOf(q.u)}</small></span></button>
+      {!edit && (
+        <LiquidHeart
+          variant="heart"
+          size={14}
+          className="ql-fav"
+          active={!!q.fav}
+          label={q.fav ? `Remove ${q.n} from favourites` : `Favourite ${q.n}`}
+          title={q.fav ? "Unfavourite" : "Favourite"}
+          stopPropagation
+          onToggle={() => save(links.map((x, j) => (j === i ? { ...x, fav: !x.fav } : x)))}
+        />
+      )}
       {edit && <button className="ql-x" aria-label={`Remove ${q.n}`} onClick={() => save(links.filter((_, j) => j !== i))}>✕</button>}
     </div>); };
   return (

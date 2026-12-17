@@ -1002,6 +1002,7 @@ li.service .gc-tools { bottom: 8px !important; right: 10px !important; padding: 
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 @media (display-mode: standalone) { .phead { margin-top: 2px; } }
 .netbanner { position: fixed; z-index: 9800; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 10px 18px; border-radius: 22px; font-weight: 650; font-size: 13px; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: fxpop .3s var(--spring); max-width: calc(var(--vw1, 100vw) - 32px); text-align: center; }
+.netbanner { pointer-events: auto; } .netbanner-x { margin-left: 10px; background: rgba(255,255,255,.25); border: 0; color: #fff; border-radius: 50%; width: 26px; height: 26px; font-size: 18px; line-height: 1; cursor: pointer; vertical-align: middle; }
 .netbanner.off { background: linear-gradient(135deg, #ff453a, #ff9f0a); } .netbanner.back { background: linear-gradient(135deg, #30d158, #00a86b); }
 
 /* console lists: table layout */

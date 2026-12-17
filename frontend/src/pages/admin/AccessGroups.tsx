@@ -1,11 +1,11 @@
 // Manage → Access groups: one AD group per access level for every control centre, page and feature.
 // Creating groups and changing members runs through the AD console with the manager's OWN AD rights (unlock with their
 // password); the dashboard's own AD account is read-only. The backend (access_groups.py) keeps one permission rule per group.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError } from "../../api";
 import { Icon } from "../../components/bits";
-import { PageHeader, UnlockPrompt, uiConfirm } from "../../components/ui";
+import { PageHeader, Skeleton, UnlockPrompt, uiConfirm, useDialogFocus } from "../../components/ui";
 import { useApp } from "../../store";
 import "./access.css";
 
@@ -24,11 +24,17 @@ const tierName = (g: G, n: number) => n === 1 ? (g.level === "full" ? "Access (f
 
 export default function AccessGroups() {
   const { toast } = useApp();
-  const [d, setD] = useState<Data | null>(null), [q, setQ] = useState(""), [sec, setSec] = useState("all");
+  const [d, setD] = useState<Data | null>(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [sec, setSec] = useState("all");
   const [open, setOpen] = useState<string | null>(null);                 // group name whose members are shown
   const [busy, setBusy] = useState<{ done: number; total: number; what: string } | null>(null);
-  const [unlock, setUnlock] = useState<null | (() => void)>(null);
-  const load = () => api.get<Data>("/api/access-groups").then(setD).catch(e => toast((e as Error).message));
+  const [unlock, setUnlock] = useState<null | ((ok?: boolean) => void)>(null);
+  const unlockRef = useRef<HTMLDivElement>(null);
+  const cancelUnlock = useCallback(() => { unlock?.(false); }, [unlock]);
+  useDialogFocus(unlockRef, cancelUnlock, !!unlock);
+  const load = () => {
+    setErr("");
+    return api.get<Data>("/api/access-groups").then(setD).catch(e => { const msg = (e as Error).message || "Failed to load access groups"; setErr(msg); toast(msg); });
+  };
   useEffect(() => { load(); }, []);                                      // eslint-disable-line react-hooks/exhaustive-deps
 
   /** an AD console call; asks for the unlock password once and retries */
@@ -75,7 +81,7 @@ export default function AccessGroups() {
   return (
     <div className="page ag">
       <PageHeader title="Access groups" icon="key" sub="One AD group per access level for every control centre, page and feature. Add someone to a group and they get exactly that — nothing else changes." />
-      {!d ? <div className="glass empty">Loading…</div> : <>
+      {err && !d ? <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div> : !d ? <Skeleton cards={6} /> : <>
         <section className="glass ag-top">
           <div className="ag-status">
             <b>{d.existing} of {d.total} groups exist in AD</b>
@@ -102,28 +108,38 @@ export default function AccessGroups() {
             </div>)}</div></section>;
         })}
       </>}
-      {unlock && createPortal(<div className="scrim center" style={{ zIndex: 9900 }}><UnlockPrompt label="AD changes" onDone={() => (unlock as (ok?: boolean) => void)(true)} onCancel={() => (unlock as (ok?: boolean) => void)(false)} /></div>, document.body)}
+      {unlock && createPortal(<div className="scrim center" style={{ zIndex: 9900 }} onClick={cancelUnlock}><div ref={unlockRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Unlock Active Directory" onClick={e => e.stopPropagation()}><UnlockPrompt label="AD changes" onDone={() => unlock(true)} onCancel={cancelUnlock} /></div></div>, document.body)}
     </div>
   );
 }
 
 function Members({ g, tier, label, busy, onChange }: { g: G; tier: string; label: string; busy: boolean; onChange: (g: G, add: string[], remove: string[]) => Promise<void> }) {
+  const { toast } = useApp();
   const [q, setQ] = useState(""), [hits, setHits] = useState<Person[]>([]), [work, setWork] = useState(false);
   const t = useRef(0);
-  useEffect(() => { clearTimeout(t.current); if (q.trim().length < 2) { setHits([]); return; }
-    t.current = window.setTimeout(() => api.get<Person[]>(`/api/access-groups/people?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits([])), 220); }, [q]);
+  useEffect(() => {
+    window.clearTimeout(t.current);
+    if (q.trim().length < 2) { setHits([]); return; }
+    let alive = true;
+    t.current = window.setTimeout(() => api.get<Person[]>(`/api/access-groups/people?q=${encodeURIComponent(q)}`).then(res => { if (alive) setHits(res); }).catch(() => { if (alive) setHits([]); }), 220);
+    return () => { alive = false; window.clearTimeout(t.current); };
+  }, [q]);
   const run = async (add: string[], remove: string[]) => { setWork(true); try { await onChange(g, add, remove); setQ(""); setHits([]); } finally { setWork(false); } };
   const have = new Set(g.members.map(m => m.username));
   return (
     <div className="ag-members">
       <header><div><b>{label} · {tier}</b><small><code>{g.name}</code> — {g.description.replace(/^NEXUS-GRID dashboard: [^—]+— /, "")}</small></div>
-        <button type="button" className="ib sm" title="Copy group name" onClick={() => navigator.clipboard?.writeText(g.name)}><Icon name="copy" size={14} /></button></header>
+        <button type="button" className="ib sm" title="Copy group name" aria-label="Copy group name" onClick={() => navigator.clipboard?.writeText(g.name).then(() => toast("Group name copied")).catch(() => toast("Copy failed"))}><Icon name="copy" size={14} /></button></header>
       {!g.exists ? <p className="faint">This group isn't in AD yet — use “Create missing groups” above.</p> : <>
         <div className="ag-add"><Icon name="user-plus" size={15} /><input placeholder="Add a person — type a name or login…" value={q} onChange={e => setQ(e.target.value)} disabled={busy || work} />
           {hits.length > 0 && <ul className="ag-hits">{hits.map(h => <li key={h.username}><button type="button" disabled={have.has(h.username) || work} onClick={() => run([h.dn], [])}>
             <b>{h.name}</b><small>{h.username}{h.title ? ` · ${h.title}` : ""}{!h.enabled ? " · disabled" : ""}{have.has(h.username) ? " · already in" : ""}</small></button></li>)}</ul>}</div>
         {g.members.length ? <ul className="ag-mlist">{g.members.map(m => <li key={m.username}><span><b>{m.name}</b><small>{m.username}{m.title ? ` · ${m.title}` : ""}{!m.enabled ? " · disabled" : ""}</small></span>
-          <button type="button" className="btn sm" disabled={busy || work} onClick={async () => { const r = await api.get<{ dn: string }>(`/api/access-groups/dn/${encodeURIComponent(m.username)}`).catch(() => null); if (r) run([], [r.dn]); }}>Remove</button></li>)}</ul>
+          <button type="button" className="btn sm" disabled={busy || work} onClick={async () => {
+            if (!(await uiConfirm({ title: "Remove member", text: `Remove ${m.name} (${m.username}) from ${g.name}?`, danger: true, confirmLabel: "Remove" }))) return;
+            try { const r = await api.get<{ dn: string }>(`/api/access-groups/dn/${encodeURIComponent(m.username)}`); if (r) await run([], [r.dn]); }
+            catch (e) { toast((e as Error).message || "Could not look up user DN"); }
+          }}>Remove</button></li>)}</ul>
           : <p className="faint">Nobody yet. People added here get “{tier}” on {label}.</p>}
         <p className="faint ag-note">Includes people who are members through another group (nested). Changes are made in AD with your own account and apply within a minute.</p>
       </>}

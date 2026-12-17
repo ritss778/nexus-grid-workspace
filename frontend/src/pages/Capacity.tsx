@@ -15,8 +15,8 @@ function Spark({ h, tone }: { h: [number, number][]; tone: string }) {
 }
 
 export default function Capacity() {
-  const { data: d, error: err } = usePoll<{ pools: P[] }>("/api/infra/capacity", 120000);
-  if (err && !d) return <div className="page im"><PageHeader title="Capacity planner" icon="chart" /><div className="glass empty err">{err}</div></div>;
+  const { data: d, error: err, refresh } = usePoll<{ pools: P[] }>("/api/infra/capacity", 120000);
+  if (err && !d) return <div className="page im"><PageHeader title="Capacity planner" icon="chart" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const pools = d.pools || [];
   const first = pools.find(p => p.days_to_full != null && p.days_to_full < 3650);

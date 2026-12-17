@@ -41,7 +41,7 @@ export default function Offboarding() {
   const { data: rq, refresh: refreshRq } = usePoll<Item>(allowed ? "/api/offboarding/requests" : null, 30000);
   const newReq = ((rq?.requests || []) as Item[]).filter(r => r.status === "new");
   if (!allowed) return <div className="page"><PageHeader title="Leaving & lifecycle" icon="users" color={["#ff9f0a", "#ff453a"]} /><div className="glass empty">Leaving & lifecycle is not part of your access.</div></div>;
-  if (dErr && !d) return <div className="page"><PageHeader title="Leaving & lifecycle" icon="users" color={["#ff9f0a", "#ff453a"]} /><div className="glass empty err">{dErr}</div></div>;
+  if (dErr && !d) return <div className="page"><PageHeader title="Leaving & lifecycle" icon="users" color={["#ff9f0a", "#ff453a"]} /><div className="glass empty err">{dErr} <button type="button" className="btn sm" onClick={() => refresh()}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const cases = (d.cases || []) as Item[], by = (f: (c: Item) => boolean) => cases.filter(f);
   const groups: [string, Item[]][] = [["Needs attention", by(c => ["issues", "failed"].includes(c.status))], ["In progress", by(c => c.status === "running")], ["Upcoming", by(c => c.status === "scheduled")],

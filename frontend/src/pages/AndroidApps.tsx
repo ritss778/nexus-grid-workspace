@@ -60,7 +60,7 @@ export default function AndroidApps() {
         </section>
       )}
       <div className="search2" style={{ marginBottom: 14 }}><Icon name="search" size={15} /><input placeholder="Search apps…" value={q} onChange={e => setQ(e.target.value)} /></div>
-      {err && <div className="glass empty err">{err}</div>}
+      {err && <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div>}
       {!apps && !err ? <Skeleton cards={8} /> : (
         <div className="aa-grid">
           {shown.map(a => (

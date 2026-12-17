@@ -14,9 +14,9 @@ const GROUPS = ["Identity", "Work", "Knowledge", "Devices", "Network", "Monitori
 const COLORS: Record<string, string> = { Identity: "#8e8cff", Work: "#5ac8fa", Knowledge: "#30d158", Devices: "#ff6a88", Network: "#64d2ff", Monitoring: "#ff9f0a", Automation: "#bf5af2" };
 
 export default function Ecosystem() {
-  const { data: d, error: err } = usePoll<D>("/api/ecosystem/overview", 30000);
+  const { data: d, error: err, refresh } = usePoll<D>("/api/ecosystem/overview", 30000);
   const nav = useNavigate(), [sel, setSel] = useState<string | null>(null);
-  if (err && !d) return <div className="page im eco"><PageHeader title="Ecosystem" icon="network" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page im eco"><PageHeader title="Ecosystem" icon="network" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const appList = d.apps || [], downList = d.down || [], flowList = d.flows || [];
   const by = Object.fromEntries(appList.map(a => [a.id, a])), cur = sel ? by[sel] : null;

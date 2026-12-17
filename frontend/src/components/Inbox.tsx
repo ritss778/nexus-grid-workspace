@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useNotices, type Notice } from "../lib/notifyState";
 import { safeInternalPath } from "../lib/safe";
+import { useApp } from "../store";
 import { ago, Icon } from "./bits";
 import { PageHeader, Skeleton } from "./ui";
 
@@ -18,16 +19,25 @@ const KIND: Record<string, [string, string, string]> = {
 
 export default function InboxPage() {
   const { data, error, refresh } = useNotices();
+  const { toast } = useApp();
   const nav = useNavigate();
   const [f, setF] = useState("all");
+  const [busy, setBusy] = useState(false);
   const items = (data?.items || []).filter(n => f === "all" || (f === "unread" ? !n.read : n.kind === f));
   const open = (n: Notice) => { if (!n.read) api.post("/api/notices/read", { ids: [n.id] }).then(refresh).catch(() => undefined); if (n.link) nav(safeInternalPath(n.link)); };
+  const markAllRead = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await api.post("/api/notices/read", {}); await refresh(); toast("All marked read"); }
+    catch (e) { toast((e as Error).message || "Could not mark all as read"); }
+    finally { setBusy(false); }
+  };
   return (
     <div className="page">
       <PageHeader title="Inbox" sub="Your phone bills, equipment forms and things waiting for you" icon="inbox" color={["#64d2ff", "#5e5ce6"]}
-        actions={data && data.unread > 0 && <button className="btn" onClick={() => api.post("/api/notices/read", {}).then(refresh).catch(() => undefined)}><Icon name="check" size={14} />Mark all read</button>} />
+        actions={data && data.unread > 0 && <button className="btn" disabled={busy} onClick={markAllRead}><Icon name="check" size={14} />{busy ? "Saving…" : "Mark all read"}</button>} />
       <div className="seg" style={{ marginBottom: 10 }}>{[["all", "All"], ["unread", `Unread${data?.unread ? ` ${data.unread}` : ""}`], ["bill", "Bills"], ["assets", "Equipment"], ["review", "To review"]].map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l}</button>)}</div>
-      {error && !data ? <div className="glass empty err">{error}</div> : !data ? <Skeleton rows={6} /> : items.length === 0 ? <div className="glass empty"><Icon name="inbox" size={30} /><p>Nothing here.</p></div> : (
+      {error && !data ? <div className="glass empty err"><p>{error}</p><button className="btn" onClick={() => refresh()}>Retry</button></div> : !data ? <Skeleton rows={6} /> : items.length === 0 ? <div className="glass empty"><Icon name="inbox" size={30} /><p>Nothing here.</p></div> : (
         <div className="inbox anim-stagger">
           {items.map(n => { const k = KIND[n.kind] || KIND.info; return (
             <button key={n.id} className={"inbox-row glass" + (n.read ? " read" : "")} onClick={() => open(n)} style={{ ["--c1" as string]: k[1].split(",")[0], ["--c2" as string]: k[1].split(",")[1] }}>

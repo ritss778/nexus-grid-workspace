@@ -189,6 +189,7 @@ export default function MyHr() {
   const [attSum, setAttSum] = useState<AttendanceSummary | null>(null);
   const [attLoading, setAttLoading] = useState(false);
   const [attErr, setAttErr] = useState("");
+  const [attRetry, setAttRetry] = useState(0);
 
   // Local optimistic viewed set for payslips
   const [viewedIds, setViewedIds] = useState<Set<number>>(() => new Set());
@@ -262,7 +263,7 @@ export default function MyHr() {
     return () => {
       alive = false;
     };
-  }, [attMonth, data?.attendance?.month, profile?.username]);
+  }, [attMonth, data?.attendance?.month, profile?.username, attRetry]);
 
   const setTab = (next: TabKey) => {
     setSp(next === "attendance" ? {} : { tab: next });
@@ -298,7 +299,7 @@ export default function MyHr() {
     return (
       <div className="page hr-page">
         <PageHeader title="My HR" icon="user" />
-        <div className="glass empty err">{error}</div>
+        <div className="glass empty err">{error} <button type="button" className="btn sm" onClick={() => refresh()}>Retry</button></div>
       </div>
     );
   }
@@ -527,7 +528,7 @@ export default function MyHr() {
           {attLoading ? (
             <Skeleton rows={5} />
           ) : attErr ? (
-            <div className="empty err">{attErr}</div>
+            <div className="empty err">{attErr} <button type="button" className="btn sm" onClick={() => setAttRetry(n => n + 1)}>Retry</button></div>
           ) : shownDays.length === 0 ? (
             <div className="faint">
               {att.on_terminal || attMonth !== att.month

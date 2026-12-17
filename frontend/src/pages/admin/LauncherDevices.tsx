@@ -149,7 +149,7 @@ export default function LauncherDevices() {
         </>}
       />
 
-      {err && <div className="glass empty err">{err}</div>}
+      {err && <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div>}
       {!devices && !err && <Skeleton cards={3} />}
 
       {defaults && (

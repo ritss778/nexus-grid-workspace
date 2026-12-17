@@ -1,28 +1,30 @@
 // Small themed SVG charts (no library): stacked/grouped columns, horizontal bars and a trend line.
 // Colours are a validated categorical set (CVD-checked against the dark glass surface); text stays in text inks.
 // Every chart has a hover tooltip, a legend when there is more than one series, and a "Table" toggle.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useDialogFocus } from "./ui";
 
 /** Click a chart (or its expand button) and it opens large in a window that bounces in; the large copy is a fresh instance of the same chart, so it is just as interactive. */
 const PopCtx = createContext<{ big: boolean; expand: (() => void) | null }>({ big: false, expand: null });
 function Pop({ children, anywhere = true, title }: { children: ReactNode; anywhere?: boolean; title: string }) {
   const [open, setOpen] = useState(false), [out, setOut] = useState(false);
   const closeTimer = useRef(0);
+  const popRef = useRef<HTMLElement>(null);
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
-  const close = () => {
+  const close = useCallback(() => {
     setOut(true);
     window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => { setOpen(false); setOut(false); }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230);
-  };
-  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") close(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [open]);   // eslint-disable-line
+  }, []);
+  useDialogFocus(popRef, close, open);
   const ctx = useMemo(() => ({ big: false, expand: () => setOpen(true) }), []);
   return (
     <PopCtx.Provider value={ctx}>
       <div className={anywhere ? "pop-any" : undefined} onClick={anywhere ? e => { if (!(e.target as HTMLElement).closest("button, a, input, select, .viz-table")) setOpen(true); } : undefined}>{children}</div>
       {open && createPortal(
         <div className={`cpop-back ${out ? "out" : ""}`} onPointerDown={e => { if (e.target === e.currentTarget) close(); }}>
-          <section className="cpop" role="dialog" aria-modal="true" aria-label={title}>
+          <section ref={popRef} tabIndex={-1} className="cpop" role="dialog" aria-modal="true" aria-label={title}>
             <header><div><h2>{title}</h2></div><button className="cpop-x" type="button" aria-label="Close" onClick={close} autoFocus>✕</button></header>
             <PopCtx.Provider value={{ big: true, expand: null }}>{children}</PopCtx.Provider>
           </section>

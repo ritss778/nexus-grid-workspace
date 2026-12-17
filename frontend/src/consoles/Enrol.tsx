@@ -1,7 +1,7 @@
 // Device enrolment — Windows (Fleet + Windows MDM + MeshCentral agent), Android (Headwind QR codes) and VPN (Headscale keys).
 import { useEffect, useState } from "react";
 import { Icon } from "../components/bits";
-import { Badge, Skeleton } from "../components/ui";
+import { Badge, Modal, Skeleton } from "../components/ui";
 import { useApp } from "../store";
 import type { Item } from "./types";
 
@@ -25,15 +25,17 @@ export default function Enrol({ kind, call, level }: { kind: "windows" | "androi
 function WindowsEnrol({ call }: { call: Call }) {
   const [e, setE] = useState<Item | null>(null), [groups, setGroups] = useState<Item[]>([]), [devs, setDevs] = useState<Item[]>([]), [err, setErr] = useState("");
   const [show, setShow] = useState(false);
+  const [n, setN] = useState(0);
   useEffect(() => {
+    setErr("");
     call<Item>("GET", "list?kind=enroll").then(setE).catch(x => setErr(x.message));
     call<Item>("GET", "mesh/groups").then(async g => {
       const gs = (Array.isArray(g) ? g : g.groups || []) as Item[];
       setGroups(await Promise.all(gs.map(x => call<Item>("GET", `list?kind=mesh_agent&group=${encodeURIComponent(x.id)}`).then(a => ({ ...x, ...a })).catch(() => x))));
     }).catch(() => undefined);
     call<Item>("GET", "devices").then(d => setDevs((d.devices || d) as Item[])).catch(() => undefined);
-  }, [call]);
-  if (err) return <div className="glass empty err">{err}</div>;
+  }, [call, n]);
+  if (err) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => setN(x => x + 1)}>Retry</button></div>;
   if (!e) return <Skeleton cards={4} />;
   const secret = (e.secrets?.[0] || {}).secret || "";
   const cmd = `fleetctl package --type=msi --fleet-desktop --enable-scripts --fleet-url=${e.fleet_url} --enroll-secret=${secret}`;
@@ -74,9 +76,9 @@ function WindowsEnrol({ call }: { call: Call }) {
 const qrSrc = (u: string) => { const m = String(u || "").match(/\/rest\/public\/qr\/([A-Za-z0-9]+)/); return m ? `/app/api/live/mdm-qr/${m[1]}` : u; };
 
 function AndroidEnrol({ call }: { call: Call }) {
-  const [c, setC] = useState<Item[] | null>(null), [err, setErr] = useState(""), [big, setBig] = useState<Item | null>(null);
-  useEffect(() => { call<Item>("GET", "configs").then(r => setC(r.configs || [])).catch(x => setErr(x.message)); }, [call]);
-  if (err) return <div className="glass empty err">{err}</div>;
+  const [c, setC] = useState<Item[] | null>(null), [err, setErr] = useState(""), [big, setBig] = useState<Item | null>(null), [n, setN] = useState(0);
+  useEffect(() => { setErr(""); call<Item>("GET", "configs").then(r => setC(r.configs || [])).catch(x => setErr(x.message)); }, [call, n]);
+  if (err) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => setN(x => x + 1)}>Retry</button></div>;
   if (!c) return <Skeleton cards={3} />;
   const qr = c.filter(x => x.qr);
   return (
@@ -98,7 +100,7 @@ function AndroidEnrol({ call }: { call: Call }) {
         ))}
         {!qr.length && <div className="glass empty">No configuration has an enrolment QR code yet. Create one in the Headwind web console (Overview → Open the original web console).</div>}
       </div>
-      {big && <div className="scrim center" onClick={() => setBig(null)}><div className="en-big glass" onClick={e => e.stopPropagation()}><h2>{big.name}</h2><img src={qrSrc(big.qr)} alt={`QR code for ${big.name}`} /><p className="faint">Factory-reset → tap the welcome screen six times → scan.</p><button className="btn" onClick={() => setBig(null)}><Icon name="x" size={14} />Close</button></div></div>}
+      {big && <Modal title={big.name} onClose={() => setBig(null)} width={460} footer={<button className="btn" onClick={() => setBig(null)}><Icon name="x" size={14} />Close</button>}><div className="en-big"><img src={qrSrc(big.qr)} alt={`QR code for ${big.name}`} /><p className="faint">Factory-reset → tap the welcome screen six times → scan.</p></div></Modal>}
     </>
   );
 }
@@ -107,12 +109,13 @@ function VpnEnrol({ call, level }: { call: Call; level: string }) {
   const { toast } = useApp();
   const [users, setUsers] = useState<Item[] | null>(null), [server, setServer] = useState("https://vpn.example.com"), [err, setErr] = useState("");
   const [uid, setUid] = useState(""), [days, setDays] = useState(7), [reusable, setReusable] = useState(false), [ephemeral, setEphemeral] = useState(false), [tags, setTags] = useState("");
-  const [key, setKey] = useState<Item | null>(null), [busy, setBusy] = useState(false), [os, setOs] = useState("windows");
+  const [key, setKey] = useState<Item | null>(null), [busy, setBusy] = useState(false), [os, setOs] = useState("windows"), [n, setN] = useState(0);
   useEffect(() => {
+    setErr("");
     call<Item>("GET", "users").then(r => { setUsers(r.users || []); if (r.users?.[0]) setUid(String(r.users[0].id)); }).catch(x => setErr(x.message));
     call<Item>("GET", "overview").then(r => r.server && setServer(r.server)).catch(() => undefined);
-  }, [call]);
-  if (err) return <div className="glass empty err">{err}</div>;
+  }, [call, n]);
+  if (err) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => setN(x => x + 1)}>Retry</button></div>;
   if (!users) return <Skeleton cards={3} />;
   const can = level === "modify" || level === "full";
   const make = async () => {

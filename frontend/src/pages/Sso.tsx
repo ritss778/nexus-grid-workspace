@@ -17,8 +17,8 @@ const ago = (iso: string) => { const s = Math.max(0, (Date.now() - new Date(iso)
 const tone = (a: string) => a === "login_failed" || a === "suspicious_request" || a === "system_exception" || a === "configuration_error" ? "bad" : a === "login" || a === "authorize_application" ? "ok" : "";
 
 export default function Sso() {
-  const { data: d, error: err } = usePoll<D>("/api/sso/overview", 30000);
-  if (err && !d) return <div className="page im sso"><PageHeader title="Single sign-on" icon="key" /><div className="glass empty err">{err}</div></div>;
+  const { data: d, error: err, refresh } = usePoll<D>("/api/sso/overview", 30000);
+  if (err && !d) return <div className="page im sso"><PageHeader title="Single sign-on" icon="key" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const k = d.kpi || { users: 0, active: 0, d1: 0, d7: 0, d30: 0, never: 0 };
   const ev = d.events24 || { login: 0, failed: 0, apps: 0, suspicious: 0 };

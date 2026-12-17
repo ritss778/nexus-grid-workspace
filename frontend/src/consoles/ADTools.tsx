@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../components/bits";
-import { Badge, Modal, Skeleton } from "../components/ui";
+import { Badge, Modal, Skeleton, uiConfirm } from "../components/ui";
 import { useApp } from "../store";
 import type { Item } from "./types";
 
@@ -134,9 +134,9 @@ export function UserWizard({ call, onClose, onDone, base }: { call: Call; onClos
       {step === 2 && <div className="form2">
         <div className="field" style={{ gridColumn: "1/-1" }}><label>First password *</label>
           <div className="row-flex" style={{ flexWrap: "nowrap" }}><input className="input mono" type={showPw ? "text" : "password"} value={f.password} onChange={e => set("password", e.target.value)} />
-            <button className="ib" title={showPw ? "Hide" : "Show"} onClick={() => setShowPw(x => !x)}><Icon name="eye" /></button>
-            <button className="btn sm" onClick={() => set("password", genPw())}><Icon name="refresh" size={14} />Generate</button>
-            <button className="btn sm" onClick={() => navigator.clipboard?.writeText(f.password).then(() => toast("Copied"))}><Icon name="copy" size={14} />Copy</button></div>
+            <button type="button" className="ib" title={showPw ? "Hide" : "Show"} aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(x => !x)}><Icon name="eye" /></button>
+            <button type="button" className="btn sm" onClick={() => set("password", genPw())}><Icon name="refresh" size={14} />Generate</button>
+            <button type="button" className="btn sm" onClick={() => navigator.clipboard?.writeText(f.password).then(() => toast("Copied")).catch(() => toast("Copy failed"))}><Icon name="copy" size={14} />Copy</button></div>
           <div className="pw-meter"><i style={{ width: `${s * 20}%`, background: s < 3 ? "var(--crit)" : s < 4 ? "var(--warn)" : "var(--ok)" }} /></div>
           <small className="faint">The domain policy decides what's accepted (Policy → Password policy).</small></div>
         <label className="sw"><input type="checkbox" checked={f.enabled} onChange={e => set("enabled", e.target.checked)} /><i />Account enabled</label>
@@ -172,10 +172,13 @@ export function GpoManager({ call, level }: { call: Call; level: string }) {
   const can = level === "modify" || level === "full";
   useEffect(() => { call<{ gpos: Item[]; quick: Item[] }>("GET", "gpo/list").then(r => { setList(r); if (!sel && r.gpos[0]) setSel(r.gpos[0].guid); }).catch(e => setErr(e.message)); }, [call, n]); // eslint-disable-line
   useEffect(() => { if (!sel) return; setD(null); call<Item>("GET", `gpo/detail?guid=${encodeURIComponent(sel)}`).then(setD).catch(e => setD({ error: e.message })); }, [sel, call, n]);
+  const [busy, setBusy] = useState(false);
   const run = async (route: string, body: Item, msg: string) => {
-    try { await call("POST", route, body); toast(msg); setN(x => x + 1); return true; } catch (e) { toast((e as Error).message); return false; }
+    if (busy) return false;
+    setBusy(true);
+    try { await call("POST", route, body); toast(msg); setN(x => x + 1); return true; } catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
   };
-  if (err) return <div className="glass empty err">{err}</div>;
+  if (err) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => { setErr(""); setN(x => x + 1); }}>Retry</button></div>;
   if (!list) return <Skeleton cards={6} />;
   const g = list.gpos.find(x => x.guid === sel);
   const all = [...(d?.settings?.machine || []).map((s: Item) => ({ ...s, scope: "machine" })), ...(d?.settings?.user || []).map((s: Item) => ({ ...s, scope: "user" }))];
@@ -210,30 +213,30 @@ export function GpoManager({ call, level }: { call: Call; level: string }) {
             {tab === "settings" && <div className="panel glass">
               <header><h2>Registry settings</h2>{can && <button className="btn sm" onClick={() => { setForm({ scope: "machine", key: "", name: "", type: "REG_DWORD", data: "" }); setDlg("custom"); }}><Icon name="plus" size={14} />Add a setting</button>}</header>
               {!all.length ? <div className="faint">No registry settings yet — try Quick settings.</div> :
-                <table className="t"><thead><tr><th>Applies to</th><th>Key</th><th>Value</th><th>Data</th><th /></tr></thead><tbody>{all.map((s, i) => <tr key={i}>
+                <div className="fl-table-wrap"><table className="t"><thead><tr><th>Applies to</th><th>Key</th><th>Value</th><th>Data</th><th /></tr></thead><tbody>{all.map((s, i) => <tr key={i}>
                   <td><Badge tone={s.scope === "machine" ? "info" : ""}>{s.scope === "machine" ? "Computer" : "User"}</Badge></td><td className="mono small">{s.key}</td><td><b>{s.name}</b></td><td className="mono small">{s.type} · {String(s.data ?? s.value ?? "")}</td>
-                  <td>{can && <button className="ib" title="Remove" onClick={() => run("gpo/setting/remove", { guid: g.guid, scope: s.scope, key: s.key, name: s.name }, "Setting removed")}><Icon name="trash" size={14} /></button>}</td></tr>)}</tbody></table>}
+                  <td>{can && <button className="ib" title="Remove" aria-label={`Remove ${s.name}`} disabled={busy} onClick={async () => { if (await uiConfirm({ title: "Remove setting", text: `Remove setting “${s.name}”?`, danger: true, confirmLabel: "Remove" })) await run("gpo/setting/remove", { guid: g.guid, scope: s.scope, key: s.key, name: s.name }, "Setting removed"); }}><Icon name="trash" size={14} /></button>}</td></tr>)}</tbody></table></div>}
             </div>}
             {tab === "quick" && <div className="cards anim-stagger">{list.quick.map(qk => { const on = has(qk); return (
               <article key={qk.id} className={"card xcard qcard" + (on ? " picked" : "")}>
                 <div className="row"><span className="mdi" style={{ background: on ? "linear-gradient(135deg,#30d158,#00a86b)" : "var(--glass-2)" }}><Icon name={qk.scope === "user" ? "users" : "laptop"} size={18} /></span>
                   <div style={{ flex: 1, minWidth: 0 }}><b>{qk.title}</b><small>{qk.desc}</small></div>
-                  <label className="sw" onClick={e => e.stopPropagation()}><input type="checkbox" disabled={!can} checked={on} onChange={async e => {
+                  <label className="sw" onClick={e => e.stopPropagation()}><input type="checkbox" disabled={!can || busy} checked={on} onChange={async e => {
                     if (e.target.checked) { if (qk.param) { setForm({ quick: qk.id, param: qk.param.default, label: qk.param.label, title: qk.title }); setDlg("quick"); } else run("gpo/setting", { guid: g.guid, quick: qk.id }, `${qk.title} — on`); }
-                    else { for (const [k, nm] of qk.keys) await call("POST", "gpo/setting/remove", { guid: g.guid, scope: qk.scope, key: k, name: nm }).catch(() => undefined); toast(`${qk.title} — off`); setN(x => x + 1); }
+                    else { setBusy(true); try { for (const [k, nm] of qk.keys) await call("POST", "gpo/setting/remove", { guid: g.guid, scope: qk.scope, key: k, name: nm }); toast(`${qk.title} — off`); setN(x => x + 1); } catch (err) { toast((err as Error).message || "Could not turn off setting"); } finally { setBusy(false); } }
                   }} /><i /></label></div>
                 <div className="chips sm"><Badge>{qk.scope === "user" ? "User" : "Computer"}</Badge>{qk.param && <Badge>{qk.param.label}</Badge>}</div>
               </article>); })}</div>}
             {tab === "links" && <div className="panel glass">
               <header><h2>Linked to</h2>{can && <button className="btn sm" onClick={() => { setForm({ dn: "" }); setDlg("link"); }}><Icon name="plus" size={14} />Link to a folder</button>}</header>
               {!g.links.length ? <div className="faint">Not linked anywhere — it does nothing until it is linked to an OU or the domain.</div> :
-                <div className="rows">{g.links.map((l: Item) => <LinkRow key={l.dn} l={l} g={g} can={can} run={run} />)}</div>}
+                <div className="rows">{g.links.map((l: Item) => <LinkRow key={l.dn} l={l} g={g} can={can} busy={busy} run={run} />)}</div>}
             </div>}
             {tab === "effective" && <Effective call={call} can={can} run={run} />}
             {tab === "filter" && <Filtering call={call} guid={g.guid} can={can} />}
             {tab === "rsop" && <Rsop call={call} />}
             {tab === "raw" && <div className="panel glass">
-              {(d.prefs || []).length > 0 && <><h3 className="dh">Preferences</h3><table className="t"><tbody>{d.prefs.map((p: Item, i: number) => <tr key={i}><td><Badge>{p.scope}</Badge></td><td>{p.kind}</td><td><b>{p.name}</b></td><td className="small faint">{p.detail}</td></tr>)}</tbody></table></>}
+              {(d.prefs || []).length > 0 && <><h3 className="dh">Preferences</h3><div className="fl-table-wrap"><table className="t"><tbody>{d.prefs.map((p: Item, i: number) => <tr key={i}><td><Badge>{p.scope}</Badge></td><td>{p.kind}</td><td><b>{p.name}</b></td><td className="small faint">{p.detail}</td></tr>)}</tbody></table></div></>}
               {(d.other || []).map((o: string, i: number) => <pre key={i} className="code">{o}</pre>)}
               {!(d.prefs || []).length && !(d.other || []).length && <div className="faint">Nothing else in this policy.</div>}
               <small className="faint">{(d.files || []).length} files in SYSVOL.</small>
@@ -242,7 +245,9 @@ export function GpoManager({ call, level }: { call: Call; level: string }) {
         </>}
       </section>
       {dlg && <Modal title={{ create: "New policy", copy: "Duplicate policy", rename: "Rename policy", delete: "Delete policy", custom: "Add a registry setting", quick: form.title, link: "Link to a folder" }[dlg] as string} onClose={() => setDlg(null)} width={600}
-        footer={<><button className="btn" onClick={() => setDlg(null)}>Cancel</button><button className={"btn " + (dlg === "delete" ? "danger" : "primary")} disabled={dlg === "delete" ? form.confirm !== g?.name : dlg === "link" ? !form.dn : false} onClick={async () => {
+        footer={<><button type="button" className="btn" onClick={() => setDlg(null)}>Cancel</button><button type="submit" form="ga-gpo-modal-form" className={"btn " + (dlg === "delete" ? "danger" : "primary")} disabled={busy || (dlg === "delete" ? form.confirm !== g?.name : dlg === "link" ? !form.dn : false)}>{busy ? "Working…" : dlg === "delete" ? "Delete" : "Save"}</button></>}>
+        <form id="ga-gpo-modal-form" onSubmit={async e => {
+          e.preventDefault();
           const okd = dlg === "create" ? await run("gpo/create", { name: form.name, link: form.link || undefined }, "Policy created")
             : dlg === "copy" ? await run("gpo/copy", { guid: g!.guid, name: form.name }, "Duplicated — settings copied; link it where it should apply")
             : dlg === "rename" ? await run("gpo/rename", { guid: g!.guid, name: form.name }, "Renamed")
@@ -251,8 +256,7 @@ export function GpoManager({ call, level }: { call: Call; level: string }) {
                   : dlg === "quick" ? await run("gpo/setting", { guid: g!.guid, quick: form.quick, param: form.param }, `${form.title} — on`)
                     : await run("gpo/link", { guid: g!.guid, dn: form.dn }, "Linked");
           if (okd) setDlg(null);
-        }}>{dlg === "delete" ? "Delete" : "Save"}</button></>}>
-        <div style={{ display: "grid", gap: 12 }}>
+        }} style={{ display: "grid", gap: 12 }}>
           {dlg === "copy" && <p className="faint" style={{ margin: 0 }}>Copies the registry (Administrative Template) settings and the on/off state. The copy isn't linked anywhere until you link it.</p>}
           {(dlg === "create" || dlg === "rename" || dlg === "copy") && <div className="field"><label>Name</label><input className="input" autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>}
           {dlg === "create" && <OuPicker call={call} value={form.link || ""} onChange={dn => setForm({ ...form, link: dn })} label="Link it to (optional)" />}
@@ -260,26 +264,26 @@ export function GpoManager({ call, level }: { call: Call; level: string }) {
           {dlg === "quick" && <div className="field"><label>{form.label}</label><input className="input" value={form.param} onChange={e => setForm({ ...form, param: e.target.value })} /></div>}
           {dlg === "link" && <OuPicker call={call} value={form.dn} onChange={dn => setForm({ ...form, dn })} />}
           {dlg === "custom" && <>
-            <div className="seg">{[["machine", "Computer"], ["user", "User"]].map(([v, l]) => <button key={v} className={form.scope === v ? "on" : ""} onClick={() => setForm({ ...form, scope: v })}>{l}</button>)}</div>
+            <div className="seg">{[["machine", "Computer"], ["user", "User"]].map(([v, l]) => <button key={v} type="button" className={form.scope === v ? "on" : ""} onClick={() => setForm({ ...form, scope: v })}>{l}</button>)}</div>
             <div className="field"><label>Key</label><input className="input mono" placeholder="Software\Policies\Microsoft\Windows\…" value={form.key} onChange={e => setForm({ ...form, key: e.target.value })} /></div>
             <div className="form2"><div className="field"><label>Value name</label><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
               <div className="field"><label>Type</label><select className="input" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{["REG_DWORD", "REG_SZ", "REG_EXPAND_SZ", "REG_QWORD", "REG_MULTI_SZ"].map(t => <option key={t}>{t}</option>)}</select></div></div>
             <div className="field"><label>Data</label><input className="input mono" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} /></div>
           </>}
-        </div>
+        </form>
       </Modal>}
     </div>
   );
 }
 
-function LinkRow({ l, g, can, run }: { l: Item; g: Item; can: boolean; run: (r: string, b: Item, m: string) => Promise<boolean> }) {
+function LinkRow({ l, g, can, busy, run }: { l: Item; g: Item; can: boolean; busy?: boolean; run: (r: string, b: Item, m: string) => Promise<boolean> }) {
   return (
     <div className="row2 gpo-link">
       <span><Icon name="folder" size={14} /> <b>{ouPath(l.dn)}</b></span>
       <span className="row-flex">
-        <label className="sw sm"><input type="checkbox" disabled={!can} checked={l.enabled !== false} onChange={e => run("gpo/linkopts", { guid: g.guid, dn: l.dn, enabled: e.target.checked }, `Link ${e.target.checked ? "enabled" : "disabled"}`)} /><i />Enabled</label>
-        <label className="sw sm"><input type="checkbox" disabled={!can} checked={!!l.enforced} onChange={e => run("gpo/linkopts", { guid: g.guid, dn: l.dn, enforced: e.target.checked }, `Enforced ${e.target.checked ? "on" : "off"}`)} /><i />Enforced</label>
-        {can && <button className="btn sm" onClick={() => run("gpo/unlink", { guid: g.guid, dn: l.dn }, "Unlinked")}><Icon name="x" size={14} />Unlink</button>}
+        <label className="sw sm"><input type="checkbox" disabled={!can || busy} checked={l.enabled !== false} onChange={e => run("gpo/linkopts", { guid: g.guid, dn: l.dn, enabled: e.target.checked }, `Link ${e.target.checked ? "enabled" : "disabled"}`)} /><i />Enabled</label>
+        <label className="sw sm"><input type="checkbox" disabled={!can || busy} checked={!!l.enforced} onChange={e => run("gpo/linkopts", { guid: g.guid, dn: l.dn, enforced: e.target.checked }, `Enforced ${e.target.checked ? "on" : "off"}`)} /><i />Enforced</label>
+        {can && <button className="btn sm" disabled={busy} onClick={async () => { if (await uiConfirm({ title: "Unlink policy", text: `Unlink “${g.name}” from ${ouPath(l.dn)}?`, danger: true, confirmLabel: "Unlink" })) await run("gpo/unlink", { guid: g.guid, dn: l.dn }, "Unlinked"); }}><Icon name="x" size={14} />Unlink</button>}
       </span>
     </div>
   );

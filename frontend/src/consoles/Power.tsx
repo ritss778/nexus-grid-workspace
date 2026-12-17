@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/bits";
 import { Badge, Modal, Skeleton } from "../components/ui";
+import { SearchExpand } from "../motion";
 import { useApp } from "../store";
 import type { Item } from "./types";
 
@@ -59,7 +60,7 @@ export default function Power({ call }: { call: Call }) {
   const groups: [string, Item[]][] = [["Host", shown.filter(m => m.kind === "host")], ["Storage", shown.filter(m => m.kind === "nas")], ["Virtual machines", shown.filter(m => m.kind === "vm")], ["Containers", shown.filter(m => m.kind === "container")], ["Windows PCs", shown.filter(m => m.kind === "pc")]];
   const count = (f: (m: Item) => boolean) => all.filter(f).length;
   const run = async () => {
-    if (!ask) return;
+    if (!ask || busy) return;
     setBusy(true);
     try { const r = await call<Item>("POST", "act", { id: ask.m.id, action: ask.a.key, confirm: typed }); toast(String(r.message || "Done")); setAsk(null); window.clearTimeout(postTimer.current); postTimer.current = window.setTimeout(() => setN(x => x + 1), 2500); }
     catch (e) { toast((e as Error).message); } finally { setBusy(false); }
@@ -73,7 +74,7 @@ export default function Power({ call }: { call: Call }) {
           ["VMs", count(m => m.kind === "vm"), "", "vm"], ["Containers", count(m => m.kind === "container"), "", "container"], ["PCs", count(m => m.kind === "pc"), "", "pc"]].map(([l, v, t, f]) => (
           <button key={String(f)} className={`tile2 ${t || ""}` + (flt === f ? " on" : "")} onClick={() => setFlt(String(f))}><b>{v}</b><span>{l}</span></button>))}
       </section>
-      <div className="toolbar glass"><div className="search2"><Icon name="search" size={15} /><input placeholder="Find a machine, ID, IP or tag…" value={q} onChange={e => setQ(e.target.value)} /></div><span className="faint">{shown.length} of {all.length}</span><span className="spacer" style={{ flex: 1 }} /><button className="ib" title="Refresh" onClick={() => setN(x => x + 1)}><Icon name="refresh" /></button></div>
+      <div className="toolbar glass"><SearchExpand align="left" value={q} onChange={setQ} placeholder="Find a machine, ID, IP or tag…" ariaLabel="Find a machine" hint="" /><span className="faint">{shown.length} of {all.length}</span><span className="spacer" style={{ flex: 1 }} /><button className="ib" title="Refresh" aria-label="Refresh machines" onClick={() => setN(x => x + 1)}><Icon name="refresh" /></button></div>
       {groups.filter(g => g[1].length).map(([g, list]) => (
         <section key={g} className="cgroup"><h3 className="cgroup-h">{g}<small>{list.length}</small></h3>
           <div className="cards pw-cards anim-stagger">{list.map(m => {

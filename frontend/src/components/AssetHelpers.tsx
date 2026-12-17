@@ -56,6 +56,8 @@ export function AssetSuggestInput({
     const width = Math.max(r.width, 320);
     setPos(goUp ? { left, bottom: innerHeight - r.top + 4, width, maxH } : { left, top: r.bottom + 4, width, maxH });
   }, []);
+  const blurTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(blurTimer.current), []);
   useEffect(() => {
     if (!open) return;
     updatePos();
@@ -85,8 +87,8 @@ export function AssetSuggestInput({
         disabled={disabled}
         placeholder={placeholder}
         value={value}
-        onFocus={() => { setOpen(true); updatePos(); }}
-        onBlur={() => setTimeout(() => setOpen(false), 160)}
+        onFocus={() => { window.clearTimeout(blurTimer.current); setOpen(true); updatePos(); }}
+        onBlur={() => { blurTimer.current = window.setTimeout(() => setOpen(false), 160); }}
         onKeyDown={e => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}
         onChange={e => { onChange(e.target.value); setOpen(true); updatePos(); }}
       />

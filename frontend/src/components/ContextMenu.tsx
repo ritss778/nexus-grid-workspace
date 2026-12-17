@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../lib/safe";
+import { computeMenuOrigin, prefersReducedMotion, useMenuHighlight } from "../motion";
 import { useApp } from "../store";
 import "./ctxmenu.css";
 
@@ -28,15 +29,36 @@ const P: Record<string, string> = {
 };
 const Ic = ({ n }: { n?: string }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{n && P[n] ? <path d={P[n]} /> : null}</svg>;
 
-const NATIVE = "iframe, #oo-editor, .xterm, canvas, .leaflet-container, video, [data-native-menu], .ga-ctx, .gt-term, #ga-term, .fx-pane, .fx-menu";
+const NATIVE = "iframe, #oo-editor, .xterm, canvas, .leaflet-container, video, [data-native-menu], [data-hold-btn], .ga-ctx, .gt-term, #ga-term, .fx-pane, .fx-menu";
 const okUrl = (u: string) => /^(https?:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*)$/i.test(u);
 
 export default function ContextMenu() {
   const nav = useNavigate(), loc = useLocation(), { me } = useApp();
   const [m, setM] = useState<{ x: number; y: number; items: It[] } | null>(null);
+  const [closing, setClosing] = useState(false);
   const [toast, setToast] = useState("");
   const ref = useRef<HTMLDivElement>(null);
-  const say = (t: string) => { setToast(t); setTimeout(() => setToast(""), 1600); };
+  const toastTimer = useRef(0);
+  const closeTimer = useRef(0);
+  useEffect(() => () => { window.clearTimeout(toastTimer.current); window.clearTimeout(closeTimer.current); }, []);
+  const closeMenu = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    if (prefersReducedMotion()) {
+      setM(null);
+      setClosing(false);
+      return;
+    }
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => {
+      setM(null);
+      setClosing(false);
+    }, 145);
+  }, []);
+  const say = (t: string) => {
+    setToast(t);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 1600);
+  };
   const w = window as unknown as { GA_NAV?: Nav; GA_PAL?: (o: boolean) => void; GA_CC?: { open?: () => void; toggle?: () => void }; GA_WIN?: { open: (o: unknown) => void }; GA_QL?: Store };
   const sa = !!me.user.superadmin, staff = sa || ["admin", "siteadmin", "viewer"].includes(me.user.role);
 
@@ -62,7 +84,7 @@ export default function ContextMenu() {
   const build = (t: HTMLElement): It[] => {
     const items: It[] = [];
     const sel = (window.getSelection()?.toString() || "").trim();
-    const inp = t.closest("input, textarea, [contenteditable='true']") as HTMLInputElement | null;
+    const inp = (t.isContentEditable ? t.closest("[contenteditable]") : t.closest("input, textarea, [contenteditable]")) as HTMLInputElement | null;
     const a = t.closest("a[href]") as HTMLAnchorElement | null;
     const img = t.closest("img") as HTMLImageElement | null;
     const card = t.closest("button, [role='button'], [role='link'], .ql-card, .lx-card, .gr-it, .panel-link, [data-href]") as HTMLElement | null;
@@ -100,7 +122,7 @@ export default function ContextMenu() {
     items.push({ label: "This page", icon: "file", sub: [
       { label: "Add page to Quick links", icon: "pin", run: () => pin(document.title.replace(/^.*?[·|-]\s*/, "") || "Page", path) },
       { label: "Copy page link", icon: "link", run: () => copy(location.href, "Page link copied") },
-      { label: "Open in new tab", icon: "win", run: () => window.open(location.href, "_blank", "noopener") },
+      { label: "Open in new tab", icon: "win", run: () => window.open(location.href, "_blank", "noopener,noreferrer") },
       { label: "Print…", icon: "print", kbd: "Ctrl+P", run: () => setTimeout(() => print(), 50) }] });
     const HUES: [string, number][] = [["Ocean", 235], ["Violet", 290], ["Rose", 350], ["Orange", 45], ["Gold", 85], ["Emerald", 155], ["Teal", 195]];
     const setHue = (h: number | null) => { try { const c = JSON.parse(localStorage.getItem("ga-a17") || "{}"); localStorage.setItem("ga-a17", JSON.stringify({ ...c, src: h === null ? "wall" : "manual", ...(h === null ? {} : { hue: h }) })); } catch { /* private mode */ } if (h !== null) document.documentElement.style.setProperty("--m3-h", String(h)); else location.reload(); };
@@ -125,32 +147,42 @@ export default function ContextMenu() {
   useEffect(() => {
     const on = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null; if (!t || !(t instanceof HTMLElement)) return;
-      if (e.shiftKey || t.closest(NATIVE) || location.pathname.startsWith("/doc")) { setM(null); return; }
+      if (e.shiftKey || t.closest(NATIVE) || location.pathname.startsWith("/doc")) { setM(null); setClosing(false); return; }
       e.preventDefault(); e.stopPropagation();
+      window.clearTimeout(closeTimer.current);
+      setClosing(false);
       setM({ x: e.clientX, y: e.clientY, items: build(t) });
     };
-    const close = () => setM(null), key = (e: KeyboardEvent) => { if (e.key === "Escape") setM(null); };
+    const close = () => closeMenu(), key = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(); };
     document.addEventListener("contextmenu", on, true); addEventListener("blur", close); addEventListener("resize", close); addEventListener("scroll", close, true); document.addEventListener("keydown", key, true);
     return () => { document.removeEventListener("contextmenu", on, true); removeEventListener("blur", close); removeEventListener("resize", close); removeEventListener("scroll", close, true); document.removeEventListener("keydown", key, true); };
-  }, [loc.pathname, loc.search, me.user.role]);       // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loc.pathname, loc.search, me.user.role, closeMenu]);       // eslint-disable-line react-hooks/exhaustive-deps
 
   return <>
-    {m && <Menu key={m.x + "," + m.y} x={m.x} y={m.y} items={m.items} onClose={() => setM(null)} rootRef={ref} />}
+    {m && <Menu key={m.x + "," + m.y} x={m.x} y={m.y} items={m.items} closing={closing} onClose={closeMenu} rootRef={ref} />}
     {toast && <div className="ga-ctx-toast" role="status">{toast}</div>}
   </>;
 }
 
-function Menu({ x, y, items, onClose, rootRef, sub }: { x: number; y: number; items: It[]; onClose: () => void; rootRef?: React.RefObject<HTMLDivElement | null>; sub?: boolean }) {
+function Menu({ x, y, items, closing, onClose, rootRef, sub }: { x: number; y: number; items: It[]; closing?: boolean; onClose: () => void; rootRef?: React.RefObject<HTMLDivElement | null>; sub?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y }), [open, setOpen] = useState(-1), [hi, setHi] = useState(-1), [sp, setSp] = useState({ x: 0, y: 0 });
   const openSub = (i: number, row: HTMLElement) => { const r = row.getBoundingClientRect(), par = el.current?.getBoundingClientRect(); setSp({ x: (par?.right ?? r.right) - 4, y: r.top - 6 }); setOpen(i); };
   useLayoutEffect(() => {
-    const r = el.current!.getBoundingClientRect(); let nx = x, ny = y;
+    const node = el.current!;
+    const r = node.getBoundingClientRect(); let nx = x, ny = y;
     if (sub) { if (nx + r.width > innerWidth - 6) nx = Math.max(6, nx - r.width - 232); }
     else if (nx + r.width > innerWidth - 6) nx = Math.max(6, x - r.width);
     if (ny + r.height > innerHeight - 6) ny = Math.max(6, innerHeight - r.height - 6);
     setPos({ x: nx, y: ny });
+    node.style.transformOrigin = computeMenuOrigin(node, { x: x - nx + (node.offsetLeft || nx), y: y - ny + (node.offsetTop || ny) });
+    // Direct origin relative to adjusted (nx, ny):
+    const ox = Math.max(0, Math.min(r.width, x - nx));
+    const oy = Math.max(0, Math.min(r.height, y - ny));
+    node.style.transformOrigin = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`;
   }, [x, y, sub]);
+  const activeCi = hi >= 0 ? items.slice(0, hi).filter(it => !it.sep).length : open >= 0 ? items.slice(0, open).filter(it => !it.sep).length : -1;
+  useMenuHighlight(el, ".ci", activeCi);
   useEffect(() => {
     if (sub) return;
     const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.(".ga-ctx")) onClose(); };
@@ -165,7 +197,7 @@ function Menu({ x, y, items, onClose, rootRef, sub }: { x: number; y: number; it
     return () => { document.removeEventListener("mousedown", down, true); document.removeEventListener("keydown", k, true); };
   }, [hi, items, onClose, sub]);
   return (
-    <div ref={sub ? el : (n => { (el as React.MutableRefObject<HTMLDivElement | null>).current = n; if (rootRef) (rootRef as React.MutableRefObject<HTMLDivElement | null>).current = n; })} className={"ga-ctx" + (sub ? " sub" : "")} role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={e => e.preventDefault()}>
+    <div ref={sub ? el : (n => { (el as React.MutableRefObject<HTMLDivElement | null>).current = n; if (rootRef) (rootRef as React.MutableRefObject<HTMLDivElement | null>).current = n; })} className={"ga-ctx gm-origin-menu" + (sub ? " sub" : "") + (closing ? " gm-closing" : "")} role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={e => e.preventDefault()}>
       {items.map((it, i) => it.sep ? <hr key={i} /> : (
         <div key={i} className={`ci${it.off ? " off" : ""}${it.danger ? " bad" : ""}${hi === i || open === i ? " on" : ""}`} role="menuitem" aria-disabled={it.off}
           onMouseEnter={e => { setHi(i); if (it.sub) openSub(i, e.currentTarget); else setOpen(-1); }} onClick={e => { if (it.off) return; if (it.sub) { openSub(i, e.currentTarget); return; } onClose(); it.run?.(); }}>

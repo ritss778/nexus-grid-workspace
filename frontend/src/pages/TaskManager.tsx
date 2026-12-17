@@ -120,10 +120,13 @@ export default function TaskManager() {
   const [msgDlg, setMsgDlg] = useState<{ sid: string; user: string; text: string } | null>(null);
   const snapSeq = useRef(0);
 
+  const [meRetry, setMeRetry] = useState(0);
+
   const canOp = useCallback((op: string) => !!tmMe && (!!tmMe.full || !(tmMe.cannot || []).includes(op)), [tmMe]);
 
   useEffect(() => {
     let alive = true;
+    setMeErr("");
     tmApi<TmMe>("me")
       .then(m => {
         if (!alive) return;
@@ -139,7 +142,7 @@ export default function TaskManager() {
       })
       .catch(e => { if (alive) setMeErr((e as Error).message); });
     return () => { alive = false; };
-  }, []);
+  }, [meRetry]);
 
   // Poll guest list every 20s
   useEffect(() => {
@@ -216,7 +219,7 @@ export default function TaskManager() {
     setConfirmDlg({ key, title, text: text || title, danger, body });
   };
 
-  if (meErr) return <div className="page"><PageHeader title="Task Manager" icon="activity" /><div className="glass empty err">{meErr}</div></div>;
+  if (meErr) return <div className="page"><PageHeader title="Task Manager" icon="activity" /><div className="glass empty err">{meErr} <button type="button" className="btn sm" onClick={() => setMeRetry(n => n + 1)}>Retry</button></div></div>;
   if (!tmMe) return <div className="page"><PageHeader title="Task Manager" icon="activity" /><Skeleton cards={4} /></div>;
   if (!tmMe.allowed) return <div className="page"><PageHeader title="Task Manager" icon="activity" /><div className="glass empty">Task Manager isn't enabled for your account. Ask IT.</div></div>;
 
@@ -404,7 +407,7 @@ export default function TaskManager() {
             })}
           </nav>
 
-          {snapErr && <div className="glass empty err">{snapErr}</div>}
+          {snapErr && <div className="glass empty err">{snapErr} <button type="button" className="btn sm" onClick={() => { setSnapErr(""); void loadSnap(true); }}>Retry</button></div>}
 
           {/* Overview Tab */}
           {tab === "ov" && (

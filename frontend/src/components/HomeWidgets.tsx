@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { inApp, winProps } from "../api";
 import { useApp } from "../store";
+import { ProgressButton } from "../motion";
 import { Icon } from "./bits";
 import { CardsGrid } from "./CardsGrid";
 
@@ -28,38 +29,43 @@ export function SpeedTest() {
   const [down, setDown] = useState<number | null>(null), [up, setUp] = useState<number | null>(null);
   const [ping, setPing] = useState<number | null>(null), [jit, setJit] = useState<number | null>(null);
   const [run, setRun] = useState(""), [hist, setHist] = useState<SpeedRow[]>(() => { try { return JSON.parse(localStorage.getItem("nexus-speed") || "[]"); } catch { return []; } });
+  const aliveRef = useRef(true);
+  useEffect(() => () => { aliveRef.current = false; }, []);
   const test = async (k: "lan" | "wan") => {
     const t = SPEED[k];
-    setRun(`${t.name}: ping`); const ps: number[] = [];
-    for (let i = 0; i < 6; i++) { const a = performance.now(); await fetch(t.ping(), { cache: "no-store", credentials: t.cred, mode: "cors" }).catch(() => undefined); ps.push(performance.now() - a); }
+    if (aliveRef.current) setRun(`${t.name}: ping`); const ps: number[] = [];
+    for (let i = 0; i < 6; i++) { const a = performance.now(); await fetch(t.ping(), { cache: "no-store", credentials: t.cred, mode: "cors" }).catch(() => undefined); ps.push(performance.now() - a); if (!aliveRef.current) return null; }
     ps.sort((a, b) => a - b); const p = ps[Math.floor(ps.length / 2)], j = ps.slice(1).reduce((s, x, i) => s + Math.abs(x - ps[i]), 0) / (ps.length - 1);
-    setPing(p); setJit(j);
-    setRun(`${t.name}: download`);
+    if (aliveRef.current) { setPing(p); setJit(j); setRun(`${t.name}: download`); }
     let a = performance.now(), got = 0;
     const r = await fetch(t.down(t.size), { cache: "no-store", credentials: t.cred });
-    const rd = r.body!.getReader();
-    for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; const s = (performance.now() - a) / 1000; if (s > .2) setDown((got * 8) / s / 1e6); if (s > 12) { rd.cancel(); break; } }
-    const dn = (got * 8) / ((performance.now() - a) / 1000) / 1e6; setDown(dn);
-    setRun(`${t.name}: upload`);
+    if (!r.body) throw new Error("No response stream");
+    const rd = r.body.getReader();
+    for (;;) { const { done, value } = await rd.read(); if (!aliveRef.current) { rd.cancel().catch(() => undefined); return null; } if (done) break; got += value.length; const s = (performance.now() - a) / 1000; if (s > .2) setDown((got * 8) / s / 1e6); if (s > 12) { rd.cancel().catch(() => undefined); break; } }
+    const dn = (got * 8) / ((performance.now() - a) / 1000) / 1e6;
+    if (aliveRef.current) { setDown(dn); setRun(`${t.name}: upload`); }
     const blob = new Blob([new Uint8Array(k === "lan" ? 40e6 : 8e6)], { type: "text/plain" });
     a = performance.now();
     await fetch(`${t.up}?t=${Math.random()}`, { method: "POST", body: blob, credentials: t.cred, cache: "no-store" }).catch(() => undefined);
+    if (!aliveRef.current) return null;
     const upv = (blob.size * 8) / ((performance.now() - a) / 1000) / 1e6; setUp(upv);
     return { at: Date.now() / 1000, where: t.name, down: dn, up: upv, ping: p, jitter: j };
   };
+  const busy = run !== "" && run !== "Done" && !run.startsWith("Test failed");
   const start = async () => {
+    if (busy) return;
     const rows: SpeedRow[] = [];
-    try { for (const k of mode === "both" ? (["lan", "wan"] as const) : [mode]) { setDown(null); setUp(null); rows.push(await test(k)); } }
-    catch { setRun("Test failed — try again"); return; }
+    try { for (const k of mode === "both" ? (["lan", "wan"] as const) : [mode]) { if (!aliveRef.current) return; setDown(null); setUp(null); const row = await test(k); if (!row || !aliveRef.current) return; rows.push(row); } }
+    catch { if (aliveRef.current) setRun("Test failed — try again"); return; }
+    if (!aliveRef.current) return;
     const h = [...rows, ...hist].slice(0, 12); setHist(h); try { localStorage.setItem("nexus-speed", JSON.stringify(h)); } catch { /* private window */ }
     setRun("Done");
   };
-  const busy = run !== "" && run !== "Done" && !run.startsWith("Test failed");
   return (
     <>
       <div className="row-flex" style={{ justifyContent: "space-between" }}>
-        <div className="seg">{([["lan", "Office"], ["wan", "Internet"], ["both", "Both"]] as const).map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
-        <button className="btn primary" disabled={busy} onClick={start}>{busy ? run : "Run test"}</button>
+        <div className="seg">{([["lan", "Office"], ["wan", "Internet"], ["both", "Both"]] as const).map(([k, l]) => <button key={k} disabled={busy} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
+        <ProgressButton className="btn primary" state={busy ? "running" : run === "Done" ? "done" : "idle"} disabled={busy} onClick={start} doneLabel="Done">Run test</ProgressButton>
       </div>
       <div className="row-flex" style={{ marginTop: 14, justifyContent: "space-around", flexWrap: "wrap" }}>
         <Dial v={down} label="Download" max={mode === "lan" ? 1000 : 500} />

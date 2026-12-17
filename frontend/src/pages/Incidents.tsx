@@ -11,10 +11,10 @@ const dur = (s: number) => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round
 const when = (t: number) => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function Incidents() {
-  const { data: d, error: err } = usePoll<D>("/api/automations/incidents", 30000);
+  const { data: d, error: err, refresh } = usePoll<D>("/api/automations/incidents", 30000);
   const [made, setMade] = useState<Record<string, string>>({});
-  const mk = async (x: I, k: string) => { try { await api.post("/api/tasks/quick", { title: `Follow up: ${x.name} was down`, desc: `Down since ${when(x.start)}${x.end ? `, back ${when(x.end)}` : " and still down"}.\nAddress: ${x.ip || "—"}\nFrom the Incidents page.` }); setMade(m => ({ ...m, [k]: "Task added ✓" })); } catch (e) { setMade(m => ({ ...m, [k]: (e as Error).message })); } };
-  if (err && !d) return <div className="page im"><PageHeader title="Incidents" icon="alert" /><div className="glass empty err">{err}</div></div>;
+  const mk = async (x: I, k: string) => { if (made[k]) return; setMade(m => ({ ...m, [k]: "Adding…" })); try { await api.post("/api/tasks/quick", { title: `Follow up: ${x.name} was down`, desc: `Down since ${when(x.start)}${x.end ? `, back ${when(x.end)}` : " and still down"}.\nAddress: ${x.ip || "—"}\nFrom the Incidents page.` }); setMade(m => ({ ...m, [k]: "Task added ✓" })); } catch (e) { setMade(m => ({ ...m, [k]: (e as Error).message })); } };
+  if (err && !d) return <div className="page im"><PageHeader title="Incidents" icon="alert" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const now = Date.now() / 1000;
   const worst = d.worst || [];

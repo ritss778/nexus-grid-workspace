@@ -7,6 +7,7 @@ import { Link, NavLink } from "react-router-dom";
 import { Icon, initials } from "../components/bits";
 import { familyTarget, rememberFamily } from "../components/FamilyTabs";
 import { safeHref } from "../lib/safe";
+import { OriginMenu, SearchExpand } from "../motion";
 import type { NavEntry, NavSection } from "../core/navigation";
 
 export type CreateItem = { to: string; icon: string; label: string };
@@ -17,14 +18,16 @@ export type NextCtx = {
   sideOpen: boolean; mobNav: boolean; setMobNav: (v: boolean) => void; toggleSide: () => void;
   closedSecs: string[]; toggleSec: (id: string) => void;
   create: CreateItem[]; famId: string; famCur: string; personal: NavEntry[];
-  openPalette: () => void; openLauncher: () => void; openQuick: () => void; openBell: () => void; openOverview: () => void;
+  openPalette: (q?: string) => void; openLauncher: () => void; openQuick: () => void; openBell: () => void; openOverview: () => void;
   flipMode: () => void; startTour: () => void; signOut: () => void;
   notice: ReactNode; musicPill: ReactNode; pullDown: Record<string, (e: RTouch) => void>;
   children: ReactNode;
 };
 
 function usePop() {
-  const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const d = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
@@ -32,12 +35,13 @@ function usePop() {
     document.addEventListener("mousedown", d); document.addEventListener("keydown", k);
     return () => { document.removeEventListener("mousedown", d); document.removeEventListener("keydown", k); };
   }, [open]);
-  return { open, setOpen, ref };
+  return { open, setOpen, ref, btnRef };
 }
 
 export default function NextChrome(c: NextCtx) {
   const mk = usePop(), um = usePop();
   const [filter, setFilter] = useState("");
+  const [topSearch, setTopSearch] = useState("");
   const fq = filter.trim().toLowerCase();
   const sections = fq ? c.sections.map(s => ({ ...s, items: s.items.filter(i => `${i.label} ${i.tip || ""} ${(i.kids || []).map(k => k.label).join(" ")}`.toLowerCase().includes(fq)) })).filter(s => s.items.length) : c.sections;
   const status = !c.staff ? null : c.crit ? { t: `${c.crit} critical`, k: "crit" } : c.warn ? { t: `${c.warn} warning${c.warn === 1 ? "" : "s"}`, k: "warn" } : { t: "All clear", k: "ok" };
@@ -69,18 +73,18 @@ export default function NextChrome(c: NextCtx) {
           <button type="button" className="nx-ib nx-collapse" onClick={c.toggleSide} title="Collapse sidebar ( [ )" aria-label="Collapse sidebar"><Icon name="panel-left" size={16} /></button>
         </div>
 
-        <button type="button" className="nx-search" data-tour="omnibar" onClick={c.openPalette} title="Search everything (Ctrl K)">
+        <button type="button" className="nx-search" data-tour="omnibar" onClick={() => c.openPalette()} title="Search everything (Ctrl K)">
           <Icon name="search" size={15} /><span>Search or jump to…</span><kbd>Ctrl K</kbd>
         </button>
 
         <div className="nx-pop-wrap" ref={mk.ref}>
-          <button type="button" className="nx-create" data-tour="new" onClick={() => mk.setOpen(!mk.open)} aria-expanded={mk.open} aria-haspopup="menu">
+          <button ref={mk.btnRef} type="button" className="nx-create" data-tour="new" onClick={() => mk.setOpen(!mk.open)} aria-expanded={mk.open} aria-haspopup="menu">
             <Icon name="plus" size={15} /><span>Create</span><Icon name="chevron-down" size={13} />
           </button>
-          {mk.open && <div className="nx-menu" role="menu">
+          <OriginMenu open={mk.open} triggerRef={mk.btnRef} className="nx-menu" role="menu">
             <div className="nx-menu-h">Create</div>
             {c.create.map(x => <Link key={x.to} role="menuitem" to={x.to} onClick={() => mk.setOpen(false)}><Icon name={x.icon} size={15} />{x.label}</Link>)}
-          </div>}
+          </OriginMenu>
         </div>
 
         <nav className="nx-nav">
@@ -97,12 +101,12 @@ export default function NextChrome(c: NextCtx) {
 
         <div className="nx-foot">
           <div className="nx-pop-wrap" ref={um.ref}>
-            <button type="button" className="nx-me" data-tour="me" onClick={() => um.setOpen(!um.open)} aria-expanded={um.open} aria-haspopup="menu">
+            <button ref={um.btnRef} type="button" className="nx-me" data-tour="me" onClick={() => um.setOpen(!um.open)} aria-expanded={um.open} aria-haspopup="menu">
               <span className="nx-av">{initials(c.me.name)}</span>
               <span className="nx-me-t"><b>{c.me.first || c.me.name}</b><small>{c.me.role}</small></span>
               <Icon name="more" size={15} />
             </button>
-            {um.open && <div className="nx-menu up" role="menu">
+            <OriginMenu open={um.open} triggerRef={um.btnRef} className="nx-menu up" role="menu">
               <div className="nx-menu-head"><b>{c.me.name}</b><small>{c.me.email || c.me.username}{c.me.dept ? ` · ${c.me.dept}` : ""}</small></div>
               <Link role="menuitem" to={`/people/${c.me.username}`} onClick={() => um.setOpen(false)}><Icon name="user" size={15} />My profile</Link>
               <Link role="menuitem" to="/my-assets" onClick={() => um.setOpen(false)}><Icon name="laptop" size={15} />My equipment</Link>
@@ -113,7 +117,7 @@ export default function NextChrome(c: NextCtx) {
               <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.startTour(); }}><Icon name="help" size={15} />Take the tour</button>
               <div className="nx-sep" />
               <button type="button" role="menuitem" className="danger" onClick={c.signOut}><Icon name="logout" size={15} />Sign out</button>
-            </div>}
+            </OriginMenu>
           </div>
         </div>
       </aside>
@@ -129,7 +133,17 @@ export default function NextChrome(c: NextCtx) {
           <div className="nx-top-r">
             {c.musicPill}
             {status && <button type="button" className={`nx-status ${status.k}`} onClick={c.openOverview} title="Overview ( ] )"><i />{status.t}</button>}
-            <button type="button" className="nx-ib nx-top-search" onClick={c.openPalette} aria-label="Search"><Icon name="search" size={17} /></button>
+            <SearchExpand
+              value={topSearch}
+              onChange={setTopSearch}
+              placeholder="Search or jump to…"
+              ariaLabel="Search"
+              hint="palette"
+              onSubmit={val => {
+                c.openPalette(val.trim());
+                setTopSearch("");
+              }}
+            />
             {c.inApp && <button type="button" className="nx-ib" onClick={c.openQuick} aria-label="Quick settings"><Icon name="settings" size={17} /></button>}
             <button type="button" className="nx-ib" data-tour="launcher" onClick={c.openLauncher} title="All apps (Ctrl Space)" aria-label="All apps"><Icon name="grid" size={17} /></button>
             <button type="button" className={`nx-ib nx-bell ${c.crit ? "crit" : c.warn ? "warn" : ""}`} data-tour="bell" onClick={c.openBell} aria-label={`Notifications${c.bellCount ? `, ${c.bellCount}` : ""}`} title={c.muted ? "Notifications muted (Shift M)" : "Notifications"}>
@@ -146,7 +160,7 @@ export default function NextChrome(c: NextCtx) {
       <nav className="nx-tabbar" aria-label="Quick navigation" data-tour="mobbar">
         <NavLink to="/" end className={({ isActive }) => (isActive ? "on" : "")}><Icon name="home" size={19} /><span>Home</span></NavLink>
         <NavLink to="/today" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="sun" size={19} /><span>Today</span></NavLink>
-        <button type="button" onClick={c.openPalette}><Icon name="search" size={19} /><span>Search</span></button>
+        <button type="button" onClick={() => c.openPalette()}><Icon name="search" size={19} /><span>Search</span></button>
         <NavLink to="/inbox" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="inbox" size={19} /><span>Inbox</span></NavLink>
         <button type="button" onClick={() => c.setMobNav(!c.mobNav)}><Icon name="list" size={19} /><span>Menu</span></button>
       </nav>

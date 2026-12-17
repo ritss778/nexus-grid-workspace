@@ -8,7 +8,7 @@ import { escHtml } from "../core/sanitize";
 import { safeHref } from "../lib/safe";
 import { api } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -42,9 +42,9 @@ function openNow(s: Item, now: Date) {
 export default function Sites() {
   const { toast } = useApp();
   const [d, setD] = useState<SitesResp | null>(null), [err, setErr] = useState("");
-  const [now, setNow] = useState(new Date()), [tabs, setTabs] = useState<Item[]>([]), [edit, setEdit] = useState<Item[] | null>(null), [sel, setSel] = useState(""), [country, setCountry] = useState("");
+  const [now, setNow] = useState(new Date()), [tabs, setTabs] = useState<Item[]>([]), [edit, setEdit] = useState<Item[] | null>(null), [sel, setSel] = useState(""), [country, setCountry] = useState(""), [saving, setSaving] = useState(false);
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>();
-  const load = () => api.get<SitesResp>("/api/live/sites").then(setD).catch(e => setErr(e.message));
+  const load = () => { setErr(""); api.get<SitesResp>("/api/live/sites").then(setD).catch(e => setErr(e.message)); };
   useEffect(() => { load(); const t = setInterval(() => setNow(new Date()), 30000), w = setInterval(load, 600000); return () => { clearInterval(t); clearInterval(w); }; }, []); // weather every 10 min
   useEffect(() => { api.get<{ rows: Item[] }>("/api/console/android/locations").then(r => setTabs(r.rows || [])).catch(() => undefined); }, []);   // only works when the consoles are unlocked
   useEffect(() => {
@@ -70,7 +70,7 @@ export default function Sites() {
     return () => { ro.disconnect(); g.remove(); };
   }, [d, tabs, country]);
   useEffect(() => () => { map.current?.remove(); map.current = undefined; }, []);
-  if (err) return <div className="page"><PageHeader title="Sites & plants" icon="building" /><div className="glass empty err">{err}</div></div>;
+  if (err) return <div className="page"><PageHeader title="Sites & plants" icon="building" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div></div>;
   if (!d) return <div className="page"><PageHeader title="Sites & plants" icon="building" /><Skeleton cards={3} /></div>;
   const near = (s: Item) => tabs.filter(t => t.lat && t.lon && km([s.lat, s.lon], [t.lat, t.lon]) < 60);
   const allSites = d.sites || [];
@@ -152,14 +152,14 @@ export default function Sites() {
         })}
       </div>
       {edit && <Modal title="Sites & plants" onClose={() => setEdit(null)} width={760} footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
-        <button className="btn primary" onClick={async () => { try { await api.put("/api/live/sites", { sites: edit }); toast("Sites saved"); setEdit(null); load(); } catch (e) { toast((e as Error).message); } }}>Save</button></>}>
+        <button className="btn primary" disabled={saving} onClick={async () => { if (saving) return; setSaving(true); try { await api.put("/api/live/sites", { sites: edit }); toast("Sites saved"); setEdit(null); load(); } catch (e) { toast((e as Error).message); } finally { setSaving(false); } }}>{saving ? "Saving…" : "Save"}</button></>}>
         <div style={{ display: "grid", gap: 10 }}>
           {edit.map((s, i) => <div key={s.key || i} className="site-edit">
             <div className="site-edit-top">
               <input className="input" placeholder="Name" value={s.name || ""} onChange={e => upd(i, { name: e.target.value })} />
               <input className="input" placeholder="Country" value={s.country || ""} onChange={e => upd(i, { country: e.target.value })} />
               <select className="input" value={s.kind || "plant"} onChange={e => upd(i, { kind: e.target.value })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
-              <button className="ib sm" title="Remove" onClick={() => setEdit(edit.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>
+              <button className="ib sm" title="Remove" aria-label={`Remove ${s.name || "site"}`} onClick={async () => { if (await uiConfirm({ title: "Remove site", text: `Remove ${s.name || "this site"} from the list?`, danger: true, confirmLabel: "Remove" })) setEdit(edit.filter((_, j) => j !== i)); }}><Icon name="trash" size={14} /></button>
             </div>
             <div className="site-edit-g">
               <input className="input mono" placeholder="Latitude" value={s.lat ?? ""} onChange={e => upd(i, { lat: e.target.value })} />

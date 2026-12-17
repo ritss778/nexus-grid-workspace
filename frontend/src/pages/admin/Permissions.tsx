@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Icon } from "../../components/bits";
-import { Badge, PageHeader, Skeleton, useWide } from "../../components/ui";
+import { Badge, PageHeader, Skeleton, uiConfirm, useWide } from "../../components/ui";
 import { useApp } from "../../store";
 
 interface Area { label: string; section: string; levels: string[]; locked?: boolean }
@@ -120,7 +120,7 @@ export default function Permissions() {
             <div key={key} className="pm-g">
               <button className="pm-gh" onClick={() => setSubj({ kind: kind as Subject["kind"], key: s, label: subjLabel(rs[0]) })}><Icon name={KIND[kind]?.[1] || "users"} size={14} /><b>{subjLabel(rs[0])}</b><small>{KIND[kind]?.[0]}</small><Icon name="chevron" size={14} /></button>
               {rs.map(r => <div key={r.id} className="pm-r"><span>{cat.areas[r.area]?.label || r.area}</span><span className={`pill lv-${r.level}`}>{LV_LABEL[r.level] || r.level}</span>
-                {canEdit && <button className="ib sm" title="Remove this rule" onClick={async () => { try { await api.del(`/api/admin/rules/${r.id}`); load(); toast("Rule removed"); } catch (e) { toast((e as Error).message); } }}><Icon name="x" size={13} /></button>}</div>)}
+                {canEdit && <button className="ib sm" title="Remove this rule" aria-label={`Remove ${cat.areas[r.area]?.label || r.area} rule`} disabled={busy === `del:${r.id}`} onClick={async () => { if (!(await uiConfirm({ title: "Remove permission rule", text: `Remove rule for ${cat.areas[r.area]?.label || r.area}?`, danger: true, confirmLabel: "Remove" }))) return; setBusy(`del:${r.id}`); try { await api.del(`/api/admin/rules/${r.id}`); load(); toast("Rule removed"); } catch (e) { toast((e as Error).message); } finally { setBusy(""); } }}><Icon name="x" size={13} /></button>}</div>)}
             </div>); })}
             {!rules.length && <div className="faint">No rules yet — everyone has their role's defaults.</div>}</div>
         </aside>
@@ -139,10 +139,11 @@ function WhoPicker({ cat, onPick }: { cat: Catalog; onPick: (s: Subject) => void
       ...(cat.divisions || []).filter(d => !ql || `${d.name} ${d.key}`.toLowerCase().includes(ql)).map(d => ({ kind: "division" as const, key: d.key, label: d.name, sub: "everyone in it" })),
       ...Object.entries(cat.roles || {}).filter(([k, v]) => !ql || `${k} ${v}`.toLowerCase().includes(ql)).map(([k, v]) => ({ kind: "role" as const, key: k, label: v, sub: "role" })),
     ];
+    let alive = true;
     const t = setTimeout(() => api.get<{ items: { kind: string; key: string; label: string; sub: string }[] }>(`/api/directory/search?q=${encodeURIComponent(q)}&limit=10`)
-      .then(r => setHits([...(r.items || []).map(x => ({ ...x, kind: x.kind as Subject["kind"] })), ...local].slice(0, 40))).catch(() => setHits(local)), q ? 160 : 0);
+      .then(r => { if (alive) setHits([...(r.items || []).map(x => ({ ...x, kind: x.kind as Subject["kind"] })), ...local].slice(0, 40)); }).catch(() => { if (alive) setHits(local); }), q ? 160 : 0);
     setHi(0);
-    return () => clearTimeout(t);
+    return () => { alive = false; clearTimeout(t); };
   }, [q, cat]);
   const by = (k: string) => hits.filter(h => h.kind === k);
   const flat = ["user", "group", "department", "division", "role"].flatMap(by);

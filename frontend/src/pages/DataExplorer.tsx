@@ -149,7 +149,7 @@ export default function DataExplorer() {
           <input type="file" accept=".csv,.json,.tsv,.txt,text/csv,application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
         </label>
       </section>
-      {err && <div className="glass empty err">{err}</div>}
+      {err && <div className="glass empty err"><p>{err}</p>{(() => { const cur = sources.find(s => s.key === src); return cur ? <button className="btn sm" onClick={() => { void open(cur); }}>Retry</button> : null; })()}</div>}
       {!src && <div className="glass empty dx-hint"><Icon name="chart" size={22} /><div><b>Pick a dataset above to start.</b><p className="faint">Then drag fields onto X and Y. Measures (numbers) are summed; dimensions (categories, dates) split the chart.</p></div></div>}
       {src && (
         <section className="dx-walker" data-tour="dx-walker" style={{ display: err && !rows?.length ? "none" : undefined }}>

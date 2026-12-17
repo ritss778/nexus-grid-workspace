@@ -1,8 +1,10 @@
 // IT toolbox — ping / port / DNS checks on the company network (backend/app/toolbox.py), plus offline helpers that never leave your browser:
 // subnet calculator and a passphrase / password generator.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { PageHeader } from "../components/ui";
+import { Slider } from "../motion";
+import { useApp } from "../store";
 import "./infra.css";
 
 const ip2n = (s: string) => { const p = s.trim().split("."); if (p.length !== 4 || p.some(x => !/^\d+$/.test(x) || +x > 255)) return null; return p.reduce((a, x) => a * 256 + +x, 0); };
@@ -13,6 +15,7 @@ const rnd = (n: number) => { const a = new Uint32Array(1); let x: number; do { c
 function Net() {
   const [host, setHost] = useState(""), [port, setPort] = useState("443"), [out, setOut] = useState<{ t: string; ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
   const go = async (kind: "ping" | "port" | "dns") => {
+    if (busy || !host.trim()) return;
     setBusy(true); setOut(null);
     try {
       const r = await api.post<Record<string, any>>(`/api/tools/${kind}`, { host, ...(kind === "port" ? { port: +port } : {}) }); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,10 +23,10 @@ function Net() {
         : { t: "DNS " + host, ok: r.ok, text: r.ok ? r.addrs.join("\n") + (r.reverse ? "\nreverse: " + r.reverse : "") : "No answer" });
     } catch (e) { setOut({ t: "Could not check", ok: false, text: (e as Error).message }); } finally { setBusy(false); }
   };
-  return <section className="panel glass tb"><header><h2>Network check</h2><small>company network only</small></header>
+  return <form className="panel glass tb" onSubmit={e => { e.preventDefault(); void go("ping"); }}><header><h2>Network check</h2><small>company network only</small></header>
     <div className="tb-row"><input placeholder="Name or IP, e.g. 192.168.1.20 or dc" value={host} onChange={e => setHost(e.target.value)} aria-label="Host" /><input className="tb-port" inputMode="numeric" value={port} onChange={e => setPort(e.target.value.replace(/\D/g, ""))} aria-label="Port" /></div>
-    <div className="tb-row"><button className="btn" disabled={busy || !host} onClick={() => go("ping")}>Ping</button><button className="btn" disabled={busy || !host || !port} onClick={() => go("port")}>Test port</button><button className="btn" disabled={busy || !host} onClick={() => go("dns")}>DNS lookup</button></div>
-    {out && <pre className={`tb-out ${out.ok ? "ok" : "bad"}`}><b>{out.t}</b>{"\n" + out.text}</pre>}</section>;
+    <div className="tb-row"><button type="submit" className="btn" disabled={busy || !host.trim()}>Ping</button><button type="button" className="btn" disabled={busy || !host.trim() || !port} onClick={() => go("port")}>Test port</button><button type="button" className="btn" disabled={busy || !host.trim()} onClick={() => go("dns")}>DNS lookup</button></div>
+    {out && <pre className={`tb-out ${out.ok ? "ok" : "bad"}`}><b>{out.t}</b>{"\n" + out.text}</pre>}</form>;
 }
 function Subnet() {
   const [v, setV] = useState("192.168.1.0/24");
@@ -33,13 +36,16 @@ function Subnet() {
     {r ? <dl className="tb-dl"><dt>Network</dt><dd>{r.net}</dd><dt>Mask</dt><dd>{r.mask}</dd><dt>Usable range</dt><dd>{r.first} – {r.last}</dd><dt>Broadcast</dt><dd>{r.bc}</dd><dt>Usable hosts</dt><dd>{r.hosts.toLocaleString()}</dd></dl> : <p className="faint">Type a network like 192.168.1.0/24.</p>}</section>;
 }
 function Gen() {
+  const { toast } = useApp();
   const [n, setN] = useState(4), [kind, setKind] = useState<"phrase" | "pw">("phrase"), [seed, setSeed] = useState(0), [copied, setCopied] = useState(false);
+  const copyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const val = useMemo(() => { void seed; if (kind === "phrase") return Array.from({ length: n }, () => WORDS[rnd(WORDS.length)]).join("-") + "-" + (10 + rnd(90));
     const set = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-_"; return Array.from({ length: n + 12 }, () => set[rnd(set.length)]).join(""); }, [n, kind, seed]);
   return <section className="panel glass tb"><header><h2>Password generator</h2><small>made in your browser — never sent anywhere</small></header>
     <div className="tb-row"><div className="im-seg"><button className={kind === "phrase" ? "on" : ""} onClick={() => setKind("phrase")}>Passphrase</button><button className={kind === "pw" ? "on" : ""} onClick={() => setKind("pw")}>Random</button></div>
-      <label className="tb-len">{kind === "phrase" ? "Words" : "Extra length"} <input type="range" min={3} max={kind === "phrase" ? 8 : 20} value={n} onChange={e => setN(+e.target.value)} /> {n}</label></div>
-    <code className="tb-val">{val}</code><div className="tb-row"><button className="btn" onClick={() => setSeed(seed + 1)}>New</button><button className="btn primary" onClick={() => { navigator.clipboard?.writeText(val).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => { }); }}>{copied ? "Copied ✓" : "Copy"}</button></div></section>;
+      <label className="tb-len">{kind === "phrase" ? "Words" : "Extra length"} <Slider min={3} max={kind === "phrase" ? 8 : 20} value={n} onChange={e => setN(+e.target.value)} /> {n}</label></div>
+    <code className="tb-val">{val}</code><div className="tb-row"><button className="btn" onClick={() => setSeed(seed + 1)}>New</button><button className="btn primary" onClick={() => { navigator.clipboard?.writeText(val).then(() => { setCopied(true); window.clearTimeout(copyTimer.current); copyTimer.current = window.setTimeout(() => setCopied(false), 1500); }).catch(() => toast("Copy failed")); }}>{copied ? "Copied ✓" : "Copy"}</button></div></section>;
 }
 export default function Toolbox() {
   return <div className="page im"><PageHeader title="IT toolbox" sub="Quick checks and helpers for day-to-day IT work." icon="wrench" color={["#ffd60a", "#ff9f0a"]} />

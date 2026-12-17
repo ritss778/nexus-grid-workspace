@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, publicUrl } from "../api";
 import { isCompany, openApp } from "./appwin";
 import { safeHref } from "../lib/safe";
+import { HoldButton } from "../motion/HoldButton";
 import { Icon } from "./bits";
 
 // ---------------------------------------------------------------- page header: back + close on every page
@@ -144,10 +145,10 @@ export function Modal({ title, onClose, children, footer, width = 560 }: { title
     </div>, document.body);
 }
 
-export function useEsc(fn: () => void) {
+export function useEsc(fn: () => void, active = true) {
   const ref = useRef(fn);
   ref.current = fn;
-  useEffect(() => pushEsc(ref), []);
+  useEffect(() => (active ? pushEsc(ref) : undefined), [active]);
 }
 
 // ---------------------------------------------------------------- in-app windows (instead of new browser tabs)
@@ -197,10 +198,10 @@ export function WindowHost({ children }: { children: ReactNode }) {
               <button className="ib" title="Back" aria-label="Back" onClick={() => setWin(null)}><Icon name="arrow-left" /></button>
               <b className="window-t">{win.title}</b><span className="faint window-u">{win.url.replace(/^https?:\/\//, "")}</span>
               <span className="spacer" />
-              <button className="ib" title="Reload" onClick={() => setKey(k => k + 1)}><Icon name="refresh" /></button>
-              <a className="ib" title="Open in a new browser tab" href={safeHref(win.url) || undefined} target="_blank" rel="noopener noreferrer"><Icon name="external" /></a>
-              <button className="ib" title={max ? "Restore" : "Full screen"} onClick={() => setMax(m => !m)}><Icon name={max ? "minimize" : "maximize"} /></button>
-              <button className="ib" title="Close (Esc)" onClick={() => setWin(null)}><Icon name="x" /></button>
+              <button className="ib" title="Reload" aria-label="Reload" onClick={() => setKey(k => k + 1)}><Icon name="refresh" /></button>
+              <a className="ib" title="Open in a new browser tab" aria-label="Open in a new browser tab" href={safeHref(win.url) || undefined} target="_blank" rel="noopener noreferrer"><Icon name="external" /></a>
+              <button className="ib" title={max ? "Restore" : "Full screen"} aria-label={max ? "Restore window" : "Full screen"} onClick={() => setMax(m => !m)}><Icon name={max ? "minimize" : "maximize"} /></button>
+              <button className="ib" title="Close (Esc)" aria-label="Close" onClick={() => setWin(null)}><Icon name="x" /></button>
             </header>
             {win.frame === null ? <div className="window-b"><Skeleton rows={6} /></div>
               : win.frame && safeHref(win.url) ? <>{win.access && <div className="window-note">Protected by Cloudflare Access. Blank page? Sign in to it once: <a href={safeHref(win.url)} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => setKey(k => k + 1), 4000)}>open in a new tab</a>, then come back and press reload.</div>}<iframe key={key} className="window-b" src={safeHref(win.url)} title={win.title} allow="clipboard-read; clipboard-write; fullscreen" /></>
@@ -233,7 +234,7 @@ export function UnlockPrompt({ label, onDone, onCancel }: { label: string; onDon
       <h2>Unlock {label}</h2>
       <p className="muted">Control centres make changes with your own AD permissions. Confirm your password to continue. It stays unlocked for 30 minutes of activity, for every control centre.</p>
       <form onSubmit={go} style={{ display: "grid", gap: 10, width: "100%" }}>
-        <input className="input big" type="password" autoFocus autoComplete="current-password" placeholder="Your password" value={pw} onChange={e => setPw(e.target.value)} />
+        <input className="input big" type="password" autoFocus autoComplete="current-password" aria-label="Your password" placeholder="Your password" value={pw} onChange={e => setPw(e.target.value)} />
         {err && <div className="err">{err}</div>}
         <button className="btn primary big" disabled={!pw || busy} type="submit">{busy ? "Checking…" : "Unlock"}</button>
         <button className="btn ghost" type="button" onClick={onCancel}>← Back</button>
@@ -282,10 +283,22 @@ export function Badge({ children, tone, title }: { children: ReactNode; tone?: s
 export function Confirm({ title, text, name, danger, confirmLabel, onYes, onClose }: { title: string; text: ReactNode; name?: string; danger?: boolean; confirmLabel?: string; onYes: (typed: string) => Promise<void> | void; onClose: () => void }) {
   const [v, setV] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const ok = !name || v.trim() === name;
+  const run = async () => {
+    setBusy(true); setErr("");
+    try { await onYes(v.trim()); onClose(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const baseLabel = confirmLabel || title;
+  const holdText = /^hold\b/i.test(baseLabel) ? baseLabel : `Hold to ${baseLabel.toLowerCase()}`;
   return (
     <Modal title={title} onClose={onClose} footer={<>
       <button type="button" className="btn" onClick={onClose}>Cancel</button>
-      <button type="button" className={"btn " + (danger ? "danger" : "primary")} disabled={!ok || busy} onClick={async () => { setBusy(true); setErr(""); try { await onYes(v.trim()); onClose(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>{busy ? "Working…" : (confirmLabel || title)}</button>
+      {danger ? (
+        <HoldButton className="btn danger" disabled={!ok || busy} onConfirm={run} aria-label={holdText}>
+          {busy ? "Working…" : holdText}
+        </HoldButton>
+      ) : (
+        <button type="button" className="btn primary" disabled={!ok || busy} onClick={run}>{busy ? "Working…" : baseLabel}</button>
+      )}
     </>}>
       <div style={{ display: "grid", gap: 10 }}>
         <div>{text}</div>

@@ -8,6 +8,7 @@ import { api } from "../api";
 import { isSafeImageMime } from "../lib/safe";
 import { Icon } from "../components/bits";
 import { Confirm, Modal } from "../components/ui";
+import { ProgressButton, SearchExpand } from "../motion";
 import { useApp } from "../store";
 
 type H = FileSystemDirectoryHandle;
@@ -171,23 +172,26 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
     const text = (/file-code/.test(kind(e)) || /\.svg$/i.test(e.name)) && f.size < 512e3 ? await f.text() : undefined;
     setPrev({ e, url, text });
   };
-  const sendToNas = async () => {
+  const sendToNas = async (setPct?: (p: number | null) => void): Promise<boolean> => {
     const files: File[] = [];
     for (const e of chosen.filter(x => !x.dir)) {
       if (root?.pc) { setBusy(`Fetching ${e.name}…`); try { const r = await api.post<{ token: string }>("/api/mypc/get", { key: root.pc, path: winPath([...path, e.name]) }); const b = await fetch(`/app/api/mypc/file/${r.token}`, { credentials: "same-origin" }).then(x => x.blob()); files.push(new File([b], e.name)); } catch (x) { toast(`${e.name}: ${(x as Error).message}`); } }
       else files.push(e.file || (await (e.handle as FileSystemFileHandle).getFile()));
     }
     setBusy("");
-    if (!files.length) { toast("Pick one or more files (folders aren't sent)"); return; }
+    if (!files.length) { toast("Pick one or more files (folders aren't sent)"); return false; }
     await fetch("/files/api/mkdir", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-GA-Files": "1" }, body: JSON.stringify({ place: "me", path: "", name: "From my devices" }) }).catch(() => undefined);   // already there is fine
     let ok = 0;
     for (const [i, f] of files.entries()) {
       setBusy(`Sending ${i + 1} of ${files.length}: ${f.name}`);
+      setPct?.(Math.round((i / files.length) * 100));
       const r = await fetch(`/files/api/upload?place=me&path=${encodeURIComponent("From my devices")}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f, credentials: "same-origin", headers: { "X-GA-Files": "1" } }).catch(() => null);
-      if (r?.status === 401 && !location.pathname.startsWith("/signin")) { location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+      if (r?.status === 401 && !location.pathname.startsWith("/signin")) { location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`; return false; }
       if (r?.ok) ok++;
+      setPct?.(Math.round(((i + 1) / files.length) * 100));
     }
     setBusy(""); toast(ok === files.length ? `Sent ${ok} file(s) to My files › From my devices` : `Sent ${ok} of ${files.length} — some failed`);
+    return ok > 0;
   };
   const remove = async (list: Ent[]) => {
     if (!root?.handle) return;
@@ -212,7 +216,7 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
         </>}</>}
         <div className="fx-sec">{superadmin ? "This browser" : "This device"}</div>
         {roots.map(r => <div key={r.id} className={"fx-place lf-root" + (root?.id === r.id ? " on" : "")} role="button" tabIndex={0} onClick={() => { setRoot(r); setPath([]); }} onKeyDown={e => e.key === "Enter" && (setRoot(r), setPath([]))}>
-          <Icon name={r.handle ? "hard-drive" : "folder"} size={16} /><span>{r.name}</span>{r.handle && <button className="ib xs" title="Forget this folder" onClick={ev => { ev.stopPropagation(); forget(r); }}><Icon name="x" size={11} /></button>}</div>)}
+          <Icon name={r.handle ? "hard-drive" : "folder"} size={16} /><span>{r.name}</span>{r.handle && <button className="ib xs" title="Forget this folder" aria-label={`Forget folder ${r.name}`} onClick={ev => { ev.stopPropagation(); forget(r); }}><Icon name="x" size={11} /></button>}</div>)}
         {FSA ? <button className="btn sm" onClick={pick}><Icon name="plus" size={14} />Add a drive or folder…</button>
           : <label className="btn sm"><Icon name="folder-open" size={14} />Open a folder…<input type="file" hidden {...{ webkitdirectory: "", directory: "" }} multiple onChange={e => { pickFolderInput(e.target.files); e.target.value = ""; }} /></label>}
         <small className="faint lf-note">{FSA ? "Pick C:\\, D:\\, Desktop or any folder. It stays here on this device until you remove it. Files are read on this computer and only sent to the NAS if you choose." : "This browser can read a folder you pick, for this visit only. For full access (remembered drives, delete, new folders) use Chrome or Edge."}</small>
@@ -229,22 +233,22 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
           </div>
         ) : <>
           <div className="fx-bar">
-            <button className="ib" title="Up" disabled={!path.length} onClick={() => setPath(p => p.slice(0, -1))}><Icon name="arrow-up" /></button>
+            <button className="ib" title="Up" aria-label="Up one folder" disabled={!path.length} onClick={() => setPath(p => p.slice(0, -1))}><Icon name="arrow-up" /></button>
             <div className="fx-crumbs"><button onClick={() => setPath([])}><Icon name="laptop" size={13} />{root.name}</button>{path.map((n, i) => <span key={i}><Icon name="chevron" size={12} /><button onClick={() => setPath(path.slice(0, i + 1))}>{n}</button></span>)}</div>
-            <div className="search2 sm" style={{ maxWidth: 220 }}><Icon name="search" size={13} /><input placeholder="Filter…" value={q} onChange={e => setQ(e.target.value)} /></div>
+            <SearchExpand compact align="left" value={q} onChange={setQ} placeholder="Filter…" ariaLabel="Filter files" hint="" />
             <div className="seg xs">{(["name", "size", "mod"] as const).map(s => <button key={s} className={sort === s ? "on" : ""} onClick={() => setSort(s)}>{s === "mod" ? "Date" : s[0].toUpperCase() + s.slice(1)}</button>)}</div>
-            <div className="seg xs">{(["list", "icons"] as const).map(v => <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}><Icon name={v === "list" ? "list" : "grid"} size={12} /></button>)}</div>
+            <div className="seg xs">{(["list", "icons"] as const).map(v => <button key={v} className={view === v ? "on" : ""} aria-label={v === "list" ? "List view" : "Icons view"} onClick={() => setView(v)}><Icon name={v === "list" ? "list" : "grid"} size={12} /></button>)}</div>
             {root?.pc && <label className="chk sm" title="Show hidden and system files"><input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} />Hidden</label>}
-            <button className="ib" title="Refresh" onClick={listAgain}><Icon name="refresh" size={15} /></button>
+            <button className="ib" title="Refresh" aria-label="Refresh folder" onClick={listAgain}><Icon name="refresh" size={15} /></button>
           </div>
           <div className="row-flex lf-acts">
-            <button className="btn sm primary" disabled={!chosen.some(e => !e.dir) || !!busy} onClick={sendToNas}><Icon name="upload" size={14} />{busy || "Send to NAS"}</button>
+            <ProgressButton className="btn sm primary" disabled={!chosen.some(e => !e.dir) || !!busy} onAction={sendToNas} doneLabel="Sent"><Icon name="upload" size={14} />Send to NAS</ProgressButton>
             {writable && <button className="btn sm" onClick={() => setMk("")}><Icon name="folder-plus" size={14} />New folder</button>}
             {writable && <button className="btn sm danger" disabled={!chosen.length} onClick={() => setDel(chosen)}><Icon name="trash" size={14} />Delete</button>}
             <span className="faint small">{items ? `${shown.length} item(s)${chosen.length ? ` · ${chosen.length} selected · ${size(chosen.reduce((a, e) => a + e.size, 0))}` : ""}` : "Reading…"}</span>
           </div>
           {need && <div className="p360-na"><Icon name="lock" size={14} />The browser needs your OK again to open {root.name}. <button className="btn xs primary" onClick={grant}>Allow</button></div>}
-          {err && root && <div className="empty err">{err}</div>}
+          {err && root && <div className="empty err"><p>{err}</p><button className="btn sm" onClick={listAgain}>Retry</button></div>}
           <div className={"fx-list " + view}>
             {!items ? <div className="sk" style={{ height: 200 }} /> : shown.length === 0 ? <div className="fx-empty"><p className="faint">{q ? "Nothing matches." : "This folder is empty."}</p></div> : shown.map(e => (
               <div key={e.name} className={"fx-it" + (sel.has(e.name) ? " sel" : "")} onClick={ev => setSel(s => { const n = new Set(ev.ctrlKey || ev.metaKey ? s : []); if (n.has(e.name) && (ev.ctrlKey || ev.metaKey)) n.delete(e.name); else n.add(e.name); return n; })} onDoubleClick={() => open(e)} title={e.name}>

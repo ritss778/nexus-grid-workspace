@@ -336,8 +336,8 @@ html[data-ui="next"][data-effects="light"] :is(.nx-menu, .nxh-acts > a, .nxh-kpi
 @media (max-width: 1180px) { .nxh-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1023px) {
   html[data-ui="next"] .nx-shell, html[data-ui="next"] .nx-shell.mini { grid-template-columns: minmax(0, 1fr); }
-  .nx-side, .nx-shell.mini .nx-side { display: flex !important; position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); height: auto; transform: translateX(-102%); transition: transform var(--nx-mid) var(--nx-ease); box-shadow: var(--nx-raise); z-index: 80; }
-  .nx-shell.mob-open .nx-side { transform: none; }
+  .nx-side, .nx-shell.mini .nx-side { display: flex !important; position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); height: auto; transform: translateX(-102%); transition: transform var(--nx-mid) var(--nx-ease), visibility 0s linear var(--nx-mid); visibility: hidden; box-shadow: var(--nx-raise); z-index: 80; }
+  .nx-shell.mob-open .nx-side { transform: none; visibility: visible; transition: transform var(--nx-mid) var(--nx-ease), visibility 0s; }
   .nx-collapse, .nx-expand { display: none !important; }
   .nx-scrim { display: block; position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 34, .38); }
   .nx-menu-btn, .nx-top-mark, .nx-top-search { display: inline-grid !important; }

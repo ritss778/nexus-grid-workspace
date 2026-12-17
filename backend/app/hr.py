@@ -129,7 +129,7 @@ def line_manager(db: DB, username: str) -> str:
 
 def hr_scope(p) -> set | None:
     """Divisions whose HR this person is: None = every division; empty set = not HR."""
-    if p.superadmin or teams.hr_all(p.groups) or authz.can(p, "feature:leave_admin", "full"):
+    if p.superadmin or teams.hr_all(p.groups):     # leave admins approve leave (extras.py); they are not HR
         return None
     return teams.hr_divisions(p.groups)
 

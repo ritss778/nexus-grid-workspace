@@ -16,13 +16,13 @@ export default function Push() {
   const { data: al } = usePoll<Item>(d?.can_alerts ? "/api/live/alerts" : null, 300000);
   const [pw, setPw] = useState(""), [busy, setBusy] = useState(""), [st, setSt] = useState<Item | null>(null), [dirty, setDirty] = useState(false);
   useEffect(() => { if (d?.settings && !dirty) setSt(d.settings); }, [d, dirty]);
-  if (err && !d) return <div className="page push"><PageHeader title="Phone alerts" icon="smartphone" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page push"><PageHeader title="Phone alerts" icon="smartphone" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const run = async (k: string, f: () => Promise<unknown>, ok?: string) => { setBusy(k); try { await f(); if (ok) toast(ok); } catch (e) { toast((e as Error).message); } finally { setBusy(""); } };
   const setup = () => run("setup", async () => { const r = await api.post<Item>("/api/push/setup"); setPw(r.password); refresh(); });
   const save = () => run("save", async () => { await api.put("/api/push/settings", st); setDirty(false); refresh(); }, "Saved");
   const upd = (k: string, v: unknown) => { setSt(s => ({ ...(s || {}), [k]: v })); setDirty(true); };
-  const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast("Copied"));
+  const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast("Copied")).catch(() => toast("Copy failed"));
   const cats: [string, string][] = Object.entries((al?.cats || {}) as Record<string, string>);
   const mobile = /android|iphone|ipad/i.test(navigator.userAgent);
 

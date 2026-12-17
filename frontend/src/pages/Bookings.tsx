@@ -20,7 +20,7 @@ export default function Bookings() {
   const { data: d, error: err, refresh } = usePoll<Item>(`/api/bookings?start=${iso(start)}&days=14`, 60000);
   const [day, setDay] = useState(() => day0(new Date())), [form, setForm] = useState<Item | null>(null), [res, setRes] = useState<Item | null>(null), [busyAct, setBusyAct] = useState(false);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const x = new Date(start); x.setDate(x.getDate() + i); return x; }), [start]);
-  if (err && !d) return <div className="page"><PageHeader title="Room booking" icon="calendar" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page"><PageHeader title="Room booking" icon="calendar" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
   const rs = (d.resources || []) as Item[], bs = (d.bookings || []) as Item[];
   const onDay = (b: Item) => day0(new Date(b.start)).getTime() === day.getTime();
@@ -72,6 +72,7 @@ function BookForm({ f, rs, onClose, onDone }: { f: Item; rs: Item[]; onClose: ()
   const [v, setV] = useState<Item>({ title: "", repeat: 0, note: "", ...f }), [who, setWho] = useState<Hit[]>([]), [busy, setBusy] = useState(false);
   const set = (k: string, x: unknown) => setV(s => ({ ...s, [k]: x }));
   const go = async () => {
+    if (busy || !v.title.trim()) return;
     const startDt = new Date(`${v.date}T${v.from}`);
     const endDt = new Date(`${v.date}T${v.to}`);
     if (!(endDt.getTime() > startDt.getTime())) { toast("End time must be after start time"); return; }
@@ -83,9 +84,9 @@ function BookForm({ f, rs, onClose, onDone }: { f: Item; rs: Item[]; onClose: ()
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Modal title="Book" onClose={onClose} width={480} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !v.title.trim()} onClick={go}><Icon name="check" size={14} />Book it</button></>}>
-      <div className="bk-form">
-        <label className="field"><span>What for?</span><input autoFocus value={v.title} onChange={e => set("title", e.target.value)} placeholder="Weekly finance meeting" /></label>
+    <Modal title="Book" onClose={onClose} width={480} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-book-form" className="btn primary" disabled={busy || !v.title.trim()}><Icon name="check" size={14} />{busy ? "Booking…" : "Book it"}</button></>}>
+      <form id="ga-book-form" className="bk-form" onSubmit={e => { e.preventDefault(); void go(); }}>
+        <label className="field"><span>What for? <em aria-hidden="true">*</em></span><input autoFocus required value={v.title} onChange={e => set("title", e.target.value)} placeholder="Weekly finance meeting" /></label>
         <label className="field"><span>Room / item</span><select value={v.resource_id} onChange={e => set("resource_id", e.target.value)}>{rs.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name}{r.needs_approval ? " (needs approval)" : ""}</option>)}</select></label>
         <div className="bk-3"><label className="field"><span>Day</span><input type="date" value={v.date} onChange={e => set("date", e.target.value)} /></label>
           <label className="field"><span>From</span><input type="time" step={900} value={v.from} onChange={e => set("from", e.target.value)} /></label>
@@ -93,7 +94,7 @@ function BookForm({ f, rs, onClose, onDone }: { f: Item; rs: Item[]; onClose: ()
         <label className="field"><span>Repeat</span><select value={v.repeat} onChange={e => set("repeat", e.target.value)}><option value={0}>Just once</option>{[1, 3, 7, 11].map(n => <option key={n} value={n}>Every week, {n + 1} weeks</option>)}</select></label>
         <div className="field"><span>Invite colleagues (they get a notice)</span><MultiPicker value={who} onChange={setWho} kinds="user" placeholder="Add people…" /></div>
         <label className="field"><span>Note</span><input value={v.note} onChange={e => set("note", e.target.value)} placeholder="Projector needed, guests from…" /></label>
-      </div>
+      </form>
     </Modal>
   );
 }
@@ -103,11 +104,11 @@ function ResForm({ r, onClose, onDone }: { r: Item; onClose: () => void; onDone:
   const [v, setV] = useState<Item>({ name: "", kind: "room", site: "Main office", capacity: 0, features: "", color: "#0a84ff", needs_approval: false, active: true, ...r });
   const [busy, setBusy] = useState(false);
   const set = (k: string, x: unknown) => setV(s => ({ ...s, [k]: x }));
-  const go = async () => { if (busy) return; const cap = Number(v.capacity); setBusy(true); try { await api.post(`/api/bookings/resources?id=${r.id || 0}`, { ...v, capacity: Number.isFinite(cap) && cap >= 0 ? Math.round(cap) : 0 }); toast("Saved"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const go = async () => { if (busy || !v.name.trim()) return; const cap = Number(v.capacity); setBusy(true); try { await api.post(`/api/bookings/resources?id=${r.id || 0}`, { ...v, capacity: Number.isFinite(cap) && cap >= 0 ? Math.round(cap) : 0 }); toast("Saved"); onDone(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   return (
-    <Modal title={r.id ? `Edit ${r.name}` : "Add a room or item"} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !v.name.trim()} onClick={go}>Save</button></>}>
-      <div className="bk-form">
-        <label className="field"><span>Name</span><input autoFocus value={v.name} onChange={e => set("name", e.target.value)} placeholder="Board room" /></label>
+    <Modal title={r.id ? `Edit ${r.name}` : "Add a room or item"} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="ga-res-form" className="btn primary" disabled={busy || !v.name.trim()}>{busy ? "Saving…" : "Save"}</button></>}>
+      <form id="ga-res-form" className="bk-form" onSubmit={e => { e.preventDefault(); void go(); }}>
+        <label className="field"><span>Name <em aria-hidden="true">*</em></span><input autoFocus required value={v.name} onChange={e => set("name", e.target.value)} placeholder="Board room" /></label>
         <div className="bk-3"><label className="field"><span>Type</span><select value={v.kind} onChange={e => set("kind", e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           <label className="field"><span>Seats</span><input type="number" min={0} value={v.capacity} onChange={e => set("capacity", e.target.value)} /></label>
           <label className="field"><span>Colour</span><input type="color" value={v.color} onChange={e => set("color", e.target.value)} /></label></div>
@@ -115,7 +116,7 @@ function ResForm({ r, onClose, onDone }: { r: Item; onClose: () => void; onDone:
         <label className="field"><span>Has</span><input value={v.features} onChange={e => set("features", e.target.value)} placeholder="TV, whiteboard, video call" /></label>
         <label className="push-sw"><input type="checkbox" checked={v.needs_approval} onChange={e => set("needs_approval", e.target.checked)} /><i />Bookings need IT approval</label>
         <label className="push-sw"><input type="checkbox" checked={v.active} onChange={e => set("active", e.target.checked)} /><i />Bookable</label>
-      </div>
+      </form>
     </Modal>
   );
 }

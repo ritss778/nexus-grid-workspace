@@ -25,8 +25,8 @@ export default function Devices() {
 
 function Directory() {
   const [d, setD] = useState<{ devices: Item[]; errors: Record<string, string> } | null>(null), [err, setErr] = useState("");
-  const [q, setQ] = useState(""), [k, setK] = useState("all"), [f, setF] = useState("all");
-  useEffect(() => { api.get<{ devices: Item[]; errors: Record<string, string> }>("/api/devices").then(setD).catch(e => setErr((e as Error).message)); }, []);
+  const [q, setQ] = useState(""), [k, setK] = useState("all"), [f, setF] = useState("all"), [rev, setRev] = useState(0);
+  useEffect(() => { setErr(""); api.get<{ devices: Item[]; errors: Record<string, string> }>("/api/devices").then(setD).catch(e => setErr((e as Error).message)); }, [rev]);
   const n = (kind: string) => (d?.devices || []).filter(x => kind === "all" || x.kind === kind).length;
   const shown = useMemo(() => (d?.devices || []).filter(x => (k === "all" || x.kind === k)
     && (f === "all" || (f === "online" ? x.online : f === "offline" ? x.online === false : f === "nosnipe" ? x.kind !== "asset" && x.kind !== "vpn" && !x.links.asset : f === "issues" ? (x.issues || 0) > 0 || (x.disk_free_pct != null && x.disk_free_pct < 15) || (x.battery != null && x.battery < 20) : true))
@@ -35,7 +35,7 @@ function Directory() {
   return (
     <div className="page">
       <PageHeader title="Devices" sub="Every computer, tablet, VPN device and inventory item · open one to see it across MDM, VPN, Snipe-IT, the network, its owner and tickets" icon="laptop" color={["#64d2ff", "#ffd60a"]} />
-      {err ? <div className="glass empty err">{err}</div> : !d ? <Skeleton cards={8} /> : <>
+      {err ? <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => setRev(v => v + 1)}>Retry</button></div> : !d ? <Skeleton cards={8} /> : <>
         <section className="tiles bill-tiles anim-stagger">
           {(["windows", "android", "vpn", "asset"] as const).map(x => <button key={x} className={"kpi-tile glass" + (k === x ? " on" : "")} onClick={() => setK(k === x ? "all" : x)}>
             <small><span className="ic3d sm" style={{ ["--c" as string]: KIND[x][1] }}><Icon name={KIND[x][0]} size={13} /></span>{KIND[x][2]}s</small><b><CountUp value={n(x)} /></b>
@@ -69,7 +69,7 @@ function Directory() {
 }
 
 function Device({ id }: { id: string }) {
-  const [d, setD] = useState<Item | null>(null), [err, setErr] = useState(""), [focus, setFocus] = useState<string | null>(null), [swq, setSwq] = useState("");
+  const [d, setD] = useState<Item | null>(null), [err, setErr] = useState(""), [focus, setFocus] = useState<string | null>(null), [swq, setSwq] = useState(""), [rev, setRev] = useState(0);
   const focusTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(focusTimer.current), []);
   useEffect(() => {
@@ -77,8 +77,8 @@ function Device({ id }: { id: string }) {
     setD(null); setErr("");
     api.get<Item>(`/api/devices/${encodeURIComponent(id)}`).then(res => { if (alive) setD(res); }).catch(e => { if (alive) setErr((e as Error).message); });
     return () => { alive = false; };
-  }, [id]);
-  if (err) return <div className="page"><PageHeader title="Device" icon="laptop" /><div className="glass empty err">{err}</div></div>;
+  }, [id, rev]);
+  if (err) return <div className="page"><PageHeader title="Device" icon="laptop" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => setRev(v => v + 1)}>Retry</button></div></div>;
   if (!d) return <div className="page"><PageHeader title="Loading…" icon="laptop" /><Skeleton cards={6} /></div>;
   if (!d.device) return <div className="page"><PageHeader title="Device" icon="laptop" /><div className="glass empty">Device not found.</div></div>;
   const v = d.device, a = d.asset, s = d.sources || {}, fl = s.fleet?.data || {}, k = KIND[v.kind] || KIND.asset, owners = d.owners || [];
@@ -186,7 +186,7 @@ function Device({ id }: { id: string }) {
 function DCard({ k, title, icon, color, focus, go, src, children }: { k: string; title: string; icon: string; color: string; focus: string | null; go?: string; src?: Item; children: React.ReactNode }) {
   return (
     <section id={"d360-" + k} className={"glass p360-card" + (focus === k ? " focus" : "")} style={{ ["--c" as string]: color }}>
-      <h3><span className="ic3d"><Icon name={icon} size={15} /></span>{title}{go && <Link className="ib sm" to={go} title="Open the console"><Icon name="arrow-right" size={14} /></Link>}</h3>
+      <h3><span className="ic3d"><Icon name={icon} size={15} /></span>{title}{go && <Link className="ib sm" to={go} title="Open the console" aria-label={`Open ${title} console`}><Icon name="arrow-right" size={14} /></Link>}</h3>
       {src && !src.ok ? <div className="p360-na"><Icon name="circle-alert" size={14} />Unavailable right now — {src.error}</div> : <div className="p360-rows">{children}</div>}
     </section>
   );

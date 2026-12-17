@@ -20,6 +20,9 @@ import "./unify.css";
 import "./next/next.css";          // the redesigned dashboard; inert unless <html data-ui="next">
 import "./next/plasma.css";        // "Plasma Glow" theme preset — inert unless data-theme-preset="plasma"
 import "./polish3.css";           // motion/UX polish (Claude + Antigravity, 15 Dec 2026) — last so it wins
+import "./motion/motion.css";     // 10 high-craft interactions (shared library)
+import { installMotion } from "./motion";
+installMotion();
 import "./lib/uimode";            // sets <html data-ui> before the first paint
 import { installChartPop } from "./lib/chartpop";
 installChartPop();
@@ -256,55 +259,43 @@ function Signed() {
   );
 }
 
-// connection banner: tells people when the network drops and when it is back (pages keep the last data meanwhile)
+// connection banner: tells people when the network drops and when it is back (pages keep the last data meanwhile).
+// navigator.onLine is unreliable on Android (VPN, private DNS, app web views report "offline" while online), so the
+// banner only shows after a real request to the server fails; any successful API answer hides it; it can be dismissed.
+async function reachable(): Promise<boolean> {
+  try {
+    const c = new AbortController(); const t = window.setTimeout(() => c.abort(), 8000);
+    await fetch(`/app/healthz?t=${Date.now()}`, { cache: "no-store", credentials: "same-origin", signal: c.signal });
+    clearTimeout(t); return true;           // any HTTP answer (even an error status) means the network works
+  } catch { return false; }
+}
 function NetBanner() {
-  const [st, setSt] = React.useState<"" | "off" | "back">(navigator.onLine ? "" : "off");
+  const [st, setSt] = React.useState<"" | "off" | "back">("");
+  const [hidden, setHidden] = React.useState(false);
   React.useEffect(() => {
-    let t = 0;
-    const off = () => { clearTimeout(t); setSt("off"); };
-    const on = () => { setSt("back"); t = window.setTimeout(() => setSt(""), 3500); };
-    addEventListener("offline", off); addEventListener("online", on);
-    return () => { removeEventListener("offline", off); removeEventListener("online", on); clearTimeout(t); };
+    let t = 0, poll = 0, live = true, off = false;
+    const goOn = () => { if (!off) return; off = false; clearInterval(poll); setHidden(false); setSt("back"); clearTimeout(t); t = window.setTimeout(() => live && setSt(""), 3500); };
+    const check = async () => {
+      if (await reachable()) { goOn(); return; }
+      if (!live || off) return;
+      off = true; clearTimeout(t); setSt("off");
+      clearInterval(poll); poll = window.setInterval(async () => { if (await reachable()) goOn(); }, 10000);
+    };
+    const onOffline = () => { void check(); };
+    const onOnline = () => { void check(); };
+    const onOk = () => goOn();
+    if (!navigator.onLine) void check();
+    addEventListener("offline", onOffline); addEventListener("online", onOnline); addEventListener("ga-net-ok", onOk);
+    return () => { live = false; removeEventListener("offline", onOffline); removeEventListener("online", onOnline); removeEventListener("ga-net-ok", onOk); clearTimeout(t); clearInterval(poll); };
   }, []);
-  if (!st) return null;
-  return <div className={"netbanner " + st} role="status">{st === "off" ? "You're offline — showing the last data. It updates again by itself when the connection is back." : "Back online"}</div>;
+  if (!st || hidden) return null;
+  return <div className={"netbanner " + st} role="status">
+    {st === "off" ? "You're offline — showing the last data. It updates again by itself when the connection is back." : "Back online"}
+    {st === "off" && <button type="button" className="netbanner-x" aria-label="Dismiss" onClick={() => setHidden(true)}>×</button>}
+  </div>;
 }
 
-// keyboard: "?" shows the cheat sheet; "g" then a letter jumps to a page (like Gmail / GitHub)
-const GO: [string, string, string][] = [["h", "/", "Home"], ["c", "/control", "Control Center"], ["t", "/tickets", "Tickets & tasks"], ["f", "/explorer", "My files"], ["s", "/sites", "Sites & plants"],
-  ["m", "/consoles/mdm", "Windows MDM"], ["a", "/consoles/android", "Android MDM"], ["p", "/consoles/power", "Power manager"], ["k", "/taskmanager", "Task Manager"], ["r", "/manage/rules", "Permissions"], ["v", "/cctv", "CCTV"], ["?", "/guides", "How-to guides"]];
-function Keys() {
-  const nav = useNavigate();
-  const [open, setOpen] = React.useState(false);
-  React.useEffect(() => {
-    let g = 0;
-    const h = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey || t?.closest?.("input, textarea, select, [contenteditable=true], iframe")) return;
-      if (e.key === "?" && !g) { e.preventDefault(); setOpen(o => !o); return; }
-      if (e.key === "Escape") { setOpen(false); return; }
-      if (e.key === "g") { g = Date.now(); return; }
-      if (g && Date.now() - g < 1200) { const hit = GO.find(x => x[0] === e.key); g = 0; if (hit) { e.preventDefault(); setOpen(false); nav(hit[1]); } }
-    };
-    addEventListener("keydown", h);
-    return () => removeEventListener("keydown", h);
-  }, [nav]);
-  if (!open) return null;
-  return (
-    <div className="scrim center" onClick={() => setOpen(false)}>
-      <div className="keys glass" onClick={e => e.stopPropagation()} role="dialog" aria-label="Keyboard shortcuts">
-        <header><b>Keyboard shortcuts</b><button className="ib" onClick={() => setOpen(false)} aria-label="Close">✕</button></header>
-        <div className="keys-g">
-          <section><h4>Anywhere</h4>
-            {[["Ctrl K", "Search cards, consoles, pages and actions"], ["?", "This list"], ["Esc", "Close a window, panel or dialog"], ["Alt ←", "Back"]].map(([k, l]) => <div key={k}><kbd>{k}</kbd><span>{l}</span></div>)}</section>
-          <section><h4>Go to — press g, then</h4>{GO.map(([k, , l]) => <div key={k}><kbd>g</kbd><kbd>{k}</kbd><span>{l}</span></div>)}</section>
-          <section><h4>Files</h4>{[["Ctrl A / C / X / V", "Select all · copy · cut · paste"], ["F2", "Rename"], ["Del", "Delete"], ["Ctrl Shift N", "New folder"], ["Ctrl I", "Filter"], ["F3", "Split view"], ["F5", "Refresh"], ["Backspace", "Up a folder"]].map(([k, l]) => <div key={k}><kbd>{k}</kbd><span>{l}</span></div>)}</section>
-          <section><h4>Lists & forms</h4>{[["↑ ↓ Enter", "Pick a suggestion"], ["Enter", "Open the selected card"], ["Tab", "Indent (script editor)"]].map(([k, l]) => <div key={k}><kbd>{k}</kbd><span>{l}</span></div>)}</section>
-        </div>
-      </div>
-    </div>
-  );
-}
+/* Keyboard shortcuts UI is rendered by Shortcuts inside StudioShell. */
 
 // "What's new" — shown once per release to people who can use the consoles
 const NEWS_ID = "2026-11-19";
@@ -348,6 +339,6 @@ if (window.top && window.top !== window.self) window.top.location.href = window.
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter><Root /><NetBanner /><Keys /></BrowserRouter>
+    <BrowserRouter><Root /><NetBanner /></BrowserRouter>
   </React.StrictMode>,
 );

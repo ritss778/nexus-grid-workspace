@@ -4,6 +4,7 @@ import { ApiError, api } from "../api";
 import { downloadCsv, readFileUpload } from "../lib/safe";
 import { Icon, initials } from "../components/bits";
 import { Drawer, KpiStrip, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
+import { ProgressButton } from "../motion";
 import { WfPersonPicker } from "../components/WfForm";
 import { useApp } from "../store";
 import { fmtDateShort, type HrProfile } from "./MyHr";
@@ -489,7 +490,7 @@ export default function HrDesk() {
         anLoading && !analytics ? (
           <Skeleton cards={4} />
         ) : anErr ? (
-          <div className="glass empty err">{anErr}</div>
+          <div className="glass empty err">{anErr} <button type="button" className="btn sm" onClick={() => void loadAnalytics()}>Retry</button></div>
         ) : !analytics ? (
           <Skeleton rows={4} />
         ) : (
@@ -704,7 +705,7 @@ export default function HrDesk() {
         ) : profLoading && profiles.length === 0 ? (
           <Skeleton rows={8} />
         ) : profErr ? (
-          <div className="glass empty err">{profErr}</div>
+          <div className="glass empty err">{profErr} <button type="button" className="btn sm" onClick={() => void loadProfiles()}>Retry</button></div>
         ) : (
           <section className="panel glass">
             <header style={{ flexWrap: "wrap", gap: 10 }}>
@@ -857,15 +858,14 @@ export default function HrDesk() {
                     />
                   </label>
                   {stagedFiles.length > 0 && (
-                    <button
-                      type="button"
+                    <ProgressButton
                       className="btn sm"
-                      disabled={slipBusy}
+                      state={slipBusy ? "running" : "idle"}
                       onClick={() => void runSlipUpload(stagedFiles, true)}
                     >
                       <Icon name="refresh" size={14} />
                       <span>Re-check matches</span>
-                    </button>
+                    </ProgressButton>
                   )}
                   {stagedFiles.length > 0 && (
                     <button
@@ -933,17 +933,18 @@ export default function HrDesk() {
                     )}
 
                     <div className="row-flex" style={{ paddingTop: 4 }}>
-                      <button
-                        type="button"
+                      <ProgressButton
                         className="btn primary"
+                        state={slipBusy ? "running" : "idle"}
                         disabled={slipBusy || (preview.matched || []).length === 0}
                         onClick={() => void runSlipUpload(stagedFiles, false)}
+                        doneLabel="Published"
                       >
                         <Icon name="check" size={14} />
                         <span>
-                          {slipBusy ? "Publishing…" : `Publish ${preview.matched?.length ?? 0} payslip${preview.matched?.length === 1 ? "" : "s"}`}
+                          {`Publish ${preview.matched?.length ?? 0} payslip${preview.matched?.length === 1 ? "" : "s"}`}
                         </span>
-                      </button>
+                      </ProgressButton>
                     </div>
                   </div>
                 )}
@@ -992,7 +993,7 @@ export default function HrDesk() {
               {slipListLoading ? (
                 <Skeleton rows={6} />
               ) : slipErr ? (
-                <div className="empty err">{slipErr}</div>
+                <div className="empty err">{slipErr} <button type="button" className="btn sm" onClick={() => void loadPayslips()}>Retry</button></div>
               ) : filteredSlips.length === 0 ? (
                 <div className="faint">No payslips found.</div>
               ) : (

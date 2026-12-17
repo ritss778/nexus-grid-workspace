@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BASE } from "../api";
 import { isMusicAllowedUser } from "../lib/musicAllow";
 import { useApp } from "../store";
+import { Slider } from "../motion";
 import { Icon } from "./bits";
 
 export { isMusicAllowedUser };
@@ -955,9 +956,9 @@ export function MusicTopbarPill() {
         <small>{mc.now.author || (mc.playing ? "Playing" : "YouTube")}</small>
       </span>
       <div className="st-yt-btns" onClick={e => e.stopPropagation()}>
-        <button type="button" className="ib sm" onClick={() => mc.act("prev")} title="Previous track"><Icon name="skip-back" size={13} /></button>
-        <button type="button" className="ib sm play" onClick={() => mc.act("toggle")} title="Play / pause"><Icon name={mc.playing ? "pause" : "play"} size={13} /></button>
-        <button type="button" className="ib sm" onClick={() => mc.act("next")} title="Next track"><Icon name="skip-forward" size={13} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.act("prev")} title="Previous track" aria-label="Previous track"><Icon name="skip-back" size={13} /></button>
+        <button type="button" className="ib sm play" onClick={() => mc.act("toggle")} title="Play / pause" aria-label={mc.playing ? "Pause" : "Play"}><Icon name={mc.playing ? "pause" : "play"} size={13} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.act("next")} title="Next track" aria-label="Next track"><Icon name="skip-forward" size={13} /></button>
       </div>
     </div>
   );
@@ -999,11 +1000,11 @@ export function NowPlayingHomeCard() {
             <span>{fmtTime(mc.now.dur)}</span>
           </div>
           <div className="gyt-ctl st-yt-home-ctl" style={{ justifyContent: "flex-start", marginTop: 8 }}>
-            <button type="button" className={`ib sm ${mc.persist.shuffle ? "on" : ""}`} onClick={() => mc.act("shuffle")} title="Shuffle"><Icon name="swap" size={14} /></button>
-            <button type="button" className="ib sm" onClick={() => mc.act("prev")} title="Previous"><Icon name="skip-back" size={14} /></button>
-            <button type="button" className="gyt-pp" onClick={() => mc.act("toggle")} title="Play / pause"><Icon name={mc.playing ? "pause" : "play"} size={16} /></button>
-            <button type="button" className="ib sm" onClick={() => mc.act("next")} title="Next"><Icon name="skip-forward" size={14} /></button>
-            <button type="button" className="ib sm" onClick={() => mc.act("open")} title="Queue & playlists"><Icon name="list" size={14} /></button>
+            <button type="button" className={`ib sm ${mc.persist.shuffle ? "on" : ""}`} onClick={() => mc.act("shuffle")} title="Shuffle" aria-label="Shuffle"><Icon name="swap" size={14} /></button>
+            <button type="button" className="ib sm" onClick={() => mc.act("prev")} title="Previous" aria-label="Previous track"><Icon name="skip-back" size={14} /></button>
+            <button type="button" className="gyt-pp" onClick={() => mc.act("toggle")} title="Play / pause" aria-label={mc.playing ? "Pause" : "Play"}><Icon name={mc.playing ? "pause" : "play"} size={16} /></button>
+            <button type="button" className="ib sm" onClick={() => mc.act("next")} title="Next" aria-label="Next track"><Icon name="skip-forward" size={14} /></button>
+            <button type="button" className="ib sm" onClick={() => mc.act("open")} title="Queue & playlists" aria-label="Queue and playlists"><Icon name="list" size={14} /></button>
           </div>
         </div>
       </div>
@@ -1141,16 +1142,16 @@ export default function MusicPlayer() {
         <span className="gyt-logo"><Icon name="music" size={16} /></span>
         <b>Now Playing</b>
         <span className="spacer" />
-        <button type="button" className="ib sm" onClick={() => mc.act("queue")} title="Queue focus view"><Icon name="list" size={15} /></button>
-        <button type="button" className="ib sm" onClick={() => mc.openModal(false)} title="Minimize to PiP (keeps playing)"><Icon name="chevron-down" size={15} /></button>
-        <button type="button" className="ib sm" onClick={() => mc.quit()} title="Stop & close player"><Icon name="x" size={15} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.act("queue")} title="Queue focus view" aria-label="Toggle queue view"><Icon name="list" size={15} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.openModal(false)} title="Minimize to PiP (keeps playing)" aria-label="Minimize player"><Icon name="chevron-down" size={15} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.quit()} title="Stop & close player" aria-label="Stop and close player"><Icon name="x" size={15} /></button>
       </header>
 
       <div className="gyt-pipbar" onPointerDown={startPipDrag} title="Drag to move">
         <span className="gyt-pip-title">{mc.now.title || (hasSrc ? "Ready" : "Music")}</span>
-        <button type="button" className="ib xs" onClick={() => mc.openModal(true)} title="Open player & queue"><Icon name="maximize" size={13} /></button>
-        <button type="button" className="ib xs" onClick={() => mc.act("toggle")} title={mc.playing ? "Pause" : "Play"}><Icon name={mc.playing ? "pause" : "play"} size={13} /></button>
-        <button type="button" className="ib xs" onClick={() => mc.quit()} title="Quit & close PiP"><Icon name="x" size={13} /></button>
+        <button type="button" className="ib xs" onClick={() => mc.openModal(true)} title="Open player & queue" aria-label="Open player and queue"><Icon name="maximize" size={13} /></button>
+        <button type="button" className="ib xs" onClick={() => mc.act("toggle")} title={mc.playing ? "Pause" : "Play"} aria-label={mc.playing ? "Pause" : "Play"}><Icon name={mc.playing ? "pause" : "play"} size={13} /></button>
+        <button type="button" className="ib xs" onClick={() => mc.quit()} title="Quit & close PiP" aria-label="Close mini player"><Icon name="x" size={13} /></button>
       </div>
 
       <div className="gyt-video">
@@ -1175,13 +1176,13 @@ export default function MusicPlayer() {
       </div>
 
       <div className="gyt-ctl">
-        <button type="button" className={`ib sm ${mc.persist.shuffle ? "on" : ""}`} onClick={() => mc.act("shuffle")} title="Shuffle"><Icon name="swap" size={15} /></button>
-        <button type="button" className="ib sm" onClick={() => mc.act("prev")} title="Previous (P)"><Icon name="skip-back" size={16} /></button>
-        <button type="button" className="gyt-pp" onClick={() => mc.act("toggle")} title="Play / Pause (Space)"><Icon name={mc.playing ? "pause" : "play"} size={18} /></button>
-        <button type="button" className="ib sm" onClick={() => mc.act("next")} title="Next (N)"><Icon name="skip-forward" size={16} /></button>
+        <button type="button" className={`ib sm ${mc.persist.shuffle ? "on" : ""}`} onClick={() => mc.act("shuffle")} title="Shuffle" aria-label="Shuffle"><Icon name="swap" size={15} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.act("prev")} title="Previous (P)" aria-label="Previous track"><Icon name="skip-back" size={16} /></button>
+        <button type="button" className="gyt-pp" onClick={() => mc.act("toggle")} title="Play / Pause (Space)" aria-label={mc.playing ? "Pause" : "Play"}><Icon name={mc.playing ? "pause" : "play"} size={18} /></button>
+        <button type="button" className="ib sm" onClick={() => mc.act("next")} title="Next (N)" aria-label="Next track"><Icon name="skip-forward" size={16} /></button>
         <label className="gyt-vol" title="Volume">
           <Icon name={mc.muted ? "volume-x" : "volume"} size={14} />
-          <input type="range" min={0} max={100} value={mc.persist.vol} onChange={e => mc.setVolume(+e.target.value)} />
+          <Slider min={0} max={100} value={mc.persist.vol} aria-label="Volume" formatValue={v => `${v}%`} onChange={e => mc.setVolume(+e.target.value)} />
         </label>
       </div>
 
@@ -1257,7 +1258,7 @@ export default function MusicPlayer() {
                     <i style={x.type === "video" ? { backgroundImage: `url('${thumb(x.id)}')` } : undefined}>{x.type !== "video" && <Icon name="list" size={13} />}</i>
                     <span>{x.title || `${x.type === "playlist" ? "Playlist" : "Video"} ${x.id.slice(0, 12)}`}</span>
                   </button>
-                  <button type="button" className="ib xs" title="Remove" onClick={() => mc.removeSaved(x.id)}><Icon name="x" size={12} /></button>
+                  <button type="button" className="ib xs" title="Remove" aria-label={`Remove ${x.title || x.id}`} onClick={() => mc.removeSaved(x.id)}><Icon name="x" size={12} /></button>
                 </div>
               ))}
             </div>

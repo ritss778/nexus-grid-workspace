@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { PageHeader } from "../components/ui";
+import { useApp } from "../store";
 import "./infra.css";
 
 type Meta = { host: string[]; job: string[]; unit: string[]; level: string[] };
@@ -17,6 +18,7 @@ function Spark({ v }: { v: [number, number][] }) {
 }
 
 export default function Logs() {
+  const { toast } = useApp();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [f, setF] = useState({ host: "", unit: "", level: "", q: "", minutes: 60 });
   const [res, setRes] = useState<Res | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [live, setLive] = useState(false), [open, setOpen] = useState<number | null>(null);
@@ -46,7 +48,7 @@ export default function Logs() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
   }, [live, run]);
   const sel = (k: "host" | "unit" | "level", label: string, opts: string[] | undefined) => <select aria-label={label} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })}><option value="">{label}: all</option>{(opts || []).map(o => <option key={o}>{o}</option>)}</select>;
-  const copy = (r: Row) => navigator.clipboard?.writeText(`${new Date(r.t).toISOString()} ${r.host} ${r.unit} ${r.line}`).catch(() => { });
+  const copy = (r: Row) => navigator.clipboard?.writeText(`${new Date(r.t).toISOString()} ${r.host} ${r.unit} ${r.line}`).then(() => toast("Copied line")).catch(() => toast("Copy failed"));
   const dl = () => { if (!res) return; const b = new Blob([res.rows.map(r => `${new Date(r.t).toISOString()}\t${r.host}\t${r.unit}\t${r.level}\t${r.line}`).join("\n")], { type: "text/plain" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "logs.txt"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   return (
     <div className="page lg">

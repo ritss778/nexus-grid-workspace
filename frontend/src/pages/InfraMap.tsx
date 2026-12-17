@@ -1,8 +1,8 @@
 // Infrastructure map — the whole estate on one page: internet → firewall → network → Proxmox host → every container/VM (grouped by purpose),
 // with live status, metrics, tags, services and domain state. Data: /api/infra (backend/app/infra.py). Read-only; refreshes every 30 s.
 import { Icon } from "../components/bits";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PageHeader, Skeleton } from "../components/ui";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PageHeader, Skeleton, useEsc } from "../components/ui";
 import { usePoll } from "../store";
 import { Link } from "react-router-dom";
 import { safeHref } from "../lib/safe";
@@ -77,9 +77,9 @@ export default function InfraMap() {
     draw(); const ro = new ResizeObserver(draw); if (stage.current) ro.observe(stage.current); window.addEventListener("resize", draw);
     const t = setTimeout(draw, 400); return () => { ro.disconnect(); window.removeEventListener("resize", draw); clearTimeout(t); };
   }, [d, view, q, gf, bad, focus]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(null); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  useEsc(() => setSel(null), !!sel);
 
-  if (err && !d) return <div className="page im"><PageHeader title="Infrastructure map" icon="network" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page im"><PageHeader title="Infrastructure map" icon="network" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={6} /></div>;
   const S = sel ? by[sel] : null, c = d.counts || { up: 0, down: 0 };
   const card = (n: N, small = false) => {
@@ -98,7 +98,7 @@ export default function InfraMap() {
   return (
     <div className="page im">
       <PageHeader title="Infrastructure map" sub="Every system, how it connects and whether it is healthy — click anything for details." icon="network" color={["#5e5ce6", "#64d2ff"]}
-        actions={<><Link className="btn" to="/estate3d">3D view</Link><button className="ib" title="Refresh" onClick={refresh}>↻</button></>} />
+        actions={<><Link className="btn" to="/estate3d">3D view</Link><button className="ib" title="Refresh" aria-label="Refresh map" onClick={refresh}>↻</button></>} />
       <div className="im-kpis">
         <div><b>{(d.nodes || []).filter(n => n.kind === "ct" || n.kind === "vm").length}</b><small>Servers (VM + CT)</small></div>
         <div className="ok"><b>{c.up}</b><small>Up</small></div>

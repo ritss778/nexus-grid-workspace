@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, inApp, winProps } from "../api";
-import { safeHref } from "../lib/safe";
+import { safeHref, safeInternalPath } from "../lib/safe";
 import { useApp, usePoll } from "../store";
 import type { Alerts } from "../types";
 import { ago, fmt, Icon, Ring, Spark } from "./bits";
 import { getVisibleAlerts } from "../lib/notifyState";
 import { trackRecentPlace, type RecentEntry } from "../lib/recentPlaces";
-import { useEsc } from "./ui";
+import { useDialogFocus } from "./ui";
 
 export { trackRecentPlace };
 
@@ -92,7 +92,8 @@ export default function OverviewDrawer({
   const { me, can, toast } = useApp();
   const isStaff = can("feature:estate");
   const isSuper = !!me.user.superadmin;
-  useEsc(onClose);
+  const drawerRef = useRef<HTMLElement>(null);
+  useDialogFocus(drawerRef, onClose);
 
   const [picking, setPicking] = useState(false);
   const [enabledPanels, setEnabledPanels] = useState<OvPanelKey[]>(() => {
@@ -167,30 +168,50 @@ export default function OverviewDrawer({
 
   // Company switches (superadmin)
   const [switches, setSwitches] = useState<AdminSwitch[] | null>(null);
+  const [swError, setSwError] = useState("");
+  const [swBusy, setSwBusy] = useState<string | null>(null);
+  const [lockBusy, setLockBusy] = useState(false);
+  const loadSwitches = () => {
+    setSwError("");
+    api.get<{ switches?: AdminSwitch[] }>("/api/switches")
+      .then(d => setSwitches(d.switches || []))
+      .catch((e: Error) => setSwError(e.message || "Could not load switches"));
+  };
   useEffect(() => {
     if (!isSuper) return;
     let alive = true;
-    api.get<{ switches?: AdminSwitch[] }>("/api/switches").then(d => { if (alive) setSwitches(d.switches || null); }).catch(() => undefined);
+    setSwError("");
+    api.get<{ switches?: AdminSwitch[] }>("/api/switches")
+      .then(d => { if (alive) setSwitches(d.switches || []); })
+      .catch((e: Error) => { if (alive) setSwError(e.message || "Could not load switches"); });
     return () => { alive = false; };
   }, [isSuper]);
 
   const flipSwitch = async (s: AdminSwitch) => {
+    if (swBusy === s.key) return;
     const nextOn = !s.on;
+    setSwBusy(s.key);
     try {
       const res = await api.post<{ switches: AdminSwitch[] }>("/api/switches", { key: s.key, on: nextOn, text: s.text });
       setSwitches(res.switches);
       toast(`${s.label} ${nextOn ? "switched ON" : "switched OFF"}`);
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setSwBusy(null);
     }
   };
 
   const lockAllConsoles = async () => {
+    if (lockBusy) return;
+    setLockBusy(true);
     try {
       await api.post("/api/console/lock", {});
       toast("Control Center consoles locked");
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setLockBusy(false);
     }
   };
 
@@ -283,7 +304,7 @@ export default function OverviewDrawer({
 
   return (
     <div className="scrim clear" onClick={onClose}>
-      <aside className="ov-drawer glass" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Workspace Overview & Telemetry">
+      <aside ref={drawerRef} tabIndex={-1} className="ov-drawer glass" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Workspace Overview & Telemetry">
         <header className="drawer-h">
           <span className="phead-ic sm" style={{ background: "linear-gradient(135deg,var(--accent),var(--accent2))" }}><Icon name="activity" size={16} /></span>
           <div style={{ flex: 1 }}>
@@ -357,7 +378,7 @@ export default function OverviewDrawer({
                     <div className="t">
                       <Link to="/tickets?v=tasks" onClick={onClose} style={{ flex: 1 }}>{t.title}</Link>
                       {t.overdue && <span className="sev">LATE</span>}
-                      <button type="button" className="ib xs" onClick={() => markTaskDone(t.id)} title="Mark done"><Icon name="check" size={13} /></button>
+                      <button type="button" className="ib xs" onClick={() => markTaskDone(t.id)} title="Mark done" aria-label={`Mark "${t.title}" done`}><Icon name="check" size={13} /></button>
                     </div>
                     <small>{t.by_name ? `from ${t.by_name}` : ""}{t.due ? ` · due ${t.due}` : ""}</small>
                   </div>
@@ -443,9 +464,11 @@ export default function OverviewDrawer({
               <header>
                 <Icon name="shield" size={14} />
                 <b>Company Switches</b>
-                <button type="button" className="btn xs" onClick={lockAllConsoles} title="Require PIN unlock again">Lock consoles</button>
+                <button type="button" className="btn xs" disabled={lockBusy} onClick={lockAllConsoles} title="Require PIN unlock again">{lockBusy ? "Locking…" : "Lock consoles"}</button>
               </header>
-              {!switches ? (
+              {swError ? (
+                <div className="row-flex" style={{ justifyContent: "space-between", gap: 8 }}><small className="bad">{swError}</small><button type="button" className="btn xs" onClick={loadSwitches}>Retry</button></div>
+              ) : !switches ? (
                 <small className="faint">Loading global feature switches…</small>
               ) : (
                 <div className="ov-sw-list">
@@ -455,7 +478,7 @@ export default function OverviewDrawer({
                         <b>{sw.label}</b>
                         <small>{sw.on ? "On" : "Off"}{sw.on !== sw.default ? " · custom" : ""}</small>
                       </div>
-                      <input type="checkbox" checked={sw.on} onChange={() => flipSwitch(sw)} />
+                      <input type="checkbox" checked={sw.on} disabled={swBusy === sw.key} onChange={() => flipSwitch(sw)} />
                     </label>
                   ))}
                 </div>
@@ -543,7 +566,7 @@ export default function OverviewDrawer({
               ) : (
                 <div className="ov-rec-list">
                   {recent.map(r => (
-                    <Link key={r.u} to={r.u} onClick={onClose} className="ov-rec-row">
+                    <Link key={r.u} to={safeInternalPath(r.u, "/")} onClick={onClose} className="ov-rec-row">
                       <Icon name={r.ic || "chevron"} size={14} />
                       <span>{r.n}</span>
                       <small>{ago(r.t / 1000)}</small>

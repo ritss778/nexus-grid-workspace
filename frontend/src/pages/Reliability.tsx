@@ -13,15 +13,15 @@ export default function Reliability() {
   const { data: d, error: err, refresh } = usePoll<Item>("/api/reliability", 120000);
   const [q, setQ] = useState(""), [onlyBad, setOnlyBad] = useState(false);
   const svc = useMemo(() => (d?.services || []).filter((s: Item) => (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (!onlyBad || !s.up || (s.d30 ?? 100) < 99.5)), [d, q, onlyBad]);
-  if (err && !d) return <div className="page rel"><PageHeader title="Reliability & backups" icon="shield-check" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page rel"><PageHeader title="Reliability & backups" icon="shield-check" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={6} /></div>;
-  if (d.detail) return <div className="page"><div className="glass empty err">{d.detail}</div></div>;
+  if (d.detail) return <div className="page"><div className="glass empty err"><p>{d.detail}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   const b = d.backups || {}, sum = d.summary || {}, score = d.score ?? 0, risks = d.risks || [];
   const scoreTone = score >= 85 ? "#30d158" : score >= 60 ? "#ff9f0a" : "#ff453a";
   return (
     <div className="page rel">
       <PageHeader title="Reliability & backups" sub="Is everything backed up, up and safe? Risks first — then backups, uptime, certificates and storage." icon="shield-check" color={["#30d158", "#0a84ff"]}
-        actions={<button className="ib" title="Refresh" onClick={refresh}><Icon name="refresh" /></button>} />
+        actions={<button className="ib" title="Refresh" aria-label="Refresh reliability data" onClick={refresh}><Icon name="refresh" /></button>} />
       <div className="rel-top">
         <section className="panel glass rel-score">
           <svg viewBox="0 0 120 120" aria-label={`Score ${score} of 100`}><circle cx="60" cy="60" r="50" className="trk" /><circle cx="60" cy="60" r="50" className="val" style={{ stroke: scoreTone, strokeDasharray: `${(score / 100) * 314} 314` }} />

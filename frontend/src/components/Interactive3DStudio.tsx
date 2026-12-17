@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Slider } from "../motion";
 import { Icon } from "./bits";
 import { usePoll } from "../store";
 
@@ -447,7 +448,7 @@ export default function Interactive3DStudio({ staff }: { staff: boolean }) {
       <div className="st-3d-foot">
         <label className="st-3d-slider">
           <span>Explode layers</span>
-          <input type="range" min={0} max={100} value={explode} onChange={e => setExplode(Number(e.target.value))} />
+          <Slider min={0} max={100} value={explode} formatValue={v => `${v}%`} onChange={e => setExplode(Number(e.target.value))} />
           <span>{explode}%</span>
         </label>
         <div style={{ display: "flex", gap: 6 }}>

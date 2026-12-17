@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/bits";
 import { escHtml } from "../core/sanitize";
 import { Badge, Skeleton } from "../components/ui";
+import { Slider } from "../motion";
 import type { Item } from "./types";
 
 type Call = <T>(m: "GET" | "POST", r: string, b?: Item) => Promise<T>;
@@ -60,8 +61,10 @@ export default function Playback({ call }: { call: Call }) {
     try { localStorage.setItem("nexus-map-layer", layer); } catch { /* private window */ }
   }, [layer, devs]);
 
+  const loadSeq = useRef(0);
   const load = async () => {
     if (!num) return;
+    const seq = ++loadSeq.current;
     setBusy(true); setErr(""); setPlaying(false);
     try {
       let qs = `number=${encodeURIComponent(num)}`;
@@ -69,8 +72,9 @@ export default function Playback({ call }: { call: Call }) {
       else if (range === -1) { const d = new Date(); d.setHours(0, 0, 0, 0); qs += `&from=${d.toISOString()}&to=${new Date().toISOString()}`; }
       else qs += `&hours=${range}`;
       const t = await call<Track>("GET", `track?${qs}`);
+      if (seq !== loadSeq.current) return;
       setTr(t); setI(0); simT.current = t.points[0]?.[2] || 0;
-    } catch (e) { setErr((e as Error).message); setTr(null); } finally { setBusy(false); }
+    } catch (e) { if (seq === loadSeq.current) { setErr((e as Error).message); setTr(null); } } finally { if (seq === loadSeq.current) setBusy(false); }
   };
   // a device whose last position is older than the chosen range: widen the range so there is something to replay
   useEffect(() => {
@@ -135,7 +139,7 @@ export default function Playback({ call }: { call: Call }) {
   const dev = devs?.find(d => d.number === num);
   const nearStop = tr?.stops.find(s => curT >= s.start && curT <= (s.end || s.start + s.duration_s * 1000));
 
-  if (err && !devs) return <div className="glass empty err">{err}</div>;
+  if (err && !devs) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => { setErr(""); call<Item>("GET", "devices").then(d => setDevs((d.devices || d) as Item[])).catch(e => setErr(e.message)); }}>Retry</button></div>;
   if (!devs) return <Skeleton rows={8} />;
   return (
     <div className="pb">
@@ -158,7 +162,7 @@ export default function Playback({ call }: { call: Call }) {
           <div className="map" ref={el} />
           {busy && <div className="pb-busy"><Skeleton rows={2} /></div>}
           {!busy && tr && !tr.points.length && <div className="pb-busy"><div className="glass empty">No positions for {dev?.name || num} in this range. Try a longer range.</div></div>}
-          {err && <div className="pb-busy"><div className="glass empty err">{err}</div></div>}
+          {err && <div className="pb-busy"><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div></div>}
         </div>
         <aside className="pb-side glass">
           <h3>{dev?.name || num}</h3>
@@ -180,15 +184,15 @@ export default function Playback({ call }: { call: Call }) {
       {tr && tr.points.length > 0 && (
         <div className="pb-ctl glass">
           <div className="pb-btns">
-            <button className="ib" title="Previous stop" onClick={prevStop}><Icon name="skip-back" /></button>
-            <button className="ib" title="Rewind 5 minutes" onClick={() => step(-300)}><Icon name="rewind" /></button>
-            <button className="ib pb-play" title={playing ? "Pause" : "Play"} onClick={() => { if (i >= tr.points.length - 1) jumpTo(t0); setPlaying(p => !p); }}><Icon name={playing ? "pause" : "play"} /></button>
-            <button className="ib" title="Forward 5 minutes" onClick={() => step(300)}><Icon name="fast-forward" /></button>
-            <button className="ib" title="Next stop" onClick={nextStop}><Icon name="skip-forward" /></button>
-            <button className="ib" title="Stop (back to the start)" onClick={stopAll}><Icon name="square" /></button>
+            <button className="ib" title="Previous stop" aria-label="Previous stop" onClick={prevStop}><Icon name="skip-back" /></button>
+            <button className="ib" title="Rewind 5 minutes" aria-label="Rewind 5 minutes" onClick={() => step(-300)}><Icon name="rewind" /></button>
+            <button className="ib pb-play" title={playing ? "Pause" : "Play"} aria-label={playing ? "Pause" : "Play"} onClick={() => { if (i >= tr.points.length - 1) jumpTo(t0); setPlaying(p => !p); }}><Icon name={playing ? "pause" : "play"} /></button>
+            <button className="ib" title="Forward 5 minutes" aria-label="Forward 5 minutes" onClick={() => step(300)}><Icon name="fast-forward" /></button>
+            <button className="ib" title="Next stop" aria-label="Next stop" onClick={nextStop}><Icon name="skip-forward" /></button>
+            <button className="ib" title="Stop (back to the start)" aria-label="Stop" onClick={stopAll}><Icon name="square" /></button>
           </div>
           <div className="pb-time">
-            <input type="range" min={t0} max={t1} value={curT} step={1000} aria-label="Timeline" onChange={e => { setPlaying(false); jumpTo(+e.target.value); }}
+            <Slider min={t0} max={t1} value={curT} step={1000} aria-label="Timeline" formatValue={tfmt} onChange={e => { setPlaying(false); jumpTo(+e.target.value); }}
               style={{ ["--p" as string]: `${(100 * (curT - t0)) / Math.max(1, t1 - t0)}%` }} />
             <div className="pb-marks">{tr.stops.map((s, k) => <i key={k} title={`Stop ${k + 1}`} style={{ left: `${(100 * (s.start - t0)) / Math.max(1, t1 - t0)}%` }} />)}</div>
             <div className="pb-read"><b>{tfmt(curT)}</b><span>{cur?.[3] != null ? `${cur[3]} km/h` : ""}</span>{cur?.[4] != null && <span>battery {cur[4]}%</span>}{nearStop && <Badge tone="warn">Stopped {dur(nearStop.duration_s)}</Badge>}</div>

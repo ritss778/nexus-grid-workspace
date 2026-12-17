@@ -156,7 +156,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
                     <td data-l="Usage">{edit ? <div className="row-flex" style={{ gap: 4, flexWrap: "nowrap" }}><input className="input" value={e?.usage || ""} placeholder="e.g. International call" onChange={ev => setE(l.id, "usage", ev.target.value)} /><input className="input" value={e?.remark || ""} placeholder="Remark" onChange={ev => setE(l.id, "remark", ev.target.value)} /></div>
                       : <span className="small">{[e?.usage, e?.remark].filter(Boolean).join(" · ") || <span className="faint">—</span>}</span>}</td>
                     <td data-l="Trend" className="r"><MiniBars values={spark} hi={chartMonths.indexOf(month)} color={opColor(l.operator)} /></td>
-                    <td className="acts"><button className="ib sm" title="History" onClick={() => setHist(l)}><Icon name="chart" size={14} /></button>{d.can_edit && <button className="ib sm" title="Edit line" onClick={() => setLineEd(l)}><Icon name="pencil" size={14} /></button>}</td>
+                    <td className="acts"><button type="button" className="ib sm" title="History" aria-label={`View history for ${l.number}`} onClick={() => setHist(l)}><Icon name="chart" size={14} /></button>{d.can_edit && <button type="button" className="ib sm" title="Edit line" aria-label={`Edit line ${l.number}`} onClick={() => setLineEd(l)}><Icon name="pencil" size={14} /></button>}</td>
                   </tr>
                 );
               })}
@@ -269,7 +269,13 @@ function Files({ month }: { month: string; canEdit?: boolean }) {
 /** What everyone sees: their own lines and published bills. */
 export function MyBills({ compact = false }: { compact?: boolean }) {
   const [d, setD] = useState<{ lines: Line[]; bills: { month: string; line_id: number; amount: number | null; usage: string; remark: string }[] } | null>(null);
-  useEffect(() => { api.get<typeof d>("/api/billing/mine").then(setD).catch(() => setD({ lines: [], bills: [] })); }, []);
+  const [err, setErr] = useState("");
+  const load = () => {
+    setErr("");
+    api.get<typeof d>("/api/billing/mine").then(setD).catch(e => { setErr((e as Error).message || "Could not load your bills"); });
+  };
+  useEffect(() => { load(); }, []);
+  if (err && !d) return compact ? null : <div className="empty err">{err} <button type="button" className="btn sm" onClick={load}>Retry</button></div>;
   if (!d) return <Skeleton rows={4} />;
   if (!d.lines.length) return compact ? null : <div className="empty"><Icon name="sim" size={30} /><p>No company SIM is assigned to you.</p></div>;
   return (
@@ -282,8 +288,8 @@ export function MyBills({ compact = false }: { compact?: boolean }) {
             <header><span className="opdot lg" style={{ background: opColor(l.operator) }} /><div><b className="mono">{fmtNum(l.number)}</b><small>{l.operator} · {l.plan} · {[l.data_pack, l.local_mins && `${l.local_mins} local min`].filter(Boolean).join(" · ")}</small></div>
               <div className="r"><small>{last ? mlabel(last.month, true) : "No bills yet"}</small><b>{last ? `AED ${money(last.amount)}` : "—"}</b></div></header>
             {bs.length > 1 && !compact && <Trend title="Your monthly bill" sub={`plan AED ${money(l.price_vat)} incl. VAT`} cats={bs.map(b => mlabel(b.month))} values={bs.map(b => b.amount)} color={opColor(l.operator)} fmt={v => "AED " + money(v)} />}
-            {!compact && <table className="tbl"><thead><tr><th>Month</th><th className="r">Amount</th><th className="r">Extra</th><th>What for</th></tr></thead>
-              <tbody>{[...bs].reverse().map(b => { const x = (b.amount || 0) - l.price_vat; return <tr key={b.month}><td>{mlabel(b.month, true)}</td><td className="r mono">{money(b.amount)}</td><td className={"r mono " + (x > 0.009 ? "over" : "faint")}>{x > 0.009 ? "+" + money(x) : "—"}</td><td>{[b.usage, b.remark].filter(Boolean).join(" · ")}</td></tr>; })}</tbody></table>}
+            {!compact && <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Month</th><th className="r">Amount</th><th className="r">Extra</th><th>What for</th></tr></thead>
+              <tbody>{[...bs].reverse().map(b => { const x = (b.amount || 0) - l.price_vat; return <tr key={b.month}><td>{mlabel(b.month, true)}</td><td className="r mono">{money(b.amount)}</td><td className={"r mono " + (x > 0.009 ? "over" : "faint")}>{x > 0.009 ? "+" + money(x) : "—"}</td><td>{[b.usage, b.remark].filter(Boolean).join(" · ")}</td></tr>; })}</tbody></table></div>}
           </section>
         );
       })}

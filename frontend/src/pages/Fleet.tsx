@@ -1401,7 +1401,7 @@ export default function Fleet() {
     return (
       <div className="page fl-page">
         <PageHeader title="Fleet & drivers" icon="car" />
-        <div className="glass empty err">{ovErr}</div>
+        <div className="glass empty err">{ovErr} <button type="button" className="btn sm" onClick={() => { setOvLoading(true); void loadBase(); }}>Retry</button></div>
       </div>
     );
   }

@@ -22,7 +22,11 @@ export default function Tickets() {
   const [sp, setSp] = useSearchParams();
   const v = sp.get("v") || "tickets";
   const [me, setMe] = useState<Me | null>(null), [err, setErr] = useState("");
-  useEffect(() => { api.get<Me>(T("me")).then(setMe).catch(e => setErr(e.message)); }, []);
+  const loadMe = useCallback(() => {
+    setErr("");
+    return api.get<Me>(T("me")).then(setMe).catch(e => setErr(e.message));
+  }, []);
+  useEffect(() => { void loadMe(); }, [loadMe]);
   const set = (k: string, val: string | null) => setSp(p => { val === null ? p.delete(k) : p.set(k, val); return p; });
   return (
     <div className="page">
@@ -36,8 +40,8 @@ export default function Tickets() {
         <button className={v === "tasks" ? "on" : ""} onClick={() => setSp({ v: "tasks" })}><Icon name="tasks" size={14} /> Tasks</button>
         <button className={v === "insights" ? "on" : ""} onClick={() => setSp({ v: "insights" })}><Icon name="activity" size={14} /> Insights</button>
       </div>
-      {err && <div className="glass empty err">{err}</div>}
-      {me && !me.ok && <div className="glass empty err">{me.error || "The ticket system is not reachable right now."}</div>}
+      {err && <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void loadMe()}>Retry</button></div>}
+      {me && !me.ok && <div className="glass empty err">{me.error || "The ticket system is not reachable right now."} <button type="button" className="btn sm" onClick={() => void loadMe()}>Retry</button></div>}
       {me && v === "tickets" && <TicketBoard me={me} />}
       {me && v === "tasks" && <TaskBoard />}
       {me && v === "insights" && <Insights />}
@@ -107,14 +111,14 @@ function Thread({ id, me, onChanged, onClose }: { id: number; me: Me; onChanged:
     catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const act = async (a: string, body: object = {}) => { try { await api.post(T(`t/${id}/${a}`), body); await load(); onChanged(); toast("Done"); } catch (e) { toast((e as Error).message); } };
-  if (err) return <div className="empty err">{err}</div>;
+  if (err) return <div className="empty err">{err} <button type="button" className="btn sm" onClick={() => { setErr(""); void load(); }}>Retry</button></div>;
   if (!d) return <div style={{ padding: 16 }}><Skeleton rows={10} /></div>;
   const t = d.ticket;
   const closed = ["closed", "merged"].includes(t.state);
   return (
     <>
       <header className="tk-head">
-        <button className="ib" onClick={onClose} title="Back to the list"><Icon name="arrow-left" /></button>
+        <button type="button" className="ib" onClick={onClose} title="Back to the list" aria-label="Back to the ticket list"><Icon name="arrow-left" /></button>
         <div style={{ minWidth: 0, flex: 1 }}><h2>{t.title}</h2><small className="muted">#{t.number} · {t.group} · opened {ago(new Date(t.created).getTime() / 1000)} by {t.customer}{t.owner ? ` · with ${t.owner}` : ""}</small></div>
         <Badge tone={STATE_TONE[t.state]}>{t.state}</Badge>
         {me.agent && !closed && (
@@ -165,7 +169,7 @@ function NewTicket({ me, onClose }: { me: Me; onClose: () => void }) {
     catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   return (
-    <Modal title={tpl ? <><button className="ib" onClick={() => setTpl(null)} style={{ verticalAlign: "middle" }}><Icon name="arrow-left" /></button> {tpl.name}</> : "What do you need?"} onClose={onClose} width={640}
+    <Modal title={tpl ? <><button type="button" className="ib" onClick={() => setTpl(null)} aria-label="Choose a different request type" style={{ verticalAlign: "middle" }}><Icon name="arrow-left" /></button> {tpl.name}</> : "What do you need?"} onClose={onClose} width={640}
       footer={tpl ? <><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok || busy} onClick={create}>{busy ? "Sending…" : to ? "Send" : "Create ticket"}</button></> : undefined}>
       {!tpl ? (
         <div style={{ display: "grid", gap: 14 }}>
@@ -280,7 +284,7 @@ function NewTask({ me, to = "", onClose }: { me: Me; to?: string; onClose: () =>
     </Modal>
   );
   return (
-    <Modal title={<>{tts.length > 0 && <button className="ib" onClick={() => setPick(true)} style={{ verticalAlign: "middle" }}><Icon name="arrow-left" /></button>} Send a task</>} onClose={onClose} width={560}
+    <Modal title={<>{tts.length > 0 && <button type="button" className="ib" onClick={() => setPick(true)} aria-label="Choose a task template" style={{ verticalAlign: "middle" }}><Icon name="arrow-left" /></button>} Send a task</>} onClose={onClose} width={560}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!f.to || !f.title.trim() || busy} onClick={send}><Icon name="send" size={14} />{busy ? "Sending…" : "Send task"}</button></>}>
       <div style={{ display: "grid", gap: 12 }}>
         <PersonPick label="For * — anyone in the company" value={f.to} onChange={v => setF({ ...f, to: v })} autoFocus={!f.to} />
@@ -330,14 +334,14 @@ function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
   );
 }
 function Insights() {
-  const [days, setDays] = useState(30), [c, setC] = useState<Charts | null>(null), [err, setErr] = useState("");
+  const [days, setDays] = useState(30), [c, setC] = useState<Charts | null>(null), [err, setErr] = useState(""), [retryN, setRetryN] = useState(0);
   useEffect(() => {
     let alive = true;
     setC(null); setErr("");
     api.get<Charts>(T(`charts?days=${days}`)).then(d => { if (alive) setC(d); }).catch(e => { if (alive) setErr(e.message); });
     return () => { alive = false; };
-  }, [days]);
-  if (err) return <div className="glass empty err">{err}</div>;
+  }, [days, retryN]);
+  if (err) return <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => setRetryN(n => n + 1)}>Retry</button></div>;
   const h = (v: number | null) => (v == null ? "—" : v < 1 ? `${Math.round(v * 60)} min` : v < 48 ? `${v.toFixed(1)} h` : `${Math.round(v / 24)} d`);
   return (
     <>

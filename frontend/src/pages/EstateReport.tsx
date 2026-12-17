@@ -1,17 +1,20 @@
 // Estate report — one printable page that sums up the infrastructure for owners and managers: health, servers, incidents, backups,
 // storage, domain, planned work. Built from the existing read-only APIs; "Print / PDF" uses the browser, "Copy as text" for e-mail.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader, Skeleton } from "../components/ui";
-import { usePoll } from "../store";
+import { useApp, usePoll } from "../store";
 import "./infra.css";
 
 type A = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const dur = (m: number | null) => m == null ? "—" : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h";
 
 export default function EstateReport() {
-  const { data: inf, error: err } = usePoll<A>("/api/infra", 60000), { data: inc } = usePoll<A>("/api/automations/incidents", 60000), { data: rel } = usePoll<A>("/api/reliability", 120000), { data: mt } = usePoll<A>("/api/maintenance", 120000);
+  const { toast } = useApp();
+  const { data: inf, error: err, refresh } = usePoll<A>("/api/infra", 60000), { data: inc } = usePoll<A>("/api/automations/incidents", 60000), { data: rel } = usePoll<A>("/api/reliability", 120000), { data: mt } = usePoll<A>("/api/maintenance", 120000);
   const [copied, setCopied] = useState(false);
-  if (err && !inf) return <div className="page im"><PageHeader title="Estate report" icon="file-text" /><div className="glass empty err">{err}</div></div>;
+  const copyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  if (err && !inf) return <div className="page im"><PageHeader title="Estate report" icon="file-text" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!inf) return <div className="page"><Skeleton cards={4} /></div>;
   const nodes: A[] = inf.nodes || [], pools: A[] = inf.pools || [], srv = nodes.filter(n => n.kind === "ct" || n.kind === "vm"), down = nodes.filter(n => n.status === "down" && n.kind !== "pool");
   const d = inf.domain || { joined: [], pending: [], windows: [] }, joined = d.joined || [], pending = d.pending || [], windows = d.windows || [];
@@ -23,7 +26,7 @@ export default function EstateReport() {
     inc ? `Incidents (30 days): ${inc.month ?? 0}; average recovery ${dur(inc.avg_min)}.` : "", rel ? `Safety score ${rel.score ?? 0}/100; ${rel.backups?.covered ?? 0}/${rel.backups?.total ?? 0} machines backed up.` : "",
     "Storage: " + pools.map((p: A) => `${p.name} ${p.pct ?? "?"}%`).join(", "), `Linux joined to the domain: ${joined.length} of ${joined.length + pending.length}${pending.length ? " (waiting: " + pending.join(", ") + ")" : ""}. Windows servers (not joined by policy): ${windows.join(", ")}.`,
     planned.length ? "Planned work: " + planned.map((w: A) => w.title).join("; ") : "No maintenance planned."].filter(x => x !== "");
-  const copy = () => navigator.clipboard?.writeText(lines.join("\n")).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => { });
+  const copy = () => navigator.clipboard?.writeText(lines.join("\n")).then(() => { setCopied(true); window.clearTimeout(copyTimer.current); copyTimer.current = window.setTimeout(() => setCopied(false), 1500); }).catch(() => toast("Copy failed"));
   return (
     <div className="page im er">
       <PageHeader title="Estate report" sub={today} icon="chart" color={["#0a84ff", "#5e5ce6"]} actions={<span className="er-noprint" style={{ display: "flex", gap: 8 }}><button className="btn" onClick={copy}>{copied ? "Copied ✓" : "Copy as text"}</button><button className="btn primary" onClick={() => window.print()}>Print / PDF</button></span>} />

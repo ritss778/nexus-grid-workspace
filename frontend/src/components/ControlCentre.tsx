@@ -1,7 +1,8 @@
 import { IconSettings } from "../icons/IconMenu";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, BASE } from "../api";
+import { safeHref } from "../lib/safe";
 import {
   ACCENT_PRESETS,
   getLocalVisualPrefs,
@@ -22,7 +23,8 @@ import { useApp } from "../store";
 import { Icon, initials } from "./bits";
 import { dndSummaryText, isNotifyMutedNow, readNotifyState, saveNotifyState } from "../lib/notifyState";
 import { setSlideshowIds } from "./LiveWallpaper";
-import { uiConfirm, useEsc } from "./ui";
+import { ProgressButton, Slider } from "../motion";
+import { uiConfirm, useDialogFocus } from "./ui";
 import { inLauncher, launcher, levelOf, loadNativeRoutes, onLauncherEvent, type LauncherInfo, type PhoneQS } from "../lib/launcher";
 
 /** Turn the app's native screens on or off (pages fall back to the web version when off) - a safety switch during the migration. */
@@ -33,7 +35,7 @@ function NativeToggle({ toast }: { toast: (m: string) => void }) {
   return (
     <div className="a17-qs-toggles" style={{ marginTop: 8 }}>
       <button type="button" className={`a17-qpill ${on ? "on" : ""}`} onClick={() => launcher<{ enabled: boolean }>("native-toggle", { on: !on })
-        .then(d => { setOn(d.enabled); loadNativeRoutes(); toast(d.enabled ? "Native screens on" : "Native screens off - all pages use the web version"); }).catch(() => undefined)}>
+        .then(d => { setOn(d.enabled); loadNativeRoutes(); toast(d.enabled ? "Native screens on" : "Native screens off - all pages use the web version"); }).catch((e: Error) => toast(e.message || "Could not toggle native screens"))}>
         <Icon name="smartphone" size={15} />
         <div><b>Native screens</b><small>{on ? `On · ${n} page${n === 1 ? "" : "s"}` : "Off (web pages)"}</small></div>
       </button>
@@ -97,7 +99,8 @@ function PhoneQuickSettings({ toast }: { toast: (m: string) => void }) {
         {al("qs_brightness") && (
           <label className="a17-slider">
             <Icon name="sun" size={14} /><span>Screen</span>
-            <input type="range" min={3} max={100} value={Math.round(b * 100)} disabled={ro("qs_brightness")}
+            <Slider min={3} max={100} value={Math.round(b * 100)} disabled={ro("qs_brightness")}
+              formatValue={val => `${val}%`}
               onChange={e => { const x = Number(e.target.value) / 100; setBright(x); set("brightness", x); }} />
             <em>{Math.round(b * 100)}%</em>
           </label>
@@ -105,7 +108,8 @@ function PhoneQuickSettings({ toast }: { toast: (m: string) => void }) {
         {al("qs_volume") && (
           <label className="a17-slider">
             <Icon name="volume" size={14} /><span>Media</span>
-            <input type="range" min={0} max={100} value={Math.round(v * 100)} disabled={ro("qs_volume")}
+            <Slider min={0} max={100} value={Math.round(v * 100)} disabled={ro("qs_volume")}
+              formatValue={val => `${val}%`}
               onChange={e => { const x = Number(e.target.value) / 100; setVol(x); set("volume", x); }} />
             <em>{Math.round(v * 100)}%</em>
           </label>
@@ -171,23 +175,25 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
 
   const [vis, setVis] = useState<LocalVisualPrefs>(getLocalVisualPrefs);
   const [walls, setWalls] = useState<MediaWallItem[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [notifyMuted, setNotifyMuted] = useState(() => isNotifyMutedNow());
   const [deviceMode, setDeviceMode] = useState<DeviceOverride>(() => getDeviceOverride());
   const [perfMode, setPerfMode] = useState<PerfMode>(() => getPerfMode());
   const [telemetry, setTelemetry] = useState(() => getDeviceTelemetry());
   const [hz, setHz] = useState(() => getHz());
 
-  useEsc(onClose);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const aliveRef = useRef(true);
+  useDialogFocus(sheetRef, onClose);
 
   const loadWalls = () => {
     api
       .get<{ items?: MediaWallItem[] }>("/svc/media/wall/list")
-      .then(d => setWalls(d.items || []))
+      .then(d => { if (aliveRef.current) setWalls(d.items || []); })
       .catch(() => undefined);
   };
 
   useEffect(() => {
+    aliveRef.current = true;
     loadWalls();
     const sync = () => {
       setDeviceMode(getDeviceOverride());
@@ -199,6 +205,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
     window.addEventListener("ga-device-change", sync);
     window.addEventListener("ga-hz-change", sync);
     return () => {
+      aliveRef.current = false;
       window.removeEventListener("resize", sync);
       window.removeEventListener("ga-device-change", sync);
       window.removeEventListener("ga-hz-change", sync);
@@ -233,28 +240,32 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
     toast(isNotifyMutedNow(st) ? `Notifications muted ${dndSummaryText(st)}` : "Notifications active");
   };
 
-  const uploadWallpaper = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const inp = e.target;
-    const file = inp.files?.[0];
-    if (!file) return;
+  const uploadWallpaper = async (files: FileList, setPct: (p: number | null) => void): Promise<boolean> => {
+    const file = files?.[0];
+    if (!file) return false;
     if (file.size > 200 * 1048576) {
-      inp.value = "";
       toast("File too large (200 MB maximum)");
-      return;
+      return false;
     }
-    setUploading(true);
     try {
-      const r = await fetch(`${BASE}/svc/media/wall/upload?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "X-GA-Media": "1", "Content-Type": file.type || "application/octet-stream" },
-        body: file,
+      const status = await new Promise<number>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `${BASE}/svc/media/wall/upload?name=${encodeURIComponent(file.name)}`);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader("X-GA-Media", "1");
+        xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+        xhr.upload.onprogress = ev => {
+          if (ev.lengthComputable && ev.total > 0) setPct(Math.round((ev.loaded / ev.total) * 100));
+        };
+        xhr.onload = () => resolve(xhr.status);
+        xhr.onerror = () => reject(new Error("Upload failed"));
+        xhr.send(file);
       });
-      if (r.status === 401 && !location.pathname.startsWith("/signin")) {
+      if (status === 401 && !location.pathname.startsWith("/signin")) {
         location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
         throw new Error("Not signed in");
       }
-      if (!r.ok) throw new Error(`Upload failed (${r.status})`);
+      if (status < 200 || status >= 300) throw new Error(`Upload failed (${status})`);
       const list = await api.get<{ items?: MediaWallItem[] }>("/svc/media/wall/list");
       const next = list.items || [];
       setWalls(next);
@@ -262,11 +273,10 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
       const nf = newest ? mediaFile(newest) : "";
       if (nf) setTheme({ wallpaper: `media:${nf}` });
       toast("Wallpaper uploaded");
+      return true;
     } catch (err) {
       toast((err as Error).message);
-    } finally {
-      inp.value = "";
-      setUploading(false);
+      return false;
     }
   };
 
@@ -319,7 +329,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="scrim clear" onClick={onClose}>
-      <div className="sheet glass anim-pop st-cc a17-sheet" role="dialog" aria-label="Appearance & Android 17 Quick Settings" onClick={e => e.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet glass anim-pop st-cc a17-sheet" role="dialog" aria-modal="true" aria-label="Appearance & Android 17 Quick Settings" onClick={e => e.stopPropagation()}>
         <div className="row-flex" style={{ justifyContent: "space-between", marginBottom: 12 }}>
           <div className="row-flex">
             <span className="avatar" style={{ width: 42, height: 42 }}>{initials(me.user.name)}</span>
@@ -373,11 +383,11 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           <label className="a17-slider">
             <Icon name="sun" size={14} />
             <span>Brightness</span>
-            <input
-              type="range"
+            <Slider
               min={35}
               max={100}
               value={Math.round(vis.bright * 100)}
+              formatValue={v => `${Math.round(((v / 100 - 0.35) / 0.65) * 100)}%`}
               onChange={e => updateVis({ bright: Number(e.target.value) / 100 })}
             />
             <em>{brightPct}%</em>
@@ -385,11 +395,11 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           <label className="a17-slider">
             <Icon name="moon" size={14} />
             <span>Backdrop dim</span>
-            <input
-              type="range"
+            <Slider
               min={0}
               max={80}
               value={Math.round(vis.dim * 100)}
+              formatValue={v => `${Math.round((v / 80) * 100)}%`}
               onChange={e => updateVis({ dim: Number(e.target.value) / 100 })}
             />
             <em>{dimPct}%</em>
@@ -397,11 +407,11 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           <label className="a17-slider">
             <Icon name="eye" size={14} />
             <span>Panel opacity</span>
-            <input
-              type="range"
+            <Slider
               min={25}
               max={95}
               value={Math.round(vis.glass * 100)}
+              formatValue={v => `${Math.round(((v / 100 - 0.25) / 0.7) * 100)}%`}
               onChange={e => updateVis({ glass: Number(e.target.value) / 100 })}
             />
             <em>{glassPct}%</em>
@@ -509,28 +519,33 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
                 Slideshow
               </button>
             )}
-            <label className="btn xs primary" style={{ cursor: "pointer" }}>
-              {uploading ? "Uploading…" : "+ Upload"}
-              <input type="file" accept="image/*,video/*" hidden onChange={uploadWallpaper} disabled={uploading} />
-            </label>
+            <ProgressButton
+              className="btn xs primary"
+              accept="image/*,video/*"
+              onFiles={uploadWallpaper}
+              doneLabel="Uploaded"
+            >
+              + Upload
+            </ProgressButton>
           </div>
         </div>
         {walls.length > 0 && (
           <div className="a17-walls-thumbs">
             {walls.map(w => {
               const f = mediaFile(w);
-              const thumb = mediaSrc(w.poster || w.url) || `${BASE}/svc/media/wall/f/${encodeURIComponent(f)}`;
+              const thumb = safeHref(mediaSrc(w.poster || w.url) || `${BASE}/svc/media/wall/f/${encodeURIComponent(f)}`);
               return (
               <div key={w.id} className={`a17-wthumb ${activeWall === `media:${f}` ? "on" : ""}`}>
                 <button
                   type="button"
                   onClick={() => f && setTheme({ wallpaper: `media:${f}` })}
-                  style={{ backgroundImage: `url("${thumb}")` }}
+                  style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined}
                   title={w.name}
+                  aria-label={`Set wallpaper ${w.name}`}
                 >
                   {w.kind === "video" && <Icon name="play" size={14} />}
                 </button>
-                <button type="button" className="a17-wrm" onClick={() => removeWallpaper(w)} title="Remove"><Icon name="x" size={10} /></button>
+                <button type="button" className="a17-wrm" onClick={() => removeWallpaper(w)} title="Remove" aria-label={`Remove wallpaper ${w.name}`}><Icon name="x" size={10} /></button>
               </div>
               );
             })}

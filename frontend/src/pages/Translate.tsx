@@ -35,14 +35,14 @@ export default function Translate() {
       <section className="panel glass tr-box">
         <div className="tr-bar">
           <select value={src} onChange={e => setSrc(e.target.value)} aria-label="From"><option value="auto">Detect language{src === "auto" && det ? ` (${name(det)})` : ""}</option>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
-          <button className="ib tr-swap" onClick={swap} title="Swap languages"><Icon name="swap" size={16} /></button>
+          <button className="ib tr-swap" onClick={swap} title="Swap languages" aria-label="Swap languages"><Icon name="swap" size={16} /></button>
           <select value={dst} onChange={e => setDst(e.target.value)} aria-label="To">{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
         </div>
         <div className="tr-panes">
           <div className="tr-pane"><textarea dir={rtl(src) ? "rtl" : "auto"} placeholder="Type or paste text…" value={q} onChange={e => setQ(e.target.value.slice(0, 20000))} autoFocus />
             <div className="tr-foot"><small>{q.length.toLocaleString()} / 20,000</small>{q && <button className="btn sm" onClick={() => setQ("")}><Icon name="x" size={13} />Clear</button>}</div></div>
           <div className={"tr-pane out" + (busy ? " busy" : "")}><div className="tr-out" dir={rtl(dst) ? "rtl" : "auto"}>{err ? <span className="bad-t">{err}</span> : out || <span className="faint">Translation appears here</span>}</div>
-            <div className="tr-foot"><small>{busy ? "Translating…" : out ? name(dst) : ""}</small>{out && <button className="btn sm" onClick={() => navigator.clipboard?.writeText(out).then(() => toast("Copied"))}><Icon name="copy" size={13} />Copy</button>}</div></div>
+            <div className="tr-foot"><small>{busy ? "Translating…" : out ? name(dst) : ""}</small>{out && <button className="btn sm" onClick={() => navigator.clipboard?.writeText(out).then(() => toast("Copied")).catch(() => toast("Copy failed"))}><Icon name="copy" size={13} />Copy</button>}</div></div>
         </div>
       </section>
       <section className="panel glass">

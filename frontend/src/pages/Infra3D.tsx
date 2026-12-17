@@ -3,8 +3,9 @@
 // Drag = rotate, wheel/pinch = zoom, right-drag/two fingers = pan, click = details, Esc clears. Read-only.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { PageHeader, Skeleton } from "../components/ui";
+import { PageHeader, Skeleton, useEsc } from "../components/ui";
 import { Icon } from "../components/bits";
+import { Slider } from "../motion";
 import { usePoll } from "../store";
 import { StackMap, TIERS, readTheme, tierOf, type IData, type INode, type LinkMode, type TierKey, type View } from "../lib/stack3d";
 import { safeHref } from "../lib/safe";
@@ -25,7 +26,7 @@ const INTERNAL = /^\/(consoles|sites|reliability|alerts|status|devices|people|ti
 
 export default function Infra3D() {
   const nav = useNavigate();
-  const { data: d, error: err } = usePoll<D>("/api/infra", 15000);
+  const { data: d, error: err, refresh } = usePoll<D>("/api/infra", 15000);
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLDivElement>(null), st = useRef<StackMap | null>(null), first = useRef(true);
   const [sel, setSel] = useState<string | null>(null), [hov, setHov] = useState<string | null>(null), [noGL, setNoGL] = useState(false), [fs, setFs] = useState(false);
   const [modes, setModes] = useState<LinkMode[]>(() => { try { const v = JSON.parse(localStorage.getItem("nexus-i3-links") || "null"); return Array.isArray(v) ? v.filter((x: string) => LINKS.some(l => l.k === x)) : ["traffic"]; } catch { return ["traffic"]; } });
@@ -51,10 +52,10 @@ export default function Infra3D() {
   }, [d]);                                                     // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { st.current?.setModes(modes); try { localStorage.setItem("nexus-i3-links", JSON.stringify(modes)); } catch { /* private mode */ } }, [modes]);
   useEffect(() => { st.current?.select(sel); }, [sel]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(null); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  useEsc(() => setSel(null), !!sel);
   useEffect(() => { const f = () => setFs(!!document.fullscreenElement); document.addEventListener("fullscreenchange", f); return () => document.removeEventListener("fullscreenchange", f); }, []);
 
-  if (err && !d) return <div className="page i3"><PageHeader title="Infrastructure 3D" icon="network" /><div className="glass empty err">{err}</div></div>;
+  if (err && !d) return <div className="page i3"><PageHeader title="Infrastructure 3D" icon="network" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={4} /></div>;
 
   const drawn = d.nodes.filter(n => tierOf(n));
@@ -111,7 +112,7 @@ export default function Infra3D() {
               <button onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else box.current?.requestFullscreen?.().catch(() => undefined); }} aria-label="Full screen" title="Full screen"><Icon name={fs ? "minimize" : "maximize"} size={16} /></button>
             </div>
             <label className="i3-spread" title="Pull the tiers apart or press them together">
-              <span>Spread</span><input type="range" min={0} max={100} value={spread} onChange={e => { setSpread(+e.target.value); st.current?.setSpread(+e.target.value / 100); }} aria-label="Spread between tiers" />
+              <span>Spread</span><Slider min={0} max={100} value={spread} formatValue={v => `${v}%`} onChange={e => { setSpread(+e.target.value); st.current?.setSpread(+e.target.value / 100); }} aria-label="Spread between tiers" />
             </label>
           </div>
           <ul className="i3-legend" aria-label="Legend">

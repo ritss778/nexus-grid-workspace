@@ -2,6 +2,7 @@
 // The photo comes from /api/people/<login>/photo (uploaded in the dashboard or imported from AD); `photo` is a short version string for caching.
 import { useEffect, useRef, useState } from "react";
 import { api, BASE } from "../api";
+import { ProgressButton, Slider } from "../motion";
 import { Icon } from "./bits";
 import { Modal } from "./ui";
 import { useApp } from "../store";
@@ -44,7 +45,7 @@ export function PhotoDialog({ username, name, photo, mine, onClose, onChanged }:
     img.onload = () => {
       const fr = new FileReader();
       fr.onload = () => { setSrc({ url, data: String(fr.result), w: img.naturalWidth, h: img.naturalHeight }); setA(ADJ0); setTab("frame"); };
-      fr.onerror = () => toast("That picture couldn't be read.");
+      fr.onerror = () => { URL.revokeObjectURL(url); toast("That picture couldn't be read."); };
       fr.readAsDataURL(blob);
     };
     img.onerror = () => { URL.revokeObjectURL(url); toast(/heic|heif/i.test(blob.type) ? "This browser can't show HEIC photos — choose a JPEG or PNG, or take the photo again." : "That picture couldn't be read."); };
@@ -68,22 +69,23 @@ export function PhotoDialog({ username, name, photo, mine, onClose, onChanged }:
     if (m[e.key]) { e.preventDefault(); set(m[e.key]); }
   };
 
-  const save = async () => {
-    if (!src) return; setBusy(true);
+  const save = async (): Promise<boolean> => {
+    if (!src) return false; setBusy(true);
     try {
       const adjust = { view, zoom: a.zoom, x: a.x, y: a.y, rot, flip: a.flip, bright: a.bright, contrast: a.contrast, sat: a.sat };
       const r = await api.put<{ v: string }>(mine ? "/api/me/photo" : `/api/people/${encodeURIComponent(username)}/photo`, { data: src.data, adjust });
       toast("Photo saved"); onChanged(r.v); onClose();
-    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+      return true;
+    } catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
   };
   const remove = async () => { setBusy(true); try { await api.del(`/api/people/${encodeURIComponent(username)}/photo`); toast("Photo removed"); onChanged(null); onClose(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
 
   const slider = (label: string, k: keyof Adj, min: number, max: number, step: number, fmt: (v: number) => string) => (
-    <label className="pe-sl"><span>{label}</span><input type="range" min={min} max={max} step={step} value={a[k] as number} onChange={e => set({ [k]: +e.target.value } as Partial<Adj>)} /><b>{fmt(a[k] as number)}</b></label>);
+    <label className="pe-sl"><span>{label}</span><Slider min={min} max={max} step={step} value={a[k] as number} formatValue={fmt} onChange={e => set({ [k]: +e.target.value } as Partial<Adj>)} /><b>{fmt(a[k] as number)}</b></label>);
 
   return (
     <Modal title={mine ? "Your photo" : `Photo for ${name}`} onClose={onClose} width={460}
-      footer={<>{photo && !src && <button className="btn" disabled={busy} onClick={remove}>Remove photo</button>}<span style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!src || busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></>}>
+      footer={<>{photo && !src && <button className="btn" disabled={busy} onClick={remove}>Remove photo</button>}<span style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button><ProgressButton className="btn primary" disabled={!src || busy} onAction={save} doneLabel="Saved">Save</ProgressButton></>}>
       <div className="pe">
         {src ? <>
           <div ref={frame} className="pe-frame" tabIndex={0} aria-label="Drag to move the picture; arrow keys move, + and − zoom"
