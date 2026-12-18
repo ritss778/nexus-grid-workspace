@@ -6,12 +6,27 @@ Property of <b>NEXUS-GRIDS</b> · Designed and written by <b>Ritesh Vyas</b></p>
 
 ---
 
-NEXUS-GRID WORKSPACE brings the apps your organisation already runs into one web page — sign-in, people, devices,
-servers, storage, network, help desk, monitoring — and adds workplace tools of its own (announcements, calendar and
-rooms, leave, visitors, joiners and leavers, IT operations).
+**Current version:** `0.10.5` — see [CHANGELOG.md](CHANGELOG.md).
 
-It is **modular**: switch on only what you use, and pick the product you have — authentik *or* Keycloak, OPNsense
-*or* FortiGate, Samba AD *or* Windows AD, and so on. The guided setup finds the apps already running on your network.
+NEXUS-GRID WORKSPACE brings an organisation's existing IT systems and day-to-day workplace operations into one self-hosted web application and companion Android app. Staff get one place for their HR record, leave, attendance, requests, travel, equipment, company news, and support tickets. IT and operations teams get role-gated admin consoles, live infrastructure health, fleet and stores tracking, and a unified directory of people and devices.
+
+It is **modular by design**: switch on only the modules you run, and pick the product you already have — authentik *or* Keycloak, OPNsense *or* FortiGate, Samba AD *or* Windows AD, TrueNAS *or* Synology, and so on. Switching a module off hides its pages, menu items, tiles, and API endpoints for everyone, superadmins included. A guided setup wizard scans your network to help discover running services.
+
+## What's inside
+
+Everything below is built into the workspace and controlled by server-side permissions ([full feature reference](docs/FEATURES.md)):
+
+| Area | Modules & capabilities |
+|---|---|
+| **People & HR** | Employee profiles (self-service + HR desk), payslip distribution & read tracking, leave planner & calendar, attendance (time-clock terminal bridge + browser/phone check-in + editor corrections), shift handover logs, training & certifications, document & contract expiry register, joiners & leavers (onboarding/offboarding checklists & sharable forms), equipment confirmation forms, birthdays, shout-outs (kudos), People 360 directory. |
+| **Requests & approvals** | Workflow engine with 31 built-in forms across Money, HR, Purchasing, Plant floor, Transport, Facilities, IT, and General; visual workflow designer, conditional rules, SLA reminders/escalations, out-of-office delegation, scheduled requests, CSV export, and optional webhook notifications. |
+| **Operations** | Fleet & drivers (vehicles, pre-trip checks, trips, fuel logs, defects, licence/insurance alerts), stores & inventory (warehouses, SKU catalogue, stock movements ledger, stock counts, reorder), meetings & actions (minutes, decisions, tracked action items with reminders), travel & flights (trip requests, bookings, flight search deep links, travel agent list, live flight map via server-side cached `adsb.lol`), sites & plants (local time, hours, weather), phone & data billing. |
+| **IT & infrastructure** | Device 360 (Windows, Android, VPN, Snipe-IT, IP scanner), infrastructure topology map, 3D stack & estate views, executive overview & printable estate report, monitoring alerts, incidents, maintenance windows, capacity forecasts, internet speed test, log search (Loki), backups & reliability, IT checklist, runbooks, LAN toolbox (ping/port/DNS/subnet), SSO overview, and 20+ admin consoles (AD Manager, Vaultwarden, Cert Warden, Headscale VPN, Fleet + MeshCentral, Headwind MDM, Google Android Management, Snipe-IT, FOG, CUPS, Proxmox VE + Power manager, TrueNAS incl. ClamAV antivirus/threats, OPNsense, TP-Link Omada, NetBox, Cloudflare, IP scanner, Healthchecks, Paperless-ngx, Grandstream UCM, Downloads). |
+| **Workplace & collaboration** | Today view, personal inbox, announcements with read receipts, company calendar & room/car bookings, reception visitor log, polls, anonymous/named suggestion box, policies with versioned acknowledgements, company links board, tasks & project boards (Vikunja), wiki (BookStack), office document editing (ONLYOFFICE Docs), private translation (LibreTranslate), personal notes, data explorer, service status (Uptime Kuma), software downloads. |
+| **Administration & mobile** | Fine-grained permission engine (`none`, `read`, `modify`, `full`), AD access-group sync, per-department/division/role/user layout designer, active sessions & break-glass switches, audit log, and a companion Android launcher & kiosk app (`com.nexusgrid.workspace`). |
+
+> [!NOTE]
+> A small set of modules (browser RDP via Guacamole, Kasm Workspaces, Linux hosts over SSH, n8n automation workflows, Ollama AI assistant, and helper-service daemons such as `nexus-files`) are listed as *Coming in an update* in the catalogue and remain disabled until ported. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for current status and roadmap.
 
 ## See it first — demo
 
@@ -158,10 +173,58 @@ alternative and the one-line Proxmox installers: **[docs/DEPENDENCIES.md](docs/D
 | Certificate | `/etc/nexus-grid/tls/workspace.crt` + `.key` — replace with your own and run `sudo systemctl reload nginx` |
 | Database | PostgreSQL database `nexus` |
 
+## Security at a glance
+
+- **Server-side authorization:** Every page, console, feature, and API route checks permissions on the server (`none < read < modify < full`), with module-level gating and `SUPERADMIN_ONLY` guards for sensitive consoles.
+- **Sessions & CSRF:** Random session tokens stored as SHA-256 hashes in PostgreSQL (`HttpOnly`, `Secure`, `SameSite=Lax` cookies), idle and max lifetimes, and per-session `X-CSRF-Token` validation on state-changing requests.
+- **Console unlock:** Admin consoles require a separate password unlock sealed with AES-256-GCM (ciphertext in PostgreSQL, key in a path-scoped `Strict` `HttpOnly` cookie).
+- **Hardened HTTP & systemd:** TLS 1.2/1.3 with `server_tokens off`, HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, auth rate limits, and sandboxed systemd units (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=yes`).
+- **Audit trail & release gate:** Security-sensitive and administrative actions write to the PostgreSQL `audit` table; `tools/check-clean.py` scans both the source tree and built frontend bundle against a private deny-list before release packaging.
+
+Full details, external network calls, and vulnerability reporting: **[docs/SECURITY.md](docs/SECURITY.md)**.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Backend API | Python 3, FastAPI, SQLAlchemy 2, Pydantic, Uvicorn (`127.0.0.1:8200`) |
+| Console engine | Python 3 HTTP engine (`127.0.0.1:8201`) loading enabled console modules |
+| Database | PostgreSQL (`nexus` database) |
+| Frontend web app | React 18, TypeScript, Vite |
+| Web server / proxy | nginx (TLS termination, static SPA, security headers, rate limiting) |
+| Packaging & OS | Debian 12 / 13 (`amd64` `.deb`), systemd units, offline Python wheels |
+| Mobile companion | Android app (`android/`, Kotlin + Jetpack Compose, package `com.nexusgrid.workspace`) |
+
+## Upgrading
+
+To upgrade an existing installation, copy the newer `.deb` package to the server and install it over the old one:
+
+```bash
+sudo apt install ./nexus-grid-workspace_<version>_amd64.deb
+```
+
+During upgrade (`packaging/debian/postinst`):
+- Your configuration (`/etc/nexus-grid/settings.json`, `nexus.env`, `credentials/`, TLS certificates) and PostgreSQL database are kept untouched.
+- The workspace rebuilds `/opt/nexus-grid/venv` offline from the Python wheels bundled inside the package.
+- Database schema updates run automatically (`python -m app.manage init`, adding any new tables or columns without dropping existing data).
+- `nexus-app` and `nexus-engine` are restarted (`systemctl try-restart`); active user sessions live in PostgreSQL and survive the restart.
+
 ## Remove
 
 `sudo apt remove nexus-grid-workspace` stops and removes the program (settings and database stay).
-`sudo apt purge nexus-grid-workspace` also deletes the settings. The database is never deleted automatically.
+`sudo apt purge nexus-grid-workspace` also deletes `/etc/nexus-grid`, `/var/log/nexus-grid`, `/var/lib/nexus-grid`, and the nginx site configuration. The PostgreSQL database is never deleted automatically (`sudo -u postgres dropdb nexus` if you want to remove it).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/FEATURES.md](docs/FEATURES.md) | Module-by-module guide: capabilities, permissions, and main screens |
+| [docs/SECURITY.md](docs/SECURITY.md) | Permission model, sessions, CSRF, SSO, audit log, upload/download safety, nginx headers, external calls |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, configuration files, release status, and roadmap |
+| [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Supported third-party apps, support levels, and setup links |
+| [CHANGELOG.md](CHANGELOG.md) | Release history (`0.9.0` to `0.10.5`) |
+| [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) | Open-source library licences shipped with the workspace |
+| [NOTICE.md](NOTICE.md) | Copyright, LGPL v3 notices, and third-party trademark note |
 
 ## Building from source
 
@@ -170,7 +233,6 @@ NEXUS_DENYLIST=/path/to/private/denylist packaging/build-deb.sh     # -> packagi
 ```
 `tools/check-clean.py` (release gate), `tools/check-links.py` (every catalogue link answers),
 `tools/gen-docs.py` and `tools/gen-notice.py` (documentation) run as part of a release.
-Architecture and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 

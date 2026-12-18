@@ -18,8 +18,9 @@ NEXUS-GRID WORKSPACE · Property of NEXUS-GRIDS · Author: Ritesh Vyas
 | `common/nexus_settings.py` | shared by everything | reads `/etc/nexus-grid/settings.json`, `nexus.env`, `credentials/<module>.env`; decides which modules and areas are on |
 | `backend/` | API | sign-in (built-in accounts, any OIDC provider, directory passwords), permissions, people, workplace features |
 | `engine/` | console back ends | one module per integration; only enabled, fully supported modules are loaded |
+| `gateway/` | API gateway (optional) | `gateway.py` — loopback allow-listed proxy for service API keys (`127.0.0.1`, read by `backend/app/gw.py` and `/api/gateway`); not yet bundled in `packaging/build-deb.sh` |
 | `frontend/` | web app | menus and tiles come from the permissions (modules off ⇒ areas off ⇒ hidden) and `/api/product` (addresses) |
-| `installer/` | setup | `setup_server.py` (wizard API), `setup_apply.py` (writes config, database, nginx, services), `nexus_scan.py` (host + network scan), `ui/` (wizard) |
+| `installer/` | setup | `setup_server.py` (wizard API), `setup_apply.py` (writes config, database, nginx, services), `setup_text.py` (terminal setup), `nexus_scan.py` (host + network scan), `ui/` (wizard) |
 | `packaging/` | Debian package | `build-deb.sh`, maintainer scripts, systemd units, nginx template, commands (`nexus-setup`, `nexus-scan`, `nexus-ctl`) |
 | `android/` | Android app | the companion launcher / app (package `com.nexusgrid.workspace`) |
 | `tools/` | release tools | `check-clean.py` (gate), `check-links.py`, `gen-docs.py`, `gen-notice.py` |
