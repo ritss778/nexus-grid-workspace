@@ -66,7 +66,7 @@ FEATURES = {"cctv": "CCTV cameras", "erp_web": "Business apps in the browser / .
             "alerts": "Notification centre", "estate": "Estate status & live numbers", "speedtest": "Speed test",
             "layout_edit": "Edit department layouts", "permissions": "Manage permissions",
             "billing": "Mobile & data billing", "asset_confirm": "Asset confirmation forms", "visitors": "Visitor log (reception)", "leave_admin": "Approve leave for everyone", "announce": "Post company announcements", "links_edit": "Edit the company links board", "offboard": "Manage people leaving (offboarding)",
-            "workflows_admin": "Design request & approval workflows", "fleet_admin": "Transport desk (vehicles, drivers, trips)", "stores_admin": "Stores & inventory (catalogue, stores, costs)", "training_admin": "Training & certifications (courses, verify, matrix)"}
+            "workflows_admin": "Design request & approval workflows", "fleet_admin": "Transport desk (vehicles, drivers, trips)", "stores_admin": "Stores & inventory (catalogue, stores, costs)", "training_admin": "Training & certifications (courses, verify, matrix)", "travel_admin": "Travel desk (book flights for employees)"}
 OWNER_READ = {"feature:billing", "feature:asset_confirm"}   # superadmins full, owners read-only, nobody else unless a rule says so
 
 
@@ -77,7 +77,7 @@ def areas():
     for k, v in CONSOLES.items():
         out[f"console:{k}"] = {"label": v, "section": "Admin consoles", "levels": LEVELS}
     for k, v in FEATURES.items():
-        out[f"feature:{k}"] = {"label": v, "section": "Features", "levels": ["none", "read", "full"] if k in ("billing", "asset_confirm") else ["none", "read"] if k not in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard", "workflows_admin", "fleet_admin", "stores_admin", "training_admin") else ["none", "full"]}
+        out[f"feature:{k}"] = {"label": v, "section": "Features", "levels": ["none", "read", "full"] if k in ("billing", "asset_confirm") else ["none", "read"] if k not in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard", "workflows_admin", "fleet_admin", "stores_admin", "training_admin", "travel_admin") else ["none", "full"]}
     return out
 
 
@@ -188,7 +188,7 @@ def _default(p: Principal, area: str) -> str:
             return "read" if r in ("staff", "general", "siteadmin") else "none"
         if key in ("layout_edit", "permissions") and r == "viewer":
             return "read"                     # owners may look at permissions and designs (view-only); changing needs "full"
-        if key in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard", "workflows_admin", "fleet_admin", "stores_admin", "training_admin"):
+        if key in ("layout_edit", "permissions", "leave_admin", "announce", "links_edit", "offboard", "workflows_admin", "fleet_admin", "stores_admin", "training_admin", "travel_admin"):
             return "none"
         if key == "visitors":
             return "read" if r in STAFF_ROLES else "none"

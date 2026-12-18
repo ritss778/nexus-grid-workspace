@@ -12,7 +12,7 @@ type QL = { n: string; u: string; c?: string; f?: string; s?: string; i?: string
 type Store = { links: () => QL[]; set: (l: QL[]) => void; reset: () => void; ctx: () => string };
 const store = () => (window as unknown as { GA_QL?: Store }).GA_QL;
 const COLORS = ["#64d2ff", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff6ad5", "#ff2d55", "#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#00c7be", "#8e8e93"];
-const PICK = ["globe", "server", "shield", "hard-drive", "key", "lock", "cloud", "activity", "box", "ticket", "layout-grid", "book-open", "file-text", "mail", "video", "sparkles", "chart", "database", "router", "wifi", "phone", "printer", "users", "calendar", "terminal", "settings", "wrench", "heart", "star", "home", "factory", "truck"];
+const PICK = ["globe", "plane", "server", "shield", "hard-drive", "key", "lock", "cloud", "activity", "box", "ticket", "layout-grid", "book-open", "file-text", "mail", "video", "sparkles", "chart", "database", "router", "wifi", "phone", "printer", "users", "calendar", "terminal", "settings", "wrench", "heart", "star", "home", "factory", "truck"];
 
 // first match wins: words in the name or the address → icon
 const RULES: [RegExp, string][] = [
@@ -25,7 +25,7 @@ const RULES: [RegExp, string][] = [
   [/translate|deepl|language/i, "chat"], [/wikipedia|wiki/i, "book-open"], [/netbox|ipam|network|switch|omada|unifi|router|vpn|headscale|tailscale/i, "router"], [/wifi|wi-fi|access ?point/i, "wifi"],
   [/phone|pbx|voip|grandstream|sip|3cx/i, "phone"], [/print|cups|toner/i, "printer"], [/fleet|mdm|intune|endpoint|android|headwind/i, "laptop"], [/mesh|remote|rdp|anydesk|teamviewer|vnc/i, "monitor"],
   [/sql|database|postgres|mysql|mongo|phpmyadmin/i, "database"], [/n8n|workflow|automation|zapier|ifttt/i, "zap"], [/hr|leave|payroll|people|staff/i, "users"], [/calendar|booking|meeting|schedule/i, "calendar"],
-  [/erp|factory|plant|production|sap|oracle/i, "factory"], [/fuel|truck|fleet|transport|logistic/i, "truck"], [/bank|finance|invoice|account|tally|quickbooks/i, "coins"], [/news|blog|press/i, "megaphone"],
+  [/erp|factory|plant|production|sap|oracle/i, "factory"], [/fuel|truck|fleet|transport|logistic/i, "truck"], [/flight|travel|airline|airport/i, "plane"], [/bank|finance|invoice|account|tally|quickbooks/i, "coins"], [/news|blog|press/i, "megaphone"],
 ];
 const iconFor = (q: QL): string => {
   if (q.i && PICK.includes(q.i)) return q.i;

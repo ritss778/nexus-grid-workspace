@@ -79,6 +79,7 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     training: "Training",
     meetings: "Meetings & actions",
     fleet: "Fleet & drivers",
+    travel: "Travel & flights",
     shift: "Shift handover",
     visitors: "Visitors",
     calendar: "Calendar",
@@ -269,6 +270,7 @@ export function buildNavigation(opts: {
       { to: "/sites", label: "Sites & plants", icon: "globe", tip: "Head office, plants and branches: local time, weather, devices" },
     ]),
     { to: "/fleet", label: "Fleet & drivers", icon: "car", tip: "Trips, vehicles, fuel, checks and defects" },
+    { to: "/travel", label: "Travel & flights", icon: "plane", tip: "Trip requests, bookings, flight search and live flight map" },
     ...when(can("feature:billing"), { to: "/billing", label: "Phone bills", icon: "phone", tip: "e& and du SIM bills and analytics" }),
   ] });
 

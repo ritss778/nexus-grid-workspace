@@ -64,6 +64,15 @@ function EmptyArt({ icon }: { icon: string }) {
     className: "ga-empty-art",
     "aria-hidden": true as const,
   };
+  if (k === "plane" || k === "travel") {
+    return (
+      <svg {...common}>
+        <path className="ga-draw" pathLength={100} d="M52 14 10 30l16 6 6 16 14-38Z" />
+        <path className="ga-draw d2" pathLength={100} d="M26 36 52 14" />
+        <path className="ga-draw d3" pathLength={100} d="M12 52h22" />
+      </svg>
+    );
+  }
   if (k === "truck" || k === "car" || k === "fleet") {
     return (
       <svg {...common}>

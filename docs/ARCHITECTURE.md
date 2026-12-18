@@ -53,6 +53,12 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.10.5
+
+- New Travel & flights module (`/travel`, `backend/app/travel.py`): trip requests by employees, travel desk (HR or permission `feature:travel_admin`) approves and books (flight legs, PNR, cost, booked via), notices to traveller and desk, audit log entries.
+- Flight search as prefilled deep links (7 comparison sites, 22 airlines; airport list and map centre configurable via settings travel_airports / travel_home) plus an editable list of travel agents; no prices are scraped or stored.
+- Live flight map and flight tracking from adsb.lol (free, no key, ODbL), fetched server-side with a short cache and at most one upstream call per second.
+
 ## Status of release 0.10.4
 
 - Faster pages: images below the first screen load lazily; ticks, read marks, pins, task done and shift acknowledgements update instantly and roll back with a message if the server refuses (never for deletes, approvals or admin actions).

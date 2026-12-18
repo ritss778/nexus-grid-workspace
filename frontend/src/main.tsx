@@ -127,6 +127,7 @@ const Expiry = lazy(retry(() => import("./pages/Expiry")));
 const Training = lazy(retry(() => import("./pages/Training")));
 const Meetings = lazy(retry(() => import("./pages/Meetings")));
 const Fleet = lazy(retry(() => import("./pages/Fleet")));
+const Travel = lazy(retry(() => import("./pages/Travel")));
 const Shift = lazy(retry(() => import("./pages/Shift")));
 const Stores = lazy(retry(() => import("./pages/Stores")));
 const Workflows = lazy(retry(() => import("./pages/admin/Workflows")));
@@ -203,6 +204,7 @@ function Signed() {
             <Route path="training" element={<Wait><Training /></Wait>} />
             <Route path="meetings" element={<Wait><Meetings /></Wait>} />
             <Route path="fleet" element={<Wait><Fleet /></Wait>} />
+            <Route path="travel" element={<Wait><Travel /></Wait>} />
             <Route path="shift" element={<Wait><Shift /></Wait>} />
             <Route path="stores" element={<Wait><Stores /></Wait>} />
             <Route path="ask" element={<Wait><Assistant /></Wait>} />

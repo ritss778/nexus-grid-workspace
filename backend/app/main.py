@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import access_groups, appauth, office, gatewayapi, tasks, ecosystem, wiki, sso, logs, checklist, runbooks, maintenance, toolbox, automations, infra, ad, api, auth, birthdays, compat, consoles, devices, erp, live, mypc, onboarding, reliability, people, personal, seed, switches, push, extras, knowledge, notes, board, lifecycle, leavelinks, engage, cal, photos, culture, launcher, workflows, fleet, shift, wf_seed, registers, hr, inventory, attendance, training, meetings
+from . import access_groups, appauth, office, gatewayapi, tasks, ecosystem, wiki, sso, logs, checklist, runbooks, maintenance, toolbox, automations, infra, ad, api, auth, birthdays, compat, consoles, devices, erp, live, mypc, onboarding, reliability, people, personal, seed, switches, push, extras, knowledge, notes, board, lifecycle, leavelinks, engage, cal, photos, culture, launcher, workflows, fleet, shift, wf_seed, registers, hr, inventory, attendance, training, meetings, travel
 from .db import Base, SessionLocal, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -61,6 +61,7 @@ app.include_router(launcher.router)
 app.include_router(appauth.router)
 app.include_router(workflows.router)
 app.include_router(fleet.router)
+app.include_router(travel.router)
 app.include_router(shift.router)
 app.include_router(registers.router)
 app.include_router(hr.router)
