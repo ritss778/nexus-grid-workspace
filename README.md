@@ -6,7 +6,7 @@ Property of <b>NEXUS-GRIDS</b> · Designed and written by <b>Ritesh Vyas</b></p>
 
 ---
 
-**Current version:** `0.10.5` — see [CHANGELOG.md](CHANGELOG.md).
+**Current version:** `0.10.6` — see [CHANGELOG.md](CHANGELOG.md).
 
 NEXUS-GRID WORKSPACE brings an organisation's existing IT systems and day-to-day workplace operations into one self-hosted web application and companion Android app. Staff get one place for their HR record, leave, attendance, requests, travel, equipment, company news, and support tickets. IT and operations teams get role-gated admin consoles, live infrastructure health, fleet and stores tracking, and a unified directory of people and devices.
 
@@ -222,7 +222,7 @@ During upgrade (`packaging/debian/postinst`):
 | [docs/SECURITY.md](docs/SECURITY.md) | Permission model, sessions, CSRF, SSO, audit log, upload/download safety, nginx headers, external calls |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, configuration files, release status, and roadmap |
 | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Supported third-party apps, support levels, and setup links |
-| [CHANGELOG.md](CHANGELOG.md) | Release history (`0.9.0` to `0.10.5`) |
+| [CHANGELOG.md](CHANGELOG.md) | Release history (`0.9.0` to `0.10.6`) |
 | [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) | Open-source library licences shipped with the workspace |
 | [NOTICE.md](NOTICE.md) | Copyright, LGPL v3 notices, and third-party trademark note |
 

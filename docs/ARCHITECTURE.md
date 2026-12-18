@@ -54,6 +54,10 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.10.6
+
+- TrueNAS console and the installer's connection test use JSON-RPC over the TrueNAS websocket API (`engine/modules/truenas_rpc.py`) instead of the REST API `/api/v2.0`, which TrueNAS 26 removes. Same API key; no settings change needed.
+
 ## Status of release 0.10.5
 
 - New Travel & flights module (`/travel`, `backend/app/travel.py`): trip requests by employees, travel desk (HR or permission `feature:travel_admin`) approves and books (flight legs, PNR, cost, booked via), notices to traveller and desk, audit log entries.

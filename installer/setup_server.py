@@ -123,6 +123,17 @@ def test_connection(module, provider, vals):
         url = _resolve(t["url"], vals).rstrip("/")
         if not url.startswith(("http://", "https://")):
             return {"ok": False, "message": "Fill in the address first."}
+        if t["kind"] == "truenas":            # JSON-RPC over the websocket API (REST /api/v2.0 is gone in TrueNAS 26)
+            sys.path.insert(0, os.path.join(SHARE, "engine", "modules"))
+            import truenas_rpc
+            c = truenas_rpc.Client(url, vals.get(t.get("key", "TRUENAS_KEY"), ""), timeout=10)
+            try:
+                info = c.call("system.info")
+            except truenas_rpc.TrueNASError as e:
+                return {"ok": False, "message": str(e)[:300]}
+            finally:
+                c.close()
+            return {"ok": True, "message": f"Connected to TrueNAS {info.get('version', '')} ({info.get('hostname', '')})."}
         if t["kind"] == "oidc":
             url = url + "/.well-known/openid-configuration"
             headers = {}

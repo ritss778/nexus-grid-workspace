@@ -2406,10 +2406,9 @@
       }
      ],
      "test": {
-      "kind": "http",
+      "kind": "truenas",
       "url": "TRUENAS_URL",
-      "path": "/api/v2.0/system/info",
-      "auth": "bearer:TRUENAS_KEY"
+      "key": "TRUENAS_KEY"
      }
     },
     {

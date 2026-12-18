@@ -4,6 +4,13 @@ All notable changes to **NEXUS-GRID WORKSPACE** documented in [docs/ARCHITECTURE
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Release dates are omitted where not recorded in the repository release notes.
 
+## [0.10.6]
+
+### Changed
+- **TrueNAS: moved from the REST API to JSON-RPC over the websocket API** (`wss://<nas>/api/current`). TrueNAS removes the REST API (`/api/v2.0`) in TrueNAS 26; the TrueNAS console and every action (cloud sync, snapshots, scrub, SMB shares, alerts, directory services, antivirus scan) now use the new API, so upgrading the NAS no longer breaks the console.
+- New `engine/modules/truenas_rpc.py`: one shared, thread-safe connection per NAS address and API key, signs in with the existing API key, reconnects once on a dropped socket.
+- The installer's TrueNAS **Test connection** now signs in over the websocket API and reports the TrueNAS version.
+
 ## [0.10.5]
 
 ### Added

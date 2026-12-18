@@ -2,32 +2,26 @@
 # Author: Ritesh Vyas — designed, written and maintained by Ritesh Vyas.
 # Copyright (c) 2026 NEXUS-GRIDS. All rights reserved. Author: Ritesh Vyas.
 # Unauthorised copying, redistribution or reuse of this file, in whole or in part, is not permitted.
-"""TrueNAS console (REST API v2.0, with the API key from nexus-setup):
+"""TrueNAS console (JSON-RPC over the TrueNAS websocket API, with the API key from nexus-setup):
 pools & scrubs, datasets, snapshots, disks & temperatures, SMB shares, users (local + AD), Cloud Sync to OneDrive, alerts.
 Actions: run a cloud sync now, take / delete a snapshot, start a scrub, enable / disable an SMB share. No pool or disk changes."""
 import json, re, ssl, urllib.error, urllib.parse, urllib.request
+import truenas_rpc
 from consoles import ConsoleError, Cache, env_file, need, S as _NS
 
 cache = Cache(30)
 SNAP_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 
 
-def _api(method, path, body=None, timeout=20):
+def _api(method, *params, timeout=None):
+    """One TrueNAS JSON-RPC call over the shared websocket (truenas_rpc). The REST API v2.0 is removed in TrueNAS 26."""
     e = env_file("truenas-api.env")
-    if not e.get("TRUENAS_KEY"):
+    if not e.get("TRUENAS_KEY") or not e.get("TRUENAS_URL"):
         raise ConsoleError("TrueNAS API key not available to the portal.", 503)
-    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # TrueNAS default self-signed cert
-    req = urllib.request.Request(e["TRUENAS_URL"] + "/api/v2.0/" + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"Authorization": "Bearer " + e["TRUENAS_KEY"], "Content-Type": "application/json", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else None
-    except urllib.error.HTTPError as er:
-        msg = er.read().decode("utf-8", "replace")[:300]
-        raise ConsoleError(f"TrueNAS said {er.code}: {msg}", 502)
-    except (urllib.error.URLError, OSError) as er:
-        raise ConsoleError(f"TrueNAS unreachable: {er}", 503)
+        return truenas_rpc.client(e["TRUENAS_URL"], e["TRUENAS_KEY"]).call(method, *params, timeout=timeout)
+    except truenas_rpc.TrueNASError as er:
+        raise ConsoleError(str(er), er.status)
 
 
 def _t(v):
@@ -40,19 +34,19 @@ def _p(prop):
 
 def overview(q=None):
     def load():
-        info = _api("GET", "system/info")
-        pools = _api("GET", "pool")
-        ds = _api("GET", "pool/dataset?extra.flat=true")
-        disks = _api("GET", "disk")
-        temps = _api("POST", "disk/temperatures", {}) or {}
-        shares = _api("GET", "sharing/smb")
-        cs = _api("GET", "cloudsync")
-        alerts = _api("GET", "alert/list")
-        snaps = sorted(_api("GET", "pool/snapshot?limit=1000&extra.properties=used,creation") or [],
+        info = _api("system.info")
+        pools = _api("pool.query")
+        ds = _api("pool.dataset.query", [], {"extra": {"flat": True}})
+        disks = _api("disk.query")
+        temps = _api("disk.temperatures") or {}
+        shares = _api("sharing.smb.query")
+        cs = _api("cloudsync.query")
+        alerts = _api("alert.list")
+        snaps = sorted(_api("pool.snapshot.query", [], {"limit": 1000, "extra": {"properties": ["used", "creation"]}}) or [],
                        key=lambda s: -int(((s.get("properties") or {}).get("creation") or {}).get("rawvalue") or 0))
-        scrubs = _api("GET", "pool/scrub")
-        users = _api("GET", "user?builtin=false&local=true") or []
-        dsv = _api("GET", "directoryservices/status") or {}
+        scrubs = _api("pool.scrub.query")
+        users = _api("user.query", [["builtin", "=", False], ["local", "=", True]]) or []
+        dsv = _api("directoryservices.status") or {}
         disk_pool = {}
         for p in pools:
             for v in p.get("topology", {}).get("data", []):
@@ -113,8 +107,8 @@ def overview(q=None):
 
 def directory(q=None):
     """Active Directory link of the NAS: status and settings (never the credential's secret)."""
-    st = _api("GET", "directoryservices/status") or {}
-    cfg = _api("GET", "directoryservices") or {}
+    st = _api("directoryservices.status") or {}
+    cfg = _api("directoryservices.config") or {}
     cred = cfg.get("credential") or {}
     c = cfg.get("configuration") or {}
     return {"type": st.get("type"), "status": st.get("status"), "message": st.get("status_msg"), "enabled": cfg.get("enable"),
@@ -155,7 +149,7 @@ def _loki(app, days, limit=500):
 
 def antivirus(q=None):
     def load():
-        app = next((a for a in (_api("GET", "app") or []) if a.get("name") == "clamav"), None)
+        app = next((a for a in (_api("app.query") or []) if a.get("name") == "clamav"), None)
         d = {"app": {"state": app.get("state"), "version": app.get("version"),
                      "image": ((app.get("active_workloads") or {}).get("images") or [""])[0]} if app else None,
              "engine": "", "signatures": None, "last_hourly": None, "last_full": None, "detections": [], "suspicious": [], "errors": []}
@@ -190,10 +184,10 @@ def antivirus(q=None):
 
 
 def antivirus_scan(ctx, body):
-    job = next((c for c in (_api("GET", "cronjob") or []) if str(c.get("description", "")).startswith(AV_FULL_JOB)), None)
+    job = next((c for c in (_api("cronjob.query") or []) if str(c.get("description", "")).startswith(AV_FULL_JOB)), None)
     if not job:
         raise ConsoleError("The nightly antivirus scan job is missing on the NAS.", 404)
-    _api("POST", "cronjob/run", {"id": job["id"], "skip_disabled": False})
+    _api("cronjob.run", job["id"], False)
     ctx.audit("truenas.antivirus_scan", "all user folders")
     cache.clear()
     return {"ok": True, "message": "Full scan started. It takes a while; results appear under Threats."}
@@ -208,24 +202,24 @@ def directory_credential(ctx, body):
     user, pw = need(body, "username", "password")
     if not re.fullmatch(r"[A-Za-z0-9._$-]{1,64}", user):
         raise ConsoleError("Enter a plain user name, e.g. Administrator.")
-    cfg = _api("GET", "directoryservices") or {}
+    cfg = _api("directoryservices.config") or {}
     upd = {"service_type": "ACTIVEDIRECTORY", "enable": True, "credential": {"credential_type": "KERBEROS_USER", "username": user, "password": pw},
            "configuration": cfg.get("configuration")}
-    job = _api("PUT", "directoryservices", upd, timeout=60)
+    job = _api("directoryservices.update", upd, timeout=60)
     ctx.audit("truenas.directory_credential", user)
     cache.clear()
     return {"ok": True, "job": job}
 
 
 def directory_refresh(ctx, body):
-    job = _api("GET", "directoryservices/cache_refresh")
+    job = _api("directoryservices.cache_refresh")
     ctx.audit("truenas.directory_cache_refresh", "nas")
     return {"ok": True, "job": job}
 
 
 def dismiss_alert(ctx, body):
     uid = need(body, "uuid")[0]
-    _api("POST", "alert/dismiss", uid)
+    _api("alert.dismiss", uid)
     ctx.audit("truenas.alert_dismiss", uid)
     cache.clear()
     return {"ok": True}
@@ -240,7 +234,7 @@ def sync_now(ctx, body):
     c = next((x for x in overview()["cloudsync"] if x["id"] == cid), None)
     if not c:
         raise ConsoleError("Unknown cloud sync task.", 404)
-    job = _api("POST", f"cloudsync/id/{cid}/sync", {})
+    job = _api("cloudsync.sync", cid)
     ctx.audit("truenas.cloudsync_run", c["description"], job=job)
     cache.clear()
     return {"ok": True, "job": job}
@@ -252,7 +246,7 @@ def snapshot_create(ctx, body):
         raise ConsoleError("Unknown dataset.", 404)
     if not SNAP_RE.match(name):
         raise ConsoleError("Snapshot names may use letters, digits, . _ : - (max 80).")
-    r = _api("POST", "pool/snapshot", {"dataset": ds, "name": name, "recursive": bool(body.get("recursive"))})
+    r = _api("pool.snapshot.create", {"dataset": ds, "name": name, "recursive": bool(body.get("recursive"))})
     ctx.audit("truenas.snapshot_create", f"{ds}@{name}")
     cache.clear()
     return {"ok": True, "id": (r or {}).get("id")}
@@ -262,7 +256,7 @@ def snapshot_delete(ctx, body):
     sid, = need(body, "id")
     if "@" not in sid or sid.split("@", 1)[0] not in _ds_names() and not any(sid.split("@")[0].startswith(n + "/") for n in _ds_names()):
         raise ConsoleError("Unknown snapshot.", 404)
-    _api("DELETE", "pool/snapshot/id/" + urllib.parse.quote(sid, safe=""))
+    _api("pool.snapshot.delete", sid)
     ctx.audit("truenas.snapshot_delete", sid)
     cache.clear()
     return {"ok": True}
@@ -272,7 +266,7 @@ def scrub(ctx, body):
     pool, = need(body, "pool")
     if pool not in {p["name"] for p in overview()["pools"]}:
         raise ConsoleError("Unknown pool.", 404)
-    job = _api("POST", "pool/scrub/run", {"name": pool, "threshold": 0})
+    job = _api("pool.scrub.run", pool, 0)
     ctx.audit("truenas.scrub", pool)
     cache.clear()
     return {"ok": True, "job": job}
@@ -284,7 +278,7 @@ def share_toggle(ctx, body):
     if not s:
         raise ConsoleError("Unknown share.", 404)
     en = bool(body.get("enabled"))
-    _api("PUT", f"sharing/smb/id/{sid}", {"enabled": en})
+    _api("sharing.smb.update", sid, {"enabled": en})
     ctx.audit("truenas.share_" + ("enable" if en else "disable"), s["name"])
     cache.clear()
     return {"ok": True}
