@@ -4,6 +4,16 @@ All notable changes to **NEXUS-GRID WORKSPACE** documented in [docs/ARCHITECTURE
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Release dates are omitted where not recorded in the repository release notes.
 
+## [0.11.1]
+
+### Fixed
+- **Chat & calls can now be switched on in the setup wizard.** In 0.11.0 the `chat` module was missing from the catalogue the package ships, so it could not be turned on. Chat menus and profile Chat / Call / Video buttons now follow the module (`tab:chat`).
+- Android device management: the built-in NEXUS-GRID-MDM is listed as a provider; the Google Android Management provider (removed in 0.11.0) is gone from the catalogue.
+
+### Documentation
+- New [docs/GUIDES.md](docs/GUIDES.md): first week, encryption key backup, teams and HR, chat & calls, KILO with a private model and organisation facts, Android enrolment, employee data updates, personal Home cards, upgrades, troubleshooting.
+- README, FEATURES, ARCHITECTURE, SECURITY and DEPENDENCIES updated for 0.11.
+
 ## [0.11.0]
 
 ### Added

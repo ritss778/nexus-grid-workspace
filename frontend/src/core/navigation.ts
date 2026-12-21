@@ -209,7 +209,7 @@ export function buildNavigation(opts: {
   const pinned: NavEntry[] = [
     { to: "/", label: "Home", icon: "home", end: true, tip: "Your day, live health and shortcuts" },
     { to: "/today", label: "Today", icon: "sun", tip: "Meetings, leave, visitors and birthdays today" },
-    { to: "/chat", label: "Chat & calls", icon: "message", badge: chatUnread || undefined, tone: chatUnread ? "info" : undefined, tip: "Message, voice and video call colleagues; !ticket and !task in IT Help" },
+    ...when(can("tab:chat"), { to: "/chat", label: "Chat & calls", icon: "message", badge: chatUnread || undefined, tone: chatUnread ? ("info" as const) : undefined, tip: "Message, voice and video call colleagues; !ticket and !task in IT Help" }),
     { to: "/inbox", label: "Inbox", icon: "inbox", badge: unread || undefined, tone: unread ? "info" : undefined, tip: "Bills, equipment confirmations and notices for you" },
     ...(inLauncher() ? [{ to: "/android", label: "Apps on this phone", icon: "smartphone", tip: "Apps on this phone or tablet" }] : []),
   ];

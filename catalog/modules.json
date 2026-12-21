@@ -1532,7 +1532,7 @@
    "name": "Android device management",
    "category": "Devices",
    "tier": "optional",
-   "description": "Company phones and tablets: apps, kiosk mode, location, messages.",
+   "description": "Company phones and tablets: apps, kiosk mode, location, geofences, remote screen, messages. Shown in Unified MDM.",
    "providers": [
     {
      "id": "headwind",
@@ -1624,6 +1624,22 @@
      }
     },
     {
+     "id": "nexusmdm",
+     "name": "NEXUS-GRID-MDM (built in, uses the companion Android app)",
+     "support": "full",
+     "default": false,
+     "commercial": false,
+     "note": "Built in: QR enrolment as device owner, remote screen, own location engine with geofences, profiles and remote files. Nothing to install.",
+     "links": {
+      "official": "https://github.com/",
+      "docs": "https://github.com/",
+      "docker": ""
+     },
+     "detect": [],
+     "settings": [],
+     "test": null
+    },
+    {
      "id": "traccar",
      "name": "Traccar only (location)",
      "support": "link",
@@ -1661,44 +1677,14 @@
       "kind": "http",
       "url": "PUBLIC_URL"
      }
-    },
-    {
-     "id": "android-enterprise",
-     "name": "Google Android Enterprise",
-     "support": "link",
-     "default": false,
-     "commercial": true,
-     "note": "",
-     "links": {
-      "official": "https://developers.google.com/android/management/quickstart",
-      "docs": "https://developers.google.com/android/management/quickstart",
-      "docker": ""
-     },
-     "detect": [],
-     "settings": [
-      {
-       "key": "PUBLIC_URL",
-       "label": "Google Android Enterprise web address",
-       "type": "url",
-       "required": true,
-       "default": "",
-       "help": "The address people open in their browser for Google Android Enterprise.",
-       "placeholder": "https://"
-      }
-     ],
-     "test": {
-      "kind": "http",
-      "url": "PUBLIC_URL"
-     }
     }
    ],
    "areas": [
     "console:android",
-    "console:amapi"
+    "console:nexusmdm"
    ],
    "engine": [
-    "android",
-    "amapi"
+    "android"
    ],
    "services": [
     "nexus-traccar-viewers"
@@ -4217,6 +4203,160 @@
    "services": [
     "nexus-tickets"
    ],
+   "status": "ready",
+   "needs": [],
+   "builtin": false
+  },
+  {
+   "id": "chat",
+   "name": "Chat & calls",
+   "category": "Collaboration",
+   "tier": "optional",
+   "description": "The workspace's own chat: direct and group chats, one room per team, files and voice notes, voice and video calls, screen sharing and meetings. Matrix Synapse stores the messages; LiveKit carries the calls. See docs/CHAT.md.",
+   "providers": [
+    {
+     "id": "synapse-livekit",
+     "name": "Matrix Synapse + LiveKit",
+     "support": "full",
+     "default": true,
+     "commercial": false,
+     "note": "",
+     "links": {
+      "official": "https://element-hq.github.io/synapse/latest/setup/installation.html",
+      "docs": "https://docs.livekit.io/home/self-hosting/deployment/",
+      "docker": "https://hub.docker.com/r/matrixdotorg/synapse"
+     },
+     "detect": [
+      {
+       "port": 8008,
+       "path": "/_matrix/client/versions",
+       "match": "versions",
+       "tls": null,
+       "title": ""
+      }
+     ],
+     "settings": [
+      {
+       "key": "SYNAPSE_URL",
+       "label": "Synapse address (client API)",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "http://synapse.lan:8008"
+      },
+      {
+       "key": "SYNAPSE_ADMIN_URL",
+       "label": "Synapse admin API address",
+       "type": "url",
+       "required": false,
+       "default": "",
+       "help": "Leave empty to use the Synapse address.",
+       "placeholder": "https://"
+      },
+      {
+       "key": "SERVER_NAME",
+       "label": "Matrix server name",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "The server_name in homeserver.yaml.",
+       "placeholder": "chat.example.com"
+      },
+      {
+       "key": "LIVEKIT_URL",
+       "label": "LiveKit address for browsers (wss://)",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "wss://livekit.example.com"
+      },
+      {
+       "key": "LIVEKIT_API",
+       "label": "LiveKit API address (from this server)",
+       "type": "url",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": "http://livekit.lan:7880"
+      },
+      {
+       "key": "LIVEKIT_KEY",
+       "label": "LiveKit API key",
+       "type": "text",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "LIVEKIT_SECRET",
+       "label": "LiveKit API secret",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "JWT_SECRET",
+       "label": "Sign-in secret shared with Synapse",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "The secret of Synapse's JWT login (jwt_config.secret).",
+       "placeholder": ""
+      },
+      {
+       "key": "BOT_USER",
+       "label": "Bot account (local part)",
+       "type": "text",
+       "required": false,
+       "default": "nexusbot",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "BOT_TOKEN",
+       "label": "Bot access token",
+       "type": "secret",
+       "required": true,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "EVERYONE_USERS",
+       "label": "People who see every team (comma-separated)",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": ""
+      },
+      {
+       "key": "TICKETS_API",
+       "label": "Tickets helper address (for !ticket)",
+       "type": "url",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": "https://"
+      }
+     ],
+     "test": {
+      "kind": "http",
+      "url": "SYNAPSE_URL",
+      "path": "/_matrix/client/versions"
+     }
+    }
+   ],
+   "areas": [
+    "tab:chat"
+   ],
+   "engine": [],
+   "services": [],
    "status": "ready",
    "needs": [],
    "builtin": false

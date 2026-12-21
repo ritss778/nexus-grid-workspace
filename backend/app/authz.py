@@ -53,7 +53,7 @@ STAFF_ROLES = {"admin", "siteadmin", "viewer"}
 
 # ---- everything that can be granted
 STAFF_TABS = {"home": "Home", "for-you": "For you", "tickets": "Tickets", "vault": "Vault", "howto": "How to",
-              "remote-desktops": "Remote desktops", "files": "My files", "help": "Help"}
+              "remote-desktops": "Remote desktops", "files": "My files", "help": "Help", "chat": "Chat & calls"}
 ADMIN_TABS = {"control-center": "Control Center", "taskmgr": "Task Manager", "identity": "Identity", "devices": "Devices",
               "servers": "Servers", "network": "Network", "storage": "Storage", "apps": "Apps", "monitoring": "Monitoring"}
 CONSOLES = {"ad": "AD Manager", "mdm": "Windows MDM", "android": "Android MDM", "nexusmdm": "NEXUS-GRID-MDM", "vpn": "VPN", "apps": "Apps (Arch / Docker)",

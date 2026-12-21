@@ -11,7 +11,24 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
 ### Home, Today & Personal Inbox
 - **What it does:** Personal start page with configurable cards, live health/KPI panels (when permitted), today's overview (meetings, leave, visitors, birthdays), personal notifications (bills, approvals, equipment confirmations, payslips, reminders), and quick-create actions.
 - **Who can use it:** Any signed-in user (`tab:home`, `tab:for-you`). Estate/KPI/alert panels on Home require `feature:estate`, `feature:alerts`, `feature:speedtest`, or `feature:cctv`.
+  - **Home** greets with photo, designation and department (and a birthday wish), has movable cards, a Cards / List switch on Tasks, Tickets, Requests, People and Announcements, and the **Estate** tab for staff with `feature:estate`: health score, 12 live KPIs with 24-hour trends, traffic, every Proxmox storage, backup pipeline per site, speed test, weekly updates and NAS disk maintenance (scrub / SMART schedule).
+  - **Personal Home cards:** small action cards that only the people listed in `settings.json` → `personal_cards` see (see [GUIDES.md](GUIDES.md#personal-home-cards)).
 - **Main screens:** `/` (Home), `/today`, `/inbox`, `/t/apps` / `/appcenter`, `/android` (inside the Android launcher).
+
+### KILO assistant
+- **What it does:** A 3D corner robot on every page (replaces the old "Ask the AI" page). Answers from the workspace's own guides and wiki on your private model, shows the person's open tasks and tickets in synced tabs, plus achievements and fun facts. Organisation facts come from `settings.json` → `org.about` and the optional `/etc/nexus-grid/org_profile.json`.
+- **Privacy:** identity comes only from the signed-in session; what the model may see is assembled on the server for that person and their permissions, so a tricked model cannot reveal anything else. Chats are not stored.
+- **Who can use it:** Every signed-in user. Without a model server it still offers search, tasks and tickets.
+- **Main screens:** the robot in the bottom corner (`/api/kilo`).
+
+### Chat & calls (module `chat`)
+- **What it does:** The workspace's own chat on Matrix Synapse with LiveKit calls: direct and group chats, one room per team plus "Everyone" and "IT Help", files, photos and voice notes, reactions, replies, edits, forwarding, search, "seen", online status, pinned and muted chats, chat info with shared files and members, voice and video calls, screen sharing and group meetings with links. Incoming calls ring on every page. `!ticket` / `!task` in IT Help, and any message can become a ticket or task. Chat / Call / Video buttons on every profile.
+- **Teams kept apart:** people only see and join the rooms of their own team(s); administrators and the `EVERYONE_USERS` list see all. The same rule is enforced inside Synapse by `tools/chat/nexus_divisions.py`.
+- **Server side also includes** polls, pinned and saved messages, status / Do not disturb, threads, scheduled messages, AI chat summaries and chat stats (their screens follow in a later release).
+- **Who can use it:** Everyone with `tab:chat` (default: all staff) when the module is on. Set-up: [CHAT.md](CHAT.md).
+- **Main screens:** `/chat`.
+
+---
 
 ---
 
@@ -25,6 +42,16 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
   - **HR desk & payslips:** Superadmins and members of the configured `HR` team (`teams.py`, e.g., `HR staff` or division-scoped `HR {division}` templates). Note: `feature:leave_admin` does **not** grant HR profile, bank, or payslip access.
   - **Owners (`viewer`):** Can open the HR desk view as read-only in navigation, while sensitive HR endpoints scope to HR teams and superadmins.
 - **Main screens:** `/my-hr`, `/hr` (HR desk).
+
+### Employee Data Updates & Reporting Lines
+- **What it does:** A superadmin creates a time-limited link through which HR fill in every employee's details; a superadmin approves per field, per person or all at once, and approved values are written to the directory, the HR record, registers and the photo. Employees can request changes to their own details from their profile (approval needed). New hires added on the form get a disabled directory account on approval. Profiles show "Reports to" and direct reports; the Directory has a reporting-line view and an org chart.
+- **Who can use it:** Superadmins create links and approve; HR named on a link (or any HR) fill it in; employees see their own requests.
+- **Main screens:** `/people` → Data updates tab, `/hr-update/<link>` (the HR form), profiles (`/people/<username>`), `/people` → Org chart.
+
+### Engagement
+- **What it does:** Ideas board with votes, an anonymous weekly pulse, goals, badges, points and rewards.
+- **Who can use it:** Everyone; HR / superadmins see pulse results (anonymous, minimum group size) and manage rewards.
+- **Main screens:** `/ideas`, `/pulse`, `/progress` (goals & badges), `/rewards`.
 
 ### Leave Planner
 - **What it does:** Request annual, sick, unpaid, or other leave (including half-day requests and weekend-aware working day calculation), view personal leave balance and history, approve/decline team requests, and view upcoming team leave.
@@ -180,9 +207,10 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
 - **What it does:**
   - **Overview:** Executive SLA/risk dashboard (`/executive`), printable estate report (`/report`), and service ecosystem (`/ecosystem`).
   - **Monitoring:** Active Prometheus alerts (`/alerts`, `feature:alerts`), downtime incidents (`/incidents`), planned maintenance windows (`/maintenance`), disk capacity forecasts (`/capacity`), internet speed tests (`/speed`), and Loki log search (`/logs`).
-  - **Maps:** Interactive infrastructure topology (`/infrastructure`), 3D exploded stack (`/infra3d`), and 3D estate view (`/estate3d`).
-  - **Devices & CCTV:** Device 360 across Fleet, MeshCentral, Headwind, Headscale, Snipe-IT, and IP scanner (`/devices`), live task manager (`/taskmanager`, `tab:taskmgr`), and RTSP CCTV wall (`/cctv`, `feature:cctv`).
+  - **Maps:** Interactive infrastructure topology (`/infrastructure`), 3D exploded stack (`/infra3d`), old `/estate3d` links open the 3D stack.
+  - **Devices & CCTV:** Device 360 across Fleet, MeshCentral, Headwind, NEXUS-GRID-MDM, Headscale, Snipe-IT, and IP scanner (`/devices`), live task manager (`/taskmanager`, `tab:taskmgr`), and RTSP CCTV wall (`/cctv`, `feature:cctv`).
   - **Security & reliability:** Certificate/audit compliance centre (`/compliance`), SSO health overview (`/sso`), backups & safety score (`/reliability`).
+  - **Bug reports:** everyone can report a problem with screenshots (`/bugs`); IT triages them and can copy a support summary.
   - **Runbooks & toolbox:** Daily/weekly/monthly IT checklist (`/checklist`), IT runbooks (`/runbooks`), and RFC1918 LAN ping/port/DNS/subnet toolbox (`/toolbox`).
 - **Who can use it:** Staff roles (`admin`, `siteadmin`, `viewer`, or `feature:estate`), with write actions on maintenance windows, runbooks, and checklist definitions restricted to superadmins.
 - **Main screens:** Routes listed above under the **IT** sidebar section.
@@ -192,7 +220,7 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
   - **Identity & access:** `ad` (AD Manager), `vault` (Vaultwarden), `authentik` (Sign-in admin).
   - **Security & compliance:** `firewall` (OPNsense), `certs` (Cert Warden — *superadmin only*).
   - **Network & edge:** `wifi` (TP-Link Omada), `ipam` (NetBox), `vpn` (Headscale), `cloudflare` (Cloudflare), `netscan` (IP scanner).
-  - **Endpoints & MDM:** `mdm` (Windows Fleet + MeshCentral), `android` (Headwind MDM + Traccar), `amapi` (Google Android Management), `assets` (Snipe-IT), `fog` (FOG Project), `print` (CUPS).
+  - **Endpoints & MDM:** `mdm` (Windows Fleet + MeshCentral), `android` (Headwind MDM + Traccar), `nexusmdm` (built-in Android MDM: QR enrolment as device owner, live link with remote screen and commands, own location engine with routes, stops, trips and geofence alerts, profiles, remote files and device info) — all shown together in **Unified MDM** with a cross-OS live map, `assets` (Snipe-IT), `fog` (FOG Project), `print` (CUPS).
   - **Compute, storage & SRE:** `servers` (Proxmox/ERP servers), `truenas` (TrueNAS incl. Antivirus & Threats), `jobs` (Healthchecks), `power` (Power manager — *superadmin only*).
   - **Platform:** `paperless` (Paperless-ngx), `pbx` (Grandstream UCM), `downloads` (Downloads publisher).
   - *(Consoles still in preview / next releases: `apps`, `hosts`, `posture`, `ai`, `kasm`, `automation`, `lanwatch`, `terminal`.)*
@@ -208,5 +236,5 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
 - **Main screens:** `/manage/users`, `/manage/rules`, `/manage/access`, `/manage/layouts`, `/manage/launcher`, `/manage/workflows`, `/manage/system`, `/automations`, `/gateway`.
 
 ### Companion Android App (`android/`)
-- **What it does:** Native Kotlin + Jetpack Compose companion app and managed launcher/kiosk (`com.nexusgrid.workspace`) with three build flavours (`standard` Device Owner launcher, `hmdm` Headwind MDM work/kiosk app, and `demo` offline showcase). Signs in via browser Custom Tab with encrypted ECDH handoff (`appauth.py`).
+- **What it does:** Native Kotlin + Jetpack Compose companion app and managed launcher/kiosk (`com.nexusgrid.workspace`) with four build flavours (`standard` Device Owner launcher, `full` with remote control and phone notifications for NEXUS-GRID-MDM, `hmdm` Headwind MDM work/kiosk app, and `demo` offline showcase). Version 2.33: native screens for requests & approvals, workflows, My HR, HR desk, team, attendance, shift, expiry, fleet, stores, training, meetings, travel, data explorer, access groups, 3D infrastructure and CCTV; movable Home cards; native files, wallpapers and appearance. Signs in via browser Custom Tab with encrypted ECDH handoff (`appauth.py`).
 - **Who can use it:** Any workspace user; managed device registration and kiosk controls are governed by `backend/app/launcher.py` (`admin` / `siteadmin` / `superadmin`).

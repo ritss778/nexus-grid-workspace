@@ -6,9 +6,9 @@ Property of <b>NEXUS-GRIDS</b> · Designed and written by <b>Ritesh Vyas</b></p>
 
 ---
 
-**Current version:** `0.10.6` — see [CHANGELOG.md](CHANGELOG.md).
+**Current version:** `0.11.1` — see [CHANGELOG.md](CHANGELOG.md).
 
-NEXUS-GRID WORKSPACE brings an organisation's existing IT systems and day-to-day workplace operations into one self-hosted web application and companion Android app. Staff get one place for their HR record, leave, attendance, requests, travel, equipment, company news, and support tickets. IT and operations teams get role-gated admin consoles, live infrastructure health, fleet and stores tracking, and a unified directory of people and devices.
+NEXUS-GRID WORKSPACE brings an organisation's existing IT systems and day-to-day workplace operations into one self-hosted web application and companion Android app. Staff get one place for their HR record, leave, attendance, requests, travel, equipment, company news, support tickets, and chat and calls with colleagues — with **KILO**, a private assistant that answers from the workspace and your own guides. IT and operations teams get role-gated admin consoles, live infrastructure health, fleet and stores tracking, and a unified directory of people and devices.
 
 It is **modular by design**: switch on only the modules you run, and pick the product you already have — authentik *or* Keycloak, OPNsense *or* FortiGate, Samba AD *or* Windows AD, TrueNAS *or* Synology, and so on. Switching a module off hides its pages, menu items, tiles, and API endpoints for everyone, superadmins included. A guided setup wizard scans your network to help discover running services.
 
@@ -18,15 +18,18 @@ Everything below is built into the workspace and controlled by server-side permi
 
 | Area | Modules & capabilities |
 |---|---|
-| **People & HR** | Employee profiles (self-service + HR desk), payslip distribution & read tracking, leave planner & calendar, attendance (time-clock terminal bridge + browser/phone check-in + editor corrections), shift handover logs, training & certifications, document & contract expiry register, joiners & leavers (onboarding/offboarding checklists & sharable forms), equipment confirmation forms, birthdays, shout-outs (kudos), People 360 directory. |
+| **People & HR** | Employee profiles (self-service + HR desk), employee data updates (HR fills a time-limited link, a superadmin approves per field), reporting lines & org chart, payslip distribution & read tracking, leave planner & calendar, attendance (time-clock terminal bridge + browser/phone check-in + editor corrections), shift handover logs, training & certifications, document & contract expiry register, joiners & leavers (onboarding/offboarding checklists & sharable forms), equipment confirmation forms, birthdays, shout-outs (kudos), People 360 directory, engagement (ideas board, anonymous weekly pulse, goals, badges, points & rewards). |
 | **Requests & approvals** | Workflow engine with 31 built-in forms across Money, HR, Purchasing, Plant floor, Transport, Facilities, IT, and General; visual workflow designer, conditional rules, SLA reminders/escalations, out-of-office delegation, scheduled requests, CSV export, and optional webhook notifications. |
 | **Operations** | Fleet & drivers (vehicles, pre-trip checks, trips, fuel logs, defects, licence/insurance alerts), stores & inventory (warehouses, SKU catalogue, stock movements ledger, stock counts, reorder), meetings & actions (minutes, decisions, tracked action items with reminders), travel & flights (trip requests, bookings, flight search deep links, travel agent list, live flight map via server-side cached `adsb.lol`), sites & plants (local time, hours, weather), phone & data billing. |
-| **IT & infrastructure** | Device 360 (Windows, Android, VPN, Snipe-IT, IP scanner), infrastructure topology map, 3D stack & estate views, executive overview & printable estate report, monitoring alerts, incidents, maintenance windows, capacity forecasts, internet speed test, log search (Loki), backups & reliability, IT checklist, runbooks, LAN toolbox (ping/port/DNS/subnet), SSO overview, and 20+ admin consoles (AD Manager, Vaultwarden, Cert Warden, Headscale VPN, Fleet + MeshCentral, Headwind MDM, Google Android Management, Snipe-IT, FOG, CUPS, Proxmox VE + Power manager, TrueNAS incl. ClamAV antivirus/threats, OPNsense, TP-Link Omada, NetBox, Cloudflare, IP scanner, Healthchecks, Paperless-ngx, Grandstream UCM, Downloads). |
-| **Workplace & collaboration** | Today view, personal inbox, announcements with read receipts, company calendar & room/car bookings, reception visitor log, polls, anonymous/named suggestion box, policies with versioned acknowledgements, company links board, tasks & project boards (Vikunja), wiki (BookStack), office document editing (ONLYOFFICE Docs), private translation (LibreTranslate), personal notes, data explorer, service status (Uptime Kuma), software downloads. |
-| **Administration & mobile** | Fine-grained permission engine (`none`, `read`, `modify`, `full`), AD access-group sync, per-department/division/role/user layout designer, active sessions & break-glass switches, audit log, and a companion Android launcher & kiosk app (`com.nexusgrid.workspace`). |
+| **IT & infrastructure** | Device 360 (Windows, Android, VPN, Snipe-IT, IP scanner), infrastructure topology map, 3D stack view, Home **Estate** tab (health score, live KPIs with 24-hour trends, storage, backup pipeline, NAS disk maintenance), executive overview & printable estate report, monitoring alerts, incidents, maintenance windows, capacity forecasts, internet speed test, log search (Loki), backups & reliability, IT checklist, runbooks, LAN toolbox (ping/port/DNS/subnet), SSO overview, and 20+ admin consoles (AD Manager, Vaultwarden, Cert Warden, Headscale VPN, Fleet + MeshCentral, **Unified MDM** (Windows, Linux, macOS, iOS and Android in one console with a cross-OS live map) incl. the built-in **NEXUS-GRID-MDM** for Android (QR enrolment, remote screen, own location engine, geofences, profiles, remote files), Headwind MDM, Snipe-IT, FOG, CUPS, Proxmox VE + Power manager, TrueNAS incl. ClamAV antivirus/threats, OPNsense, TP-Link Omada, NetBox, Cloudflare, IP scanner, Healthchecks, Paperless-ngx, Grandstream UCM, Downloads). |
+| **Workplace & collaboration** | **Chat & calls** (direct, group and team chats, files, voice notes, voice/video calls, screen sharing, meetings — on Matrix Synapse + LiveKit, teams kept apart), **KILO** assistant (private model, privacy-scoped answers, synced tasks & tickets), Today view, personal inbox, announcements with read receipts, company calendar & room/car bookings, reception visitor log, polls, anonymous/named suggestion box, policies with versioned acknowledgements and PDF viewer, bug reports with screenshots, company links board, tasks & project boards (Vikunja), wiki (BookStack), office document editing (ONLYOFFICE Docs), private translation (LibreTranslate), personal notes, data explorer, service status (Uptime Kuma), software downloads. |
+| **Administration & mobile** | Fine-grained permission engine (`none`, `read`, `modify`, `full`), AD access-group sync, per-department/division/role/user layout designer, personal Home cards, active sessions & break-glass switches, audit log, and a companion Android app 2.33 & kiosk launcher (`com.nexusgrid.workspace`; native screens for requests, HR, attendance, fleet, stores, training, meetings, travel and more). |
+
+> [!TIP]
+> New in **0.11**: chat & calls, KILO, engagement, Unified MDM with the built-in Android MDM, employee data updates, reporting lines, personal data encrypted at rest, bug reports and the Estate tab. See [CHANGELOG.md](CHANGELOG.md) and the task guides in [docs/GUIDES.md](docs/GUIDES.md).
 
 > [!NOTE]
-> A small set of modules (browser RDP via Guacamole, Kasm Workspaces, Linux hosts over SSH, n8n automation workflows, Ollama AI assistant, and helper-service daemons such as `nexus-files`) are listed as *Coming in an update* in the catalogue and remain disabled until ported. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for current status and roadmap.
+> A small set of modules (browser RDP via Guacamole, Kasm Workspaces, Linux hosts over SSH, n8n automation workflows, the Ollama models console, and helper-service daemons such as `nexus-files`) are listed as *Coming in an update* in the catalogue and remain disabled until ported. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for current status and roadmap.
 
 ## See it first — demo
 
@@ -112,7 +115,7 @@ alternative and the one-line Proxmox installers: **[docs/DEPENDENCIES.md](docs/D
 | Sign-in admin console | authentik ● | Keycloak admin ○ | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=authentik) · [Guide](https://goauthentik.io/docs/installation/) |
 | Certificates | Cert Warden ● | Nginx Proxy Manager ○, Caddy ○ | [Guide](https://www.certwarden.com/docs/introduction/) |
 | VPN | Headscale ● | Tailscale ○, NetBird ○, WireGuard (wg-easy) ○, FortiClient / FortiGate VPN ○ | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=headscale) · [Guide](https://headscale.net/stable/setup/install/official/) |
-| Android device management | Headwind MDM (+ Traccar for location) ● | Traccar only (location) ○, Google Android Enterprise ○ | [Guide](https://h-mdm.com/download/) |
+| Android device management | Headwind MDM (+ Traccar for location) ● | NEXUS-GRID-MDM (built in, uses the companion Android app) ●, Traccar only (location) ○ | [Guide](https://h-mdm.com/download/) |
 | PC imaging (network boot) | FOG Project ● | — | [Guide](https://docs.fogproject.org/en/latest/installation/server/install-fog-server/) |
 | Printers | CUPS print server ● | Windows print server ○ | [Guide](https://openprinting.github.io/cups/doc/admin.html) |
 | Remote desktops (browser) *(coming in an update)* | Apache Guacamole ● | — | [Guide](https://guacamole.apache.org/doc/gug/installing-guacamole.html) |
@@ -126,6 +129,7 @@ alternative and the one-line Proxmox installers: **[docs/DEPENDENCIES.md](docs/D
 | Uptime & status page | Uptime Kuma ○ | — | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=uptimekuma) · [Guide](https://github.com/louislam/uptime-kuma/wiki/%F0%9F%94%A7-How-to-Install) |
 | Scheduled jobs | Healthchecks ● | — | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=healthchecks) · [Guide](https://healthchecks.io/docs/self_hosted/) |
 | Automation workflows *(coming in an update)* | n8n ● | — | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=n8n) · [Guide](https://docs.n8n.io/hosting/) |
+| Chat & calls | Matrix Synapse + LiveKit ● | — | [Docker](https://hub.docker.com/r/matrixdotorg/synapse) · [Guide](https://element-hq.github.io/synapse/latest/setup/installation.html) |
 | Tasks & boards | Vikunja ● | Planka ○, OpenProject ○ | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=vikunja) · [Guide](https://vikunja.io/docs/installing/) |
 | Wiki & guides | BookStack ● | Wiki.js ○, Outline ○ | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=bookstack) · [Guide](https://www.bookstackapp.com/docs/admin/installation/) |
 | Document archive | Paperless-ngx ● | — | [Proxmox LXC](https://community-scripts.github.io/ProxmoxVE/scripts?id=paperless-ngx) · [Guide](https://docs.paperless-ngx.com/setup/) |
@@ -171,6 +175,7 @@ alternative and the one-line Proxmox installers: **[docs/DEPENDENCIES.md](docs/D
 | Program | `/opt/nexus-grid` |
 | Settings | `/etc/nexus-grid/settings.json` · secrets: `/etc/nexus-grid/nexus.env`, `/etc/nexus-grid/credentials/` (root and the workspace only) |
 | Certificate | `/etc/nexus-grid/tls/workspace.crt` + `.key` — replace with your own and run `sudo systemctl reload nginx` |
+| Data encryption key | `/etc/nexus-grid/credentials/nexus-data.key` — created on first install; **keep an offline copy** (without it, encrypted HR data cannot be read after a rebuild) |
 | Database | PostgreSQL database `nexus` |
 
 ## Security at a glance
@@ -179,6 +184,8 @@ alternative and the one-line Proxmox installers: **[docs/DEPENDENCIES.md](docs/D
 - **Sessions & CSRF:** Random session tokens stored as SHA-256 hashes in PostgreSQL (`HttpOnly`, `Secure`, `SameSite=Lax` cookies), idle and max lifetimes, and per-session `X-CSRF-Token` validation on state-changing requests.
 - **Console unlock:** Admin consoles require a separate password unlock sealed with AES-256-GCM (ciphertext in PostgreSQL, key in a path-scoped `Strict` `HttpOnly` cookie).
 - **Hardened HTTP & systemd:** TLS 1.2/1.3 with `server_tokens off`, HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, auth rate limits, and sandboxed systemd units (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=yes`).
+- **Personal data at rest:** HR contact and bank fields, payslips, document numbers and files, request attachments and phone bills are stored encrypted with AES-256-GCM; the key lives outside the database.
+- **Chat privacy:** teams are kept apart both in the workspace and inside Synapse; calls go to your own LiveKit server, never a third party.
 - **Audit trail & release gate:** Security-sensitive and administrative actions write to the PostgreSQL `audit` table; `tools/check-clean.py` scans both the source tree and built frontend bundle against a private deny-list before release packaging.
 
 Full details, external network calls, and vulnerability reporting: **[docs/SECURITY.md](docs/SECURITY.md)**.
@@ -193,6 +200,8 @@ Full details, external network calls, and vulnerability reporting: **[docs/SECUR
 | Frontend web app | React 18, TypeScript, Vite |
 | Web server / proxy | nginx (TLS termination, static SPA, security headers, rate limiting) |
 | Packaging & OS | Debian 12 / 13 (`amd64` `.deb`), systemd units, offline Python wheels |
+| Chat & calls | Matrix Synapse (messages) + LiveKit (WebRTC calls), `livekit-client` in the web app |
+| AI | KILO assistant on a private Ollama model (optional), three.js robot |
 | Mobile companion | Android app (`android/`, Kotlin + Jetpack Compose, package `com.nexusgrid.workspace`) |
 
 ## Upgrading
@@ -207,6 +216,7 @@ During upgrade (`packaging/debian/postinst`):
 - Your configuration (`/etc/nexus-grid/settings.json`, `nexus.env`, `credentials/`, TLS certificates) and PostgreSQL database are kept untouched.
 - The workspace rebuilds `/opt/nexus-grid/venv` offline from the Python wheels bundled inside the package.
 - Database schema updates run automatically (`python -m app.manage init`, adding any new tables or columns without dropping existing data).
+- On the first install of `0.11` or later the package creates the data encryption key if it is missing — copy it somewhere safe.
 - `nexus-app` and `nexus-engine` are restarted (`systemctl try-restart`); active user sessions live in PostgreSQL and survive the restart.
 
 ## Remove
@@ -219,10 +229,12 @@ During upgrade (`packaging/debian/postinst`):
 | Document | Contents |
 |---|---|
 | [docs/FEATURES.md](docs/FEATURES.md) | Module-by-module guide: capabilities, permissions, and main screens |
+| [docs/GUIDES.md](docs/GUIDES.md) | Step-by-step guides: first week, teams, chat & calls, KILO, Android enrolment, employee data updates, encryption key, upgrades |
+| [docs/CHAT.md](docs/CHAT.md) | Setting up chat & calls (Synapse + LiveKit), settings and privacy |
 | [docs/SECURITY.md](docs/SECURITY.md) | Permission model, sessions, CSRF, SSO, audit log, upload/download safety, nginx headers, external calls |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, configuration files, release status, and roadmap |
 | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Supported third-party apps, support levels, and setup links |
-| [CHANGELOG.md](CHANGELOG.md) | Release history (`0.9.0` to `0.10.6`) |
+| [CHANGELOG.md](CHANGELOG.md) | Release history (`0.9.0` to `0.11.1`) |
 | [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) | Open-source library licences shipped with the workspace |
 | [NOTICE.md](NOTICE.md) | Copyright, LGPL v3 notices, and third-party trademark note |
 

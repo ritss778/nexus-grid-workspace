@@ -55,6 +55,7 @@ Debian packages pulled in automatically by `apt`: `nginx` (web server), `postgre
 | Monitoring & operations | [Automation workflows](#automation) | ⚪ Optional | Coming in an update |
 | Monitoring & operations | [Backups](#backups) | 🔵 Recommended | Available |
 | Collaboration | [Help desk & tickets](#tickets) | 🔵 Recommended | Available |
+| Collaboration | [Chat & calls](#chat) | ⚪ Optional | Available |
 | Collaboration | [Tasks & boards](#tasks) | ⚪ Optional | Available |
 | Collaboration | [Wiki & guides](#wiki) | ⚪ Optional | Available |
 | Collaboration | [Document archive](#documents) | ⚪ Optional | Available |
@@ -295,13 +296,13 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
 <a id="android-mdm"></a>
 ### Android device management — ⚪ Optional
 
-Company phones and tablets: apps, kiosk mode, location, messages.
+Company phones and tablets: apps, kiosk mode, location, geofences, remote screen, messages. Shown in Unified MDM.
 
 | Product | Support | Get it |
 |---|---|---|
 | Headwind MDM (+ Traccar for location) *(default)* | Full integration | [Official guide](https://h-mdm.com/download/) |
+| NEXUS-GRID-MDM (built in, uses the companion Android app) | Full integration | [Official guide](https://github.com/) |
 | Traccar only (location) | Link + health check | [Official guide](https://www.traccar.org/install-digitalocean/) · [Proxmox LXC script](https://community-scripts.github.io/ProxmoxVE/scripts?id=traccar) |
-| Google Android Enterprise · commercial | Link + health check | [Official guide](https://developers.google.com/android/management/quickstart) |
 
 <details><summary>Proxmox one-line installers</summary>
 
@@ -773,6 +774,15 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
 ```
 
 </details>
+
+<a id="chat"></a>
+### Chat & calls — ⚪ Optional
+
+The workspace's own chat: direct and group chats, one room per team, files and voice notes, voice and video calls, screen sharing and meetings. Matrix Synapse stores the messages; LiveKit carries the calls. See docs/CHAT.md.
+
+| Product | Support | Get it |
+|---|---|---|
+| Matrix Synapse + LiveKit *(default)* | Full integration | [Official guide](https://element-hq.github.io/synapse/latest/setup/installation.html) · [Docker](https://hub.docker.com/r/matrixdotorg/synapse) |
 
 <a id="tasks"></a>
 ### Tasks & boards — ⚪ Optional

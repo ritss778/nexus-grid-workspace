@@ -1,8 +1,11 @@
 // Chat / voice call / video call with a person — opens NEXUS-GRID Chat on the direct chat with them (21 Dec 2026).
 import { Link } from "react-router-dom";
 import { Icon } from "./bits";
+import { useApp } from "../store";
 
 export function ChatButtons({ username, name }: { username: string; name?: string }) {
+  const { can } = useApp();
+  if (!can("tab:chat")) return null;                  // chat module switched off
   const u = encodeURIComponent(username), who = name || username;
   return (
     <div className="chat-btns">

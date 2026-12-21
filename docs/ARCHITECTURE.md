@@ -54,6 +54,27 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.11.1
+
+- The `chat` module is in the catalogue source (`catalog/catalog.py`), so the setup wizard offers it; chat menus and profile buttons follow `tab:chat` (module off ⇒ hidden).
+- Android device management lists the built-in NEXUS-GRID-MDM; the Google Android Management provider is gone.
+- New guides: [GUIDES.md](GUIDES.md).
+
+## Status of release 0.11.0
+
+- Ported 73 changes from the production line: chat & calls, KILO, engagement, NEXUS-GRID-MDM in Unified MDM, employee data updates, reporting lines, encryption at rest, bug reports, the Estate tab and Android 2.33.
+- New files and settings:
+
+| Where | What |
+|---|---|
+| `/etc/nexus-grid/credentials/nexus-data.key` | 32-byte data encryption key (base64, `root:nexus 0640`), made by the package once — keep an offline copy |
+| `/etc/nexus-grid/credentials/chat.env` | chat settings (see [CHAT.md](CHAT.md)) |
+| `settings.json` → `personal_cards` | per-person Home cards |
+| `settings.json` → `org.about`, `/etc/nexus-grid/org_profile.json` | what KILO knows about the organisation |
+| `tools/chat/nexus_divisions.py` | Synapse module that keeps teams apart |
+
+- Deliberately not included (site-specific in production): door / face-terminal control, bulk password resets, AD restructure plans, mailbox mapping.
+
 ## Status of release 0.10.6
 
 - TrueNAS console and the installer's connection test use JSON-RPC over the TrueNAS websocket API (`engine/modules/truenas_rpc.py`) instead of the REST API `/api/v2.0`, which TrueNAS 26 removes. Same API key; no settings change needed.
@@ -146,6 +167,7 @@ documents, phone system, downloads.
 | Automation runners | joiners/leavers account runner, identity sync, nightly backup + restore test |
 | Per-module reverse proxies | nginx blocks generated per enabled module (wiki, NetBox, n8n, office …) |
 | Android app | new signing key (NEXUS-GRIDS), server address set at first start |
+| Chat screens | polls, threads, status, saved messages and scheduled sends (back end shipped in 0.11.0) |
 
 ## Roadmap
 1. **Docker** (next): one image per service (web app, API, engine) + `docker-compose.yml` with PostgreSQL; the same

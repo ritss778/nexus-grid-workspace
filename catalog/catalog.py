@@ -206,15 +206,16 @@ MOD("windows-mdm", "Windows device management", "Devices", "recommended",
     areas=["tab:devices", "console:mdm", "console:terminal"], engine=["mdm"])
 
 MOD("android-mdm", "Android device management", "Devices", "optional",
-    "Company phones and tablets: apps, kiosk mode, location, messages.",
+    "Company phones and tablets: apps, kiosk mode, location, geofences, remote screen, messages. Shown in Unified MDM.",
     [P("headwind", "Headwind MDM (+ Traccar for location)", "full", default=True, official="https://h-mdm.com/download/",
        detect=[D(8080, "/", "headwind"), D(443, "/", "headwind", tls=True)],
        settings=[URL("HMDM_URL", "Headwind MDM address", placeholder="https://mdm.example.com"), F("HMDM_USER", "Admin user"), SECRET("HMDM_PASS", "Admin password"),
                  URL("TRACCAR_URL", "Traccar address (optional)", required=False), F("TRACCAR_USER", "Traccar admin", required=False), SECRET("TRACCAR_PASS", "Traccar password", required=False)],
        test={"kind": "http", "url": "HMDM_URL"}),
-     LINK("traccar", "Traccar only (location)", "https://www.traccar.org/install-digitalocean/", cs="traccar", detect=[D(8082, "/", "traccar")]),
-     LINK("android-enterprise", "Google Android Enterprise", "https://developers.google.com/android/management/quickstart", commercial=True)],
-    areas=["console:android", "console:amapi"], engine=["android", "amapi"], services=["nexus-traccar-viewers"])
+     P("nexusmdm", "NEXUS-GRID-MDM (built in, uses the companion Android app)", "full", official="https://github.com/",
+       note="Built in: QR enrolment as device owner, remote screen, own location engine with geofences, profiles and remote files. Nothing to install."),
+     LINK("traccar", "Traccar only (location)", "https://www.traccar.org/install-digitalocean/", cs="traccar", detect=[D(8082, "/", "traccar")])],
+    areas=["console:android", "console:nexusmdm"], engine=["android"], services=["nexus-traccar-viewers"])
 
 MOD("assets", "Asset register", "Devices", "recommended",
     "Every laptop, phone and accessory with who has it; joiners/leavers checklists use it.",
@@ -406,6 +407,24 @@ MOD("tickets", "Help desk & tickets", "Collaboration", "recommended",
      LINK("freescout", "FreeScout", "https://github.com/freescout-help-desk/freescout/wiki/Installation-Guide", cs="freescout"),
      LINK("osticket", "osTicket", "https://docs.osticket.com/en/latest/Getting%20Started/Installation.html")],
     areas=["tab:tickets"], services=["nexus-tickets"])
+
+MOD("chat", "Chat & calls", "Collaboration", "optional",
+    "The workspace's own chat: direct and group chats, one room per team, files and voice notes, voice and video calls, screen sharing and meetings. Matrix Synapse stores the messages; LiveKit carries the calls. See docs/CHAT.md.",
+    [P("synapse-livekit", "Matrix Synapse + LiveKit", "full", default=True, official="https://element-hq.github.io/synapse/latest/setup/installation.html",
+       docs="https://docs.livekit.io/home/self-hosting/deployment/", docker="https://hub.docker.com/r/matrixdotorg/synapse",
+       detect=[D(8008, "/_matrix/client/versions", "versions")],
+       settings=[URL("SYNAPSE_URL", "Synapse address (client API)", placeholder="http://synapse.lan:8008"),
+                 URL("SYNAPSE_ADMIN_URL", "Synapse admin API address", required=False, help="Leave empty to use the Synapse address."),
+                 F("SERVER_NAME", "Matrix server name", placeholder="chat.example.com", help="The server_name in homeserver.yaml."),
+                 URL("LIVEKIT_URL", "LiveKit address for browsers (wss://)", placeholder="wss://livekit.example.com"),
+                 URL("LIVEKIT_API", "LiveKit API address (from this server)", placeholder="http://livekit.lan:7880"),
+                 F("LIVEKIT_KEY", "LiveKit API key"), SECRET("LIVEKIT_SECRET", "LiveKit API secret"),
+                 SECRET("JWT_SECRET", "Sign-in secret shared with Synapse", help="The secret of Synapse's JWT login (jwt_config.secret)."),
+                 F("BOT_USER", "Bot account (local part)", default="nexusbot", required=False), SECRET("BOT_TOKEN", "Bot access token"),
+                 F("EVERYONE_USERS", "People who see every team (comma-separated)", required=False),
+                 URL("TICKETS_API", "Tickets helper address (for !ticket)", required=False)],
+       test={"kind": "http", "url": "SYNAPSE_URL", "path": "/_matrix/client/versions"})],
+    areas=["tab:chat"])
 
 MOD("tasks", "Tasks & boards", "Collaboration", "optional",
     "Kanban boards and to-dos for teams.",
