@@ -5,10 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FactCheck
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.outlined.AssignmentTurnedIn
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,11 +57,14 @@ fun MyAssetsScreen(path: String, nav: NativeNav) {
     var busy by remember { mutableStateOf(false) }
     val open = r?.optString("status") == "sent"
     val done = ans.count { it.optString("have").isNotBlank() }
-    GPage("My IT equipment", "Confirm what you have, so the company's equipment register is right", Icons.Rounded.FactCheck, Color(0xFF22A86A) to Color(0xFF1797C8), onBack = nav::back) {
+    GPage("My IT equipment", "Confirm what you have, so the company's equipment register is right", Icons.Outlined.FactCheck, Color(0xFF22A86A) to Color(0xFF1797C8), onBack = nav::back) {
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)
             data.value == null -> GSkeleton(3)
-            r == null -> Column(Modifier.fillMaxWidth().padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("No confirmation form for you right now.") } }
+            r == null -> Column(Modifier.fillMaxSize().padding(14.dp).padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {   // the web's quiet centred state
+                Icon(Icons.Outlined.AssignmentTurnedIn, null, Modifier.size(38.dp), tint = G.p.muted); Spacer(Modifier.height(14.dp))
+                Text("No confirmation form for you right now.", style = G.text(15, color = G.p.muted)); Spacer(Modifier.height(14.dp))
+                GButton("Home", small = true) { PageClose.home?.invoke() ?: nav.back() } }
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
@@ -96,7 +100,7 @@ fun MyAssetsScreen(path: String, nav: NativeNav) {
                                 if (i > 0) Spacer(Modifier.height(12.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Item ${i + 1}", style = G.text(13, FontWeight.SemiBold, G.p.text), modifier = Modifier.weight(1f))
-                                    if (open) IconButton(onClick = { extra.removeAt(i) }) { Icon(Icons.Rounded.Delete, "Remove", tint = G.p.muted) }
+                                    if (open) IconButton(onClick = { extra.removeAt(i) }) { Icon(Icons.Outlined.Delete, "Remove", tint = G.p.muted) }
                                 }
                                 if (open) {
                                     GChoice("Type", TYPES.map { it to it }, x.optString("type").ifBlank { "Laptop" }) { v -> extra[i] = JSONObject(x.toString()).put("type", v) }
@@ -107,7 +111,7 @@ fun MyAssetsScreen(path: String, nav: NativeNav) {
                                     }
                                 } else GFaint(listOfNotNull(x.s("type"), x.s("make_model"), x.s("serial")?.let { "S/N $it" }, x.s("tag")?.let { "Tag $it" }).joinToString(" · "))
                             }
-                            if (open) { Spacer(Modifier.height(8.dp)); GButton("Add an item", small = true, icon = Icons.Rounded.Add) { extra.add(JSONObject().put("type", "Laptop").put("make_model", "").put("serial", "").put("tag", "").put("note", "")) } }
+                            if (open) { Spacer(Modifier.height(8.dp)); GButton("Add an item", small = true, icon = Icons.Outlined.Add) { extra.add(JSONObject().put("type", "Laptop").put("make_model", "").put("serial", "").put("tag", "").put("note", "")) } }
                             if (!open && extra.isEmpty()) GFaint("Nothing added.")
                         }
                     }
@@ -121,7 +125,7 @@ fun MyAssetsScreen(path: String, nav: NativeNav) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     GFaint(if (done < ans.size) "Answer ${ans.size - done} more item(s) to send." else "Ready to send.", )
                                     Spacer(Modifier.weight(1f))
-                                    GButton(if (busy) "Sending…" else "Send to IT", primary = true, icon = Icons.Rounded.Send) {
+                                    GButton(if (busy) "Sending…" else "Send to IT", primary = true, icon = Icons.Outlined.Send) {
                                         if (busy || done < ans.size) return@GButton
                                         busy = true
                                         val body = JSONObject().put("items", JSONArray(ans.map { JSONObject(it.toString()) })).put("extra", JSONArray(extra.map { JSONObject(it.toString()) })).put("comment", comment).put("location", loc)

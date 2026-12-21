@@ -7,8 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -51,8 +51,8 @@ fun SpeedScreen(nav: NativeNav) {
     var days by remember { mutableStateOf("7") }; var busy by remember { mutableStateOf(false) }
     val d = data.value
     GPage("Internet speed", d?.let { "Speed tests to ${it.optString("server").ifBlank { "the nearest test server" }} every ${it.optString("every")} — slow days and ISP problems are on record." } ?: "",
-        Icons.Rounded.NetworkCheck, Color(0xFF30D158) to Color(0xFF64D2FF), onBack = nav::back,
-        actions = { GButton(if (d?.optBoolean("running") == true) "Running…" else if (busy) "Starting…" else "Run now", small = true, primary = true, icon = Icons.Rounded.PlayArrow) {
+        Icons.Outlined.NetworkCheck, Color(0xFF30D158) to Color(0xFF64D2FF), onBack = nav::back,
+        actions = { GButton(if (d?.optBoolean("running") == true) "Running…" else if (busy) "Starting…" else "Run a test now", small = true, primary = true, icon = Icons.Outlined.PlayArrow) {
             if (busy || d?.optBoolean("running") == true) return@GButton; busy = true
             scope.launch { runCatching { Net.post("/app/api/speed/run") }.onSuccess { GToast.show(it.optString("message")) }.onFailure { GToast.show(it.message ?: "Failed") }; busy = false; delay(70_000); data.reload() }
         } }) {

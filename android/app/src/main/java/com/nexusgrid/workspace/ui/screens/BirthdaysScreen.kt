@@ -16,9 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,7 +62,7 @@ fun BirthdaysScreen(nav: NativeNav) {
     val people = d?.optJSONArray("people")?.objs().orEmpty()
     val meToday = people.firstOrNull { it.optString("username") == me && it.optBoolean("today") }
     val wishes = rememberLoad(key = meToday != null) { if (meToday != null) Net.getObj("/app/api/birthdays/$me/wishes") else JSONObject() }
-    GPage("Birthdays", "Celebrate your colleagues — today's birthdays, this month and what's coming up", Icons.Rounded.Cake, Color(0xFFFF6AD5) to Color(0xFFFFD60A), onBack = nav::back,
+    GPage("Birthdays", "Celebrate your colleagues — today's birthdays, this month and what's coming up", Icons.Outlined.Cake, Color(0xFFFF6AD5) to Color(0xFFFFD60A), onBack = nav::back,
         actions = {
             GButton(if (d?.optJSONObject("me")?.optBoolean("set") == true) "My birthday" else "Add mine", small = true) { mine = true }
             if (d?.optBoolean("can_edit_all") == true) { Spacer(Modifier.width(6.dp)); GButton("Add someone's", small = true) { other = true } }
@@ -142,9 +142,9 @@ private fun MonthCard(people: List<JSONObject>, month: Int, prev: () -> Unit, ne
     val byDay = people.filter { it.optInt("month") == month + 1 }.groupBy { it.optInt("day") }
     GCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous month", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = prev).padding(6.dp), tint = p.muted)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = prev).padding(6.dp), tint = p.muted)
             Text(MON[month], style = G.text(16, FontWeight.Bold, p.text), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next month", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = next).padding(6.dp), tint = p.muted)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = next).padding(6.dp), tint = p.muted)
         }
         Spacer(Modifier.height(6.dp))
         Row { listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { Text(it, style = G.text(10, FontWeight.SemiBold, p.muted), modifier = Modifier.weight(1f), textAlign = TextAlign.Center) } }

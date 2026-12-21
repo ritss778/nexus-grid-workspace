@@ -3,10 +3,10 @@ package com.nexusgrid.workspace.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -49,7 +49,7 @@ fun PushScreen(nav: NativeNav) {
     fun upd(k: String, v: Any) { st = JSONObject(st.toString()).put(k, v); dirty = true }
     fun copy(t: String) { clip.setText(AnnotatedString(t)); GToast.show("Copied") }
     val setup = { run("setup") { pw = Net.post("/app/api/push/setup").optString("password") } }
-    GPage("Phone alerts", "The bell and your personal notices as push notifications — through our own server, nothing goes to a third party.", Icons.Rounded.PhoneAndroid,
+    GPage("Phone alerts", "The bell and your personal notices as push notifications — through our own server, nothing goes to a third party.", Icons.Outlined.PhoneAndroid,
         Color(0xFFFF9F0A) to Color(0xFFFF453A), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -64,7 +64,7 @@ fun PushScreen(nav: NativeNav) {
                             Spacer(Modifier.height(6.dp))
                             listOf("Your own private channel — only you can read it", "Free ntfy app for Android and iPhone", "Turn it off any time").forEach { GFaint("✓ $it") }
                             Spacer(Modifier.height(10.dp))
-                            GButton(if (busy == "setup") "Setting up…" else "Turn on phone alerts", primary = true, icon = Icons.Rounded.NotificationsActive, onClick = setup)
+                            GButton(if (busy == "setup") "Setting up…" else "Turn on phone alerts", primary = true, icon = Icons.Outlined.NotificationsActive, onClick = setup)
                         }
                     } else {
                         item {
@@ -83,8 +83,8 @@ fun PushScreen(nav: NativeNav) {
                                 else GButton("New password", small = true, onClick = setup)
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    GButton("Send a test", small = true, icon = Icons.AutoMirrored.Rounded.Send) { run("test", "Test sent — check your phone") { Net.post("/app/api/push/test") } }
-                                    GButton("Turn off", small = true, icon = Icons.Rounded.Delete) { ask = true }
+                                    GButton("Send a test", small = true, icon = Icons.AutoMirrored.Outlined.Send) { run("test", "Test sent — check your phone") { Net.post("/app/api/push/test") } }
+                                    GButton("Turn off", small = true, icon = Icons.Outlined.Delete) { ask = true }
                                 }
                                 GFaint("${d.optInt("sent")} sent · last ${agoS(d.optLong("last"))}")
                                 if (d.has("reachable") && !d.optBoolean("reachable", true)) Text("Phones can't reach ${d.optString("server")} from the internet yet — IT needs to publish it.", style = G.text(13, color = toneColor(Tone.Warn)))

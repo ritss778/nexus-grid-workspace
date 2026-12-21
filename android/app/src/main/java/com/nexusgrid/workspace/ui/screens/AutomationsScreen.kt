@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoMode
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.outlined.AutoMode
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,10 +54,10 @@ fun AutomationsScreen(nav: NativeNav) {
     var rn by remember { mutableStateOf("") }; var rdue by remember { mutableStateOf("") }; var rown by remember { mutableStateOf("") }
     fun go(f: suspend () -> Unit) = scope.launch { runCatching { f() }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload(); desk.reload() }
     val d = data.value
-    GPage("Automations", "Routines that watch the estate for you and tell your phone. They only read — nothing here changes a server.", Icons.Rounded.AutoMode,
+    GPage("Automations", "Routines that watch the estate for you and tell your phone. They only read — nothing here changes a server.", Icons.Outlined.AutoMode,
         Color(0xFFFF9F0A) to Color(0xFFFF453A), onBack = nav::back) {
         when {
-            !sup -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Automations are not part of your access.") } }
+            !sup -> Column(Modifier.padding(14.dp)) { GEmpty("Automations are not part of your access.") }
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, { data.reload(); desk.reload() }, Modifier.fillMaxSize()) {
@@ -107,7 +107,7 @@ fun AutomationsScreen(nav: NativeNav) {
                                     GFaint(listOf(x.optString("approver").takeIf { it.isNotBlank() }?.let { "to $it" }, x.optString("amount").takeIf { it.isNotBlank() }, agoT(x.optLong("sent"))).filterNotNull().joinToString(" · "))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.weight(1f)) { GChoice("", ST, x.optString("status")) { s -> go { Net.post("/app/api/automations/desk/purchase/${x.optString("id")}", JSONObject().put("status", s)) } } }
-                                        IconButton(onClick = { go { Net.delete("/app/api/automations/desk/purchase/${x.optString("id")}") } }) { Icon(Icons.Rounded.Close, "Remove", tint = G.p.muted) }
+                                        IconButton(onClick = { go { Net.delete("/app/api/automations/desk/purchase/${x.optString("id")}") } }) { Icon(Icons.Outlined.Close, "Remove", tint = G.p.muted) }
                                     }
                                     Spacer(Modifier.height(6.dp))
                                 }
@@ -127,7 +127,7 @@ fun AutomationsScreen(nav: NativeNav) {
                                     GRow(x.optString("name"), listOf(x.optString("due"), x.optString("owner"), x.optString("cost")).filter { it.isNotBlank() }.joinToString(" · "), trailing = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (n != null) GBadge(when { n < 0 -> "overdue ${-n} d"; n == 0L -> "today"; else -> "in $n d" }, when { n < 0 -> Tone.Crit; n <= 14 -> Tone.Warn; else -> Tone.Neutral })
-                                            IconButton(onClick = { go { Net.delete("/app/api/automations/desk/renewal/${x.optString("id")}") } }) { Icon(Icons.Rounded.Close, "Remove", tint = G.p.muted) }
+                                            IconButton(onClick = { go { Net.delete("/app/api/automations/desk/renewal/${x.optString("id")}") } }) { Icon(Icons.Outlined.Close, "Remove", tint = G.p.muted) }
                                         }
                                     })
                                 }

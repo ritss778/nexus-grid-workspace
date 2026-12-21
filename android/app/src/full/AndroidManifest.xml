@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full build (standard + remote control and phone notifications; install only where Play Protect is off): NEXUS-GRID is the phone's home screen (launcher) and can be the Device Owner on managed devices. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".policy.NexusDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.PROFILE_PROVISIONING_COMPLETE" />
+            </intent-filter>
+        </receiver>
+        <!-- QR enrolment (factory reset → 6 taps → scan): NEXUS-GRID becomes the device owner and sets itself up -->
+        <activity android:name=".policy.GetProvisioningModeActivity" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter><action android:name="android.app.action.GET_PROVISIONING_MODE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".policy.PolicyComplianceActivity" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter><action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <!-- remote taps/keys during a screen share; switched on by the person in Accessibility settings -->
+        <service android:name=".remote.NexusControlService" android:exported="false" android:label="NEXUS-GRID remote support"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/nexus_control" />
+        </service>
+        <!-- the phone's notifications inside NEXUS-GRID's control centre (so Android's own shade can be switched off) -->
+        <service android:name=".remote.PhoneNotifications" android:exported="false" android:label="NEXUS-GRID notifications"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+    </application>
+</manifest>

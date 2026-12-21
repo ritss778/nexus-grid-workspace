@@ -2,28 +2,22 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Icon } from "../../components/bits";
 import {
   ICON_META,
-  THEMES,
   formatSize,
   jget,
   join,
   kindOf,
   type Entry,
   type Fav,
-  type NetLoc,
   type Place,
 } from "./types";
 
 /* ------------------------------------------------------------------ Settings Popover */
 export function SettingsPopover({
-  themeId,
-  onTheme,
   showHiddenInfo,
   onTogglePreview,
   onOpenShortcuts,
   onClose,
 }: {
-  themeId: string;
-  onTheme: (id: string) => void;
   showHiddenInfo: boolean;
   onTogglePreview: () => void;
   onOpenShortcuts: () => void;
@@ -47,28 +41,6 @@ export function SettingsPopover({
 
   return (
     <div ref={ref} className="rf-popover gm-origin-menu" role="dialog" aria-label="Explorer settings">
-      <div className="rf-pop-h">
-        <b>Theme</b>
-        <span className="rf-muted">Saved in browser</span>
-      </div>
-      <div className="rf-theme-grid">
-        {THEMES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={"rf-theme-swatch" + (themeId === t.id ? " on" : "")}
-            onClick={() => onTheme(t.id)}
-            title={t.name}
-          >
-            <span className="rf-swatch-box" style={{ background: t.bg, borderColor: t.surface }}>
-              <i style={{ background: t.surface }} />
-              <em style={{ background: t.accent }} />
-            </span>
-            <span>{t.name}</span>
-          </button>
-        ))}
-      </div>
-      <hr className="rf-hr" />
       <button type="button" className="rf-pop-item" onClick={onTogglePreview}>
         <Icon name="panel-right" size={14} />
         <span>Preview pane</span>
@@ -628,6 +600,3 @@ export function NetHelp({
   );
 }
 
-export function netLocationInit(): NetLoc {
-  return { label: "", addr: "" };
-}

@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,8 +35,8 @@ import java.net.URLEncoder
 // GET /app/api/devices/{id} → {device, asset, owners, sources{fleet,tickets,history,maint}, vpn, network, ms}. IT staff and owners.
 // /devices = directory (kind tiles, filters, search); /devices/<id> = one device joined across MDM, Snipe-IT, VPN, the scanner, people and tickets.
 private data class DevKind(val icon: ImageVector, val c: Color, val label: String)
-private val KIND = mapOf("windows" to DevKind(Icons.Rounded.Computer, Color(0xFF64D2FF), "Windows PC"), "android" to DevKind(Icons.Rounded.TabletAndroid, Color(0xFF30D158), "Android tablet"),
-    "vpn" to DevKind(Icons.Rounded.VpnLock, Color(0xFF5E5CE6), "VPN device"), "asset" to DevKind(Icons.Rounded.Inventory2, Color(0xFFFFD60A), "Inventory item"))
+private val KIND = mapOf("windows" to DevKind(Icons.Outlined.Computer, Color(0xFF64D2FF), "Windows PC"), "android" to DevKind(Icons.Outlined.TabletAndroid, Color(0xFF30D158), "Android tablet"),
+    "vpn" to DevKind(Icons.Outlined.VpnLock, Color(0xFF5E5CE6), "VPN device"), "asset" to DevKind(Icons.Outlined.Inventory2, Color(0xFFFFD60A), "Inventory item"))
 private fun kindOf(x: JSONObject) = KIND[x.optString("kind")] ?: KIND.getValue("asset")
 private fun JSONObject.n(k: String): Double? = if (!has(k) || isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }
 private fun gib(b: Double?) = b?.takeIf { it > 0 }?.let { "${(it / (1L shl 30)).toInt()} GB" } ?: "—"
@@ -47,7 +47,7 @@ private fun DevIcon(x: JSONObject, size: Int = 44) {
     val k = kindOf(x)
     Box(Modifier.size(size.dp)) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape((size / 3.5).dp)).background(k.c.copy(alpha = .2f)), contentAlignment = Alignment.Center) {
-            Icon(if (x.optString("kind") == "windows" && x.optBoolean("server")) Icons.Rounded.Dns else k.icon, null, tint = k.c, modifier = Modifier.size((size * .55).dp)) }
+            Icon(if (x.optString("kind") == "windows" && x.optBoolean("server")) Icons.Outlined.Dns else k.icon, null, tint = k.c, modifier = Modifier.size((size * .55).dp)) }
         if (x.has("online") && !x.isNull("online")) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(if (x.optBoolean("online")) toneColor(Tone.Ok) else G.p.muted))
     }
 }
@@ -73,7 +73,7 @@ private fun DeviceDirectory(nav: NativeNav) {
         (q.isBlank() || listOf("name", "model", "serial", "user", "ip", "asset_tag", "os").joinToString(" ") { x.optString(it) }.contains(q.trim(), true))
     }.sortedWith(compareByDescending<JSONObject> { it.optBoolean("online") }.thenBy { it.optString("name").lowercase() })
     GPage("Devices", "Every computer, tablet, VPN device and inventory item — open one to see it across MDM, VPN, Snipe-IT, the network, its owner and tickets",
-        Icons.Rounded.Devices, Color(0xFF64D2FF) to Color(0xFFFFD60A), onBack = nav::back) {
+        Icons.Outlined.Devices, Color(0xFF64D2FF) to Color(0xFFFFD60A), onBack = nav::back) {
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)
             data.value == null -> GSkeleton(5)
@@ -115,7 +115,7 @@ private fun DeviceDirectory(nav: NativeNav) {
                         }
                     }
                     if (shown.size > 300) item { GFaint("${shown.size - 300} more — narrow the search.") }
-                    if (shown.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing matches.") } }
+                    if (shown.isEmpty()) item { GEmpty("Nothing matches.") }
                     item { Spacer(Modifier.height(80.dp)) }
                 }
             }
@@ -131,11 +131,11 @@ private fun DeviceDetail(id: String, nav: NativeNav) {
     var swq by remember { mutableStateOf("") }
     val d = data.value; val v = d?.optJSONObject("device")
     GPage(v?.optString("name") ?: "Device", v?.let { listOf(kindOf(it).label, it.optString("model"), it.optString("os")).filter { s -> s.isNotBlank() && s != "null" }.joinToString(" · ") } ?: "",
-        v?.let { kindOf(it).icon } ?: Icons.Rounded.Devices, (v?.let { kindOf(it).c } ?: Color(0xFF64D2FF)) to Color(0xFF5E5CE6), onBack = nav::back) {
+        v?.let { kindOf(it).icon } ?: Icons.Outlined.Devices, (v?.let { kindOf(it).c } ?: Color(0xFF64D2FF)) to Color(0xFF5E5CE6), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(4)
-            v == null -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Device not found.") } }
+            v == null -> Column(Modifier.padding(14.dp)) { GEmpty("Device not found.") }
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 val a = d.optJSONObject("asset"); val s = d.optJSONObject("sources") ?: JSONObject(); val fl = s.optJSONObject("fleet")?.optJSONObject("data") ?: JSONObject()
                 val owners = d.optJSONArray("owners")?.objs().orEmpty(); val pols = fl.optJSONArray("policies")?.objs().orEmpty(); val failing = pols.filter { it.optString("response") == "fail" }

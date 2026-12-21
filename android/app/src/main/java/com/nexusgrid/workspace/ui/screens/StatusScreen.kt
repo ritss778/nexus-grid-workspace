@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MonitorHeart
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -39,7 +39,7 @@ fun StatusScreen(nav: NativeNav) {
     fun web(u: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { GToast.show("No browser on this phone") }
     val d = data.value
     val down = d?.optInt("down") ?: 0
-    GPage(d?.optString("title")?.takeIf { it.isNotBlank() && it != "null" } ?: "Service status", "Live view of the company's systems — refreshes every 30 seconds.", Icons.Rounded.MonitorHeart,
+    GPage(d?.optString("title")?.takeIf { it.isNotBlank() && it != "null" } ?: "Service status", "Live view of the company's systems — refreshes every 30 seconds.", Icons.Outlined.MonitorHeart,
         if (down > 0) Color(0xFFFF453A) to Color(0xFFFF9F0A) else Color(0xFF30D158) to Color(0xFF00A86B), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -48,7 +48,7 @@ fun StatusScreen(nav: NativeNav) {
                 GCard(Modifier.fillMaxWidth()) {
                     Text(if (d.optString("reason") == "unreachable") "The status service isn't answering" else "The status page isn't set up yet", style = G.text(16, FontWeight.SemiBold, G.p.text))
                     GFaint(when (d.optString("reason")) { "setup" -> "Uptime Kuma has not been set up yet."; "no-page" -> "In Uptime Kuma open Status Pages → New, use the address ${d.optString("slug")}, and add the monitors people should see."; else -> "IT is looking at it." })
-                    Spacer(Modifier.height(10.dp)); GButton("Open Uptime Kuma", primary = true, icon = Icons.Rounded.OpenInNew) { web("https://status.example.com/") }
+                    Spacer(Modifier.height(10.dp)); GButton("Open Uptime Kuma", primary = true, icon = Icons.Outlined.OpenInNew) { web("https://status.example.com/") }
                 }
             }
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
@@ -91,11 +91,11 @@ fun StatusScreen(nav: NativeNav) {
                             }
                         }
                     }
-                    if (groups.all { (it.optJSONArray("monitors")?.length() ?: 0) == 0 }) item { GCard(Modifier.fillMaxWidth()) { GFaint("The status page has no monitors yet — add some in Uptime Kuma.") } }
+                    if (groups.all { (it.optJSONArray("monitors")?.length() ?: 0) == 0 }) item { GEmpty("The status page has no monitors yet — add some in Uptime Kuma.") }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GButton("Public status page", small = true, icon = Icons.Rounded.OpenInNew) { web("https://status.example.com/status/${d.optString("slug")}") }
-                            GButton("Manage monitors", small = true, icon = Icons.Rounded.OpenInNew) { web("https://status.example.com/dashboard") }
+                            GButton("Public status page", small = true, icon = Icons.Outlined.OpenInNew) { web("https://status.example.com/status/${d.optString("slug")}") }
+                            GButton("Manage monitors", small = true, icon = Icons.Outlined.OpenInNew) { web("https://status.example.com/dashboard") }
                         }
                     }
                     item { Spacer(Modifier.height(80.dp)) }

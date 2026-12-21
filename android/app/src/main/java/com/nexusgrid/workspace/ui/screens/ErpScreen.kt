@@ -9,9 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,19 +65,19 @@ fun ErpScreen(nav: NativeNav) {
     var session by remember { mutableStateOf<Pair<String, String>?>(null) }
     BackHandler(enabled = session != null) { session = null }
     session?.let { (title, url) ->
-        GPage(title, "Remote desktop — asks for your ERP Windows password", Icons.Rounded.DesktopWindows, Color(0xFF30D158) to Color(0xFF00A86B), onBack = { session = null }) {
+        GPage(title, "Remote desktop — asks for your ERP Windows password", Icons.Outlined.DesktopWindows, Color(0xFF30D158) to Color(0xFF00A86B), onBack = { session = null }) {
             DashWebPane(url, Modifier.fillMaxSize())
         }
         return
     }
-    GPage("Remote desktops", "Your ERP in the app, or as a file for Windows Remote Desktop · each one asks for your ERP Windows password", Icons.Rounded.DesktopWindows,
+    GPage("Remote desktops", "Your ERP in the app, or as a file for Windows Remote Desktop · each one asks for your ERP Windows password", Icons.Outlined.DesktopWindows,
         Color(0xFF30D158) to Color(0xFF00A86B), onBack = nav::back) {
         val sites = data.value?.optJSONArray("sites")?.objs().orEmpty()
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)
             data.value == null -> GSkeleton(3)
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (sites.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No ERP server is assigned to your account. Ask IT if you need one.") } }
+                if (sites.isEmpty()) item { GEmpty("No ERP server is assigned to your account. Ask IT if you need one.") }
                 sites.forEach { s ->
                     item(key = s.optString("key")) {
                         GSection("${s.optString("label")} · ${s.optString("conn")} · ${s.optString("host")}") {
@@ -86,12 +86,12 @@ fun ErpScreen(nav: NativeNav) {
                                 val site = s.optString("key"); val app = a.optString("key")
                                 Text(a.optString("label"), style = G.text(14, FontWeight.SemiBold, G.p.text)); GFaint(a.optString("alias"))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    GButton("Open", small = true, primary = true, icon = Icons.Rounded.PlayArrow) {
+                                    GButton("Open", small = true, primary = true, icon = Icons.Outlined.PlayArrow) {
                                         session = a.optString("label") to "${Net.BASE}/app/api/erp/web?site=$site" + if (app.isNotBlank()) "&app=$app" else "" }
                                     if (app.isNotBlank()) {
-                                        GButton(".rdp office", small = true, icon = Icons.Rounded.Download) { Downloads.fetch(ctx, "/app/api/erp/rdp?site=$site&app=$app&variant=office", "$site-$app-office.rdp")?.let { GToast.show(it) } }
+                                        GButton(".rdp office", small = true, icon = Icons.Outlined.Download) { Downloads.fetch(ctx, "/app/api/erp/rdp?site=$site&app=$app&variant=office", "$site-$app-office.rdp")?.let { GToast.show(it) } }
                                         GButton(".rdp outside", small = true) { Downloads.fetch(ctx, "/app/api/erp/rdp?site=$site&app=$app&variant=remote", "$site-$app-remote.rdp")?.let { GToast.show(it) } }
-                                    } else GButton(".rdp file", small = true, icon = Icons.Rounded.Download) { Downloads.fetch(ctx, "/app/api/erp/rdp?site=$site", "$site.rdp")?.let { GToast.show(it) } }
+                                    } else GButton(".rdp file", small = true, icon = Icons.Outlined.Download) { Downloads.fetch(ctx, "/app/api/erp/rdp?site=$site", "$site.rdp")?.let { GToast.show(it) } }
                                 }
                                 Spacer(Modifier.height(8.dp))
                             }

@@ -1,9 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 const Permissions = lazy(() => import("./Permissions"));
 const AccessGroups = lazy(() => import("./AccessGroups"));
 const LauncherDevices = lazy(() => import("./LauncherDevices"));
+const LauncherMap = lazy(() => import("./LauncherMdm").then(m => ({ default: m.MapPage })));
+const LauncherScreen = lazy(() => import("./LauncherMdm").then(m => ({ default: m.ScreenPage })));
+const LauncherEnrol = lazy(() => import("./LauncherMdm").then(m => ({ default: m.EnrolPage })));
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
+import { Icon } from "../../components/bits";
 import { PageHeader, Skeleton, uiConfirm } from "../../components/ui";
 import { ProgressButton } from "../../motion";
 import { useApp } from "../../store";
@@ -294,7 +298,29 @@ function System() {
   );
 }
 
+// One Access & permissions hub: the five admin pages share this tab bar and the precedence strip.
+const ACCESS_TABS: [string, string, string][] = [["users", "People & effective access", "users"], ["rules", "Rules", "lock"], ["access", "Groups & roles", "key"], ["layouts", "Department templates", "layout-grid"], ["system", "Sessions & audit", "clock"]];
+function AccessHub({ page, children }: { page: string; children: ReactNode }) {
+  return (
+    <div className="acc-hub">
+      <nav className="acc-tabs" role="tablist" aria-label="Access & permissions">
+        {ACCESS_TABS.map(([k, l, ic]) => <Link key={k} role="tab" aria-selected={page === k} className={page === k ? "on" : ""} to={`/manage/${k}`}><Icon name={ic} size={14} />{l}</Link>)}
+      </nav>
+      <div className="acc-prec" aria-label="Which rule wins">
+        <span className="faint">Which rule wins:</span><b>Person</b><i>›</i><b>Group / Department / Division</b><small className="faint">(highest of these)</small><i>›</i><b>Role</b><i>›</i><b>Default</b>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export default function Admin() {
+  const { page = "users" } = useParams();
+  const inner = <AdminPage />;
+  return ACCESS_TABS.some(t => t[0] === page) ? <AccessHub page={page}>{inner}</AccessHub> : inner;
+}
+
+function AdminPage() {
   const { page } = useParams();
   const { me, can } = useApp();
   const canLayouts = can("feature:layout_edit") || me.user.manager;
@@ -304,6 +330,9 @@ export default function Admin() {
   if (page === "access") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><AccessGroups /></Suspense>;
   if (page === "rules") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><Permissions /></Suspense>;
   if (page === "launcher") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><LauncherDevices /></Suspense>;
+  if (page === "launcher-map") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><LauncherMap /></Suspense>;
+  if (page === "launcher-screen") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><LauncherScreen /></Suspense>;
+  if (page === "launcher-enrol") return <Suspense fallback={<div className="page"><Skeleton cards={4} /></div>}><LauncherEnrol /></Suspense>;
   if (page === "rules-classic") return <ClassicPermissions />;
   if (page === "rules-table") return <Rules />;
   if (page === "system") return <System />;

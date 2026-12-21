@@ -1,4 +1,4 @@
-import type { FormField, Item, Spec, Tone } from "./types";
+import type { Action, Item, Spec, Tone } from "./types";
 import { localDateIso } from "../lib/safe";
 
 // helpers
@@ -38,29 +38,16 @@ const DELEG_TASKS: [string, string][] = [["reset_pw", "Reset passwords & unlock"
 const PRINCIPAL_SUGGEST = { route: "list?kind=&sub=1", pick: (d: Item) => (d.items || []).filter((x: Item) => x.kind === "group" || x.kind === "user"), value: (x: Item) => x.sam || x.name, label: (x: Item) => x.display || x.name, sub: (x: Item) => `${x.kind} · ${x.sam || ""}` };
 const yn = (v: unknown) => (v === "1" ? true : v === "0" ? false : undefined);
 const GROUPS_SUGGEST = { route: "list?kind=group&sub=1", pick: (d: Item) => d.items || [], value: (g: Item) => g.dn, label: (g: Item) => g.name, sub: (g: Item) => g.description || "" };
+// Raw attribute change (portal/ad_more.py attr/set) — superadmin only on the server; passwords, permissions, SIDs refused there
+const ATTR_ACTION: Action = { label: "Set an attribute (advanced)", route: "attr/set", icon: "file-code", need: "full", danger: true, confirm: "yes", confirmName: it => it.name || it.display,
+  form: [{ key: "attr", label: "Attribute name (as in ADSI Edit)", required: true, placeholder: "e.g. extensionAttribute1, info, otherTelephone" },
+    { key: "op", label: "Operation", type: "select", options: () => [["replace", "Replace all values"], ["add", "Add values"], ["remove", "Remove these values"], ["clear", "Clear every value"]] },
+    { key: "values", label: "Values (separate several with “|”)", placeholder: "value 1 | value 2" }],
+  body: (it, f) => ({ dn: it.dn, attr: f.attr, op: f.op || "replace", values: String(f.values || "").split("|").map(v => v.trim()).filter(Boolean) }) };
+const ALL_ATTRS = { title: "All attributes", route: (it: Item) => `attrs?dn=${encodeURIComponent(it.dn)}`, pick: (d: Item) => ((d.attrs || []) as Item[]).map(a => ({ attribute: a.name, value: (a.values as string[]).join(" · ") })), cols: ["attribute", "value"] };
+const REPORTS_PANEL = { title: "Reports to and direct reports", route: (it: Item) => `object?dn=${encodeURIComponent(it.dn)}`, pick: (d: Item) => [...(d.manager ? [{ relation: "Reports to", person: (d.manager as Item).name }] : []), ...((d.directReports || []) as Item[]).map(r => ({ relation: "Direct report", person: r.name }))], cols: ["relation", "person"] };
 
 // Android (Google): the policy form, shared by "New policy" and "Edit"; on edit the boxes start from the policy's current settings
-const amapiForm = (edit: boolean): FormField[] => {
-  const c = (it?: Item) => (it?.cfg || {}) as Item;
-  const cb = (key: string, label: string, dflt = false): FormField => ({ key, label, type: "checkbox", init: it => (edit ? !!c(it)[key] : dflt) });
-  return [
-    ...(edit ? [] : [{ key: "name", label: "Name (letters, numbers, dashes)", required: true } as FormField]),
-    { key: "apps", label: "Apps, one package name per line (e.g. com.microsoft.office.outlook)", type: "textarea", required: true, init: it => (edit ? it?.apps_text || "" : "") },
-    { key: "kiosk", label: "Kiosk: lock the tablet to these apps", type: "checkbox", init: it => (edit ? !!it?.kiosk : true) },
-    { key: "store_open", label: "Let users open the Play Store", type: "checkbox", init: it => (edit ? !!it?.store_open : false) },
-    cb("camera_off", "Block the camera"), cb("usb_off", "Block USB file transfer", true), cb("bluetooth_off", "Block Bluetooth"), cb("screen_capture_off", "Block screenshots and screen recording"),
-    cb("factory_reset_off", "Block factory reset from the tablet", true), cb("tethering_off", "Block hotspot / tethering", true), cb("wifi_change_off", "Block changing Wi-Fi settings"), cb("sdcard_off", "Block SD cards / external storage"),
-    cb("adb_off", "Block USB debugging", true), cb("status_bar_off", "Hide the status bar and notifications (kiosk)"), cb("power_button_off", "Block the power button menu (kiosk)"), cb("settings_blocked", "Block the Settings app (kiosk)", true),
-    cb("stay_on_charging", "Keep the screen on while charging"), cb("location_on", "Force location on (needed for GPS tracking)", true),
-    { key: "screen_timeout_min", label: "Screen off after (minutes, 0 = Android default)", type: "number", init: it => (edit ? c(it).screen_timeout_min || 0 : 0) },
-    { key: "update_mode", label: "Android updates", type: "select", options: () => [["automatic", "Automatic, any time"], ["windowed", "Only 02:00–04:00"]], init: it => (edit ? c(it).update_mode || "automatic" : "automatic") },
-    { key: "vpn_app", label: "Always-on VPN app (e.g. com.tailscale.ipn, must be in the apps list; blank = none)", init: it => (edit ? c(it).vpn_app || "" : "") },
-    cb("vpn_lockdown", "Block all traffic when the VPN is off"),
-    { key: "wifi_ssid", label: edit ? "Wi-Fi name to push (leave both blank to keep the current one)" : "Wi-Fi name to push to the tablets (optional)", init: it => (edit ? c(it).wifi_ssid || "" : "") },
-    { key: "wifi_pass", label: "Wi-Fi password (WPA2; sent to Google, never shown again)", type: "password" },
-    ...(edit ? [cb("wifi_clear", "Remove the pushed Wi-Fi network")] : []),
-  ];
-};
 
 import { CONSOLE_GROUPS } from "./meta";
 export { CONSOLE_GROUPS };
@@ -105,17 +92,26 @@ export const SPECS: Record<string, Spec> = {
               { key: "mail", label: "E-mail (optional)" }, { key: "password", label: "First password", type: "password", required: true }, { key: "mustChange", label: "Must change it at first sign-in", type: "checkbox", init: () => true }],
             body: (it, f) => ({ dn: it.dn, ...f, displayName: `${f.givenName} ${f.sn}` }) },
           { label: "Change sign-in name", route: "user/rename_logon", icon: "at", need: "full", confirm: "yes", confirmName: it => it.sam, when: it => !it.critical, form: [{ key: "sam", label: "New sign-in name", required: true, init: it => it?.sam }], body: (it, f) => ({ dn: it.dn, sam: f.sam }) },
-          { label: "Edit", route: "user/update", icon: "pencil", quick: true, form: [{ key: "displayName", label: "Display name", init: it => it?.display }, { key: "givenName", label: "First name", init: it => it?.givenName }, { key: "sn", label: "Last name", init: it => it?.sn },
+          { label: "Edit", route: "user/update", icon: "pencil", quick: true, form: [{ key: "manager", label: "Manager / reports to (“-” clears)", suggest: USERS_SUGGEST, init: it => it?.manager?.dn }, { key: "displayName", label: "Display name", init: it => it?.display }, { key: "givenName", label: "First name", init: it => it?.givenName }, { key: "sn", label: "Last name", init: it => it?.sn },
             { key: "title", label: "Job title", init: it => it?.title }, { key: "department", label: "Department", init: it => it?.department }, { key: "company", label: "Company", init: it => it?.company }, { key: "physicalDeliveryOfficeName", label: "Office", init: it => it?.office },
-            { key: "telephoneNumber", label: "Phone", init: it => it?.phone || it?.telephoneNumber }, { key: "mail", label: "E-mail", init: it => it?.mail }, { key: "employeeID", label: "Employee ID", init: it => it?.employeeID }, { key: "description", label: "Description", init: it => it?.description }],
+            { key: "telephoneNumber", label: "Phone", init: it => it?.phone || it?.telephoneNumber }, { key: "mail", label: "E-mail", init: it => it?.mail }, { key: "employeeID", label: "Employee ID", init: it => it?.employeeID }, { key: "description", label: "Description", init: it => it?.description },
+            { key: "mobile", label: "Mobile", init: it => it?.mobile }, { key: "ipPhone", label: "IP phone / extension", init: it => it?.ipPhone }, { key: "homePhone", label: "Home phone", init: it => it?.homePhone },
+            { key: "facsimileTelephoneNumber", label: "Fax", init: it => it?.facsimileTelephoneNumber }, { key: "pager", label: "Pager", init: it => it?.pager },
+            { key: "division", label: "Division", init: it => it?.division }, { key: "employeeNumber", label: "Employee number", init: it => it?.employeeNumber }, { key: "employeeType", label: "Employee type", init: it => it?.employeeType },
+            { key: "streetAddress", label: "Street", init: it => it?.streetAddress }, { key: "l", label: "City", init: it => it?.l }, { key: "st", label: "State / province", init: it => it?.st },
+            { key: "postalCode", label: "Postal code", init: it => it?.postalCode }, { key: "co", label: "Country", init: it => it?.co }, { key: "wWWHomePage", label: "Web page", init: it => it?.wWWHomePage },
+            { key: "userPrincipalName", label: "User logon name (UPN)", init: it => it?.userPrincipalName }, { key: "info", label: "Notes", init: it => it?.info },
+            { key: "profilePath", label: "Profile path", init: it => it?.profilePath }, { key: "scriptPath", label: "Logon script", init: it => it?.scriptPath },
+            { key: "homeDrive", label: "Home drive letter", init: it => it?.homeDrive, placeholder: "H:" }, { key: "homeDirectory", label: "Home folder", init: it => it?.homeDirectory, placeholder: "e.g. \\\\server\\home\\%username%" }],
             body: (it, f) => ({ dn: it.dn, attrs: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null && v !== "")) }) },   // blank = leave as it is
           { label: "Add to group", route: "user/groups", icon: "users", multi: true, form: [{ key: "group", label: "Group", required: true, suggest: GROUPS_SUGGEST }], body: (it, f) => ({ dn: it.dn, add: [f.group] }) },
           { label: "Remove from group", route: "user/groups", icon: "x", form: [{ key: "group", label: "Group", required: true, suggest: GROUPS_SUGGEST }], body: (it, f) => ({ dn: it.dn, remove: [f.group] }) },
           { label: "Move to folder", route: "move", icon: "folder", need: "full", form: [{ key: "target", label: "Destination folder (OU)", required: true, suggest: OU_SUGGEST }], body: (it, f) => ({ dn: it.dn, target: f.target }) },
+          ATTR_ACTION,
           { label: "Delete", route: "delete", icon: "trash", danger: true, need: "full", confirm: "type", confirmName: it => it.name, body: it => ({ dn: it.dn }) },
         ],
         toolbar: [{ label: "New user", route: "user/create", icon: "user-plus", custom: "aduser" }],
-        panels: [{ title: "Group Policy that applies", route: it => `gpo/rsop?dn=${encodeURIComponent(it.dn)}`, pick: d => (d as Item).policies, cols: ["name", "from", "result"] }],
+        panels: [REPORTS_PANEL, { title: "Group Policy that applies", route: it => `gpo/rsop?dn=${encodeURIComponent(it.dn)}`, pick: d => (d as Item).policies, cols: ["name", "from", "result"] }, ALL_ATTRS],
       },
       {
         key: "groups", label: "Groups", icon: "users", section: "Directory", route: "list?kind=group&sub=1", pick: d => d.items, id: it => it.dn,
@@ -135,6 +131,7 @@ export const SPECS: Record<string, Spec> = {
           { label: "Manager", route: "group/manager", icon: "user", need: "modify", form: [{ key: "manager", label: "Manager (“-” clears)", required: true, suggest: USERS_SUGGEST }], body: (it, f) => ({ dn: it.dn, manager: f.manager === "-" ? "" : f.manager }) },
           { label: "Copy members from…", route: "group/copy_members", icon: "copy", need: "modify", form: [{ key: "source", label: "Group to copy from", required: true, suggest: GROUPS_SUGGEST }], body: (it, f) => ({ dn: it.dn, source: f.source }) },
           { label: "Move to folder", route: "move", icon: "folder", need: "full", multi: true, form: [{ key: "target", label: "Destination folder (OU)", required: true, suggest: OU_SUGGEST }], body: (it, f) => ({ dn: it.dn, target: f.target }) },
+          ATTR_ACTION,
           { label: "Delete group", route: "delete", icon: "trash", danger: true, need: "full", confirm: "type", confirmName: it => it.name, body: it => ({ dn: it.dn }) },
         ],
         toolbar: [{ label: "New group", route: "group/create", icon: "plus", form: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "ou", label: "Folder (OU)", required: true, suggest: { route: "tree", pick: (d: Item) => [{ dn: d.root, kind: "ou" }, ...(d.nodes || [])].filter((n: Item) => n.kind === "ou" || n.kind === "container"), value: (n: Item) => n.dn, label: (n: Item) => ouOf(n.dn), sub: () => "" } }], body: (_i, f) => ({ ...f, sam: f.name, type: "security", scope: "global" }) }],
@@ -150,6 +147,7 @@ export const SPECS: Record<string, Spec> = {
           { label: "Disable", route: "user/enable", icon: "power", danger: true, need: "full", multi: true, confirm: "yes", confirmName: it => it.name, when: it => !it.disabled, body: it => ({ dn: it.dn, enabled: false }) },
           { label: "Edit description", route: "user/update", icon: "pencil", form: [{ key: "description", label: "Description", init: it => it?.description }], body: (it, f) => ({ dn: it.dn, attrs: { description: f.description || "" } }) },
           { label: "Move to folder", route: "move", icon: "folder", need: "full", multi: true, form: [{ key: "target", label: "Destination folder (OU)", required: true, suggest: OU_SUGGEST }], body: (it, f) => ({ dn: it.dn, target: f.target }) },
+          ATTR_ACTION,
           { label: "Delete", route: "delete", icon: "trash", danger: true, need: "full", confirm: "type", confirmName: it => it.name, body: it => ({ dn: it.dn }) }] },
       { key: "gpo", label: "Group Policy", icon: "shield-check", section: "Policy", route: "gpo/list", custom: "gpo", pick: () => [], id: it => it.guid, title: it => it.name },
       { key: "pwpolicy", label: "Password policy", icon: "key", section: "Policy", route: "gpo/password", pick: d => [d.policy || d], id: () => "domain", title: () => "Domain password & lockout policy", subtitle: () => "applies to every account in corp.example.com",
@@ -189,6 +187,25 @@ export const SPECS: Record<string, Spec> = {
           form: [{ key: "dn", label: "On OU", required: true, suggest: OU_SUGGEST }, { key: "trustee", label: "To (group or person)", required: true, suggest: PRINCIPAL_SUGGEST }, ...DELEG_TASKS.map(([k, l]) => ({ key: "t_" + k, label: l, type: "checkbox" as const }))],
           body: (_it, f) => ({ dn: f.dn, trustee: f.trustee, templates: DELEG_TASKS.map(([k]) => k).filter(k => f["t_" + k]) }) }],
         empty: "Nothing is delegated yet — IT admins manage everything. Use “Delegate control” to let a group manage one OU (e.g. HR resets passwords in Staff)." },
+      { key: "domain", label: "Domain & controllers", icon: "server", section: "Domain", route: "domain", id: it => it.id, title: it => it.title, subtitle: it => it.sub || "",
+        pick: d => [
+          { id: "dom", title: d.dns, sub: `Domain functional level ${d.domain_level} · forest ${d.forest_level}`, badge: d.recycle_bin ? ["Recycle Bin on", "ok"] : ["Recycle Bin off", "warn"] },
+          ...((d.dcs || []) as Item[]).map(x => ({ id: "dc-" + x.name, title: `Domain controller ${x.name}`, sub: [x.host, x.os, x.version].filter(Boolean).join(" · "), badge: x.name === d.connected_to?.split(".")[0]?.toUpperCase() ? ["connected", "info"] : null })),
+          ...((d.fsmo || []) as Item[]).map(x => ({ id: "fsmo-" + x.role, title: x.role, sub: `held by ${x.holder}` })),
+          { id: "sites", title: `Sites (${(d.sites || []).length})`, sub: (d.sites || []).join(", ") || "—" },
+          { id: "trusts", title: `Trusts (${(d.trusts || []).length})`, sub: ((d.trusts || []) as Item[]).map(t => `${t.name} (${t.direction})`).join(", ") || "None" },
+          { id: "quota", title: "Computers a normal user may join", sub: `${d.machine_quota ?? "?"} (ms-DS-MachineAccountQuota)` },
+          { id: "counts", title: "Objects", sub: `${d.stats?.users ?? "?"} users · ${d.stats?.groups ?? "?"} groups · ${d.stats?.computers ?? "?"} computers · ${d.stats?.ous ?? "?"} OUs` },
+        ],
+        status: it => (it.badge as [string, Tone]) || null, empty: "Couldn't read the domain." },
+      { key: "recycle", label: "Recycle Bin", icon: "trash", section: "Domain", route: "deleted", pick: d => d.rows || [], id: it => it.dn, title: it => it.name,
+        subtitle: it => [it.sam, it.from ? `was in ${it.from}` : ""].filter(Boolean).join(" · "), badges: it => [it.kind].filter(Boolean),
+        fields: [{ key: "deleted", label: "Deleted", fmt: "ago" }],
+        filters: [["Users", it => it.kind === "user"], ["Groups", it => it.kind === "group"], ["Computers", it => it.kind === "computer"], ["OUs", it => it.kind === "ou"]],
+        actions: [{ label: "Restore", route: "restore", icon: "undo", need: "full", confirm: "yes", confirmName: it => it.name, body: it => ({ dn: it.dn }) },
+          { label: "Restore to another OU", route: "restore", icon: "folder", need: "full", form: [{ key: "target", label: "Restore into (OU)", required: true, suggest: OU_SUGGEST }], body: (it, f) => ({ dn: it.dn, target: f.target }) }],
+        empty: "Nothing has been deleted recently (or the AD Recycle Bin is off — see Domain & controllers)." },
+      { key: "advanced", label: "LDAP query & attributes", icon: "file-code", section: "Domain", route: "stats", custom: "adadvanced", pick: () => [], id: it => it.dn, title: it => it.name },
       { key: "reports", label: "Health reports", icon: "clipboard-check", section: "Reports", route: "reports", pick: d => d.rows || [], id: it => it.id, title: it => it.name, subtitle: it => `${it.detail}${it.sam ? " · " + it.sam : ""}`,
         status: it => [it.category, it.sev === "crit" ? "crit" : it.sev === "warn" ? "warn" : "info"], badges: it => [it.kind, it.disabled ? "disabled" : ""].filter(Boolean),
         groupBy: [["Report", it => it.category]], filters: [["Users", it => it.kind === "user"], ["Groups", it => it.kind === "group"], ["Computers", it => it.kind === "computer"]],
@@ -567,7 +584,7 @@ export const SPECS: Record<string, Spec> = {
 
   // ============================================================ devices
   mdm: {
-    area: "mdm", title: "Windows Device MDM", sub: "Fleet + MeshCentral · PCs, policies, remote control", icon: "laptop", color: ["#64d2ff", "#5e5ce6"], group: "devices",
+    area: "mdm", title: "Unified MDM", sub: "Every device in one place · Windows, Linux, macOS, iOS and Android, live map and routes", icon: "laptop", color: ["#64d2ff", "#5e5ce6"], group: "devices",
     overview: { route: "overview", tiles: d => [["Devices", d.counts?.total, "", "devices"], ["Online now", d.counts?.online, "ok", "devices"], ["In Fleet", d.counts?.fleet], ["Remote ready", d.counts?.mesh],
       ["In both", d.counts?.both], ["MDM on", d.counts?.mdm_on, "ok"], ["Issues", d.counts?.issues, d.counts?.issues ? "warn" : ""], ["Low disk", d.counts?.low_disk, d.counts?.low_disk ? "warn" : ""], ["Apps with CVEs", d.counts?.vulnerable_software, d.counts?.vulnerable_software ? "warn" : ""]],
       lists: d => [{ title: "Windows versions", rows: (d.os_versions || []).map((o: Item) => [o.name, String(o.hosts)]) },
@@ -641,66 +658,12 @@ export const SPECS: Record<string, Spec> = {
     { key: "fleetlog", label: "Fleet activity", icon: "activity", section: "Fleet", route: "list?kind=activities", pick: d => d as unknown as Item[], id: it => `${it.at}${it.type}`, title: it => `${it.actor} · ${String(it.type).replace(/_/g, " ")}`, subtitle: it => new Date(it.at).toLocaleString() },
     ],
   },
-  amapi: {
-    area: "amapi", title: "Android (Google)", sub: "Company tablets managed through Google · approved apps, policies, kiosk, enrolment codes (Managed Google Play)", icon: "tablet", color: ["#34a853", "#4285f4"], group: "devices",
-    overview: { route: "overview", tiles: d => [["Google connection", d.connected ? "Connected" : "Not connected", d.connected ? "ok" : "warn", "setup"], ["Company account", d.enterprise ? "Created" : "Not yet", d.enterprise ? "ok" : "warn", "setup"],
-        ["Tablets", d.devices ?? 0, "", "devices"], ["Active", d.active ?? 0, "ok", "devices"], ["Silent > 1 day", d.stale ?? 0, d.stale ? "warn" : "ok", "devices"], ["With problems", d.problems ?? 0, d.problems ? "warn" : "ok", "devices"], ["Policies", d.policies ?? 0, "", "policies"]],
-      lists: d => [{ title: "Tablets per policy", rows: (Object.entries(d.by_policy || {}).length ? Object.entries(d.by_policy || {}).map(([k, v]) => [k, String(v)]) : [["No tablets enrolled yet", "—"]]) as [string, string, Tone?][] },
-        ...(d.error ? [{ title: "Problem", rows: [["Google said", String(d.error), "warn"]] as [string, string, Tone?][] }] : [])] },
-    views: [
-      { key: "setup", label: "Set-up", icon: "settings", section: "Google connection", route: "setup", pick: d => d.items || [], id: it => it.id, title: it => it.title, subtitle: it => it.detail,
-        status: it => (it.ok ? [it.state, "ok"] : [it.state, "warn"]), fields: [{ key: "project", label: "Google Cloud project" }],
-        toolbar: [{ label: "Connect (paste the key)", route: "connect", icon: "link", need: "full", form: [{ key: "json", label: "Service-account key (whole .json file)", type: "textarea", required: true }], body: (_it, f) => f },
-          { label: "Get Google sign-in link", route: "signup", icon: "external-link", need: "full", body: () => ({}), open: res => res.url || null },
-          { label: "Finish set-up", route: "finish", icon: "check", need: "full", form: [{ key: "address", label: "Address you landed on after signing in (or the enterpriseToken)", required: true }, { key: "title", label: "Company name shown in Google Play", init: () => "NEXUS-GRID Arbitrage" }], body: (_it, f) => f }],
-        empty: "Nothing to show." },
-      { key: "devices", label: "Tablets", icon: "tablet", section: "Tablets", route: "devices", pick: d => d.items || [], id: it => it.id, title: it => it.label || it.serial || it.id, subtitle: it => `${it.label ? it.serial + " · " : ""}${it.model || "tablet"} · policy ${it.policy || "none"}${it.group ? " · " + it.group : ""}`,
-        status: it => (it.state === "ACTIVE" ? (it.age_s != null && it.age_s > 86400 ? ["Silent", "warn"] : ["Active", "ok"]) : [it.state || "Unknown", "warn"]), badges: it => [it.group, it.problems ? `${it.problems} problems` : "", it.app_fail ? `${it.app_fail} apps failed` : ""].filter(Boolean) as string[],
-        map: { lat: it => it.lat, lon: it => it.lon },
-        fields: [{ key: "policy", label: "Policy" }, { key: "model", label: "Model" }, { key: "android", label: "Android" }, { key: "apps", label: "Apps" }, { key: "last", label: "Last report", fmt: "ago" }, { key: "imei", label: "IMEI" }, { key: "enrolled", label: "Enrolled", fmt: "date" },
-          { key: "compliance", label: "Policy compliance" }, { key: "install_problems", label: "App install problems" }, { key: "user_apps", label: "Installed apps" }, { key: "security_patch", label: "Security patch" }, { key: "ram", label: "RAM", fmt: "bytes" }, { key: "storage", label: "Storage", fmt: "bytes" },
-          { key: "display", label: "Screen" }, { key: "last_policy_sync", label: "Last policy sync", fmt: "date" }, { key: "battery_events", label: "Recent power events" }],
-        detail: "device", detailParam: it => ({ id: it.id }),
-        filters: [["Active", it => it.state === "ACTIVE"], ["Silent > 1 day", it => it.age_s != null && it.age_s > 86400], ["Problems", it => it.problems > 0]],
-        sorts: [["Policy", byStr(it => it.policy)], ["Serial", byStr(it => it.serial)]], groupBy: [["Group", it => it.group || "No group"], ["Policy", it => it.policy || "none"], ["State", it => it.state]],
-        toolbar: [{ label: "Import tablet list", route: "roster_import", icon: "upload", need: "full", form: [{ key: "text", label: "One tablet per line: serial, name, group (optional: Traccar id). Names appear when each tablet enrols.", type: "textarea", required: true }], body: (_it, f) => f }],
-        actions: [{ label: "Name, group and GPS link", route: "device_meta", icon: "edit", need: "modify", form: [{ key: "name", label: "Name (e.g. Reception tablet)", init: it => it?.label || "" }, { key: "group", label: "Group / department", init: it => it?.group || "" },
-          { key: "traccar", label: "Traccar device id (blank = matched by IMEI or serial)", init: it => it?.traccar || "" }], body: (it, f) => ({ serial: it.serial || it.id, ...f }) },
-          { label: "Move to another policy", route: "device_policy", icon: "layers", need: "modify", multi: true, form: [{ key: "policy", label: "Policy", type: "select", required: true, options: d => (d.policies || []).map((p: string) => [p, p] as [string, string]) }], body: (it, f) => ({ id: it.id, policy: f.policy }) },
-          { label: "Lost mode on", route: "device_lost", icon: "alert-triangle", need: "modify", form: [{ key: "message", label: "Message shown on the screen", init: () => "This tablet is company property. Please return it." }, { key: "phone", label: "Phone number to call (optional)" }], body: (it, f) => ({ id: it.id, on: true, ...f }) },
-          { label: "Lost mode off", route: "device_lost", icon: "check", need: "modify", confirm: "yes", body: it => ({ id: it.id, on: false }) },
-          { label: "Clear an app's data", route: "device_clear", icon: "eraser", need: "full", form: [{ key: "apps", label: "App package name(s)", required: true }], body: (it, f) => ({ id: it.id, apps: f.apps }) },
-          { label: "Lock now", route: "device_cmd", icon: "lock", need: "modify", confirm: "yes", body: it => ({ id: it.id, do: "LOCK" }) },
-          { label: "Restart", route: "device_cmd", icon: "refresh", need: "modify", confirm: "yes", body: it => ({ id: it.id, do: "REBOOT" }) },
-          { label: "Factory reset and remove", route: "device_wipe", icon: "trash", need: "full", danger: true, confirm: "type", confirmName: it => it.serial || it.id, body: it => ({ id: it.id }) }],
-        empty: "No tablets enrolled in Google yet." },
-      { key: "policies", label: "Policies (apps)", icon: "layers", section: "Policies", route: "policies", pick: d => d.items || [], id: it => it.id, title: it => it.name, subtitle: it => `${it.app_count} apps · ${it.kiosk ? "kiosk launcher" : "normal home screen"} · Play Store ${it.store_open ? "open" : "hidden"}`,
-        status: it => [`${it.devices} tablets`, it.devices ? "ok" : ""], badges: it => (it.restrictions ? String(it.restrictions).split(", ").slice(0, 4) : []) as string[],
-        fields: [{ key: "app_rules", label: "Apps and their rules" }, { key: "restrictions", label: "Restrictions on" }, { key: "kiosk", label: "Kiosk", fmt: "bool" }, { key: "store_open", label: "Play Store open", fmt: "bool" }],
-        toolbar: [{ label: "New policy", route: "policy_save", icon: "plus", need: "full", form: amapiForm(false), body: (_it, f) => f }],
-        actions: [{ label: "Edit apps and settings", route: "policy_save", icon: "edit", need: "full", form: amapiForm(true), body: (it, f) => ({ name: it.id, ...f }) },
-          { label: "App settings (install rule, version, pre-set values)", route: "policy_app", icon: "sliders", need: "full", form: [
-            { key: "package", label: "App", type: "select", required: true, options: (_d, it) => ((it?.apps || []) as string[]).map(a => [a, a] as [string, string]) },
-            { key: "install_type", label: "Install rule", type: "select", options: () => [["", "Keep as is"], ["FORCE_INSTALLED", "Always installed"], ["AVAILABLE", "Available to install (Play Store open)"], ["BLOCKED", "Blocked"]] },
-            { key: "permissions", label: "Permissions", type: "select", options: () => [["", "Keep as is"], ["GRANT", "Grant automatically"], ["PROMPT", "Ask the user"], ["DENY", "Deny"]] },
-            { key: "auto_update", label: "Updates", type: "select", options: () => [["", "Keep as is"], ["AUTO_UPDATE_DEFAULT", "Normal (Wi-Fi, charging, idle)"], ["AUTO_UPDATE_HIGH_PRIORITY", "As soon as released"], ["AUTO_UPDATE_POSTPONED", "Hold for 90 days"]] },
-            { key: "min_version", label: "Minimum version code (0 removes it; blank keeps it)" },
-            { key: "config", label: "Pre-set app values as JSON, e.g. {\"key\": \"value\"} — or the word clear (blank keeps them)", type: "textarea" }], body: (it, f) => ({ id: it.id, ...f }) },
-          { label: "Duplicate", route: "policy_copy", icon: "copy", need: "full", form: [{ key: "name", label: "Name of the copy", required: true }], body: (it, f) => ({ id: it.id, name: f.name }) },
-          { label: "Delete", route: "policy_delete", icon: "trash", need: "full", danger: true, confirm: "type", confirmName: it => it.name, body: it => ({ id: it.id }) }],
-        empty: "No policies yet. Create one with New policy." },
-      { key: "apps", label: "Installed apps", icon: "grid", section: "Apps on the tablets", route: "installed", pick: d => d.items || [], id: it => it.id, title: it => it.name, subtitle: it => it.id,
-        status: it => (it.not_ok ? [`${it.not_ok} not installed`, "warn"] : [`${it.devices} tablets`, "ok"]), badges: it => [it.mixed ? "different versions" : ""].filter(Boolean) as string[],
-        fields: [{ key: "devices", label: "Tablets" }, { key: "versions_text", label: "Versions" }], sorts: [["Most used", byNum(it => it.devices)], ["Name", byStr(it => it.name)]], filters: [["Different versions", it => !!it.mixed], ["Problems", it => it.not_ok > 0]],
-        empty: "No app reports yet. Tablets report their apps shortly after they enrol." },
-      { key: "tokens", label: "Enrolment (QR codes)", icon: "qr-code", section: "Enrolment", route: "tokens", pick: d => d.items || [], id: it => it.id, title: it => `Code for policy ${it.policy}`, subtitle: it => `${it.one_time ? "one tablet" : "any number of tablets"} · expires ${it.expires ? new Date(it.expires).toLocaleDateString() : "—"}`,
-        fields: [{ key: "qr", label: "Scan at the first welcome screen", fmt: "img" }, { key: "code", label: "Code (type it if scanning fails)" }, { key: "link", label: "Link" }],
-        toolbar: [{ label: "New enrolment code", route: "token_create", icon: "plus", need: "full", form: [{ key: "policy", label: "Policy the tablets get", type: "select", required: true, options: d => (d.policies || []).map((p: string) => [p, p] as [string, string]) },
-          { key: "days", label: "Valid for (days, 1-30)", type: "number", init: () => 7 }, { key: "one_time", label: "One tablet only", type: "checkbox" }], body: (_it, f) => f }],
-        empty: "No enrolment codes. Create one with New enrolment code." },
-    ] },
+  nexusmdm: {
+    area: "nexusmdm", title: "NEXUS-GRID-MDM", sub: "Our own Android MDM · devices, world map & routes, profiles, screen view & control, files, device info", icon: "smartphone", color: ["#5cf08a", "#0a84ff"], group: "", // shown inside Unified MDM
+    views: [{ key: "devices", label: "Devices", icon: "smartphone", section: "Devices", route: "", custom: "nexusmdm", pick: () => [], id: it => String(it.device_id), title: it => String(it.label) }],
+  },
   android: {
-    area: "android", title: "Android MDM", sub: "Headwind MDM + Traccar · tablets, phones and GPS", icon: "smartphone", color: ["#5cf08a", "#30d158"], group: "devices",
+    area: "android", title: "Android MDM", sub: "Headwind MDM + Traccar · tablets, phones and GPS", icon: "smartphone", color: ["#5cf08a", "#30d158"], group: "", // shown inside Unified MDM
     web: d => d.base,
     overview: { route: "overview", tiles: d => [["Devices", d.counts?.total, "", "devices"], ["Online", d.counts?.online, "ok", "devices"], ["Offline", d.counts?.offline, d.counts?.offline ? "warn" : ""], ["Stale", d.counts?.stale, d.counts?.stale ? "warn" : ""],
       ["Low battery", d.counts?.low_battery, d.counts?.low_battery ? "warn" : ""], ["Kiosk", d.counts?.kiosk], ["Configurations", d.counts?.configs, "", "configs"], ["Install failures", d.counts?.install_fail, d.counts?.install_fail ? "crit" : ""]],

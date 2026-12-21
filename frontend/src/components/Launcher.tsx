@@ -64,19 +64,20 @@ export default function Launcher({ items, consoles, apps = [], inline = false, o
 
   const cats = useMemo(() => { const m = new Map<string, number>(); cards.forEach(c => m.set(c.cat, (m.get(c.cat) || 0) + 1)); const k = [...m.keys()].sort((a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib) || a.localeCompare(b); }); return k.map(x => [x, m.get(x)!] as [string, number]); }, [cards]);
   const byId = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards]);
+  const pinIds = useMemo(() => [...pins, ...cards.filter(c => c.cat === "Pinned" && !pins.includes(c.id)).map(c => c.id)], [pins, cards]);
   const ql = q.trim().toLowerCase();
   const match = (c: Card) => !ql || ql.split(/\s+/).every(t => (c.label + " " + c.tip + " " + c.cat + " " + c.kind).toLowerCase().includes(t));
   const sections: [string, Card[]][] = useMemo(() => {
     if (ql) return [["Results", cards.filter(match)]];
-    if (cat === "pins") return [["Pinned", pins.map(i => byId.get(i)).filter(Boolean) as Card[]]];
+    if (cat === "pins") return [["Pinned", pinIds.map(i => byId.get(i)).filter(Boolean) as Card[]]];
     if (cat === "recent") return [["Recently opened", rec.map(i => byId.get(i)).filter(Boolean) as Card[]]];
     if (cat !== "all") return [[cat, cards.filter(c => c.cat === cat)]];
     const s: [string, Card[]][] = [];
-    const p = pins.map(i => byId.get(i)).filter(Boolean) as Card[], r = rec.filter(i => !pins.includes(i)).slice(0, 6).map(i => byId.get(i)).filter(Boolean) as Card[];
+    const p = pinIds.map(i => byId.get(i)).filter(Boolean) as Card[], r = rec.filter(i => !pinIds.includes(i)).slice(0, 6).map(i => byId.get(i)).filter(Boolean) as Card[];
     if (p.length) s.push(["Pinned", p]); if (r.length) s.push(["Recently opened", r]);
-    cats.forEach(([k]) => s.push([k, cards.filter(c => c.cat === k)]));
+    cats.filter(([k]) => k !== "Pinned").forEach(([k]) => s.push([k, cards.filter(c => c.cat === k)]));
     return s;
-  }, [ql, cat, cards, pins, rec, cats, byId]);                  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ql, cat, cards, pinIds, rec, cats, byId]);                  // eslint-disable-line react-hooks/exhaustive-deps
   const flat = sections.flatMap(([, l]) => l);
   useEffect(() => setCur(0), [q, cat]);
 
@@ -135,9 +136,9 @@ export default function Launcher({ items, consoles, apps = [], inline = false, o
         </header>
         <div className="lx-body">
           <nav className="lx-rail" aria-label="Categories">
-            {([["all", "Everything", cards.length], ["pins", "Pinned", pins.filter(i => byId.has(i)).length], ["recent", "Recent", rec.filter(i => byId.has(i)).length]] as [string, string, number][]).map(([k, l, c]) => <button key={k} className={cat === k && !ql ? "on" : ""} onClick={() => { setQ(""); setCat(k); }}>{l}<small>{c}</small></button>)}
+            {([["all", "Everything", cards.length], ["pins", "Pinned", pinIds.filter(i => byId.has(i)).length], ["recent", "Recent", rec.filter(i => byId.has(i)).length]] as [string, string, number][]).map(([k, l, c]) => <button key={k} className={cat === k && !ql ? "on" : ""} onClick={() => { setQ(""); setCat(k); }}>{l}<small>{c}</small></button>)}
             <h3>Categories</h3>
-            {cats.map(([k, c]) => <button key={k} className={cat === k && !ql ? "on" : ""} onClick={() => { setQ(""); setCat(k); }}>{k.replace("Control centres · ", "")}<small>{c}</small></button>)}
+            {cats.filter(([k]) => k !== "Pinned").map(([k, c]) => <button key={k} className={cat === k && !ql ? "on" : ""} onClick={() => { setQ(""); setCat(k); }}>{k.replace("Control centres · ", "")}<small>{c}</small></button>)}
           </nav>
           <main className="lx-main" ref={grid}>
             {sections.map(([title, list]) => list.length > 0 && <section key={title}><h2>{title}<small>{list.length}</small></h2><div className="lx-grid">{list.map(card)}</div></section>)}

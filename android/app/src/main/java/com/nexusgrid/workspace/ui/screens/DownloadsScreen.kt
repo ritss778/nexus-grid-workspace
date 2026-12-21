@@ -2,10 +2,15 @@ package com.nexusgrid.workspace.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Downloading
-import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -34,23 +39,35 @@ fun DownloadsScreen(nav: NativeNav) {
     var q by remember { mutableStateOf("") }
     val files = data.value?.optJSONArray("files")?.objs().orEmpty()
     val shown = files.filter { f -> q.isBlank() || (f.optString("title") + " " + f.optString("filename") + " " + f.optString("description")).contains(q.trim(), true) }
-    GPage("Downloads", "Files IT shared with you — installers, forms, VPN profiles and your ERP apps", Icons.Rounded.Downloading, Color(0xFFFFE066) to Color(0xFFFF9F0A), onBack = nav::back) {
+    GPage("Downloads", "Files IT shared with you — installers, forms, VPN profiles and your ERP apps", Icons.Outlined.Downloading, Color(0xFFFFE066) to Color(0xFFFF9F0A), onBack = nav::back) {
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)
             data.value == null -> GSkeleton(4)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { GSearch(q, { q = it }, "Search downloads…", Modifier.fillMaxWidth()) }
-                    if (files.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing has been shared with you yet.") } }
-                    else if (shown.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing matches “$q”.") } }
+                    if (files.isEmpty()) item { GEmpty("Nothing has been shared with you yet.") }
+                    else if (shown.isEmpty()) item { GEmpty("Nothing matches “$q”.") }
                     shown.groupBy { it.optString("category").ifBlank { "Other" } }.forEach { (c, list) ->
-                        item(key = "c-$c") {
-                            GSection(c, list.size) {
-                                list.forEach { f ->
-                                    GRow(f.optString("title"), listOf(f.optString("description"), f.optString("filename"), size(f.optLong("size")), if (f.optBoolean("builtin")) "made for you" else "")
-                                        .filter { it.isNotBlank() }.joinToString(" · "),
-                                        onClick = { Downloads.fetch(ctx, f.optString("url"), f.optString("filename").ifBlank { f.optString("title") })?.let { GToast.show(it) } },
-                                        leading = { Icon(if (c == "Remote desktop") Icons.Rounded.Computer else Icons.Rounded.Download, null, tint = G.p.accent) })
+                        // the web: a bold category heading with its count, then one card per file (logo tile, name, two lines, file chips)
+                        item(key = "c-$c") { Row(Modifier.padding(start = 2.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(c, style = G.text(17, FontWeight.Bold, G.p.text)); Spacer(Modifier.width(8.dp)); Text("${list.size}", style = G.text(13, color = G.p.muted)) } }
+                        items(list, key = { "f-" + it.optString("id") + it.optString("filename") }) { f ->
+                            val rdp = c == "Remote desktop" || f.optString("filename").endsWith(".rdp", true)
+                            GCard(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp),
+                                onClick = { Downloads.fetch(ctx, f.optString("url"), f.optString("filename").ifBlank { f.optString("title") })?.let { GToast.show(it) } }) {
+                                Row(verticalAlignment = Alignment.Top) {
+                                    AppIcon(if (rdp) "windows" else "dl:" + f.optString("title"), if (rdp) "Windows" else f.optString("title"), if (rdp) "monitor" else "download", size = 42)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(f.optString("title"), style = G.text(15, FontWeight.SemiBold, G.p.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        f.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, style = G.text(13, color = G.p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf(f.optString("filename"), size(f.optLong("size"))).filter { it.isNotBlank() }.forEach { GBadge(it) }
+                                            if (f.optBoolean("builtin")) GBadge("● made for you")
+                                        }
+                                    }
                                 }
                             }
                         }

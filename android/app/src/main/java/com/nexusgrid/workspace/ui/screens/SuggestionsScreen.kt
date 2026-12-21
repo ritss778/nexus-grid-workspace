@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -37,7 +37,7 @@ fun SuggestionsScreen(nav: NativeNav) {
     val poster = d?.optBoolean("poster") == true
     fun upd(id: Int, body: JSONObject) = scope.launch { runCatching { Net.post("/app/api/suggestions/$id", body) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() }
     GPage("Suggestion box", if (poster) "${d?.optInt("new") ?: 0} new message${if ((d?.optInt("new") ?: 0) == 1) "" else "s"} for management" else "Tell management what could be better — or what went well.",
-        Icons.Rounded.Lightbulb, Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
+        Icons.Outlined.Lightbulb, Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
@@ -64,7 +64,7 @@ fun SuggestionsScreen(nav: NativeNav) {
                         }
                     }
                     item { Text(if (poster) "Messages · ${items.size}" else "Your messages · ${items.size}", style = G.text(15, FontWeight.SemiBold, G.p.text)) }
-                    if (items.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint(if (poster) "Nothing yet." else "You haven't sent anything (anonymous messages aren't listed here).") } }
+                    if (items.isEmpty()) item { GEmpty(if (poster) "Nothing yet." else "You haven't sent anything (anonymous messages aren't listed here).") }
                     items(items, key = { it.optInt("id") }) { s ->
                         val id = s.optInt("id")
                         GCard(Modifier.fillMaxWidth()) {

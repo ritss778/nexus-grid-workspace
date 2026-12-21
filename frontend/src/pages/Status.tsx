@@ -32,7 +32,7 @@ export default function Status() {
         <section key={g.name} className="panel glass"><header><h2>{g.name || "Services"}</h2><small>{g.monitors.length}</small></header>
           <div className="rows">{(g.monitors as Item[]).map(m => (
             <div key={m.id} className="bk-mine"><span><b>{m.name}</b><small>{m.status === "down" && m.msg ? m.msg : `${m.uptime24.toFixed(m.uptime24 === 100 ? 0 : 2)}% up in 24 h${m.ping != null ? ` · ${m.ping} ms` : ""}`}</small></span>
-              <span aria-hidden style={{ display: "flex", gap: 2 }}>{(m.history as number[]).map((s, i) => <i key={i} style={{ width: 4, height: 16, borderRadius: 2, background: s === 1 ? "#30d158" : s === 0 ? "#ff453a" : "#ff9f0a" }} />)}</span>
+              <span aria-hidden className="svc-hist">{(m.history as number[]).map((s, i) => <i key={i} style={{ background: s === 1 ? "#30d158" : s === 0 ? "#ff453a" : "#ff9f0a" }} />)}</span>
               <Badge tone={TONE[m.status]}>{LABEL[m.status]}</Badge></div>))}</div></section>))}
       {!all.length && <p className="faint">The status page has no monitors yet — add some in Uptime Kuma.</p>}
     </div>

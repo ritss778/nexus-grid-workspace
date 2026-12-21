@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { openKilo } from "./kilo/bus";
 import { api } from "../api";
 import { buildNavigation } from "../core/navigation";
 import { safeHref } from "../lib/safe";
@@ -113,7 +114,7 @@ export function Palette({ onClose, initialQuery = "" }: { onClose: () => void; i
   const askAssistant = () => {
     const query = q.trim();
     onClose();
-    nav(query ? `/ask?q=${encodeURIComponent(query)}` : "/ask");
+    openKilo("chat", query || undefined);
   };
 
   return (
@@ -137,7 +138,7 @@ export function Palette({ onClose, initialQuery = "" }: { onClose: () => void; i
                 launch(combined[idx]);
               }
             }}
-            placeholder="Jump to any page, console, person, action — or ask NEXUS-GRID AI…"
+            placeholder="Jump to any page, console, person, action — or ask KILO…"
           />
           {q.trim() && (
             <button type="button" className="btn xs primary" onClick={askAssistant}>

@@ -15,8 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,7 +54,7 @@ private fun openGeo(ctx: android.content.Context, lat: Double, lon: Double, labe
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(label)})")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure { GToast.show("No maps app on this phone") }
 
-private fun conPath(area: String, route: String) = "/app/api/console/$area/$route"
+private fun conPath(area: String, route: String) = if (area == "nexus") "/app/api/launcher/geo/$route" else "/app/api/console/$area/$route"   // "nexus": our own location engine
 private fun dur(s: Long) = if (s >= 3600) "${s / 3600} h ${(s % 3600) / 60} min" else "${s / 60} min"
 private fun tfmt(t: Long) = java.time.Instant.ofEpochMilli(if (t in 1 until 100_000_000_000L) t * 1000 else t).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().replace('T', ' ').take(16)
 
@@ -80,7 +80,7 @@ private fun Pick(label: String, opts: List<Pair<String, String>>, sel: String, o
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(12.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(opts.firstOrNull { it.first == sel }?.second ?: "— pick —", style = G.text(14, color = p.text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Rounded.ArrowDropDown, null, tint = p.muted)
+                Icon(Icons.Outlined.ArrowDropDown, null, tint = p.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 380.dp)) { opts.forEach { (v, l) -> DropdownMenuItem(text = { Text(l, style = G.text(14)) }, onClick = { onPick(v); open = false }) } }
         }
@@ -124,9 +124,9 @@ internal fun MapPane(area: String, m: JSONObject, view: JSONObject, nav: NativeN
                 Spacer(Modifier.height(8.dp))
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GButton("Details", small = true, icon = Icons.Rounded.Info) { detail = s.optString("id") }
-                    s.optJSONArray("geo")?.let { g -> GButton("Open in Maps", small = true, icon = Icons.AutoMirrored.Rounded.OpenInNew) { openGeo(ctx, g.optDouble(0), g.optDouble(1), s.optString("title")) } }
-                    if (view.optBoolean("track")) GButton(if (busy) "Loading…" else "Route · last $hours h", small = true, primary = true, icon = Icons.Rounded.Route) {
+                    GButton("Details", small = true, icon = Icons.Outlined.Info) { detail = s.optString("id") }
+                    s.optJSONArray("geo")?.let { g -> GButton("Open in Maps", small = true, icon = Icons.AutoMirrored.Outlined.OpenInNew) { openGeo(ctx, g.optDouble(0), g.optDouble(1), s.optString("title")) } }
+                    if (view.optBoolean("track")) GButton(if (busy) "Loading…" else "Route · last $hours h", small = true, primary = true, icon = Icons.Outlined.Route) {
                         busy = true
                         scope.launch { try { route = WebCall.obj(nav, "track", area, vkey, s.optString("id"), hours); if ((route?.optJSONArray("points")?.length() ?: 0) == 0) GToast.show("No positions in that time") }
                             catch (e: WebCallError) { if (e.status == 423) onLocked() else GToast.show(e.message ?: "Failed") }; busy = false } }
@@ -149,11 +149,11 @@ internal fun MapPane(area: String, m: JSONObject, view: JSONObject, nav: NativeN
 
 // ---------------------------------------------------------------- batch 43: location history playback (Android → Location → History & routes)
 @Composable
-internal fun PlaybackPane(area: String, onLocked: () -> Unit) {
+internal fun PlaybackPane(area: String, initial: String = "", onLocked: () -> Unit) {
     val p = G.p; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val devs = rememberLoad(area) { try { Net.getObj(conPath(area, "locations")).optJSONArray("rows")?.objs().orEmpty().filter { it.optString("state") != "unlinked" }.sortedByDescending { it.optDouble("fix") } }
         catch (e: ApiError) { if (e.code == 423) onLocked(); throw e } }
-    var num by remember { mutableStateOf("") }; var range by remember { mutableIntStateOf(24) }
+    var num by remember { mutableStateOf(initial) }; var range by remember { mutableIntStateOf(24) }
     var tr by remember { mutableStateOf<JSONObject?>(null) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf("") }
     var i by remember { mutableIntStateOf(0) }; var playing by remember { mutableStateOf(false) }; var focus by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     LaunchedEffect(devs.value) { if (num.isBlank()) devs.value?.let { r -> (r.firstOrNull { it.optDouble("lat") != 0.0 && it.optString("state") != "nogps" } ?: r.firstOrNull())?.let { num = it.optString("number") } } }
@@ -179,7 +179,7 @@ internal fun PlaybackPane(area: String, onLocked: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState())) { GSegmented(listOf("1" to "1 h", "6" to "6 h", "-1" to "Today", "24" to "24 h", "72" to "3 days", "168" to "7 days", "744" to "31 days"), "$range") { range = it.toInt() } }
                 Spacer(Modifier.height(8.dp))
-                GButton(if (busy) "Loading…" else "Show the route", primary = true, icon = Icons.Rounded.Route) { if (num.isNotBlank() && !busy) load() }
+                GButton(if (busy) "Loading…" else "Show the route", primary = true, icon = Icons.Outlined.Route) { if (num.isNotBlank() && !busy) load() }
                 if (err.isNotBlank()) Text(err, style = G.text(13, color = p.crit))
             } }
             tr?.let { t ->
@@ -187,10 +187,10 @@ internal fun PlaybackPane(area: String, onLocked: () -> Unit) {
                 item { GTileMap(stops.map { MapPin(it.optDouble("lat"), it.optDouble("lon"), it.optString("address"), p.warn) } +
                         listOfNotNull(pts.getOrNull(i)?.let { MapPin(it.optDouble(0), it.optDouble(1), "Now", p.accent) }),
                     pts.map { it.optDouble(0) to it.optDouble(1) }, height = 340.dp, focus = focus) { k -> if (k < stops.size) focus = stops[k].optDouble("lat") to stops[k].optDouble("lon") } }
-                if (pts.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No positions in this time. Pick a longer range.") } }
+                if (pts.isEmpty()) item { GEmpty("No positions in this time. Pick a longer range.") }
                 else item { GCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { if (i >= pts.size - 1) i = 0; playing = !playing }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play", tint = p.ink) }
+                        IconButton(onClick = { if (i >= pts.size - 1) i = 0; playing = !playing }) { Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play", tint = p.ink) }
                         Slider(i.toFloat(), { i = it.toInt(); playing = false }, valueRange = 0f..(pts.size - 1).coerceAtLeast(1).toFloat(), modifier = Modifier.weight(1f),
                             colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent))
                     }
@@ -201,7 +201,7 @@ internal fun PlaybackPane(area: String, onLocked: () -> Unit) {
                 if (trips.isNotEmpty()) item { GSection("Trips", trips.size) { trips.forEach { x -> GRow("${tfmt(x.optLong("start"))} → ${tfmt(x.optLong("end")).takeLast(5)}",
                     "${"%.1f".format(java.util.Locale.US, x.optDouble("distance_m") / 1000)} km · avg ${x.optInt("avg_kmh")} km/h · max ${x.optInt("max_kmh")} km/h") } } }
                 if (stops.isNotEmpty()) item { GSection("Stops", stops.size) { stops.forEach { s -> GRow("Stopped ${dur(s.optLong("duration_s"))}", listOfNotNull(s.optString("address").takeIf { it.isNotBlank() }, tfmt(s.optLong("start"))).joinToString(" · "),
-                    onClick = { focus = s.optDouble("lat") to s.optDouble("lon") }, trailing = { IconButton(onClick = { openGeo(ctx, s.optDouble("lat"), s.optDouble("lon"), "Stop") }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open in Maps", tint = p.muted) } }) } } }
+                    onClick = { focus = s.optDouble("lat") to s.optDouble("lon") }, trailing = { IconButton(onClick = { openGeo(ctx, s.optDouble("lat"), s.optDouble("lon"), "Stop") }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open in Maps", tint = p.muted) } }) } } }
             }
         }
     }
@@ -281,7 +281,7 @@ internal fun ScriptsPane(area: String, level: String, nav: NativeNav, onLocked: 
                             if (lib == "fleet") { fleetId = s.optInt("id"); code = "Loading…"; scope.launch { code = runCatching { Net.getObj(conPath(area, "list?kind=script&id=${s.optInt("id")}")).optString("contents") }.getOrElse { GToast.show("Couldn't load the script"); "" } } }
                             else { fleetId = null; code = s.optString("code") }
                         }, leading = { GBadge(if (lib != "fleet" && s.optString("lang") == "batch") "BAT" else "PS", Tone.Info) },
-                        trailing = if (lib == "team" && can) ({ IconButton(onClick = { scope.launch { runCatching { team = Net.put("/app/api/live/snippets", JSONObject().put("snippets", JSONArray(team.filter { it.optString("id") != s.optString("id") }))).optJSONArray("snippets")?.objs().orEmpty(); GToast.show("Deleted") }.onFailure { GToast.show(it.message ?: "Failed") } } }) { Icon(Icons.Rounded.Delete, "Delete", tint = p.muted) } }) else null)
+                        trailing = if (lib == "team" && can) ({ IconButton(onClick = { scope.launch { runCatching { team = Net.put("/app/api/live/snippets", JSONObject().put("snippets", JSONArray(team.filter { it.optString("id") != s.optString("id") }))).optJSONArray("snippets")?.objs().orEmpty(); GToast.show("Deleted") }.onFailure { GToast.show(it.message ?: "Failed") } } }) { Icon(Icons.Outlined.Delete, "Delete", tint = p.muted) } }) else null)
                     }
                     if (list.isEmpty()) GFaint(if (lib == "team") "Nothing saved yet — write a script and press Save to library." else "No script matches.")
                 }
@@ -300,14 +300,14 @@ internal fun ScriptsPane(area: String, level: String, nav: NativeNav, onLocked: 
                 GFaint(if (via == "mesh") "MeshCentral · online PCs · output in seconds (60 s max) · runs as SYSTEM" else "Fleet · PowerShell · waits for offline PCs · result kept")
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (can) GButton("Save to library", small = true, icon = Icons.Rounded.Star) {
+                    if (can) GButton("Save to library", small = true, icon = Icons.Outlined.Star) {
                         if (name.isBlank() || code.isBlank()) { GToast.show("Give it a name and some code first"); return@GButton }
                         val ex = team.firstOrNull { it.optString("name") == name.trim() }
                         val n = JSONObject().put("id", ex?.optString("id") ?: "").put("name", name.trim()).put("lang", lang).put("code", code).put("by", (Net.auth.value as? com.nexusgrid.workspace.data.Auth.SignedIn)?.me?.username ?: "").put("at", System.currentTimeMillis() / 1000)
                         scope.launch { runCatching { team = Net.put("/app/api/live/snippets", JSONObject().put("snippets", JSONArray(if (ex != null) team.map { if (it == ex) n else it } else team + n))).optJSONArray("snippets")?.objs().orEmpty()
                             GToast.show(if (ex != null) "Updated in the team library" else "Saved to the team library") }.onFailure { GToast.show(it.message ?: "Failed") } }
                     }
-                    GButton(if (running) "Running…" else "Run on ${chosen.size} PC${if (chosen.size == 1) "" else "s"}", small = true, primary = true, icon = Icons.Rounded.PlayArrow) {
+                    GButton(if (running) "Running…" else "Run on ${chosen.size} PC${if (chosen.size == 1) "" else "s"}", small = true, primary = true, icon = Icons.Outlined.PlayArrow) {
                         when { !can -> GToast.show("Running scripts needs full access to Windows MDM."); code.isBlank() || code.startsWith("Loading") -> GToast.show("Write or pick a script first")
                             chosen.isEmpty() -> GToast.show("Choose at least one PC below"); !running -> confirm = true }
                     }
@@ -323,7 +323,7 @@ internal fun ScriptsPane(area: String, level: String, nav: NativeNav, onLocked: 
                     results.count { it.state == "running" || it.state == "queued" }.takeIf { it > 0 }?.let { GBadge("$it waiting", Tone.Info) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                    GButton("Copy all", small = true, icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(results.joinToString("\n\n") { "=== ${it.name} (${it.state})\n${it.out}" })); GToast.show("Copied") }
+                    GButton("Copy all", small = true, icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(results.joinToString("\n\n") { "=== ${it.name} (${it.state})\n${it.out}" })); GToast.show("Copied") }
                     GButton("Select failed", small = true) { sel = results.filter { it.state == "err" }.map { it.key }.toSet() }
                 }
                 results.forEach { r -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open = if (open == r.key) null else r.key }.padding(vertical = 6.dp)) {
@@ -355,7 +355,7 @@ internal fun ScriptsPane(area: String, level: String, nav: NativeNav, onLocked: 
         }
     }
     if (confirm) GDialog("Run “${name.ifBlank { "script" }}” on ${chosen.size} PC${if (chosen.size > 1) "s" else ""}?", { confirm = false }, footer = {
-        GButton("Cancel") { confirm = false }; GButton("Run now", primary = true, icon = Icons.Rounded.PlayArrow) { run() } }) {
+        GButton("Cancel") { confirm = false }; GButton("Run now", primary = true, icon = Icons.Outlined.PlayArrow) { run() } }) {
         KvRow("Language", if (lang == "batch") "Batch (cmd)" else "PowerShell"); KvRow("How", if (via == "mesh") "Instant (MeshCentral)" else "Queued (Fleet)"); KvRow("Runs as", "SYSTEM (full rights)")
         GFaint(chosen.take(20).joinToString(", ") { it.optString("name") } + (if (chosen.size > 20) " and ${chosen.size - 20} more" else "") +
             (if (via == "mesh" && chosen.any { !it.optBoolean("online") }) " · ${chosen.count { !it.optBoolean("online") }} offline PC(s) will be skipped" else ""))
@@ -395,7 +395,7 @@ internal fun TreePane(area: String, m: JSONObject, nav: NativeNav, onLocked: () 
                 item { GSearch(q, { q = it }, "Filter this folder…", Modifier.fillMaxWidth()) }
                 if (kids.isNotEmpty()) item { GSection("Folders", kids.size) { kids.filter { q.isBlank() || it.optString("name").contains(q.trim(), true) }.forEach { k ->
                     GRow(k.optString("name"), k.optString("description").ifBlank { k.optString("kind") }, onClick = { cur = k.optString("dn"); q = "" },
-                        leading = { Icon(Icons.Rounded.Folder, null, tint = p.warn) }, trailing = { nodes.count { it.optString("parent").equals(k.optString("dn"), true) }.takeIf { it > 0 }?.let { GBadge("$it") } }) } } }
+                        leading = { Icon(Icons.Outlined.Folder, null, tint = p.warn) }, trailing = { nodes.count { it.optString("parent").equals(k.optString("dn"), true) }.takeIf { it > 0 }?.let { GBadge("$it") } }) } } }
                 when (val l = items) {
                     null -> item { GSkeleton(2) }
                     else -> { val f = l.filter { q.isBlank() || "${it.optString("title")} ${it.optString("subtitle")}".contains(q.trim(), true) }
@@ -432,8 +432,8 @@ internal fun PasswordResetDialog(area: String, vkey: String, id: String, nav: Na
     LaunchedEffect(id) { try { u = WebCall.obj(nav, "adUser", area, vkey, id) } catch (e: WebCallError) { if (e.status == 423) { onClose(); onLocked() } else err = e.message ?: "Failed" } }
     val name = u?.optString("name") ?: ""
     GDialog("Reset password · $name", onClose, footer = {
-        if (done) { GButton("Copy password", icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(pw)); GToast.show("Password copied") }; GButton("Done", primary = true) { onDone() } }
-        else { GButton("Cancel", onClick = onClose); GButton(if (busy) "Resetting…" else "Reset password", primary = true, icon = Icons.Rounded.Key) {
+        if (done) { GButton("Copy password", icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(pw)); GToast.show("Password copied") }; GButton("Done", primary = true) { onDone() } }
+        else { GButton("Cancel", onClick = onClose); GButton(if (busy) "Resetting…" else "Reset password", primary = true, icon = Icons.Outlined.Key) {
             if (busy || pw.length < 8 || u == null) return@GButton
             busy = true; err = ""
             scope.launch { try { WebCall.obj(nav, "adPassword", area, vkey, id, pw, must, unlock); done = true } catch (e: WebCallError) { if (e.status == 423) { onClose(); onLocked() } else err = e.message ?: "Failed" }; busy = false }
@@ -450,7 +450,7 @@ internal fun PasswordResetDialog(area: String, vkey: String, id: String, nav: Na
             SecretField(pw, { pw = it }, "New password", secret = false)
             val s = strength(pw)
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.line)) { Box(Modifier.fillMaxWidth(s / 5f).fillMaxHeight().clip(CircleShape).background(if (s < 3) p.crit else if (s < 4) p.warn else p.ok)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { GButton("Generate", small = true, icon = Icons.Rounded.Refresh) { pw = genPw() }; GButton("Copy", small = true, icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(pw)); GToast.show("Password copied") } }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { GButton("Generate", small = true, icon = Icons.Outlined.Refresh) { pw = genPw() }; GButton("Copy", small = true, icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(pw)); GToast.show("Password copied") } }
             GFaint("Domain policy: at least 12 characters with upper case, lower case, a digit and a symbol; not one of the last 24.")
             GSwitch("User must change the password at next sign-in", must) { must = it }
             GSwitch("Unlock the account" + if (u?.optBoolean("locked") == true) " (it is locked now)" else "", unlock) { unlock = it }

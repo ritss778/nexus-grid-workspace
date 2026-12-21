@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -106,7 +106,7 @@ fun Estate3DScreen(nav: NativeNav) {
     val data = rememberLoad(every = 15_000) { Net.getObj("/app/api/infra") }
     var scene by remember { mutableStateOf("globe") }; var ex by remember { mutableFloatStateOf(0f) }; var sel by remember { mutableStateOf<String?>(null) }
     val d = data.value
-    GPage("Estate 3D", "The live estate in 3D — drag to orbit, pinch to zoom, tap anything for details", Icons.Rounded.ViewInAr, Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back,
+    GPage("Estate 3D", "The live estate in 3D — drag to orbit, pinch to zoom, tap anything for details", Icons.Outlined.ViewInAr, Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back,
         actions = { GButton("Flat map", small = true) { nav.open("/infrastructure") } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)

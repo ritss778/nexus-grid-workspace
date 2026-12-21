@@ -171,6 +171,66 @@ def file(link: str, name: str):
     return StreamingResponse(resp.iter_bytes(1024 * 1024), media_type="application/octet-stream", headers=hdr, background=BackgroundTask(resp.close))
 
 
+# ------------------------------------------------------------------ policy PDFs (Policies, Compliance & SOPs), view only — 21 Dec 2026
+def _pol_link(pid, version, ttl=4 * 3600):
+    sec = _sec("FILES_OFFICE_SECRET")
+    if not sec:
+        raise HTTPException(503, "OnlyOffice is not configured yet.")
+    body = _b64(json.dumps(["policy", int(pid), int(version), int(time.time() + ttl)]).encode())
+    return body + "." + hmac.new(sec.encode(), body.encode(), hashlib.sha256).hexdigest()[:40]
+
+
+class OpenPolicy(BaseModel):
+    id: int
+
+
+@router.post("/open-policy")
+def open_policy(b: OpenPolicy, p=Depends(current), db: DB = Depends(get_db)):
+    from . import culture
+    from .models import Policy
+    if not (_sec("OFFICE_JWT_SECRET") and _sec("FILES_OFFICE_SECRET")):
+        raise HTTPException(503, "Office is not set up yet.")
+    r = db.get(Policy, b.id)
+    if not r or (not r.active and not culture._poster(p)):
+        raise HTTPException(404, "Not found.")
+    path = culture._pdf_path(r.id, r.version)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "This policy has no PDF.")
+    st = os.stat(path)
+    name = (re.sub(r"[^A-Za-z0-9 ._-]", "", r.title)[:80].strip() or "policy") + ".pdf"
+    key = hashlib.sha1(f"policy|{r.id}|{r.version}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:24] + "p"
+    link = _pol_link(r.id, r.version)
+    cfg = {"document": {"fileType": "pdf", "key": key, "title": name, "url": f"{INTERNAL}/api/office/policy/{link}/{urllib.parse.quote(name)}",
+                        "permissions": {"edit": False, "download": True, "print": True, "copy": True, "comment": False, "review": False, "fillForms": False, "modifyFilter": False}},
+           "documentType": "pdf",
+           "editorConfig": {"mode": "view", "lang": "en", "user": {"id": p.username, "name": p.name or p.username},
+                            "customization": {"compactHeader": True, "feedback": False, "help": False, "about": False, "chat": False, "comments": False, "goback": False}},
+           "height": "100%", "width": "100%"}
+    cfg["token"] = jwt_sign(cfg)
+    audit(db, p.username, "policy.view", r.title); db.commit()
+    return {"config": cfg, "name": name, "ext": "pdf", "kind": "pdf", "can_edit": False, "mode": "view", "server": "/office"}
+
+
+@router.get("/policy/{link}/{name}")
+def policy_file(link: str, name: str):
+    """Read by the document server only (internal listener). The signed link is the credential."""
+    from fastapi.responses import FileResponse
+    from . import culture
+    sec = _sec("FILES_OFFICE_SECRET")
+    try:
+        body, sig = link.rsplit(".", 1)
+        ok = bool(sec) and hmac.compare_digest(sig, hmac.new(sec.encode(), body.encode(), hashlib.sha256).hexdigest()[:40])
+        kind, pid, ver, exp = json.loads(_unb64(body)) if ok else (None, 0, 0, 0)
+    except Exception:
+        ok = False
+    if not ok or kind != "policy" or exp < time.time():
+        raise HTTPException(403, "Link expired.")
+    path = culture._pdf_path(pid, ver)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "File not found.")
+    return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})
+
+
 @router.post("/callback/{link}")
 async def callback(link: str, req: Request):
     """The document server tells us when a file was saved; we fetch the new version and write it back to the NAS as the person who opened it."""

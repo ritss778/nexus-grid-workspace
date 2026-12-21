@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -33,9 +33,9 @@ import java.time.format.DateTimeFormatter
 
 // Native version of the dashboard's Today page (frontend/src/pages/Today.tsx). Data: GET /app/api/today (backend engage.py).
 private val ACTIONS = listOf(
-    Triple("/notes", Icons.Rounded.Edit, "New note") to Color(0xFFFFD60A), Triple("/bookings", Icons.Rounded.CalendarMonth, "Book a room") to Color(0xFF5AC8FA),
-    Triple("/leave", Icons.Rounded.Schedule, "Request leave") to Color(0xFF30D158), Triple("/kudos", Icons.Rounded.Favorite, "Give a shout-out") to Color(0xFFFF6A88),
-    Triple("/ask", Icons.Rounded.AutoAwesome, "Ask the assistant") to Color(0xFFBF5AF2), Triple("/tickets", Icons.Rounded.ConfirmationNumber, "New ticket") to Color(0xFFFF9F0A))
+    Triple("/notes", Icons.Outlined.Edit, "New note") to Color(0xFFFFD60A), Triple("/bookings", Icons.Outlined.CalendarMonth, "Book a room") to Color(0xFF5AC8FA),
+    Triple("/leave", Icons.Outlined.Schedule, "Request leave") to Color(0xFF30D158), Triple("/kudos", Icons.Outlined.Favorite, "Give a shout-out") to Color(0xFFFF6A88), Triple("/ideas", Icons.Outlined.Lightbulb, "Share an idea") to Color(0xFFFF9F0A),
+    Triple("/ask", Icons.Outlined.AutoAwesome, "Ask the assistant") to Color(0xFFBF5AF2), Triple("/tickets", Icons.Outlined.ConfirmationNumber, "New ticket") to Color(0xFFFF9F0A))
 
 private fun day(s: String): String = runCatching {
     val d = if (s.length == 10) LocalDate.parse(s) else OffsetDateTime.parse(s).toLocalDate()
@@ -52,7 +52,7 @@ fun TodayScreen(nav: NativeNav) {
     val p = G.p
     GPage(title = d?.let { "${it.optString("greeting", "Hello")}, ${it.optString("name")}" } ?: "Today",
         sub = d?.optString("date")?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")) }.getOrDefault(it) } ?: "",
-        icon = Icons.Rounded.CalendarMonth, colors = Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
+        icon = Icons.Outlined.CalendarMonth, colors = Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(4)
@@ -60,22 +60,42 @@ fun TodayScreen(nav: NativeNav) {
                 LazyVerticalGrid(GridCells.Adaptive(300.dp), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
                     item(span = { GridItemSpan(maxLineSpan) }) { QuickActions(nav) }
+                    if (d.optBoolean("pulse_due")) item(span = { GridItemSpan(maxLineSpan) }) { GSection("💬 How was your week?") { GFaint("anonymous · 1 tap"); Spacer(Modifier.height(6.dp)); PulseAsk(data.reload) } }
+                    val appr = d.optInt("approvals"); val trn = d.optInt("training_due")
+                    if (appr + trn > 0) item {
+                        GSection("Waiting for you") {
+                            if (appr > 0) GRow("Approvals", "requests waiting for your decision", onClick = { nav.open("/requests?box=todo") }, trailing = { GBadge("$appr", Tone.Warn) })
+                            if (trn > 0) GRow("Training", "courses to complete", onClick = { nav.open("/training") }, trailing = { GBadge("$trn", Tone.Info) })
+                        }
+                    }
+                    d.optJSONObject("featured")?.let { f -> item { GSection("🌟 Shout-out of the week", open = { nav.open("/kudos") }) {
+                        Text("${f.optString("from")} → ${f.optString("to")}", style = G.text(13, FontWeight.SemiBold, p.accent)); Text(f.optString("message"), style = G.text(14, color = p.text)) } } }
+                    val ann = d.optJSONArray("anniversaries")?.objs().orEmpty()
+                    if (ann.isNotEmpty()) item { GSection("🎉 Work anniversaries today") { ann.forEach { a -> val y = a.optInt("years"); GRow(a.optString("name"), "$y year${if (y == 1) "" else "s"} with us") } } }
+                    if (d.has("points")) item {
+                        GSection("My progress", open = { nav.open("/progress") }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) { Text("${d.optInt("points")}", style = G.text(26, FontWeight.Bold, p.text)); Text("  points", style = G.text(12, color = p.muted)); Spacer(Modifier.weight(1f)); GButton("Rewards", small = true) { nav.open("/rewards") } }
+                            val gs = d.optJSONArray("goals")?.objs().orEmpty()
+                            if (gs.isEmpty()) GFaint("No open goals — set one on your progress page.")
+                            gs.forEach { g -> Spacer(Modifier.height(6.dp)); Text(g.optString("title"), style = G.text(13, FontWeight.SemiBold, p.text)); GoalLine(g) }
+                        }
+                    }
                     item { NewsCard(d, nav) }
                     item {
                         val n = d.optInt("notices")
-                        GSection("Inbox", n, open = { nav.open("/inbox") }) { GFaint(if (n > 0) "$n unread notification${if (n == 1) "" else "s"}" else "No unread notifications.") }
+                        GSection("Inbox", n, open = { nav.open("/inbox") }) { if (n > 0) GFaint("$n unread notification${if (n == 1) "" else "s"}") else GEmptyInline("No unread notifications.") }
                     }
                     item {
                         val list = d.optJSONArray("bookings")?.objs().orEmpty()
                         GSection("Meetings & bookings", open = { nav.open("/bookings") }) {
-                            if (list.isEmpty()) GFaint("Nothing booked today or tomorrow.")
+                            if (list.isEmpty()) GEmptyInline("Nothing booked today or tomorrow.")
                             list.forEach { b -> GRow(b.optString("title"), "${day(b.optString("start"))} · ${hm(b.optString("start"))}–${hm(b.optString("end"))}") }
                         }
                     }
                     item {
                         val list = d.optJSONArray("leave")?.objs().orEmpty()
                         GSection("My leave", open = { nav.open("/leave") }) {
-                            if (list.isEmpty()) GFaint("No upcoming leave.")
+                            if (list.isEmpty()) GEmptyInline("No upcoming leave.")
                             list.forEach { l -> GRow("${day(l.optString("start"))} → ${day(l.optString("end"))}", l.optString("kind"),
                                 trailing = { GBadge(l.optString("status"), if (l.optString("status") == "approved") Tone.Ok else Tone.Warn) }) }
                         }
@@ -121,6 +141,7 @@ fun TodayScreen(nav: NativeNav) {
                             GRow("Polls", if (polls > 0) "$polls waiting for your vote" else "nothing waiting", onClick = { nav.open("/polls") },
                                 trailing = { if (polls > 0) GBadge(polls.toString(), Tone.Warn) })
                             GRow("Shout-outs", if (kudos > 0) "$kudos thank-you${if (kudos == 1) "" else "s"} for you this month" else "say thanks to a colleague", onClick = { nav.open("/kudos") })
+                            GRow("Ideas", "share and vote on ideas", onClick = { nav.open("/ideas") })
                             GRow("Notes", "${d.optInt("notes")} saved", onClick = { nav.open("/notes") })
                         }
                     }
@@ -157,7 +178,7 @@ private fun QuickActions(nav: NativeNav) {
 private fun NewsCard(d: JSONObject, nav: NativeNav) {
     val list = d.optJSONArray("announcements")?.objs().orEmpty()
     GSection("News for you", d.optInt("announcements_unread"), open = { nav.open("/announcements") }) {
-        if (list.isEmpty()) GFaint("You're all caught up.")
+        if (list.isEmpty()) GEmptyInline("You're all caught up.")
         list.forEach { a ->
             val lvl = a.optString("level")
             GRow(a.optString("title"), onClick = { nav.open("/announcements") },

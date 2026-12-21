@@ -8,10 +8,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -52,16 +55,18 @@ fun TicketsScreen(path: String, nav: NativeNav) {
     val me = rememberLoad { Net.getObj(T + "me") }
     val m = me.value
     BackHandler(enabled = sel > 0) { sel = 0 }
-    GPage("Tickets & tasks", "Ticket system — ask IT or HR for anything, and keep track of tasks", Icons.Rounded.ConfirmationNumber, Color(0xFF64D2FF) to Color(0xFF5E5CE6),
+    GPage("Tickets & tasks", "Ticket system — ask IT or HR for anything, and keep track of tasks", Icons.Outlined.ConfirmationNumber, Color(0xFF64D2FF) to Color(0xFF5E5CE6),
         onBack = { if (sel > 0) sel = 0 else nav.back() },
-        actions = { GButton("New", small = true, primary = true, icon = Icons.Rounded.Add) { newWhat = if (v == "tasks") "task" else "ticket" } }) {
+        actions = {   // the web's two header buttons
+            GButton("Send a task", small = true, icon = Icons.AutoMirrored.Outlined.Send) { newWhat = "task" }
+            GButton("New ticket", small = true, primary = true, icon = Icons.Outlined.Add) { newWhat = "ticket" } }) {
         when {
             m == null && me.error != null -> GError(me.error, me.reload)
             m == null -> GSkeleton(4)
             !m.optBoolean("ok", true) -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint(m.optString("error").ifBlank { "The ticket system is not reachable right now." }) } }
             sel > 0 -> Thread(sel, m) { sel = 0 }
             else -> Column(Modifier.fillMaxSize()) {
-                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { GSegmented(listOf("tickets" to "Tickets", "tasks" to "Tasks", "insights" to "Insights"), v) { v = it } }
+                GSectionTabs(listOf(GTab("tickets", "Tickets", Icons.Outlined.ConfirmationNumber), GTab("tasks", "Tasks", Icons.Outlined.Checklist), GTab("insights", "Insights", Icons.Outlined.Insights)), v, Modifier.padding(bottom = 6.dp)) { v = it }
                 when (v) { "tasks" -> TaskBoard(); "insights" -> Insights(); else -> TicketList(m) { sel = it } }
             }
         }
@@ -87,7 +92,7 @@ private fun TicketList(me: JSONObject, open: (Int) -> Unit) {
         when {
             list.value == null && list.error != null -> item { GError(list.error!!, list.reload) }
             list.value == null -> item { GSkeleton(4) }
-            shown.isEmpty() -> item { GCard(Modifier.fillMaxWidth()) { GFaint("No tickets here.") } }
+            shown.isEmpty() -> item { GEmpty("No tickets here.") }
         }
         items(shown, key = { it.optInt("id") }) { t ->
             GCard(Modifier.fillMaxWidth(), onClick = { open(t.optInt("id")) }) {
@@ -162,7 +167,7 @@ private fun Thread(id: Int, me: JSONObject, close: () -> Unit) {
                     GField("", text, { text = it }, if (closed) "Write to reopen this ticket…" else "Write a reply…", lines = 3)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (me.optBoolean("agent")) Box(Modifier.weight(1f)) { GSwitch("Internal note (only IT sees it)", internal) { internal = it } } else Spacer(Modifier.weight(1f))
-                        GButton(if (busy) "Sending…" else "Send", primary = true, icon = Icons.AutoMirrored.Rounded.Send) {
+                        GButton(if (busy) "Sending…" else "Send", primary = true, icon = Icons.AutoMirrored.Outlined.Send) {
                             if (busy || text.isBlank()) return@GButton; busy = true
                             scope.launch { runCatching { Net.post(T + "t/$id/reply", JSONObject().put("body", text).put("internal", internal)) }.onSuccess { text = ""; GToast.show("Reply sent") }.onFailure { GToast.show(it.message ?: "Failed") }; busy = false; d.reload() }
                         }
@@ -251,7 +256,7 @@ private fun NewTask(me: JSONObject, to0: String, onClose: () -> Unit, onSent: ()
         else {
             if (tts.isNotEmpty()) GButton("‹ Templates", small = true) { pick = true }
             GButton("Cancel", onClick = onClose)
-            GButton(if (busy) "Sending…" else "Send task", primary = true, icon = Icons.AutoMirrored.Rounded.Send) {
+            GButton(if (busy) "Sending…" else "Send task", primary = true, icon = Icons.AutoMirrored.Outlined.Send) {
                 if (to.isBlank() || title.isBlank() || busy) { GToast.show("Pick a person and say what needs doing"); return@GButton }; busy = true
                 scope.launch { runCatching { Net.post(T + "task", JSONObject().put("to", to).put("title", title).put("body", body).put("due", due).put("priority", pri).put("checklist", JSONArray(cl.toList()))) }
                     .onSuccess { GToast.show("Task sent"); onSent() }.onFailure { GToast.show(it.message ?: "Failed"); busy = false } }
@@ -270,7 +275,7 @@ private fun NewTask(me: JSONObject, to0: String, onClose: () -> Unit, onSent: ()
             GField("Task *", title, { title = it }, "What needs doing")
             GField("Details", body, { body = it }, lines = 3)
             Text("Steps", style = G.text(13, FontWeight.Medium, G.p.muted))
-            cl.forEachIndexed { i, c -> Row(verticalAlignment = Alignment.CenterVertically) { Text("☐ $c", style = G.text(13, color = G.p.text), modifier = Modifier.weight(1f)); IconButton(onClick = { cl.removeAt(i) }) { Icon(Icons.Rounded.Close, "Remove step", tint = G.p.muted) } } }
+            cl.forEachIndexed { i, c -> Row(verticalAlignment = Alignment.CenterVertically) { Text("☐ $c", style = G.text(13, color = G.p.text), modifier = Modifier.weight(1f)); IconButton(onClick = { cl.removeAt(i) }) { Icon(Icons.Outlined.Close, "Remove step", tint = G.p.muted) } } }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GField("", step, { step = it }, "Add a step", modifier = Modifier.weight(1f))
                 GButton("Add", small = true) { if (step.isNotBlank()) { cl.add(step.trim()); step = "" } }

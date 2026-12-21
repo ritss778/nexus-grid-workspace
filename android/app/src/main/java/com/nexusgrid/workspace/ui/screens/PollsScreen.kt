@@ -10,12 +10,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.RadioButtonChecked
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,15 +47,15 @@ fun PollsScreen(nav: NativeNav) {
     val d = data.value
     val maker = d?.optBoolean("maker") == true
     fun act(path: String, ok: String, body: JSONObject = JSONObject()) = scope.launch { runCatching { Net.post(path, body) }.onSuccess { GToast.show(ok) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() }
-    GPage("Polls", "Quick questions to the whole company. One vote each; results are anonymous.", Icons.Rounded.BarChart, Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back,
-        actions = { if (maker) GButton("New poll", small = true, primary = true, icon = Icons.Rounded.Add) { form = true } }) {
+    GPage("Polls", "Quick questions to the whole company. One vote each; results are anonymous.", Icons.Outlined.BarChart, Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back,
+        actions = { if (maker) GButton("New poll", small = true, primary = true, icon = Icons.Outlined.Add) { form = true } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 val items = d.optJSONArray("items")?.objs().orEmpty()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (items.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No polls yet.") } }
+                    if (items.isEmpty()) item { GEmpty("No polls yet.") }
                     items(items, key = { it.optInt("id") }) { pl ->
                         val id = pl.optInt("id"); val multi = pl.optBoolean("multi"); val closed = pl.optBoolean("closed")
                         val mine = pl.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
@@ -84,7 +84,7 @@ fun PollsScreen(nav: NativeNav) {
                                         .border(1.dp, if (on) G.p.accent else G.p.line, RoundedCornerShape(12.dp))
                                         .clickable(enabled = !closed) { val cur = pick[id] ?: emptyList(); pick[id] = if (multi) (if (i in cur) cur - i else cur + i) else listOf(i) }
                                         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(if (multi) (if (on) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank) else (if (on) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked),
+                                        Icon(if (multi) (if (on) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank) else (if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked),
                                             null, Modifier.size(20.dp), tint = if (on) G.p.accent else G.p.muted)
                                         Spacer(Modifier.width(10.dp)); Text(o, style = G.text(14, color = G.p.text))
                                     }

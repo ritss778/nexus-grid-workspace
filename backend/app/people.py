@@ -143,6 +143,36 @@ def _may_view(p: authz.Principal, username: str):
     return p.superadmin or p.role in ("admin", "viewer", "siteadmin") or p.username.lower() == username.lower()
 
 
+def _org(db: DB) -> tuple[dict, dict]:
+    """Everyone in the directory as {username: card} and the line-manager map (HR record first, then AD manager)."""
+    from . import hr, photos
+    pv = photos.versions(db)
+    nodes = {u.username: {"username": u.username, "name": u.display_name or u.username, "title": u.title,
+                          "department": u.department.name if u.department else "", "photo": pv.get(u.username)}
+             for u in db.scalars(select(User).where(User.enabled.is_(True), User.in_ad.is_(True))) if not authz.SERVICE_ACCOUNT.search(u.username)}
+    mgr = {k: v for k, v in hr.lm_map(db).items() if k in nodes and v in nodes and k != v}
+    return nodes, mgr
+
+
+def _chain(u: str, mgr: dict) -> list:
+    """Line managers above a person, nearest first (stops at a loop)."""
+    out, seen = [], {u}
+    while (m := mgr.get(u)) and m not in seen and len(out) < 12:
+        out.append(m); seen.add(m); u = m
+    return out
+
+
+@router.get("/org-chart")
+def org_chart(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    """Reporting lines for the Directory's org chart. Staff roles see everyone; others see their own line and their reports."""
+    nodes, mgr = _org(db)
+    if not (p.superadmin or p.role in ("admin", "viewer", "siteadmin")):
+        me = p.username.lower()
+        keep = {me, *_chain(me, mgr), *[k for k, v in mgr.items() if v == me]}
+        nodes = {k: v for k, v in nodes.items() if k in keep}
+    return {"people": [{**n, "manager": mgr.get(k) if mgr.get(k) in nodes else None} for k, n in nodes.items()], "me": p.username.lower()}
+
+
 @router.get("/people/{username}")
 def person(username: str, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     from . import photos
@@ -165,11 +195,19 @@ def person(username: str, p: authz.Principal = Depends(current), db: DB = Depend
         except Exception as e:
             sources[k] = {"ok": False, "error": str(e)[:200]}
     groups = sorted(g.name for g in u.groups)
+    try:
+        nodes, mgr = _org(db)
+        org = {"chain": [nodes[m] for m in _chain(u.username, mgr)],
+               "reports": sorted((nodes[k] for k, v in mgr.items() if v == u.username), key=lambda n: n["name"].lower())}
+        for r in org["reports"]:
+            r["count"] = sum(1 for v in mgr.values() if v == r["username"])
+    except Exception:
+        org = {"chain": [], "reports": []}
     return {"user": {"username": u.username, "name": u.display_name or u.username, "first_name": u.first_name, "email": u.email, "title": u.title,
                      "department": u.department.name if u.department else "", "division": u.division, "ou": u.ou_path, "enabled": u.enabled,
                      "photo": photos.versions(db).get(u.username), "in_ad": u.in_ad, "last_login": u.last_login.isoformat() if u.last_login else None, "groups": groups,
                      "role": authz.role_label(authz.principal(db, u))},
-            "sources": sources, "ms": int((time.time() - t0) * 1000), "is_me": p.username.lower() == username}
+            "org": org, "sources": sources, "ms": int((time.time() - t0) * 1000), "is_me": p.username.lower() == username}
 
 
 @router.get("/people")

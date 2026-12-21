@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -68,20 +68,20 @@ internal fun GpoPane(area: String, level: String, onLocked: () -> Unit) {
                 gpos.filter { q.isBlank() || it.optString("name").contains(q.trim(), true) }.forEach { x ->
                     GRow(x.optString("name"), (if ((x.optJSONArray("links")?.length() ?: 0) > 0) "Linked to ${x.optJSONArray("links")!!.length()}" else "Not linked") + (if (x.optBoolean("default")) " · built-in" else ""),
                         onClick = { sel = x.optString("guid"); tab = "settings" },
-                        leading = { Icon(if (x.optString("guid") == sel) Icons.Rounded.CheckCircle else Icons.Rounded.Policy, null, tint = if (x.optString("guid") == sel) p.ok else p.ink) },
+                        leading = { Icon(if (x.optString("guid") == sel) Icons.Outlined.CheckCircle else Icons.Outlined.Policy, null, tint = if (x.optString("guid") == sel) p.ok else p.ink) },
                         trailing = { Row { if (x.optBoolean("computer_on")) GBadge("PC", Tone.Info); Spacer(Modifier.width(3.dp)); if (x.optBoolean("user_on")) GBadge("User", Tone.Info) } }) }
             }
-            if (can) GButton("New policy", small = true, primary = true, icon = Icons.Rounded.Add) { form.clear(); form["name"] = ""; dlg = "create" }
+            if (can) GButton("New policy", small = true, primary = true, icon = Icons.Outlined.Add) { form.clear(); form["name"] = ""; dlg = "create" }
         } }
-        if (g == null) { item { GCard(Modifier.fillMaxWidth()) { GFaint("Pick a policy.") } }; return@LazyColumn }
+        if (g == null) { item { GEmpty("Pick a policy.") }; return@LazyColumn }
         item { GCard(Modifier.fillMaxWidth()) {
             Text(g.optString("name"), style = G.text(17, FontWeight.Bold, p.text)); GFaint("${g.optString("guid")} · changed ${g.optString("changed").replace('T', ' ')}")
             GSwitch("Computer settings on", g.optBoolean("computer_on"), enabled = can) { v -> run("gpo/status", JSONObject().put("guid", g.optString("guid")).put("computer_on", v).put("user_on", g.optBoolean("user_on")), "Computer settings ${if (v) "on" else "off"}") }
             GSwitch("User settings on", g.optBoolean("user_on"), enabled = can) { v -> run("gpo/status", JSONObject().put("guid", g.optString("guid")).put("user_on", v).put("computer_on", g.optBoolean("computer_on")), "User settings ${if (v) "on" else "off"}") }
             if (can) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GButton("Duplicate", small = true, icon = Icons.Rounded.ContentCopy) { form.clear(); form["name"] = "${g.optString("name")} (copy)"; dlg = "copy" }
-                if (!g.optBoolean("default")) { GButton("Rename", small = true, icon = Icons.Rounded.Edit) { form.clear(); form["name"] = g.optString("name"); dlg = "rename" }
-                    GButton("Delete", small = true, icon = Icons.Rounded.Delete) { form.clear(); form["confirm"] = ""; dlg = "delete" } }
+                GButton("Duplicate", small = true, icon = Icons.Outlined.ContentCopy) { form.clear(); form["name"] = "${g.optString("name")} (copy)"; dlg = "copy" }
+                if (!g.optBoolean("default")) { GButton("Rename", small = true, icon = Icons.Outlined.Edit) { form.clear(); form["name"] = g.optString("name"); dlg = "rename" }
+                    GButton("Delete", small = true, icon = Icons.Outlined.Delete) { form.clear(); form["confirm"] = ""; dlg = "delete" } }
             }
         } }
         item { Row(Modifier.horizontalScroll(rememberScrollState())) { GSegmented(listOf("settings" to "Settings · ${all.size}", "quick" to "Quick · ${quick.count { has(it) }}", "links" to "Where it applies · ${g.optJSONArray("links")?.length() ?: 0}",
@@ -91,10 +91,10 @@ internal fun GpoPane(area: String, level: String, onLocked: () -> Unit) {
             dd == null -> item { GSkeleton(2) }
             dd.has("error") -> item { GError(dd.optString("error")) }
             tab == "settings" -> item { GSection("Registry settings", all.size) {
-                if (can) GButton("Add a setting", small = true, icon = Icons.Rounded.Add) { form.clear(); form.putAll(mapOf("scope" to "machine", "key" to "", "name" to "", "type" to "REG_DWORD", "data" to "")); dlg = "custom" }
+                if (can) GButton("Add a setting", small = true, icon = Icons.Outlined.Add) { form.clear(); form.putAll(mapOf("scope" to "machine", "key" to "", "name" to "", "type" to "REG_DWORD", "data" to "")); dlg = "custom" }
                 if (all.isEmpty()) GFaint("No registry settings yet — try Quick settings.")
                 all.forEach { s -> GRow(s.optString("name"), "${if (s.optString("scope") == "machine") "Computer" else "User"} · ${s.optString("key")} · ${s.optString("type")} = ${s.opt("data") ?: s.opt("value") ?: ""}",
-                    trailing = { if (can) IconButton(onClick = { run("gpo/setting/remove", JSONObject().put("guid", g.optString("guid")).put("scope", s.optString("scope")).put("key", s.optString("key")).put("name", s.optString("name")), "Setting removed") }) { Icon(Icons.Rounded.Delete, "Remove", tint = p.muted) } }) }
+                    trailing = { if (can) IconButton(onClick = { run("gpo/setting/remove", JSONObject().put("guid", g.optString("guid")).put("scope", s.optString("scope")).put("key", s.optString("key")).put("name", s.optString("name")), "Setting removed") }) { Icon(Icons.Outlined.Delete, "Remove", tint = p.muted) } }) }
             } }
             tab == "quick" -> items(quick) { qk -> val on = has(qk)
                 GCard(Modifier.fillMaxWidth()) {
@@ -109,14 +109,14 @@ internal fun GpoPane(area: String, level: String, onLocked: () -> Unit) {
                 }
             }
             tab == "links" -> item { GSection("Linked to") {
-                if (can) GButton("Link to a folder", small = true, icon = Icons.Rounded.Add) { form.clear(); form["dn"] = ""; dlg = "link" }
+                if (can) GButton("Link to a folder", small = true, icon = Icons.Outlined.Add) { form.clear(); form["dn"] = ""; dlg = "link" }
                 val links = g.optJSONArray("links")?.objs().orEmpty()
                 if (links.isEmpty()) GFaint("Not linked anywhere — it does nothing until it is linked to an OU or the domain.")
                 links.forEach { lk -> Column(Modifier.padding(vertical = 6.dp)) {
                     Text(ou(lk.optString("dn")), style = G.text(14, FontWeight.SemiBold, p.text))
                     GSwitch("Enabled", lk.opt("enabled") != false, enabled = can) { v -> run("gpo/linkopts", JSONObject().put("guid", g.optString("guid")).put("dn", lk.optString("dn")).put("enabled", v), "Link ${if (v) "enabled" else "disabled"}") }
                     GSwitch("Enforced", lk.optBoolean("enforced"), enabled = can) { v -> run("gpo/linkopts", JSONObject().put("guid", g.optString("guid")).put("dn", lk.optString("dn")).put("enforced", v), "Enforced ${if (v) "on" else "off"}") }
-                    if (can) GButton("Unlink", small = true, icon = Icons.Rounded.LinkOff) { run("gpo/unlink", JSONObject().put("guid", g.optString("guid")).put("dn", lk.optString("dn")), "Unlinked") }
+                    if (can) GButton("Unlink", small = true, icon = Icons.Outlined.LinkOff) { run("gpo/unlink", JSONObject().put("guid", g.optString("guid")).put("dn", lk.optString("dn")), "Unlinked") }
                 } }
             } }
             tab == "filter" -> item { GpoFilter(area, g.optString("guid"), can, onLocked) }
@@ -170,7 +170,7 @@ private fun OuPick(area: String, value: String, label: String, onPick: (String) 
     Text(label, style = G.text(12, FontWeight.SemiBold, p.muted)); Text(if (value.isBlank()) "— none —" else ou(value), style = G.text(14, FontWeight.SemiBold, p.text))
     GSearch(q, { q = it }, "Type to search folders…", Modifier.fillMaxWidth())
     Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-        nodes.value.orEmpty().filter { q.isBlank() || ou(it).contains(q.trim(), true) }.take(40).forEach { dn -> GRow(ou(dn), onClick = { onPick(dn) }, leading = { Icon(if (dn == value) Icons.Rounded.CheckCircle else Icons.Rounded.Folder, null, tint = if (dn == value) p.ok else p.warn) }) }
+        nodes.value.orEmpty().filter { q.isBlank() || ou(it).contains(q.trim(), true) }.take(40).forEach { dn -> GRow(ou(dn), onClick = { onPick(dn) }, leading = { Icon(if (dn == value) Icons.Outlined.CheckCircle else Icons.Outlined.Folder, null, tint = if (dn == value) p.ok else p.warn) }) }
         if (nodes.value == null) GSkeleton(1)
     }
 }
@@ -183,7 +183,7 @@ private fun AdSearch(area: String, kinds: Set<String>, placeholder: String, onPi
         sug = runCatching { Net.getObj("/app/api/console/$area/list?q=${enc(q.trim())}&sub=1").optJSONArray("items")?.objs().orEmpty().filter { it.optString("kind") in kinds }.take(8) }.getOrDefault(emptyList()) }
     GSearch(q, { q = it }, placeholder, Modifier.fillMaxWidth())
     sug.forEach { x -> GRow(x.optString("display").ifBlank { x.optString("name") }, "${x.optString("kind")} · ${x.optString("sam")}", onClick = { onPick(x); q = ""; sug = emptyList() },
-        leading = { Icon(when (x.optString("kind")) { "group" -> Icons.Rounded.Group; "computer" -> Icons.Rounded.Laptop; else -> Icons.Rounded.Person }, null, tint = G.p.ink) }) }
+        leading = { Icon(when (x.optString("kind")) { "group" -> Icons.Outlined.Group; "computer" -> Icons.Outlined.Laptop; else -> Icons.Outlined.Person }, null, tint = G.p.ink) }) }
 }
 
 /** Batch 55: security filtering — who receives the policy. */

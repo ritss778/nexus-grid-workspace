@@ -7,8 +7,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,7 +67,7 @@ fun AssistantScreen(nav: NativeNav) {
         }
     }
     val st = status.value
-    GPage("Ask the assistant", "Answers from the company's how-to guides and wiki, written by a private model on our own server.", Icons.Rounded.AutoAwesome,
+    GPage("Ask the assistant", "Answers from the company's how-to guides and wiki, written by a private model on our own server.", Icons.Outlined.AutoAwesome,
         Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back) {
         Column(Modifier.fillMaxSize().imePadding()) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -100,7 +100,7 @@ fun AssistantScreen(nav: NativeNav) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GField("", q, { q = it.take(500) }, "Ask in your own words — any language", modifier = Modifier.weight(1f))
-                GButton(if (busy) "…" else "Ask", primary = true, icon = Icons.AutoMirrored.Rounded.Send) { ask(q) }
+                GButton(if (busy) "…" else "Ask", primary = true, icon = Icons.AutoMirrored.Outlined.Send) { ask(q) }
             }
             Spacer(Modifier.height(8.dp))
         }

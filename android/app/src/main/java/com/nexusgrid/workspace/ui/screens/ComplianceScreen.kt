@@ -3,7 +3,9 @@ package com.nexusgrid.workspace.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GppGood
+import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -45,8 +47,10 @@ fun ComplianceScreen(nav: NativeNav) {
             listOf(c.await(), b.await(), r.await(), a.await(), s.await())
         }
     }
-    GPage("Compliance & audit", "TLS certificate hygiene, backup & restore verification and the privileged activity trail", Icons.Rounded.GppGood,
-        Color(0xFF00FFA3) to Color(0xFF00C8FF), onBack = nav::back) {
+    GPage("Compliance & audit", "TLS certificate hygiene, backup & restore verification and the privileged activity trail", Icons.Outlined.GppGood,
+        Color(0xFF00FFA3) to Color(0xFF00C8FF), onBack = nav::back, actions = {   // the web's header buttons
+            GButton("Security checks", small = true, icon = Icons.Outlined.Shield) { nav.open("/consoles/posture") }
+            GButton("Certificates console", small = true, primary = true, icon = Icons.Outlined.Key) { nav.open("/consoles/certs") } }) {
         val v = data.value
         when {
             v == null && data.error != null -> GError(data.error, data.reload)
@@ -69,11 +73,6 @@ fun ComplianceScreen(nav: NativeNav) {
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GTile("Nightly backup", age(bk), "encrypted config & DB archive", Modifier.weight(1f), if (bk != null && bk < 93600) Tone.Ok else Tone.Crit)
                             GTile("Restore test", age(rt), "scratch DB + integrity check", Modifier.weight(1f), if (rt != null && rt < 115200) Tone.Ok else Tone.Warn)
-                        }
-                    }
-                    item {
-                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GButton("Security checks", small = true) { nav.open("/consoles/posture") }; GButton("Certificates console", small = true, primary = true) { nav.open("/consoles/certs") }
                         }
                     }
                     item {

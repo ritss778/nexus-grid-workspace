@@ -17,10 +17,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,8 +73,8 @@ fun NotesScreen(nav: NativeNav) {
         l[line] = "[${if (m.groupValues[1] == " ") "x" else " "}] ${m.groupValues[2]}"
         save(JSONObject(n.toString()).put("body", l.joinToString("\n")))
     }
-    GPage("Notes & focus", "Quick notes and checklists that follow you to every device — only you can see them.", Icons.Rounded.Edit,
-        Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back, actions = { GButton("New", small = true, primary = true, icon = Icons.Rounded.Add) { edit = JSONObject().put("title", "").put("body", "").put("color", "") } }) {
+    GPage("Notes & focus", "Quick notes and checklists that follow you to every device — only you can see them.", Icons.Outlined.Edit,
+        Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back, actions = { GButton("New note", small = true, primary = true, icon = Icons.Outlined.Add) { edit = JSONObject().put("title", "").put("body", "").put("color", "") } }) {
         Box(Modifier.padding(horizontal = 14.dp)) { GSearch(q, { q = it }, "Search your notes…", Modifier.fillMaxWidth()) }
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)
@@ -83,7 +83,7 @@ fun NotesScreen(nav: NativeNav) {
                 LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) { FocusTimer() }
                     val pinned = notes.filter { it.optBoolean("pinned") }; val others = notes.filter { !it.optBoolean("pinned") }
-                    if (notes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { GCard { GFaint(if (q.isNotBlank()) "No notes match." else "No notes yet — press New. Tip: start a line with [ ] to make a checklist.") } }
+                    if (notes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { GEmpty(if (q.isNotBlank()) "No notes match." else "No notes yet — press New note. Tip: start a line with [ ] to make a checklist.") }
                     if (pinned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("Pinned", style = G.text(13, FontWeight.SemiBold, G.p.muted)) }
                     items(pinned, key = { "p" + it.optInt("id") }) { n -> NoteCard(n, { edit = n }, { save(JSONObject(n.toString()).put("pinned", !n.optBoolean("pinned"))) }, { i -> tick(n, i) }) }
                     if (pinned.isNotEmpty() && others.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("Others", style = G.text(13, FontWeight.SemiBold, G.p.muted)) }
@@ -119,7 +119,7 @@ private fun NoteCard(n: JSONObject, onOpen: () -> Unit, onPin: () -> Unit, onTic
                 if (m != null) {
                     val on = m.groupValues[1] != " "
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onTick(i) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (on) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, Modifier.size(18.dp), tint = if (on) p.accent else p.muted)
+                        Icon(if (on) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null, Modifier.size(18.dp), tint = if (on) p.accent else p.muted)
                         Spacer(Modifier.width(6.dp))
                         Text(m.groupValues[2], style = G.text(13, color = if (on) p.muted else p.text).copy(textDecoration = if (on) TextDecoration.LineThrough else null))
                     }

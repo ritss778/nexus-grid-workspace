@@ -6,8 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,10 +77,10 @@ fun AlertsScreen(nav: NativeNav) {
     val rank = mapOf("critical" to 0, "warning" to 1, "info" to 2)
     val rows = visible.filter { sev == "all" || it.optString("sev") == sev }.sortedBy { rank[it.optString("sev")] ?: 9 }
     val crit = visible.count { it.optString("sev") == "critical" }; val warn = visible.count { it.optString("sev") == "warning" }
-    GPage("Alerts Center", "Live operational alerts across servers, backups, security and network probes", Icons.Rounded.NotificationsActive,
+    GPage("Alerts Center", "Live operational alerts across servers, backups, security and network probes", Icons.Outlined.NotificationsActive,
         Color(0xFFDC2626) to Color(0xFFD97706), onBack = nav::back) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Alerts Center is not part of your access.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Alerts Center is not part of your access.") }
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
@@ -115,7 +115,7 @@ fun AlertsScreen(nav: NativeNav) {
                                         if (since > 0) "since " + ago(java.time.Instant.ofEpochSecond(since.toLong()).toString()) else null).joinToString(" · "))
                                 }
                                 GBadge(a.optString("sev"), sevTone(a.optString("sev")))
-                                IconButton(onClick = { dismiss(listOf(a.optString("key"))) }) { Icon(Icons.Rounded.Close, "Dismiss alert", tint = G.p.muted) }
+                                IconButton(onClick = { dismiss(listOf(a.optString("key"))) }) { Icon(Icons.Outlined.Close, "Dismiss alert", tint = G.p.muted) }
                             }
                         }
                     }

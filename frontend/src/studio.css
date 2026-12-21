@@ -148,18 +148,6 @@ html[data-appearance="dark"] .st-wall.w-aurora {
   background: #000;
   opacity: var(--st-wall-dim, 0);
   pointer-events: none;
-}/* Neon Cyberpunk & Android 17 Expressive Theme Overrides */
-
-html[data-theme-preset="cyberpunk"] .st-card, html[data-theme-preset="cyberpunk"] .st-kpi-card, html[data-theme-preset="cyberpunk"] .service-card, html[data-theme-preset="cyberpunk"] .glass {
-  background: var(--st-glass) !important;
-  backdrop-filter: blur(22px) saturate(185%);
-  -webkit-backdrop-filter: blur(22px) saturate(185%);
-  border: 1px solid rgba(0, 240, 255, 0.28) !important;
-  box-shadow: 0 0 24px -10px rgba(0, 240, 255, 0.32), 0 8px 28px -14px rgba(255, 42, 133, 0.22);
-}
-html[data-theme-preset="android17"] .st-card, html[data-theme-preset="android17"] .st-kpi-card, html[data-theme-preset="android17"] .service-card {
-  border-radius: 22px;
-  border-color: rgba(192, 132, 252, 0.22);
 }/* Frosted Glass Mode whenever a Live Wallpaper is active */
 
 html.st-studio.st-has-wall .st-main, html.st-studio.st-has-wall .page {

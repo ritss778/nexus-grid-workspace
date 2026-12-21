@@ -1,5 +1,5 @@
 """Android Launcher & Kiosk Quick Settings permissions — per-device policy registry and APK distribution."""
-import copy, hashlib, hmac, math, os, re, secrets, time
+import copy, hashlib, hmac, os, re, secrets, time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -18,6 +18,46 @@ router = APIRouter(prefix="/api/launcher")
 KEY = "launcher_devices"
 APK_V2_PATH = "/opt/nexus-grid/deploy/nexus-workspace-v2.apk"
 APK_HMDM_PATH = "/opt/nexus-grid/deploy/nexus-workspace-hmdm.apk"
+APK_FULL_PATH = "/opt/nexus-grid/deploy/nexus-launcher-full.apk"
+_AAPT2 = "/opt/android-sdk/build-tools/36.0.0/aapt2"
+
+_VER_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _apk_version(path: str) -> str:
+    """The versionName of a built APK ("2.31.2"), for the download's file name. Read from <apk>.version (written at publish), else from the APK
+    itself with aapt2 when the Android SDK is on this host; cached by file time. "" when neither works."""
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return ""
+    hit = _VER_CACHE.get(path)
+    if hit and hit[0] == mt:
+        return hit[1]
+    ver = ""
+    try:
+        if os.path.isfile(path + ".version") and os.path.getmtime(path + ".version") >= mt - 120:
+            ver = open(path + ".version").read().strip()
+    except OSError:
+        ver = ""
+    if not ver and os.path.isfile(_AAPT2):
+        import subprocess
+        try:
+            out = subprocess.run([_AAPT2, "dump", "badging", path], capture_output=True, text=True, timeout=20).stdout
+            m = re.search(r"versionName='([^']+)'", out)
+            ver = m.group(1) if m else ""
+        except Exception:
+            ver = ""
+    ver = ver if re.fullmatch(r"[0-9A-Za-z._-]{1,40}", ver or "") else ""
+    _VER_CACHE[path] = (mt, ver)
+    return ver
+
+
+def _apk_name(path: str, base: str) -> str:
+    """NexusLauncher-2.31.2.apk: every version gets its own name, so phones don't pile up "NexusLauncher2 (3).apk" copies."""
+    v = re.sub(r"-(headwind|full)$", "", _apk_version(path))
+    return f"{base}-{v}.apk" if v else f"{base}.apk"
+
 
 DEFAULT_POLICY = {
     "kiosk_mode": False,
@@ -193,6 +233,9 @@ class DeviceUpdate(BaseModel):
     required_apps: list[RequiredApp] | None = None
     track_location: bool | None = None
     location_interval: int | None = Field(default=None, ge=5, le=1440)
+    track_seconds: int | None = Field(default=None, ge=5, le=900)
+    hide_status_bar: bool | None = None         # device owner: Android status bar, notification shade and quick settings off
+    remote_control: bool | None = None          # IT may tap/type during a screen share (the phone still shows it)
 
 
 class DefaultsUpdate(BaseModel):
@@ -205,6 +248,9 @@ class DefaultsUpdate(BaseModel):
     required_apps: list[RequiredApp] | None = None
     track_location: bool | None = None
     location_interval: int | None = Field(default=None, ge=5, le=1440)
+    track_seconds: int | None = Field(default=None, ge=5, le=900)
+    hide_status_bar: bool | None = None         # device owner: Android status bar, notification shade and quick settings off
+    remote_control: bool | None = None          # IT may tap/type during a screen share (the phone still shows it)
 
 
 def _apply_apps(target: dict, body) -> dict:
@@ -234,6 +280,11 @@ def _apply_apps(target: dict, body) -> dict:
         target["track_location"] = bool(body.track_location)
     if body.location_interval is not None:
         target["location_interval"] = int(body.location_interval)
+    if body.track_seconds is not None:
+        target["track_seconds"] = int(body.track_seconds)
+    for k in ("hide_status_bar", "remote_control"):
+        if getattr(body, k, None) is not None:
+            target[k] = bool(getattr(body, k))
     return target
 
 
@@ -268,6 +319,9 @@ def _policy_v2(cur: dict, defs: dict | None = None) -> dict:
             "controls": _effective_controls(cur, defs),
             "track_location": bool(cur.get("track_location", defs.get("track_location", False))),
             "location_interval": int(cur.get("location_interval", defs.get("location_interval", 15))),
+            "track_seconds": int(cur.get("track_seconds", defs.get("track_seconds", 30))),
+            "hide_status_bar": bool(cur.get("hide_status_bar", defs.get("hide_status_bar", False))),
+            "remote_control": bool(cur.get("remote_control", defs.get("remote_control", False))),
             "server_time": int(time.time())}
 
 
@@ -280,28 +334,21 @@ def _store_report(db: DB, cur: dict, req: "RegisterReq"):
                 inv.append({"pkg": pkg, "label": str(a.get("label", ""))[:80], "version": str(a.get("version", ""))[:40], "system": bool(a.get("system"))})
         cur["inventory"], cur["inventory_at"] = inv, int(time.time())
     loc = req.location or {}
-    now = time.time()
+    if not loc:
+        return
+    from . import launcher_track as T
     try:
-        lat, lon = float(loc.get("lat")), float(loc.get("lon"))
-        acc = float(loc.get("acc") or 0)
-        ts = float(loc.get("t")) if loc.get("t") is not None else now
+        pt = T.Pt(t=float(loc.get("t") or time.time()), lat=float(loc.get("lat")), lon=float(loc.get("lon")), acc=float(loc.get("acc") or 0) or None)
     except (TypeError, ValueError, OverflowError):
         return
-    if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(acc) and math.isfinite(ts)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        return
-    ts = max(now - 86400, min(now + 86400, ts))
-    point = {"lat": round(lat, 6), "lon": round(lon, 6), "acc": round(acc, 1), "t": int(ts)}
-    cur["last_location"] = point
-    key = f"launcher_loc:{cur['device_id']}"
-    row = db.get(Setting, key)
-    hist = list((row.value or {}).get("points", [])) if row else []
-    if not hist or hist[-1].get("t") != point["t"]:
-        hist = (hist + [point])[-2000:]                   # about a week at 5-minute reports
-    if row is None:
-        db.add(Setting(key=key, value={"points": hist}))
-    else:
-        row.value = {"points": hist}
-        flag_modified(row, "value")
+    r = T.add_point(db, cur["device_id"], pt, time.time())
+    if r is not None:
+        cur["last_location"] = {"lat": round(pt.lat, 6), "lon": round(pt.lon, 6), "acc": pt.acc, "t": int(pt.t)}
+        try:
+            db.flush()
+            T.check_fences(db, cur["device_id"], cur.get("label") or cur["device_id"], [(r.t, r.lat, r.lon, r.acc or 0)])
+        except Exception:
+            pass
 
 
 def _telemetry(cur: dict, req: "RegisterReq"):
@@ -357,13 +404,17 @@ def sync_v2(req: RegisterReq, db: DB = Depends(get_db), x_device_token: str | No
     _telemetry(cur, req)
     _store_report(db, cur, req)
     _save(db, data)
-    return _policy_v2(cur, data["defaults"])
+    from . import launcher_link as K
+    return {**_policy_v2(cur, data["defaults"]), "link_wanted": K.wanted(req.device_id) and req.device_id not in K.HUB.devices}
 
 
 @router.get("/devices")
 def list_devices(p: authz.Principal = Depends(_viewer), db: DB = Depends(get_db)):
     data = _get(db)
-    devs = sorted(data["devices"].values(), key=lambda d: d.get("last_seen", 0), reverse=True)
+    from . import launcher_track as T
+    lastp = T.last_points(db)
+    devs = sorted(({**d, "last_location": lastp.get(d.get("device_id"), d.get("last_location"))} for d in data["devices"].values()),
+                  key=lambda d: d.get("last_seen", 0), reverse=True)
     defaults = data["defaults"]
     devs = [{k: v for k, v in d.items() if k != "token_hash"} for d in devs]
     if p.role == "viewer" and not p.superadmin:       # owners may look, but never see the kiosk-exit PINs
@@ -374,6 +425,9 @@ def list_devices(p: authz.Principal = Depends(_viewer), db: DB = Depends(get_db)
         "defaults": defaults,
         "apk_ready": os.path.isfile(APK_V2_PATH),
         "apk_hmdm_ready": os.path.isfile(APK_HMDM_PATH),
+        "apk_version": _apk_version(APK_V2_PATH),
+        "apk_name": _apk_name(APK_V2_PATH, "NexusLauncher"),
+        "apk_hmdm_name": _apk_name(APK_HMDM_PATH, "NexusLauncher-Headwind"),
     }
 
 
@@ -383,6 +437,15 @@ def update_device(device_id: str, body: DeviceUpdate, p: authz.Principal = Depen
     dev = data["devices"].get(device_id)
     if not dev:
         raise HTTPException(404, "Device not found")
+    _apply_update(dev, body)
+    data["devices"][device_id] = dev
+    _save(db, data)
+    audit(db, p.username, "launcher.device.update", device_id, {"label": dev.get("label"), "kiosk_mode": dev.get("kiosk_mode")})
+    return {k: v for k, v in dev.items() if k != "token_hash"}
+
+
+def _apply_update(dev: dict, body: "DeviceUpdate") -> dict:
+    """One device's settings from an edit or from a profile (NEXUS-GRID-MDM policies)."""
     if body.label is not None:
         dev["label"] = body.label.strip()[:100]
     if body.kiosk_mode is not None:
@@ -396,10 +459,7 @@ def update_device(device_id: str, body: DeviceUpdate, p: authz.Principal = Depen
                 perms[k] = bool(v)
         dev["permissions"] = perms
     _apply_apps(dev, body)
-    data["devices"][device_id] = dev
-    _save(db, data)
-    audit(db, p.username, "launcher.device.update", device_id, {"label": dev.get("label"), "kiosk_mode": dev.get("kiosk_mode")})
-    return {k: v for k, v in dev.items() if k != "token_hash"}
+    return dev
 
 
 @router.delete("/devices/{device_id}")
@@ -410,7 +470,9 @@ def delete_device(device_id: str, p: authz.Principal = Depends(_staff), db: DB =
     del data["devices"][device_id]          # removing the record also revokes the device token
     loc = db.get(Setting, f"launcher_loc:{device_id}")
     if loc is not None:
-        db.delete(loc)                       # and forgets where it has been
+        db.delete(loc)                       # and forgets where it has been (here and in Traccar)
+    from . import launcher_track as T
+    T.forget(db, device_id)
     _save(db, data)
     audit(db, p.username, "launcher.device.delete", device_id, {})
     return {"ok": True}
@@ -448,18 +510,24 @@ def download_apk_v2():
     """The native Compose launcher (2.x). The 1.x WebView launcher stays at /apk until this one has been tried on a device."""
     if not os.path.isfile(APK_V2_PATH):
         raise HTTPException(404, "Launcher 2 APK not built yet")
-    return FileResponse(APK_V2_PATH, media_type="application/vnd.android.package-archive", filename="NexusLauncher2.apk", headers={"Cache-Control": "no-cache"})
+    return FileResponse(APK_V2_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_V2_PATH, "NexusLauncher"), headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/devices/{device_id}/locations")
 def device_locations(device_id: str, hours: int = 24, p: authz.Principal = Depends(_staff), db: DB = Depends(get_db)):
-    """Where a managed device has been (IT admins and superadmins only)."""
+    """Where a managed device has been (IT admins and superadmins only): up to 31 days, newest table plus the old pre-2.28 list."""
+    from . import launcher_track as T
+    now = int(time.time())
+    since = now - max(1, min(hours, 24 * 31)) * 3600
+    pts = T.history(db, device_id, since, now)
     row = db.get(Setting, f"launcher_loc:{device_id}")
-    since = time.time() - max(1, min(hours, 24 * 7)) * 3600
-    pts = [x for x in ((row.value or {}).get("points", []) if row else []) if x.get("t", 0) >= since]
+    if row:
+        first = pts[0]["t"] if pts else now + 1
+        old = [x for x in (row.value or {}).get("points", []) if since <= x.get("t", 0) < first]
+        pts = old + pts
     audit(db, p.username, "launcher.device.locations", device_id, {"hours": hours, "points": len(pts)})
     db.commit()
-    return {"device_id": device_id, "points": pts}
+    return {"device_id": device_id, "points": pts, "history_link": f"/consoles/android?v=history&device={device_id}"}
 
 
 @router.get("/catalog")
@@ -468,12 +536,21 @@ def controls_catalog(p: authz.Principal = Depends(_viewer)):
     return {"controls": [{"key": k, "label": l, "group": g, "levels": [LEVEL_NAMES[x] for x in lv], "default": LEVEL_NAMES[d]} for k, l, g, lv, d, _o in CONTROLS]}
 
 
+@router.get("/apk/full")
+def download_apk_full():
+    """NEXUS-GRID Full: adds remote control (accessibility) and phone notifications. Play Protect blocks it when sideloaded, so it is only for
+    phones where Play Protect scanning is switched off; the normal APK and the QR use the standard build."""
+    if not os.path.isfile(APK_FULL_PATH):
+        raise HTTPException(404, "The Full build is not ready yet")
+    return FileResponse(APK_FULL_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_FULL_PATH, "NexusLauncher-Full"), headers={"Cache-Control": "no-cache"})
+
+
 @router.get("/apk/hmdm")
 def download_apk_hmdm():
     """NEXUS-GRID for phones managed by Headwind MDM (package com.nexusgrid.workspace.hmdm; upload it to Headwind > Applications)."""
     if not os.path.isfile(APK_HMDM_PATH):
         raise HTTPException(404, "The Headwind build is not ready yet")
-    return FileResponse(APK_HMDM_PATH, media_type="application/vnd.android.package-archive", filename="NexusWorkspace-Headwind.apk", headers={"Cache-Control": "no-cache"})
+    return FileResponse(APK_HMDM_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_HMDM_PATH, "NexusLauncher-Headwind"), headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/showcase/{item}")

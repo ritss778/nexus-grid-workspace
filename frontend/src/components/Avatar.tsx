@@ -31,7 +31,7 @@ const ADJ0: Adj = { zoom: 1, x: 0, y: 0, quarter: 0, fine: 0, flip: false, brigh
 const MAX_IN = 12_000_000;
 
 export function PhotoDialog({ username, name, photo, mine, onClose, onChanged }: { username: string; name: string; photo?: string | null; mine: boolean; onClose: () => void; onChanged: (v: string | null) => void }) {
-  const { toast } = useApp();
+  const { toast, reload } = useApp();
   const [src, setSrc] = useState<{ url: string; data: string; w: number; h: number } | null>(null), [busy, setBusy] = useState(false);
   const [a, setA] = useState<Adj>(ADJ0), [tab, setTab] = useState<"frame" | "light">("frame");
   const file = useRef<HTMLInputElement>(null), frame = useRef<HTMLDivElement>(null), drag = useRef<{ x: number; y: number; ax: number; ay: number; id: number } | null>(null);
@@ -74,11 +74,11 @@ export function PhotoDialog({ username, name, photo, mine, onClose, onChanged }:
     try {
       const adjust = { view, zoom: a.zoom, x: a.x, y: a.y, rot, flip: a.flip, bright: a.bright, contrast: a.contrast, sat: a.sat };
       const r = await api.put<{ v: string }>(mine ? "/api/me/photo" : `/api/people/${encodeURIComponent(username)}/photo`, { data: src.data, adjust });
-      toast("Photo saved"); onChanged(r.v); onClose();
+      toast("Photo saved"); onChanged(r.v); if (mine) reload(); onClose();
       return true;
     } catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
   };
-  const remove = async () => { setBusy(true); try { await api.del(`/api/people/${encodeURIComponent(username)}/photo`); toast("Photo removed"); onChanged(null); onClose(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
+  const remove = async () => { setBusy(true); try { await api.del(`/api/people/${encodeURIComponent(username)}/photo`); toast("Photo removed"); onChanged(null); if (mine) reload(); onClose(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
 
   const slider = (label: string, k: keyof Adj, min: number, max: number, step: number, fmt: (v: number) => string) => (
     <label className="pe-sl"><span>{label}</span><Slider min={min} max={max} step={step} value={a[k] as number} formatValue={fmt} onChange={e => set({ [k]: +e.target.value } as Partial<Adj>)} /><b>{fmt(a[k] as number)}</b></label>);

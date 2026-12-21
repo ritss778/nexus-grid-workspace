@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -35,7 +35,7 @@ fun SsoScreen(nav: NativeNav) {
     val data = rememberLoad(every = 30_000) { Net.getObj("/app/api/sso/overview") }
     val d = data.value
     GPage("Single sign-on", d?.let { "single sign-on ${it.optString("version")}" + if (it.optBoolean("outdated")) " — an update is available." else " — up to date." } ?: "Who signs in, to what, and what failed.",
-        Icons.Rounded.Key, Color(0xFF8E8CFF) to Color(0xFF4A3CFF), onBack = nav::back,
+        Icons.Outlined.Key, Color(0xFF8E8CFF) to Color(0xFF4A3CFF), onBack = nav::back,
         actions = { GButton("SSO admin", small = true) { openLink(ctx, nav, "https://sso.example.com/if/admin/") } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)

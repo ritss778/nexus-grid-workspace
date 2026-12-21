@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -31,9 +31,9 @@ import java.net.URLEncoder
 // (GET /files/api/places); "New" → POST /app/api/office/new {place, path, name, kind} → {place, path}, then the web editor page (/doc, OnlyOffice)
 // opens it — the editor itself stays web. "Recent" is the web page's own list on this device (localStorage "ga-office-recent", read via NativeNav.js).
 private data class App(val id: String, val name: String, val sub: String, val c: Color, val icon: ImageVector, val ext: String)
-private val APPS = listOf(App("word", "Word", "Letters, reports and forms", Color(0xFF2B7CD3), Icons.Rounded.Description, "docx"),
-    App("excel", "Excel", "Spreadsheets, budgets and lists", Color(0xFF21A366), Icons.Rounded.GridOn, "xlsx"),
-    App("powerpoint", "PowerPoint", "Presentations and slides", Color(0xFFD35230), Icons.Rounded.Slideshow, "pptx"))
+private val APPS = listOf(App("word", "Word", "Letters, reports and forms", Color(0xFF2B7CD3), Icons.Outlined.Description, "docx"),
+    App("excel", "Excel", "Spreadsheets, budgets and lists", Color(0xFF21A366), Icons.Outlined.GridOn, "xlsx"),
+    App("powerpoint", "PowerPoint", "Presentations and slides", Color(0xFFD35230), Icons.Outlined.Slideshow, "pptx"))
 private fun appOf(n: String) = n.substringAfterLast('.', "").lowercase().let { e ->
     when (e) { in setOf("xls", "xlsx", "xlsm", "ods", "csv") -> APPS[1]; in setOf("ppt", "pptx", "ppsx", "pptm", "odp") -> APPS[2]; else -> APPS[0] } }
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
@@ -47,7 +47,7 @@ fun DocumentsScreen(path: String, nav: NativeNav) {
     var dlg by remember { mutableStateOf(APPS.firstOrNull { it.id == Regex("[?&]new=([a-z]+)").find(path)?.groupValues?.get(1) }) }
     var name by remember { mutableStateOf("") }; var place by remember { mutableStateOf("") }; var folder by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     LaunchedEffect(places.value) { if (place.isBlank()) place = places.value?.firstOrNull()?.optString("key") ?: "" }
-    GPage("Documents", "Word, Excel and PowerPoint files — made and opened right here, saved in your folders.", Icons.Rounded.Description, Color(0xFF2B7CD3) to Color(0xFF21A366), onBack = nav::back,
+    GPage("Documents", "Word, Excel and PowerPoint files — made and opened right here, saved in your folders.", Icons.Outlined.Description, Color(0xFF2B7CD3) to Color(0xFF21A366), onBack = nav::back,
         actions = { GButton("My files", small = true) { nav.open("/explorer") } }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             APPS.forEach { a ->

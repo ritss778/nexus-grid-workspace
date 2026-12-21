@@ -10,8 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -92,8 +92,8 @@ fun TasksScreen(path: String, nav: NativeNav) {
     val counts = o?.optJSONObject("counts") ?: JSONObject()
     val p = pd.value
     GPage("Tasks & boards", p?.optString("title")?.takeIf { pid > 0 } ?: "${counts.optInt("open")} open · ${counts.optInt("late")} overdue · ${counts.optInt("today")} due today",
-        Icons.Rounded.TaskAlt, Color(0xFF5AC8FA) to Color(0xFF007AFF), onBack = nav::back,
-        actions = { GButton("Vikunja", small = true) { openLink(ctx, nav, "https://tasks.example.com/") } }) {
+        Icons.Outlined.TaskAlt, Color(0xFF5AC8FA) to Color(0xFF007AFF), onBack = nav::back,
+        actions = { GButton("Open in Vikunja", small = true) { openLink(ctx, nav, "https://tasks.example.com/") } }) {
         when {
             o == null && ov.error != null -> GError(ov.error, ov.reload)
             o == null -> GSkeleton(3)
@@ -116,7 +116,7 @@ fun TasksScreen(path: String, nav: NativeNav) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GField("", title, { title = it.take(250) }, if (pid > 0) "Add a task to ${p?.optString("title") ?: "this project"}…" else "Add a task to your Inbox…", modifier = Modifier.weight(1f))
-                            GButton("Add", primary = true, icon = Icons.Rounded.Add) {
+                            GButton("Add", primary = true, icon = Icons.Outlined.Add) {
                                 val pr = if (pid > 0) pid else projects.firstOrNull()?.optInt("id") ?: 0
                                 if (title.isBlank() || pr == 0) return@GButton
                                 scope.launch { runCatching { Net.post("/app/api/tasks/task", JSONObject().put("project_id", pr).put("title", title)) }
@@ -133,7 +133,7 @@ fun TasksScreen(path: String, nav: NativeNav) {
                         groups.filter { it.second.isNotEmpty() }.forEach { (g, ts) ->
                             item(key = "g-$g") { GSection(g, ts.size) { ts.forEach { t -> TaskRow(t, true, { sel = t }) { save(t.optInt("id"), JSONObject().put("done", !t.optBoolean("done"))) } } } }
                         }
-                        if (list.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing here. Add a task above — or enjoy the quiet.") } }
+                        if (list.isEmpty()) item { GEmpty("Nothing here. Add a task above — or enjoy the quiet.") }
                     } else if (p == null) item { if (pd.error != null) GError(pd.error, pd.reload) else GSkeleton(2) }
                     else {
                         item {

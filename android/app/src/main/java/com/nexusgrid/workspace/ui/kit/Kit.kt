@@ -15,8 +15,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +41,15 @@ import androidx.compose.ui.unit.sp
 import com.nexusgrid.workspace.R
 import com.nexusgrid.workspace.ui.DashPalette
 import com.nexusgrid.workspace.ui.DashTheme
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 
 /*
  * NEXUS-GRID native kit: Compose building blocks that look like the web dashboard's "Studio" design
@@ -61,20 +72,17 @@ object G {
     fun num(size: Int, weight: FontWeight = FontWeight.Bold, color: Color = Color.Unspecified) = text(size, weight, color).copy(fontFeatureSettings = "tnum")
 }
 
-/** The dashboard wallpaper behind native pages: the person's own photo (loaded with the sign-in), or for the web's animated
- *  wallpapers a calm themed gradient (no animation cost), always under the same scrim as the web so text stays readable. */
+/** The dashboard wallpaper behind native pages (batch 65: all of the web's wallpapers, natively — kit/Wallpaper.kt), under the same
+ *  scrim and "Backdrop dim" as the web so text stays readable. */
 @Composable
 fun GBackdrop(modifier: Modifier = Modifier) {
     val p = G.p
     Box(modifier.fillMaxSize().background(p.bg)) {
         if (!p.hasWall) return@Box
-        if (p.wall.isNotBlank())
-            coil3.compose.AsyncImage(p.wall, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
-            androidx.compose.ui.graphics.lerp(p.bg, p.accent, if (p.dark) .28f else .22f), p.bg,
-            androidx.compose.ui.graphics.lerp(p.bg, p.accent2, if (p.dark) .30f else .20f)))))
-        // web: .st-wall-scrim (light .25 white / dark .42 black) + the "Backdrop dim" slider
-        Box(Modifier.fillMaxSize().background(if (p.dark) Color.Black.copy(alpha = .42f) else Color.White.copy(alpha = .25f)))
+        val photo = p.wallKind.startsWith("media:") || p.wallKind.startsWith("url:") || p.wallKind == "slideshow"
+        LiveWallpaper(p)
+        // web: .st-wall-scrim over pictures and videos (light .25 white / dark .42 black); the drawn wallpapers are already soft
+        if (photo) Box(Modifier.fillMaxSize().background(if (p.dark) Color.Black.copy(alpha = .42f) else Color.White.copy(alpha = .25f)))
         if (p.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = p.dim * .7f)))
         // soft wash under the header, where text is densest (web: content scrim)
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(p.bg.copy(alpha = .26f), Color.Transparent))))
@@ -86,38 +94,57 @@ enum class Tone { Neutral, Info, Ok, Warn, Crit }
 @Composable
 fun toneColor(t: Tone): Color { val p = G.p; return when (t) { Tone.Info -> p.info; Tone.Ok -> p.ok; Tone.Warn -> p.warn; Tone.Crit -> p.crit; Tone.Neutral -> p.muted } }
 
-/** Page background + header card (gradient icon tile, title, subtitle, actions), like the dashboard's PageHeader. */
+/** The page header's ✕ goes Home, as the web's PageHeader Close (set by MainActivity). */
+object PageClose { var home: (() -> Unit)? = null }
+
+/** Page background + header card, as the web's PageHeader at phone width (components/ui.tsx + styles.css / next.css): outlined back button,
+ *  the page's icon tile, the title (24 sp, 650), the ✕ that goes Home, and the action buttons on their own row under it (.phead-a order 3).
+ *  The web hides the one-line description on phones, so [sub] is not shown here either (screens still pass it, for the record). */
 @Composable
 fun GPage(title: String, sub: String = "", icon: ImageVector? = null, colors: Pair<Color, Color> = Color(0xFF2563EB) to Color(0xFF7C3AED),
           onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val p = G.p
     Column(Modifier.fillMaxSize().background(if (p.hasWall) Color.Transparent else p.bg)) {
-        GCard(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp), padding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+        GCard(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp), padding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
-                    Box(Modifier.size(G.tap).clip(CircleShape).clickable(onClick = onBack), Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = p.muted) }
-                    Spacer(Modifier.width(2.dp))
-                }
-                if (icon != null && p.next) {          // new design: a quiet outlined tile in the page's own colours, no gradient or glow
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(10.dp)), Alignment.Center) {
-                        Icon(icon, null, tint = p.text, modifier = Modifier.size(20.dp))
-                    }
+                    HeadButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
                     Spacer(Modifier.width(12.dp))
-                } else if (icon != null) {
-                    Box(Modifier.size(44.dp).shadow(8.dp, RoundedCornerShape(14.dp), ambientColor = colors.second, spotColor = colors.second)
-                        .clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(colors.first, colors.second))), Alignment.Center) {
-                        Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+                if (icon != null) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(p.bg.copy(alpha = .6f)).border(1.dp, p.line, RoundedCornerShape(10.dp)), Alignment.Center) {
+                        Icon(icon, null, tint = p.text, modifier = Modifier.size(19.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = G.text(20, FontWeight.Bold, p.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (sub.isNotBlank()) Text(sub, style = G.text(13, color = p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                actions()
+                Text(title, style = G.text(24, FontWeight(650), p.text).copy(letterSpacing = (-.3).sp, lineHeight = 28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val home = PageClose.home
+                if (onBack != null && home != null) { Spacer(Modifier.width(8.dp)); HeadButton(Icons.Outlined.Close, "Close", home) }
             }
+            // the actions wrap onto their own row on phones
+            Row(Modifier.fillMaxWidth()) { HeadActions(actions) }
         }
         Column(Modifier.fillMaxSize(), content = content)
+    }
+}
+
+/** the header's outlined square buttons (.phead .ib) */
+@Composable
+private fun HeadButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    val p = G.p
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(p.rCtl)).background(p.card).border(1.dp, p.line, RoundedCornerShape(p.rCtl)).clickable(onClick = onClick), Alignment.Center) {
+        Icon(icon, desc, tint = p.text, modifier = Modifier.size(19.dp)) }
+}
+
+/** the header actions, with a gap above them only when there are any */
+@Composable
+private fun RowScope.HeadActions(actions: @Composable RowScope.() -> Unit) {
+    @OptIn(ExperimentalLayoutApi::class)
+    androidx.compose.ui.layout.Layout(content = { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = actions) }) { ms, c ->
+        val pl = ms.map { it.measure(c) }
+        val w = pl.maxOfOrNull { it.width } ?: 0; val h = pl.maxOfOrNull { it.height } ?: 0
+        val gap = if (w > 0 && h > 0) 12.dp.roundToPx() else 0
+        layout(w, if (h > 0) h + gap else 0) { pl.forEach { it.place(0, gap) } }
     }
 }
 
@@ -142,11 +169,11 @@ fun GSection(title: String, count: Int = 0, open: (() -> Unit)? = null, modifier
     val p = G.p
     GCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = G.text(15, FontWeight.SemiBold, p.text), modifier = Modifier.weight(1f))
+            Text(title, style = G.text(16, FontWeight.SemiBold, p.text), modifier = Modifier.weight(1f))
             if (count > 0) { GBadge(count.toString(), Tone.Info); Spacer(Modifier.width(8.dp)) }
             if (open != null) GButton("Open", small = true, onClick = open)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         content()
     }
 }
@@ -192,7 +219,7 @@ fun GSearch(value: String, onChange: (String) -> Unit, placeholder: String, modi
     val p = G.p
     Row(modifier.defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(if (p.next) 8.dp else 14.dp)).background(p.cardOnWall).border(1.dp, p.line, RoundedCornerShape(if (p.next) 8.dp else 14.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Search, null, Modifier.size(17.dp), tint = p.muted); Spacer(Modifier.width(8.dp))
+        Icon(Icons.Outlined.Search, null, Modifier.size(17.dp), tint = p.muted); Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(placeholder, style = G.text(14, color = p.muted), maxLines = 1)
             BasicTextField(value, onChange, singleLine = true, textStyle = G.text(14, color = p.text), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
@@ -328,10 +355,35 @@ fun GConfirm(title: String, text: String, confirm: String = "Yes", danger: Boole
 @Composable
 fun GTile(label: String, value: String, hint: String = "", modifier: Modifier = Modifier, tone: Tone = Tone.Neutral) {
     val p = G.p
-    GCard(modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+    // the web tints warning / critical tiles (.kpi-tile.warn / .crit): a wash of the tone over the card and a tone-coloured edge
+    val tc = if (tone == Tone.Warn || tone == Tone.Crit) toneColor(tone) else null
+    val tinted = if (tc != null) modifier.clip(RoundedCornerShape(p.radius)).background(if (p.dark) p.card else Color.White).background(tc.copy(alpha = .09f)).border(1.dp, tc.copy(alpha = .35f), RoundedCornerShape(p.radius))
+        .padding(horizontal = 14.dp, vertical = 12.dp) else null
+    if (tinted != null) Column(tinted) {
         Text(label, style = G.text(12, FontWeight.SemiBold, p.muted), maxLines = 1)
-        Text(value, style = G.num(22, FontWeight.Bold, if (tone == Tone.Neutral) p.text else toneColor(tone)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = G.num(if (value.length > 9) 16 else if (value.length > 6) 20 else 24, FontWeight.Bold, tc!!), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (hint.isNotBlank()) Text(hint, style = G.text(11, color = p.muted), maxLines = 1)
+    } else GCard(modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(label, style = G.text(12, FontWeight.SemiBold, p.muted), maxLines = 1)
+        Text(value, style = G.num(if (value.length > 9) 16 else if (value.length > 6) 20 else 24, FontWeight.Bold, if (tone == Tone.Neutral) p.text else toneColor(tone)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (hint.isNotBlank()) Text(hint, style = G.text(11, color = p.muted), maxLines = 1)
+    }
+}
+
+/** The web's tile grid at phone width (.tiles: two equal columns, rows as tall as their tallest tile). Children are given the column
+ *  width whatever width modifier they carry. */
+@Composable
+fun GTileGrid(cols: Int = 2, gap: Dp = 10.dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier.fillMaxWidth()) { ms, c ->
+        val g = gap.roundToPx(); val w = c.maxWidth; val cw = ((w - g * (cols - 1)) / cols).coerceAtLeast(0)
+        val rows = ms.chunked(cols)
+        var y = 0
+        val placed = rows.map { row ->
+            val h = row.maxOf { it.maxIntrinsicHeight(cw) }
+            val pl = row.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(cw, h)) }
+            val top = y; y += h + g; top to pl
+        }
+        layout(w, (y - g).coerceAtLeast(0)) { placed.forEach { (top, pl) -> pl.forEachIndexed { i, it -> it.place(i * (cw + g), top) } } }
     }
 }
 
@@ -352,5 +404,74 @@ fun GToastHost(modifier: Modifier = Modifier) {
         exit = androidx.compose.animation.fadeOut()) {
         Text(shown ?: "", style = G.text(14, FontWeight.Medium, if (p.dark) p.bg else Color.White),
             modifier = Modifier.padding(16.dp).clip(RoundedCornerShape(14.dp)).background(if (p.dark) p.text else Color(0xEE0F172A)).padding(horizontal = 16.dp, vertical = 12.dp))
+    }
+}
+
+/** One tab of [GTabs]: label, optional icon and count bubble (web .wf-tab / .wf-tab-badge; [quiet] = the grey "zero" bubble). */
+class GTab(val key: String, val label: String, val icon: ImageVector? = null, val badge: Int? = null, val quiet: Boolean = false)
+
+/** The web's underline tab strip (.wf-tabs / .ctabs2): scrolls sideways, the open tab in bold with an accent underline. */
+@Composable
+fun GTabs(tabs: List<GTab>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    val p = G.p
+    Row(modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.Bottom) {
+        tabs.forEach { t ->
+            val on = t.key == selected
+            Column(Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(8.dp)).clickable { onSelect(t.key) }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (t.icon != null) { Icon(t.icon, null, Modifier.size(16.dp), tint = if (on) p.text else p.muted); Spacer(Modifier.width(7.dp)) }
+                    Text(t.label, style = G.text(15, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) p.text else p.muted), maxLines = 1)
+                    if (t.badge != null) { Spacer(Modifier.width(7.dp))
+                        val c = if (t.quiet || t.badge == 0) p.muted else p.accent
+                        Text("${t.badge}", style = G.text(11, FontWeight.SemiBold, if (t.quiet || t.badge == 0) p.muted else Color.White),
+                            modifier = Modifier.clip(CircleShape).background(if (t.quiet || t.badge == 0) p.line else c).padding(horizontal = 7.dp, vertical = 1.dp)) }
+                }
+                Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) p.accent else Color.Transparent, RoundedCornerShape(1.dp)))
+            }
+        }
+    }
+}
+
+/** A page's section tabs as the web draws them (underline tabs with icons above a hairline), padded to the page edges. */
+@Composable
+fun GSectionTabs(tabs: List<GTab>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        GTabs(tabs, selected, Modifier.padding(horizontal = 8.dp), onSelect)
+        Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(G.p.line))
+    }
+}
+
+/** Small uppercase group label outside the cards (web .group-title.sm / list section headings). */
+@Composable
+fun GLabel(text: String, modifier: Modifier = Modifier) = Text(text.uppercase(), style = G.text(12, FontWeight.SemiBold, G.p.muted).copy(letterSpacing = .6.sp), modifier = modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp))
+
+/** The quiet "nothing here" box inside a card (web .ta-empty / .nxa-empty): dashed outline, centred muted line. */
+@Composable
+fun GEmptyInline(text: String) {
+    val p = G.p
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.bg.copy(alpha = .35f))
+        .drawBehind { drawRoundRect(p.line.copy(alpha = (p.line.alpha * 1.6f).coerceAtMost(1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())) }
+        .padding(horizontal = 16.dp, vertical = 18.dp), Alignment.Center) {
+        Text(text, style = G.text(14, color = p.muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** Empty state like the web's (.glass.empty in the current design): a dashed outline and a quiet centred line; with [title], the web's
+ *  EmptyState (icon, bold title, the line under it). */
+@Composable
+fun GEmpty(text: String, icon: ImageVector = Icons.Outlined.Inbox, title: String? = null) {
+    val p = G.p
+    val r = p.radius
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(r)).background(p.cardOnWall)
+        .then(if (title != null) Modifier.border(1.dp, p.line, RoundedCornerShape(r)) else Modifier)    // EmptyState sits in a plain glass card
+        .drawBehind { if (title == null) drawRoundRect(p.line.copy(alpha = (p.line.alpha * 1.6f).coerceAtMost(1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r.toPx())) }
+        .padding(horizontal = 20.dp, vertical = if (title != null) 30.dp else 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (title != null) {
+            Icon(icon, null, Modifier.size(40.dp), tint = p.muted.copy(alpha = .8f)); Spacer(Modifier.height(12.dp))
+            Text(title, style = G.text(16, FontWeight.SemiBold, p.text), textAlign = androidx.compose.ui.text.style.TextAlign.Center); Spacer(Modifier.height(6.dp))
+        }
+        Text(text, style = G.text(14, FontWeight.Normal, p.muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

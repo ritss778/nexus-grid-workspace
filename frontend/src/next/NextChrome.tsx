@@ -4,7 +4,8 @@
 import NexusMark from "../icons/NexusMark";
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent as RTouch } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Icon, initials } from "../components/bits";
+import { Icon } from "../components/bits";
+import { Avatar } from "../components/Avatar";
 import { familyTarget, rememberFamily } from "../components/FamilyTabs";
 import { safeHref } from "../lib/safe";
 import { OriginMenu, SearchExpand } from "../motion";
@@ -12,7 +13,7 @@ import type { NavEntry, NavSection } from "../core/navigation";
 
 export type CreateItem = { to: string; icon: string; label: string };
 export type NextCtx = {
-  me: { name: string; first: string; role: string; email: string; dept: string; username: string; workspace: string };
+  me: { name: string; first: string; role: string; email: string; dept: string; username: string; workspace: string; photo?: string | null };
   pinned: NavEntry[]; sections: NavSection[]; crumbs: string[];
   staff: boolean; crit: number; warn: number; bellCount: number; muted: boolean; dark: boolean; inApp: boolean;
   sideOpen: boolean; mobNav: boolean; setMobNav: (v: boolean) => void; toggleSide: () => void;
@@ -102,7 +103,7 @@ export default function NextChrome(c: NextCtx) {
         <div className="nx-foot">
           <div className="nx-pop-wrap" ref={um.ref}>
             <button ref={um.btnRef} type="button" className="nx-me" data-tour="me" onClick={() => um.setOpen(!um.open)} aria-expanded={um.open} aria-haspopup="menu">
-              <span className="nx-av">{initials(c.me.name)}</span>
+              <Avatar name={c.me.name} username={c.me.username} photo={c.me.photo} size={30} round eager />
               <span className="nx-me-t"><b>{c.me.first || c.me.name}</b><small>{c.me.role}</small></span>
               <Icon name="more" size={15} />
             </button>
@@ -115,6 +116,7 @@ export default function NextChrome(c: NextCtx) {
               <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.openQuick(); }}><Icon name="sliders" size={15} />Appearance &amp; quick settings</button>
               <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.openOverview(); }}><Icon name="activity" size={15} />Overview drawer</button>
               <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.startTour(); }}><Icon name="help" size={15} />Take the tour</button>
+              <Link role="menuitem" to={`/bugs?from=${encodeURIComponent(location.pathname + location.search)}`} onClick={() => um.setOpen(false)}><Icon name="alert" size={15} />Report a bug</Link>
               <div className="nx-sep" />
               <button type="button" role="menuitem" className="danger" onClick={c.signOut}><Icon name="logout" size={15} />Sign out</button>
             </OriginMenu>

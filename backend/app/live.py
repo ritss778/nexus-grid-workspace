@@ -344,13 +344,39 @@ def _weather(lat, lon):
         return {"error": str(ex)[:120]}
 
 
+_OMI: dict = {}
+
+
+def _omi() -> dict:
+    """Public company profiles (app/data/omi_group.json) for the expandable site cards; photos are cached WebP files."""
+    if not _OMI:
+        import json, os
+        try:
+            _OMI.update(json.load(open(os.path.join(os.path.dirname(__file__), "data", "omi_group.json"))))
+        except (OSError, ValueError):
+            _OMI.update(companies=[], sites={}, site_images={})
+    return _OMI
+
+
+def _profile(key: str, company: str) -> dict | None:
+    og = _omi()
+    by = {c["slug"]: c for c in og.get("companies", [])}
+    c = by.get(og.get("sites", {}).get(key, "")) or next((x for x in by.values() if company and x["name"].split(" (")[0].lower() in company.lower()), None)
+    if not c:
+        return None
+    return {"company": c["name"], "sector": c["sector"], "country": c["country"], "icon": c.get("icon", ""), "summary": c["summary"], "details": c.get("details", []),
+            "facts": c.get("facts", {}), "url": c.get("url", ""), "image": f"/app/assets/sites/{og.get('site_images', {}).get(key) or c.get('image', 'hq')}.webp"}
+
+
 @router.get("/sites")
 def sites(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     from concurrent.futures import ThreadPoolExecutor
     lst = _sites(db)
     with ThreadPoolExecutor(8) as ex:
         wx = list(ex.map(lambda s: _weather(s["lat"], s["lon"]), lst))
-    return {"sites": [{**s, "weather": w} for s, w in zip(lst, wx)], "can_edit": authz.is_manager(p), "group": GROUP, "kinds": KINDS}
+    og = _omi()
+    return {"sites": [{**s, "weather": w, "profile": _profile(s["key"], s.get("company", ""))} for s, w in zip(lst, wx)], "can_edit": authz.is_manager(p), "group": GROUP, "kinds": KINDS,
+            "companies": [{k: c.get(k) for k in ("slug", "name", "sector", "country", "summary", "icon", "url")} | {"image": f"/app/assets/sites/{c.get('image', 'hq')}.webp"} for c in og.get("companies", [])]}
 
 
 @router.put("/sites")

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Managed configuration set by the company's Google policy (Android Management API). The kiosk PIN arrives as a salted PBKDF2 hash,
+     so it can be checked with no network. -->
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+    <restriction android:key="admin_pin_salt" android:title="@string/r_pin_salt" android:restrictionType="hidden" android:defaultValue="" />
+    <restriction android:key="admin_pin_hash" android:title="@string/r_pin_hash" android:restrictionType="hidden" android:defaultValue="" />
+    <restriction android:key="admin_pin_iter" android:title="@string/r_pin_iter" android:restrictionType="hidden" android:defaultValue="120000" />
+</restrictions>

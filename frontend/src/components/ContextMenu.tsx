@@ -4,6 +4,7 @@ import { getHz, isLite, setPerf } from "../lib/display";
 // on an empty area the page actions (Back, Reload, Home, Launcher, Go to ▸, Dashboard ▸, IT tools ▸). Shift + right-click always gives the browser's own menu.
 // Left alone on purpose: the Office editors, the terminal, maps and anything marked data-native-menu (they have their own menus).
 import { hapticsOn, setHaptics } from "../lib/haptics";
+import { openKilo } from "./kilo/bus";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -18,7 +19,7 @@ type Nav = { items?: () => { id?: string; label?: string; sep?: string }[]; go?:
 type QL = { n: string; u: string; c?: string; f?: string; s?: string; i?: string };
 type Store = { links: () => QL[]; set: (l: QL[]) => void };
 
-const P: Record<string, string> = {
+const P: Record<string, string> = { bug: "M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V7a3 3 0 0 1 6 0v.1M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9M6.5 13H3M21 13h-3.5M6 17l-3 2M18 17l3 2M6 9L3 7M18 9l3-2",
   back: "M15 18l-6-6 6-6", fwd: "M9 6l6 6-6 6", reload: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   open: "M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5", win: "M3 5h18v14H3zM3 9h18", copy: "M9 9h11v11H9zM5 15H4V4h11v1", link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1",
   pin: "M12 17v5M8 3h8l-1 7 3 3H6l3-3z", cut: "M6 3l12 14M18 3L6 17M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", paste: "M9 3h6v3H9zM7 5H5v16h14V5h-2", sel: "M4 4h16v16H4zM8 9h8M8 13h5",
@@ -99,7 +100,7 @@ export default function ContextMenu() {
     if (sel && !inp) {
       const short = sel.length > 24 ? sel.slice(0, 24) + "…" : sel;
       items.push({ label: "Copy", icon: "copy", kbd: "Ctrl+C", run: () => copy(sel) },
-        { label: `Ask the assistant: “${short}”`, icon: "ask", run: () => nav("/ask?q=" + encodeURIComponent(sel.slice(0, 300))) },
+        { label: `Ask KILO: “${short}”`, icon: "ask", run: () => openKilo("chat", sel.slice(0, 300)) },
         { label: "Translate", icon: "tr", run: () => nav("/translate?text=" + encodeURIComponent(sel.slice(0, 1000))) },
         { label: "Search the web", icon: "search", run: () => window.open("https://www.google.com/search?q=" + encodeURIComponent(sel.slice(0, 200)), "_blank", "noopener,noreferrer") }, { sep: true });
     }
@@ -139,6 +140,7 @@ export default function ContextMenu() {
       { label: "Control Center", icon: "cog", run: () => nav("/control") }, { label: "Infrastructure map", icon: "map", run: () => nav("/infrastructure") }, { label: "Alerts", icon: "bell", run: () => nav("/alerts") },
       { label: "Linux hosts", icon: "tool", run: () => nav("/consoles/hosts") }, { label: "Logs", icon: "file", run: () => nav("/logs") }, { label: "IT toolbox", icon: "tool", run: () => nav("/toolbox") },
       ...(sa ? [{ label: "Automations & IT desk", icon: "star", run: () => nav("/automations") } as It] : [])] });
+    items.push({ sep: true }, { label: "Report a bug here", icon: "bug", run: () => nav(`/bugs?from=${encodeURIComponent(location.pathname + location.search)}`) });
     items.push({ sep: true }, { label: "Sign out", icon: "out", danger: true, run: () => { api.post("/auth/logout").finally(() => { location.href = "/signin?bye=1"; }); } });
     return items;
   };

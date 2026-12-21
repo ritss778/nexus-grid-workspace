@@ -82,7 +82,7 @@ export default function Infra3D() {
     <div className="page i3">
       <PageHeader title="Infrastructure 3D" sub="The whole estate as one exploded stack — internet at the top, every server at the bottom. Drag to turn it, click anything for details."
         icon="network" color={["#0a84ff", "#5e5ce6"]}
-        actions={<><Link className="btn" to="/infrastructure">Flat map</Link><Link className="btn" to="/estate3d">Estate 3D</Link><button className="btn" onClick={() => nav("/infra3d?tour=infra3d")}>Tour</button></>} />
+        actions={<><Link className="btn" to="/infrastructure">Flat map</Link><button className="btn" onClick={() => nav("/infra3d?tour=infra3d")}>Tour</button></>} />
 
       <div className="i3-bar" data-tour="i3-bar">
         <div className="i3-chips" role="group" aria-label="Links to show">

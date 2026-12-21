@@ -64,9 +64,6 @@ html:not([data-device="tv"]) :is(.xcard, .nt-card, .lk-card):focus-visible:not(:
 :is(.tbl tr, .ctable tbody tr, table.t tbody tr, .alert-row, .ma-item) {
   transition: none !important;
 }
-html[data-ui="next"][data-theme-preset="plasma"] :is(.glass, .kpi-tile, .st-card) {
-  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) ease-out, opacity var(--dur-fast) ease-out !important;
-}
 .nxh-acts > a, .nxh-kpis > a { will-change: auto; }
 .nxh-acts > a.nx-tilting, .nxh-kpis > a.nx-tilting { transition: transform var(--dur-instant) linear !important; will-change: transform; }
 .orbit-node { will-change: transform; }
@@ -110,7 +107,6 @@ html[data-ui="next"][data-theme-preset="plasma"] :is(.glass, .kpi-tile, .st-card
   :is(.btn, .btn.primary, .ib, .ib.sm, .card, .xcard, .tile2, .viz, .ql-card, .lx-card, .cc-qbtn, .cc-sp, .cc-pin, .cc-cats button, .ga-totop, .cpop-x, .cl-d, .av2-edit, .pc2, .nt-card, .lk-card, .td-act, .qact, .recent-pill, .p360-row, .st-kpi-card, .tr-swap, .tr-chips button, #ga-launch-btn, #tv-scroll button):hover:not(:active),
   .phead:hover .phead-ic, .dcard:hover .dev3d, .page .card:hover .mdi,
   .nxh-acts a:hover > svg:last-child, :is(.nx-item, .st-nav-item):hover svg,
-  html[data-ui="next"][data-theme-preset="plasma"] :is(.glass, .kpi-tile, .st-card):not(.news):not(.empty):hover,
   html.st-studio :is(.card, .xcard, .h2-tile, .hi-dev):hover {
     transform: none !important;
     filter: none !important;
@@ -152,4 +148,27 @@ html:is([data-effects="light"], [data-perf="lite"]) :is(.card, .xcard, .tile2, .
   }
   .confetti, .bday-cake { display: none !important; }
   .cpop-chart .ln, .cpop-chart .area { opacity: 1 !important; stroke-dashoffset: 0 !important; }
+}
+
+/* NEXUS-GRID-MDM console: the embedded MDM pages drop their own header (the console has one) */
+.gmdm-in > .page { padding: 0; margin: 0; max-width: none; }
+.gmdm-in > .page > .phead > .ib, .gmdm-in > .page > .phead > .phead-ic, .gmdm-in > .page > .phead > .phead-t { display: none; }
+.gmdm-in > .page > .phead { padding: 8px 12px; justify-content: flex-end; }   /* keeps the page's buttons (APK downloads, enrolment) */
+/* Search pills: the pill shows focus; the text field inside must not draw its own box (20 Dec 2026) */
+html .gm-search-pill input, html .gm-search-pill input:focus, html .gm-search-pill input:focus-visible,
+html .lx-search input, html .lx-search input:focus, html .lx-search input:focus-visible,
+html .search2 input:focus-visible {
+  outline: none !important; box-shadow: none !important; border: 0 !important; background: transparent !important; border-radius: 0 !important;
+}
+html .gm-search-exp.is-open .gm-search-pill { outline: none !important; }
+html .gm-search-exp .gm-search-pill:focus-within { box-shadow: 0 0 0 2px color-mix(in oklab, var(--m3-p, var(--accent, #8ab4ff)) 60%, transparent) !important; }
+/* Launcher on phones: header must fit the screen (20 Dec 2026) */
+.lx-top, .lx-body { min-width: 0; max-width: 100%; }
+.lx-search { min-width: 0 !important; }
+.lx-search input { width: 100%; min-width: 0; }
+@media (max-width: 600px) {
+  .lx-top { gap: 8px; padding: 12px; }
+  html .lx-top .lx-editic { margin-left: 0; padding-inline: 10px; font-size: 0 !important; gap: 0 !important; min-width: 40px; }
+  .lx-top .lx-editic svg { font-size: 1rem; }
+  .lx-search { padding: 0 12px; height: 44px; }
 }

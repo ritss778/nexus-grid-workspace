@@ -58,3 +58,6 @@
 #tv-scroll button:active { transform: scale(.94); }
 @media (prefers-reduced-motion: reduce) { #tv-scroll button { transition: none; } }
 @media print { #tv-scroll { display: none; } }
+
+/* the page scroll buttons never sit on top of a dialog, sheet or the control centre */
+body:has(.st-cc, [role="dialog"][aria-modal="true"], .kl-panel) #tv-scroll { display: none; }

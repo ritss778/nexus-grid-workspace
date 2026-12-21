@@ -1,5 +1,8 @@
 package com.nexusgrid.workspace.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.size
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
@@ -51,6 +54,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false; settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.setGeolocationEnabled(true)
+            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)          // GPU-composited
             settings.offscreenPreRaster = true                                  // tiles ready before they scroll in = smoother flings
             runCatching { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true) }
             if (android.os.Build.VERSION.SDK_INT >= 35) runCatching { setRequestedFrameRate(android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH) }
@@ -108,7 +112,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
     fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        activity.lifecycleScope.launch { Net.exportToWebViewAwait(); web.loadUrl(Net.BASE + "/") }
+        activity.lifecycleScope.launch { Net.exportToWebViewAwait(); web.loadUrl(Net.BASE + if (NativeRoutes.enabled) "/links?engine=1" else "/") }
     }
 
     fun reset() { loaded = false }
@@ -162,7 +166,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
                 "control" -> { onControl(); ok }
                 "routes" -> ok.put("data", JSONObject().put("patterns", JSONArray(NativeRoutes.patterns())).put("enabled", NativeRoutes.enabled))
                 "native" -> { val path = m.optString("path"); if (NativeRoutes.find(path) != null) { onNative(path); ok } else err(id, "No native screen") }
-                "native-toggle" -> { NativeRoutes.enabled = m.optBoolean("on", true); ok.put("data", JSONObject().put("enabled", NativeRoutes.enabled)) }
+                "native-toggle" -> { NativeRoutes.enabled = m.optBoolean("on", true); if (!NativeRoutes.enabled) navigate("/"); ok.put("data", JSONObject().put("enabled", NativeRoutes.enabled)) }
                 "qs" -> ok.put("data", QuickActions.state(activity))
                 "qs-do" -> QuickActions.toggle(activity, m.optString("key"), askBt)?.let { err(id, it) } ?: ok.put("data", QuickActions.state(activity))
                 "qs-set" -> QuickActions.set(activity, m.optString("key"), m.optDouble("value", .5))?.let { err(id, it) } ?: ok
@@ -192,8 +196,10 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
 }
 
 @Composable
-fun DashboardView(d: DashboardWeb) {
+fun DashboardView(d: DashboardWeb, shown: Boolean = true) {
+    // Hidden = 1 px and fully transparent: it keeps running (shared logic, bridge answers) but draws nothing on screen.
     AndroidView(factory = { (d.web.parent as? ViewGroup)?.removeView(d.web); d.web },
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing))
+        modifier = if (shown) Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)
+                   else Modifier.size(1.dp).alpha(0f))
     androidx.compose.runtime.LaunchedEffect(Unit) { d.ensureLoaded() }
 }

@@ -156,3 +156,11 @@ The workspace runs on-premises and installs offline from bundled Debian dependen
 If you discover a security vulnerability in NEXUS-GRID WORKSPACE, please report it **privately** to the repository owner via GitHub (for example, through GitHub Security Advisories / private vulnerability reporting or direct contact with the repository owner) rather than opening a public issue.
 
 Include a clear description of the issue, steps to reproduce, affected version (`VERSION`), and any relevant configuration details.
+
+## Personal data at rest (0.11.0)
+
+HR contact and bank fields, payslips, document numbers and files, request attachments, phone bills and HR form drafts
+are stored encrypted (AES-256-GCM, `backend/app/crypt.py`, values start with `enc1:`; files with `GENC1`). The 32-byte
+master key is `/etc/nexus-grid/credentials/nexus-data.key` (base64, `root:nexus 0640`), created by the package on first
+install and never replaced. Keep an offline copy: without it, encrypted fields and files cannot be read after a
+rebuild. Chat sign-in tokens (`im_sessions`) and scheduled chat messages use the same key.

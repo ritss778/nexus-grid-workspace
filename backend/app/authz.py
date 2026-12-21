@@ -56,8 +56,8 @@ STAFF_TABS = {"home": "Home", "for-you": "For you", "tickets": "Tickets", "vault
               "remote-desktops": "Remote desktops", "files": "My files", "help": "Help"}
 ADMIN_TABS = {"control-center": "Control Center", "taskmgr": "Task Manager", "identity": "Identity", "devices": "Devices",
               "servers": "Servers", "network": "Network", "storage": "Storage", "apps": "Apps", "monitoring": "Monitoring"}
-CONSOLES = {"ad": "AD Manager", "mdm": "Windows MDM", "android": "Android MDM", "amapi": "Android (Google)", "vpn": "VPN", "apps": "Apps (Arch / Docker)",
-            "servers": "Servers", "assets": "Assets (Snipe-IT)", "fog": "Imaging (FOG)", "terminal": "Terminal",
+CONSOLES = {"ad": "AD Manager", "mdm": "Windows MDM", "android": "Android MDM", "nexusmdm": "NEXUS-GRID-MDM", "vpn": "VPN", "apps": "Apps (Arch / Docker)",
+            "servers": "Servers & ERP", "assets": "Assets (Snipe-IT)", "fog": "Imaging (FOG)", "terminal": "Terminal",
             "truenas": "TrueNAS", "downloads": "Downloads (publish files)", "cloudflare": "Cloudflare", "firewall": "Firewall (OPNsense)", "certs": "Certificates (manager)", "print": "Printers", "paperless": "Documents (Paperless)", "wifi": "Wi-Fi & switches", "ipam": "IP addresses (NetBox)", "jobs": "Scheduled jobs (Healthchecks)", "ai": "AI models (Ollama)", "lanwatch": "LAN watch (new devices)", "kasm": "Workspaces (Kasm)", "hosts": "Linux hosts (services, logs, updates)", "posture": "Security checks (self-test of public protections)", "authentik": "Sign-in admin (Authentik)", "automation": "Workflows (n8n)",
             "netscan": "IP scanner", "vault": "Password manager admin", "pbx": "Phone System (PBX)", "cctv": "CCTV",
             "power": "Power manager (superadmins only)"}

@@ -18,6 +18,7 @@ export default function Kudos() {
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const send = async () => { if (busy || !who.length || msg.trim().length < 3) return; setBusy(true); try { await api.post("/api/kudos", { to: who[0].key, message: msg, badge }); toast("Shout-out sent"); setMsg(""); setWho([]); refresh(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
   const del = async (k: Item) => { if (!(await uiConfirm({ title: "Remove shout-out", text: `Remove this shout-out for ${k.to}?`, danger: true, confirmLabel: "Remove" }))) return; try { await api.del(`/api/kudos/${k.id}`); refresh(); } catch (e) { toast((e as Error).message); } };
+  const feature = async (k: Item) => { try { await api.post(`/api/kudos/${k.id}/feature`, {}); refresh(); } catch (e) { toast((e as Error).message); } };
   const mine = me.user.username;
   const badges = (d.badges || {}) as Record<string, string>, items = (d.items || []) as Item[], top = (d.top || []) as Item[];
   return (
@@ -33,9 +34,9 @@ export default function Kudos() {
               <div><button type="submit" className="btn primary" disabled={busy || !who.length || msg.trim().length < 3}>{busy ? "Sending…" : "Send shout-out"}</button></div>
             </form></section>
           {items.map(k => (
-            <section key={k.id} className="panel glass kd-card"><header><h2>{k.badge_label}</h2><small>{ago(k.at)}</small></header>
+            <section key={k.id} className="panel glass kd-card"><header><h2>{k.featured ? "🌟 " : ""}{k.badge_label}</h2><small>{ago(k.at)}</small></header>
               <p style={{ margin: "4px 0" }}><b>{k.from}</b> → <b>{k.to}</b></p><p className="an-body" style={{ margin: 0 }}>{k.message}</p>
-              {(k.from_user === mine) && <footer><button className="btn sm" onClick={() => del(k)}>Remove</button></footer>}</section>))}
+              {(k.from_user === mine || d.manager) && <footer style={{ display: "flex", gap: 6 }}>{d.manager && <button className="btn sm" onClick={() => feature(k)}>{k.featured ? "★ Unfeature" : "☆ Shout-out of the week"}</button>}{k.from_user === mine && <button className="btn sm" onClick={() => del(k)}>Remove</button>}</footer>}</section>))}
           {!items.length && <section className="panel glass"><div className="faint">No shout-outs yet — be the first.</div></section>}
         </div>
         <aside className="panel glass nt-focus"><header><h2>Most thanked</h2><small>last 30 days</small></header>

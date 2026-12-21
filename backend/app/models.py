@@ -5,6 +5,7 @@ from sqlalchemy import (JSON, Boolean, Date, Float, LargeBinary, Column, DateTim
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
+from .crypt import EncBytes
 
 
 def now():
@@ -194,7 +195,7 @@ class BillFile(Base):
     month: Mapped[str] = mapped_column(String(7), index=True)
     operator: Mapped[str] = mapped_column(String(16), default="")
     name: Mapped[str] = mapped_column(String(256))
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    content: Mapped[bytes] = mapped_column(EncBytes)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     by: Mapped[str] = mapped_column(String(128), default="")
 
@@ -536,3 +537,77 @@ class Suggestion(Base):
     status: Mapped[str] = mapped_column(String(16), default="new")        # new | seen | planned | done | declined
     reply: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class DevicePoint(Base):
+    """One location fix from a NEXUS-GRID launcher phone (Traccar-style history). Forwarded to Traccar for routes, stops and trips (fwd)."""
+    __tablename__ = "device_points"
+    __table_args__ = (Index("ix_device_points_dev_t", "device_id", "t"), Index("ix_device_points_fwd", "fwd"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(120))
+    t: Mapped[int] = mapped_column(Integer)                       # fix time, epoch seconds
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+    acc: Mapped[float | None] = mapped_column(Float, nullable=True)   # metres
+    spd: Mapped[float | None] = mapped_column(Float, nullable=True)   # km/h
+    brg: Mapped[float | None] = mapped_column(Float, nullable=True)   # degrees
+    alt: Mapped[float | None] = mapped_column(Float, nullable=True)   # metres
+    batt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chg: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    prov: Mapped[str] = mapped_column(String(12), default="")
+    mock: Mapped[bool] = mapped_column(Boolean, default=False)
+    fwd: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Geofence(Base):
+    """A circle on the map; NEXUS-GRID phones entering or leaving it raise an alert (dashboard notice + phone push)."""
+    __tablename__ = "geofences"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120))
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+    radius_m: Mapped[int] = mapped_column(Integer, default=200)
+    devices: Mapped[list] = mapped_column(JSON, default=list)        # device ids; empty = every NEXUS-GRID device
+    notify: Mapped[list] = mapped_column(JSON, default=list)         # usernames that get the alert
+    on_enter: Mapped[bool] = mapped_column(Boolean, default=True)
+    on_exit: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(128), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GeoEvent(Base):
+    __tablename__ = "geo_events"
+    __table_args__ = (Index("ix_geo_events_t", "t"), Index("ix_geo_events_dev", "device_id", "t"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(120))
+    fence_id: Mapped[int] = mapped_column(Integer)
+    fence_name: Mapped[str] = mapped_column(String(120), default="")
+    kind: Mapped[str] = mapped_column(String(8))                      # enter | exit
+    t: Mapped[int] = mapped_column(Integer)
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+
+
+class GeoState(Base):
+    """Whether a device is inside a fence right now (so only changes raise alerts)."""
+    __tablename__ = "geo_state"
+    device_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    fence_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    inside: Mapped[bool] = mapped_column(Boolean, default=False)
+    since: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class EnrolCode(Base):
+    """A QR code that turns a factory-reset phone into a managed NEXUS-GRID device (device owner) with no typing."""
+    __tablename__ = "enrol_codes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    token: Mapped[str] = mapped_column(String(64), default="")       # kept so the QR can be shown again; revoke = delete
+    name: Mapped[str] = mapped_column(String(120))
+    profile: Mapped[dict] = mapped_column(JSON, default=dict)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    max_uses: Mapped[int] = mapped_column(Integer, default=0)        # 0 = no limit
+    expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

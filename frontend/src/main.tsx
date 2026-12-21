@@ -1,8 +1,10 @@
 import NexusMark from "./icons/NexusMark";
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { openKilo } from "./components/kilo/bus";
 import StudioShell from "./components/StudioShell";
+import { ChatProvider } from "./chat/ChatStore";
 import { Icon } from "./components/bits";
 import { Skeleton } from "./components/ui";
 import Home from "./pages/Home";
@@ -18,8 +20,8 @@ import "./studio.css";
 import "./adaptive.css";
 import "./unify.css";
 import "./next/next.css";          // the redesigned dashboard; inert unless <html data-ui="next">
-import "./next/plasma.css";        // "Plasma Glow" theme preset — inert unless data-theme-preset="plasma"
 import "./polish3.css";           // motion/UX polish (Claude + Antigravity, 15 Dec 2026) — last so it wins
+import "./polish4.css";           // 20 Dec 2026 visual layer: colour tokens, readable glass, motion — after polish3 so it wins
 import "./motion/motion.css";     // 10 high-craft interactions (shared library)
 import { installMotion } from "./motion";
 installMotion();
@@ -54,6 +56,16 @@ const retry = <T,>(f: () => Promise<T>) => () => f().catch(err => { reloadOnce()
 const TabPage = lazy(retry(() => import("./pages/TabPage")));
 const Admin = lazy(retry(() => import("./pages/admin/Admin")));
 const Console = lazy(retry(() => import("./consoles/Console")));
+const HrUpdate = lazy(retry(() => import("./pages/HrUpdate")));
+const UnifiedMdm = lazy(retry(() => import("./pages/UnifiedMdm")));
+
+/** Redirect that keeps the old link's query (?v=history&device=…) and adds the new tab parameters. */
+function KeepQuery({ to, add }: { to: string; add: string }) {
+  const { search } = useLocation();
+  const q = new URLSearchParams(search);
+  new URLSearchParams(add).forEach((v, k) => q.set(k, v));
+  return <Navigate to={`${to}?${q}`} replace />;
+}
 const Tickets = lazy(retry(() => import("./pages/Tickets")));
 const ControlHub = lazy(retry(() => import("./pages/Hubs").then(m => ({ default: m.ControlHub }))));
 const Erp = lazy(retry(() => import("./pages/Hubs").then(m => ({ default: m.Erp }))));
@@ -70,13 +82,20 @@ const Inbox = lazy(retry(() => import("./components/Inbox")));
 const People = lazy(retry(() => import("./pages/People")));
 const Devices = lazy(retry(() => import("./pages/Devices")));
 const Birthdays = lazy(retry(() => import("./pages/Birthdays")));
+const Bugs = lazy(retry(() => import("./pages/Bugs")));
 const Reliability = lazy(retry(() => import("./pages/Reliability")));
 const Push = lazy(retry(() => import("./pages/Push")));
 const Speed = lazy(retry(() => import("./pages/Speed")));
 const Translate = lazy(retry(() => import("./pages/Translate")));
+const Chat = lazy(retry(() => import("./pages/Chat")));
 const Bookings = lazy(retry(() => import("./pages/Bookings")));
 const Leave = lazy(retry(() => import("./pages/Leave")));
-const Assistant = lazy(retry(() => import("./pages/Assistant")));
+// "Ask NEXUS-GRID AI" was replaced by KILO (components/kilo): old /ask links open KILO's chat instead
+function AskRedirect() {
+  const [sp] = useSearchParams();
+  useEffect(() => { const q = sp.get("q") || undefined; setTimeout(() => openKilo("chat", q), 600); }, [sp]);
+  return <Navigate to="/" replace />;
+}
 const Status = lazy(retry(() => import("./pages/Status")));
 const Automations = lazy(retry(() => import("./pages/Automations")));
 const Incidents = lazy(retry(() => import("./pages/Incidents")));
@@ -95,7 +114,6 @@ const EstateReport = lazy(retry(() => import("./pages/EstateReport")));
 const Checklist = lazy(retry(() => import("./pages/Checklist")));
 const Capacity = lazy(retry(() => import("./pages/Capacity")));
 const InfraMap = lazy(retry(() => import("./pages/InfraMap")));
-const Estate3D = lazy(retry(() => import("./pages/Estate3D")));
 const Infra3D = lazy(retry(() => import("./pages/Infra3D")));
 const ExecutiveOverview = lazy(retry(() => import("./pages/Enterprise").then(x => ({ default: x.ExecutiveOverview }))));
 const ComplianceCenter = lazy(retry(() => import("./pages/Enterprise").then(x => ({ default: x.ComplianceCenter }))));
@@ -109,6 +127,10 @@ const CalendarPage = lazy(retry(() => import("./pages/Calendar")));
 const Today = lazy(retry(() => import("./pages/Today")));
 const Polls = lazy(retry(() => import("./pages/Polls")));
 const Kudos = lazy(retry(() => import("./pages/Kudos")));
+const Ideas = lazy(retry(() => import("./pages/Ideas")));
+const Pulse = lazy(retry(() => import("./pages/Pulse")));
+const Progress = lazy(retry(() => import("./pages/Progress")));
+const Rewards = lazy(retry(() => import("./pages/Rewards")));
 const Offboarding = lazy(retry(() => import("./pages/Offboarding")));
 const Announcements = lazy(retry(() => import("./pages/Announcements")));
 const Links = lazy(retry(() => import("./pages/Links")));
@@ -164,12 +186,15 @@ function Signed() {
       {(state, err) => state === "ok" ? (
         <>
           <Routes>
-          <Route element={<StudioShell />}>
+          <Route element={<ChatProvider><StudioShell /></ChatProvider>}>
             <Route index element={<Home />} />
             <Route path="t/apps" element={<Wait><AppCenter /></Wait>} />
             <Route path="t/:tab" element={<Wait><TabRedirect /></Wait>} />
             <Route path="control" element={<Wait><ControlHub /></Wait>} />
             <Route path="consoles/cctv" element={<Navigate to="/cctv" replace />} />
+            <Route path="consoles/mdm" element={<Wait><UnifiedMdm /></Wait>} />
+            <Route path="consoles/nexusmdm" element={<KeepQuery to="/consoles/mdm" add="os=android&src=nexus" />} />
+            <Route path="consoles/android" element={<KeepQuery to="/consoles/mdm" add="os=android&src=headwind" />} />
             <Route path="consoles/:area" element={<Wait><Console /></Wait>} />
             <Route path="tickets" element={<Guard area="tab:tickets"><Wait><Tickets /></Wait></Guard>} />
             <Route path="erp" element={<Wait><Erp /></Wait>} />
@@ -181,6 +206,7 @@ function Signed() {
             <Route path="onboarding" element={<Guard hr area="feature:estate"><Wait><Onboarding /></Wait></Guard>} />
             <Route path="sites" element={<Wait><Sites /></Wait>} />
             <Route path="billing" element={<Guard area="feature:billing"><Wait><Billing /></Wait></Guard>} />
+            <Route path="hr-update/:token" element={<Wait><HrUpdate /></Wait>} />
             <Route path="asset-confirm" element={<Guard area="feature:asset_confirm"><Wait><AssetConfirm /></Wait></Guard>} />
             <Route path="my-assets" element={<Wait><MyAssets /></Wait>} />
             <Route path="inbox" element={<Wait><Inbox /></Wait>} />
@@ -188,10 +214,12 @@ function Signed() {
             <Route path="people/:username" element={<Wait><People /></Wait>} />
             <Route path="devices" element={<Guard staff><Wait><Devices /></Wait></Guard>} />
             <Route path="birthdays" element={<Wait><Birthdays /></Wait>} />
+            <Route path="bugs" element={<Wait><Bugs /></Wait>} />
             <Route path="reliability" element={<Guard staff><Wait><Reliability /></Wait></Guard>} />
             <Route path="push" element={<Wait><Push /></Wait>} />
             <Route path="speed" element={<Guard staff><Wait><Speed /></Wait></Guard>} />
             <Route path="translate" element={<Wait><Translate /></Wait>} />
+            <Route path="chat" element={<Wait><Chat /></Wait>} />
             <Route path="bookings" element={<Wait><Bookings /></Wait>} />
             <Route path="leave" element={<Wait><Leave /></Wait>} />
             <Route path="requests" element={<Wait><Requests /></Wait>} />
@@ -207,7 +235,7 @@ function Signed() {
             <Route path="travel" element={<Wait><Travel /></Wait>} />
             <Route path="shift" element={<Wait><Shift /></Wait>} />
             <Route path="stores" element={<Wait><Stores /></Wait>} />
-            <Route path="ask" element={<Wait><Assistant /></Wait>} />
+            <Route path="ask" element={<AskRedirect />} />
             <Route path="status" element={<Wait><Status /></Wait>} />
             <Route path="automations" element={<Guard su><Wait><Automations /></Wait></Guard>} />
             <Route path="incidents" element={<Guard area="feature:estate"><Wait><Incidents /></Wait></Guard>} />
@@ -226,7 +254,7 @@ function Signed() {
             <Route path="checklist" element={<Guard area="feature:estate"><Wait><Checklist /></Wait></Guard>} />
             <Route path="capacity" element={<Guard area="feature:estate"><Wait><Capacity /></Wait></Guard>} />
             <Route path="infrastructure" element={<Guard area="feature:estate"><Wait><InfraMap /></Wait></Guard>} />
-            <Route path="estate3d" element={<Guard area="feature:estate"><Wait><Estate3D /></Wait></Guard>} />
+            <Route path="estate3d" element={<Navigate to="/infra3d" replace />} />
             <Route path="infra3d" element={<Guard area="feature:estate"><Wait><Infra3D /></Wait></Guard>} />
             <Route path="executive" element={<Guard area="feature:estate"><Wait><ExecutiveOverview /></Wait></Guard>} />
             <Route path="compliance" element={<Wait><ComplianceCenter /></Wait>} />
@@ -239,6 +267,10 @@ function Signed() {
             <Route path="today" element={<Wait><Today /></Wait>} />
             <Route path="polls" element={<Wait><Polls /></Wait>} />
             <Route path="kudos" element={<Wait><Kudos /></Wait>} />
+            <Route path="ideas" element={<Wait><Ideas /></Wait>} />
+            <Route path="pulse" element={<Wait><Pulse /></Wait>} />
+            <Route path="progress" element={<Wait><Progress /></Wait>} />
+            <Route path="rewards" element={<Wait><Rewards /></Wait>} />
             <Route path="offboarding" element={<Guard hr area="feature:offboard"><Wait><Offboarding /></Wait></Guard>} />
             <Route path="announcements" element={<Wait><Announcements /></Wait>} />
             <Route path="links" element={<Wait><Links /></Wait>} />

@@ -6,7 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -64,7 +64,7 @@ fun ToolboxScreen(nav: NativeNav) {
         if (kind == "phrase") (1..n.toInt()).joinToString("-") { WORDS[rng.nextInt(WORDS.size)] } + "-" + (10 + rng.nextInt(90))
         else (1..(n.toInt() + 12)).map { PWSET[rng.nextInt(PWSET.length)] }.joinToString("")
     }
-    GPage("IT toolbox", "Quick checks and helpers for day-to-day IT work.", Icons.Rounded.Handyman, Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
+    GPage("IT toolbox", "Quick checks and helpers for day-to-day IT work.", Icons.Outlined.Handyman, Color(0xFFFFD60A) to Color(0xFFFF9F0A), onBack = nav::back) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             GSection("Network check · company network only") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -2,7 +2,7 @@ package com.nexusgrid.workspace.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -82,16 +82,16 @@ internal fun LeavingCaseActions(c: JSONObject, reasons: JSONObject, onChanged: (
     if (editable || st in setOf("issues", "failed")) GSection("Actions") {
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (st == "draft") GButton("Schedule", small = true, primary = true, icon = Icons.Rounded.Event) { if (!busy) act("schedule", ok = "Scheduled") }
-            if (editable) GButton("Preview what will happen", small = true, icon = Icons.Rounded.Visibility) { scope.launch {
+            if (st == "draft") GButton("Schedule", small = true, primary = true, icon = Icons.Outlined.Event) { if (!busy) act("schedule", ok = "Scheduled") }
+            if (editable) GButton("Preview what will happen", small = true, icon = Icons.Outlined.Visibility) { scope.launch {
                 runCatching { Net.post("/app/api/offboarding/$id/preview") }.onSuccess { pv = null; pvJob = it.optInt("job").takeIf { j -> j > 0 } }.onFailure { GToast.show(it.message ?: "Failed") } } }
-            if (editable) GButton("Switch off now…", small = true, icon = Icons.Rounded.PowerSettingsNew) { conf = ""; run = true }
-            if (st in setOf("issues", "failed")) GButton("Run again…", small = true, icon = Icons.Rounded.Refresh) { conf = ""; run = true }
+            if (editable) GButton("Switch off now…", small = true, icon = Icons.Outlined.PowerSettingsNew) { conf = ""; run = true }
+            if (st in setOf("issues", "failed")) GButton("Run again…", small = true, icon = Icons.Outlined.Refresh) { conf = ""; run = true }
         }
     }
     if (run) GDialog("Switch off ${c.optString("name")} now?", { run = false }, footer = {
         GButton("Cancel") { run = false }
-        GButton(if (busy) "Starting…" else "Switch off now", icon = Icons.Rounded.PowerSettingsNew) {
+        GButton(if (busy) "Starting…" else "Switch off now", icon = Icons.Outlined.PowerSettingsNew) {
             if (conf.trim().equals(c.optString("username"), true) && !busy) { run = false; act("run", JSONObject().put("confirm", conf.trim()), "Started — it takes a minute or two") } else GToast.show("Type the username exactly") }
     }) {
         Text("This switches off ${c.optString("name")}'s account and access now: AD, sign-in, tickets, vault, phone alerts. Nothing is deleted.", style = G.text(14, color = p.text))
@@ -119,7 +119,7 @@ internal fun SwitchOffNowDialog(reasons: JSONObject, onClose: () -> Unit, onDone
             item { GPersonPicker("Hand-over to (gets a task)", mgr, { mgr = it.takeLast(1) }, single = true, placeholder = "Their manager or successor…") }
             item { Text("Type the username ${u.ifBlank { "…" }} to confirm", style = G.text(13, FontWeight.SemiBold, p.crit)); SecretField(conf, { conf = it }, u, secret = false) }
             item { GSwitch("I confirm ${asked.trim().ifBlank { "the person named above" }} asked for this.", ok) { ok = it } }
-            item { GButton(if (busy) "Starting…" else "Switch off now", icon = Icons.Rounded.PowerSettingsNew) {
+            item { GButton(if (busy) "Starting…" else "Switch off now", icon = Icons.Outlined.PowerSettingsNew) {
                 when { u.isBlank() -> GToast.show("Pick who"); asked.trim().length < 2 -> GToast.show("Say who asked for this"); !conf.trim().equals(u, true) -> GToast.show("Type the username exactly")
                     !ok -> GToast.show("Tick the confirmation"); busy -> Unit
                     else -> { busy = true; scope.launch { runCatching { Net.post("/app/api/offboarding/direct", JSONObject().put("username", u).put("manager", mgr.firstOrNull()?.key ?: "")

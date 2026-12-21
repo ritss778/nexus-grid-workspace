@@ -10,7 +10,7 @@ export interface CardInfo { name: string; icon: string; description: string; hre
 export interface Me {
   user: {
     username: string; name: string; first_name: string; email: string; title: string; role: string; role_label: string;
-    division: string; division_label: string; department: string; department_name: string; superadmin: boolean; manager: boolean; hr?: boolean;
+    division: string; division_label: string; department: string; department_name: string; superadmin: boolean; manager: boolean; hr?: boolean; photo?: string | null;
   };
   csrf: string;
   notice?: string;

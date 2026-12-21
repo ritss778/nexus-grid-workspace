@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api, svc as svcUrl } from "../api";
+import { api, onChange, svc as svcUrl } from "../api";
 import { localDateOffsetIso } from "../lib/safe";
 import { ago, Icon, initials } from "../components/bits";
 import { Badge, Modal, PageHeader, Safe, Skeleton, Tile } from "../components/ui";
 import { useApp } from "../store";
+import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 // Ticket system (Zammad) through the dash-tickets bridge, reached at /app/svc/tickets/api/…
 const T = (p: string) => `/svc/tickets/api/${p}`;
@@ -53,6 +54,7 @@ export default function Tickets() {
 }
 
 function TicketBoard({ me }: { me: Me }) {
+  const [vm, setVm] = useViewMode("tickets", "list");
   const [sp, setSp] = useSearchParams();
   const [scope, setScope] = useState(me.agent ? "open" : "mine");
   const [q, setQ] = useState("");
@@ -69,12 +71,14 @@ function TicketBoard({ me }: { me: Me }) {
       .catch(e => { if (rid === reqRef.current) { setErr((e as Error).message || "Could not load tickets."); setList([]); } });
   }, [scope, q]);
   useEffect(() => { setList(null); const t = setTimeout(load, q ? 300 : 0); return () => { reqRef.current++; clearTimeout(t); }; }, [load, q]);
+  useEffect(() => onChange(["tickets"], () => { void load(); }), [load]);
   const shown = (list || []).filter(t => state === "all" || (state === "active" ? !["closed", "merged", "removed"].includes(t.state) : t.state === "closed"));
   return (
-    <div className="tk-layout">
+    <div className={`tk-layout${vm === "cards" && !sel ? " tk-cards" : ""}`}>
       <section className="glass tk-list">
         <div className="toolbar flat">
-          <div className="search2"><Icon name="search" size={15} /><input placeholder="Search tickets…" value={q} onChange={e => setQ(e.target.value)} /></div>
+          <SearchBar value={q} onChange={setQ} placeholder="Search tickets…" debounce={0} className="grow" />
+          <ViewModeToggle mode={vm} onChange={setVm} />
         </div>
         <div className="row-flex" style={{ padding: "0 12px 8px" }}>
           {me.agent && <div className="seg">{[["mine", "Mine"], ["open", "Open"], ["unassigned", "Unassigned"], ["all", "All"]].map(([k, l]) => <button key={k} className={scope === k ? "on" : ""} onClick={() => setScope(k)}>{l}</button>)}</div>}
@@ -209,6 +213,7 @@ function TaskBoard() {
   const { toast } = useApp();
   const load = () => api.get<{ mine: Task[]; sent: Task[] }>(T("tasks")).then(x => { setD(x); setErr(""); }).catch(e => setErr((e as Error).message));
   useEffect(() => { load(); }, []);
+  useEffect(() => onChange(["tickets"], () => { void load(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const done = async (t: Task) => {
     const prev = d;
     setD(cur => cur ? { mine: cur.mine.map(x => (x.id === t.id ? { ...x, done: true } : x)), sent: cur.sent.map(x => (x.id === t.id ? { ...x, done: true } : x)) } : cur);

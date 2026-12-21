@@ -4,14 +4,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.FactCheck
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,11 +53,11 @@ fun AssetConfirmScreen(path: String, nav: NativeNav) {
     val d = data.value
     val reqs = d?.optJSONArray("requests")?.objs().orEmpty()
     val canEdit = d?.optBoolean("can_edit") == true
-    GPage("Asset confirmation", "Ask people to confirm the IT equipment they hold · review their answers and update Snipe-IT", Icons.Rounded.FactCheck,
+    GPage("Asset confirmation", "Ask people to confirm the IT equipment they hold · review their answers and update Snipe-IT", Icons.Outlined.FactCheck,
         Color(0xFF22A86A) to Color(0xFF1797C8), onBack = nav::back,
-        actions = { if (canEdit) GButton("Send a form", small = true, primary = true, icon = Icons.AutoMirrored.Rounded.Send) { send = true } }) {
+        actions = { if (canEdit) GButton("Send a form", small = true, primary = true, icon = Icons.AutoMirrored.Outlined.Send) { send = true } }) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("You don't have access to this.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("You don't have access to this.") }
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
@@ -74,7 +74,7 @@ fun AssetConfirmScreen(path: String, nav: NativeNav) {
                     item { GTile("Reported missing", "${reqs.sumOf { it.optInt("missing") }}", "${reqs.sumOf { it.optInt("extra") }} extra item(s) reported", Modifier.fillMaxWidth()) }
                     item { GSearch(q, { q = it }, "Search people…", Modifier.fillMaxWidth()) }
                     item { GSegmented(listOf("submitted" to "To review", "sent" to "Waiting", "reviewed" to "Done", "all" to "All"), st) { st = it } }
-                    if (rs.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing here.") } }
+                    if (rs.isEmpty()) item { GEmpty("Nothing here.") }
                     items(rs, key = { it.optInt("id") }) { r ->
                         GCard(Modifier.fillMaxWidth(), onClick = { review = r.optInt("id") }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -90,7 +90,7 @@ fun AssetConfirmScreen(path: String, nav: NativeNav) {
                                 Column(horizontalAlignment = Alignment.End) {
                                     GBadge(LABEL[r.optString("status")] ?: r.optString("status"), TONE[r.optString("status")] ?: Tone.Neutral)
                                     if (r.optString("status") == "sent" && canEdit) IconButton(onClick = { scope.launch { runCatching { Net.post("/app/api/asset-confirm/${r.optInt("id")}/remind") }.onSuccess { GToast.show("Reminder sent") }.onFailure { GToast.show(it.message ?: "Failed") } } }) {
-                                        Icon(Icons.Rounded.NotificationsActive, "Send a reminder", tint = G.p.muted) }
+                                        Icon(Icons.Outlined.NotificationsActive, "Send a reminder", tint = G.p.muted) }
                                 }
                             }
                         }
@@ -114,7 +114,7 @@ private fun SendForm(initial: String, onClose: () -> Unit, onDone: () -> Unit) {
     var due by remember { mutableStateOf(LocalDate.now().plusDays(7).toString()) }
     GDialog("Send an asset confirmation form", onClose, footer = {
         GButton("Cancel", onClick = onClose)
-        GButton(if (busy) "Collecting their items…" else "Send", primary = true, icon = Icons.AutoMirrored.Rounded.Send) {
+        GButton(if (busy) "Collecting their items…" else "Send", primary = true, icon = Icons.AutoMirrored.Outlined.Send) {
             if (busy || (who.isEmpty() && !everyone)) { GToast.show("Pick people (or everyone)"); return@GButton }; busy = true
             scope.launch { runCatching { Net.post("/app/api/asset-confirm/send", JSONObject().put("usernames", JSONArray(who.filter { it.kind == "user" }.map { it.key })).put("groups", JSONArray(who.filter { it.kind == "group" }.map { it.key }))
                 .put("everyone", everyone).put("message", msg).put("due", due)) }.onSuccess { GToast.show("Form sent to ${it.optInt("sent")} people"); onDone() }.onFailure { GToast.show(it.message ?: "Failed"); busy = false } }
@@ -150,7 +150,7 @@ internal fun AssetReview(id: Int, canEdit: Boolean, onClose: () -> Unit, onDone:
     val editable = canEdit && r?.optString("status") == "submitted"
     val n = ops.values.count { it.optString("op") != "skip" }
     GDialog(r?.optString("name") ?: "Loading…", onClose, footer = {
-        if (editable) { GButton("Later", onClick = onClose); GButton(if (busy) "Updating Snipe-IT…" else "Update inventory ($n)", primary = true, icon = Icons.Rounded.Check) {
+        if (editable) { GButton("Later", onClick = onClose); GButton(if (busy) "Updating Snipe-IT…" else "Update inventory ($n)", primary = true, icon = Icons.Outlined.Check) {
             if (busy) return@GButton; busy = true
             scope.launch {
                 try { val res = Net.post("/app/api/asset-confirm/$id/review", JSONObject().put("ops", JSONArray(ops.values.filter { it.optString("op") != "skip" })).put("note", note)).optJSONArray("results")?.objs().orEmpty()
@@ -192,7 +192,7 @@ internal fun AssetReview(id: Int, canEdit: Boolean, onClose: () -> Unit, onDone:
                     if (editable) {
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GButton("Find in Snipe-IT", small = true, icon = Icons.Rounded.Search) { val q = x.optString("tag").ifBlank { x.optString("serial").ifBlank { x.optString("make_model") } }
+                            GButton("Find in Snipe-IT", small = true, icon = Icons.Outlined.Search) { val q = x.optString("tag").ifBlank { x.optString("serial").ifBlank { x.optString("make_model") } }
                                 if (q.isNotBlank()) scope.launch { runCatching { found[i] = Net.getObj("/app/api/asset-confirm-lookup?q=${java.net.URLEncoder.encode(q, "UTF-8")}").optJSONArray("assets")?.objs().orEmpty() }.onFailure { e -> GToast.show(e.message ?: "Failed") } } }
                             found[i]?.forEach { a -> val on = ops[k]?.optInt("id") == a.optInt("id")
                                 GButton("${a.optString("tag")} · ${a.optString("name").ifBlank { a.optString("model") }}" + (a.optString("assigned").takeIf { it.isNotBlank() }?.let { " (now: $it)" } ?: ""), small = true, primary = on) {

@@ -17,6 +17,7 @@ import {
 } from "../components/WfForm";
 import "../next/requests.css";
 import { useApp, usePoll } from "../store";
+import { useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 type TabKey = "new" | "todo" | "mine" | "watching" | "all" | "repeating" | "reports";
 
@@ -106,6 +107,7 @@ function RequestRow({ r }: { r: WfRequestBrief }) {
 }
 
 export default function Requests() {
+  const [vm, setVm] = useViewMode("requests", "list");
   const { me, can, toast } = useApp();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
@@ -419,18 +421,21 @@ export default function Requests() {
   const csvHref = `/app/api/wf/export.csv${fDef ? `?def_key=${encodeURIComponent(fDef)}` : ""}`;
 
   return (
-    <div className="page wf-page">
+    <div className={`page wf-page vm-${vm}`}>
       <PageHeader
         title="Requests & approvals"
         sub="Submit company requests, approve what is waiting for you, and track every step."
         icon="clipboard-check"
         actions={
-          isWfAdmin ? (
-            <Link to="/manage/workflows" className="btn sm">
-              <Icon name="settings" size={14} />
-              <span>Manage workflows</span>
-            </Link>
-          ) : undefined
+          <>
+            <ViewModeToggle mode={vm} onChange={setVm} />
+            {isWfAdmin && (
+              <Link to="/manage/workflows" className="btn sm">
+                <Icon name="settings" size={14} />
+                <span>Manage workflows</span>
+              </Link>
+            )}
+          </>
         }
       />
 

@@ -1,3 +1,4 @@
+import NexusMdm from "../pages/admin/NexusMdm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -17,6 +18,7 @@ const Power = lazy(() => import("./Power"));
 const Scripts = lazy(() => import("./Scripts"));
 const GpoManager = lazy(() => import("./ADTools").then(m => ({ default: m.GpoManager })));
 const UserWizard = lazy(() => import("./ADTools").then(m => ({ default: m.UserWizard })));
+const AdAdvanced = lazy(() => import("./ADTools").then(m => ({ default: m.AdAdvanced })));
 const PasswordReset = lazy(() => import("./ADTools").then(m => ({ default: m.PasswordReset })));
 const KIND_VIEW: Record<string, string> = { user: "users", group: "groups", computer: "computers", ou: "ous" };
 
@@ -41,15 +43,19 @@ export function fmtVal(v: unknown, f?: string): string {
 }
 const get = (it: Item, f: Field) => (typeof f.key === "function" ? f.key(it) : f.key.split(".").reduce<unknown>((o, k) => (o as Item)?.[k], it));
 
-export default function Console() {
-  const { area = "" } = useParams();
-  const spec = SPECS[area];
+export default function Console({ area: areaProp, embedded }: { area?: string; embedded?: boolean } = {}) {
+  const { area: routeArea = "" } = useParams();
+  const area = areaProp || routeArea;   // the Unified MDM page embeds the Windows and Android consoles as tabs
+  const spec0 = SPECS[area];
+  // inside Unified MDM the Windows tab keeps its own name, not the combined console's
+  const spec = embedded && area === "mdm" && spec0 ? { ...spec0, title: "Windows PCs", sub: "Fleet + MeshCentral · PCs, policies, software, scripts, remote control" } : spec0;
   const { me } = useApp();
   const nav = useNavigate();
   const lvl = me.consoles[area]?.level || "none";
   const [state, setState] = useState<{ unlocked: boolean; seconds_left: number } | null>(null);
   const [err, setErr] = useState("");
   const check = useCallback(() => {
+    if (area === "nexusmdm") { setState({ unlocked: true, seconds_left: 0 }); return Promise.resolve(); }   // our own MDM: the app's own login and roles
     let tries = 0;
     const go = (): Promise<void> => api.get<{ unlocked: boolean; seconds_left: number }>(`/api/console/${area}/state`).then(setState).catch(e => {
       if ((e.status === undefined || e.status >= 500) && tries++ < 4) return new Promise<void>(r => setTimeout(r, 1200 * tries)).then(go);   // flaky mobile networks
@@ -61,8 +67,9 @@ export default function Console() {
   if (!spec || lvl === "none") return <div className="page"><PageHeader title="Console not available" sub="You don't have access to this console." /></div>;
   if (err) return <div className="page"><PageHeader title={spec.title} icon={spec.icon} color={spec.color} /><div className="glass empty err">{err}<div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => { setErr(""); check(); }}><Icon name="refresh" size={14} />Try again</button></div></div></div>;
   if (!state) return <div className="page"><PageHeader title={spec.title} sub={spec.sub} icon={spec.icon} color={spec.color} /><Skeleton cards={8} /><Slow /></div>;
+  if (area === "nexusmdm") return <NexusMdm level={lvl} />;
   if (!state.unlocked) return <div className="page"><PageHeader title={spec.title} sub={spec.sub} icon={spec.icon} color={spec.color} /><UnlockPrompt label={spec.title} onDone={check} onCancel={() => nav(-1)} /></div>;
-  return <ConsoleBody spec={spec} level={lvl} onLocked={() => setState(s => s && { ...s, unlocked: false })} />;
+  return <div className={embedded ? "c-embedded" : undefined} style={{ display: "contents" }}><ConsoleBody spec={spec} level={lvl} onLocked={() => setState(s => s && { ...s, unlocked: false })} /></div>;
 }
 
 function ConsoleBody({ spec, level, onLocked }: { spec: Spec; level: string; onLocked: () => void }) {
@@ -201,7 +208,7 @@ function ListView(props: { spec: Spec; view: View; level: string; call: Call }) 
   const { view, call, level } = props;
   if (view.custom && view.custom !== "chart") return (
     <Suspense fallback={<Skeleton cards={6} />}>
-      {view.custom === "scripts" ? <Scripts call={call} level={level} /> : view.custom === "power" ? <Power call={call} /> : view.custom === "playback" ? <Playback call={call} /> : view.custom === "gpo" ? <GpoManager call={call} level={level} />
+      {view.custom === "scripts" ? <Scripts call={call} level={level} /> : view.custom === "power" ? <Power call={call} /> : view.custom === "playback" ? <Playback call={call} /> : view.custom === "adadvanced" ? <AdAdvanced call={call} level={level} /> : view.custom === "gpo" ? <GpoManager call={call} level={level} />
         : <Enrol kind={view.custom.replace("enrol-", "") as "windows" | "android" | "vpn"} call={call} level={level} />}
     </Suspense>
   );
@@ -332,7 +339,7 @@ function CardsView({ spec, view, level, call }: { spec: Spec; view: View; level:
                 </div>
                 {view.badges && <div className="chips sm">{view.badges(it).filter(Boolean).map((b, i) => Array.isArray(b) ? <Badge key={i} tone={b[1]}>{b[0]}</Badge> : <Badge key={i}>{b}</Badge>)}</div>}
                 {m && <div className="meter" title={m[1]}><i style={{ width: `${Math.min(100, Math.max(0, m[0]))}%`, background: m[0] > 90 ? "var(--crit)" : m[0] > 75 ? "var(--warn)" : undefined }} /><span>{m[1]}</span></div>}
-                {view.fields && <div className="kvs">{view.fields.slice(0, 8).map(f => <div key={f.label}><span>{f.label}</span><b>{fmtVal(get(it, f), f.fmt)}</b></div>)}</div>}
+                {view.fields && <div className="kvs">{view.fields.slice(0, 8).filter(f => f.fmt !== "img").map(f => <div key={f.label}><span>{f.label}</span><b>{fmtVal(get(it, f), f.fmt)}</b></div>)}</div>}
                 {(() => {
                   const tg = (view.toggles || []).filter(t => !t.when || t.when(it)), avail = (view.actions || []).filter(a => canDo(a) && (!a.when || a.when(it))), marked = avail.filter(a => a.quick), qa = (marked.length ? marked : avail.filter(a => !a.danger && !a.multi).slice(0, 2)).slice(0, 3);
                   if (!tg.length && !qa.length) return null;
@@ -437,6 +444,7 @@ function KV({ obj, depth = 0 }: { obj: Item; depth?: number }) {
           return <div key={k} className="kvfull"><span>{label} · {v.length}</span>
             <div className="mini-table">{v.slice(0, 40).map((x, i) => <div key={i}>{Object.entries(x as Item).filter(([, y]) => y !== null && typeof y !== "object").slice(0, 6).map(([kk, y]) => <span key={kk}><i>{kk}</i> {String(y)}</span>)}</div>)}</div></div>;
         }
+        if (typeof v === "string" && v.startsWith("data:image/")) return <div key={k} className="kvfull"><span>{label === "qr" ? "Scan this QR code at the first welcome screen" : label}</span><img alt={label} src={v} style={{ width: 300, maxWidth: "100%", background: "#fff", borderRadius: 8, padding: 8, display: "block" }} /></div>;
         if (v && typeof v === "object" && !Array.isArray(v)) return depth < 1 ? <div key={k} className="kvfull"><span>{label}</span><KV obj={v as Item} depth={depth + 1} /></div> : null;
         const f = /(^|_)(seen|last|created|updated|uploaded|at|time|enrolled|started|finished|boot|lastboot|expiry|first)$|At$/i.test(k) && typeof v === "number" && v > 1e9 ? "epoch"
           : /(bytes|size|memory|mem_total|total|used|free|available|allocated)$/i.test(k) && typeof v === "number" && v > 1e6 ? "bytes"

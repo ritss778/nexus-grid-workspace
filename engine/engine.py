@@ -43,7 +43,7 @@ MODS = {}
 # engine area -> module (catalog/modules.json "engine"); consoles still tied to the original deployment stay off
 ENGINE_OWNER = {a: mid for mid, m in S.catalog.items() for a in m.get("engine", [])}
 NOT_PORTED = {"apps", "hosts", "posture", "ai", "kasm", "automation", "lanwatch", "terminal"}   # next releases
-for area, mod, pre in [("android", "android_admin", "android."), ("amapi", "amapi_admin", "amapi."), ("vpn", "vpn_admin", "vpn."), ("apps", "arch_admin", "arch."),
+for area, mod, pre in [("android", "android_admin", "android."), ("vpn", "vpn_admin", "vpn."), ("apps", "arch_admin", "arch."),
                        ("servers", "servers_admin", "mesh.session"), ("assets", "assets_admin", "assets."), ("fog", "fog_admin", "fog."),
                        ("terminal", "terminal_admin", "terminal."), ("truenas", "truenas_admin", "truenas."),
                        ("downloads", "downloads_admin", "downloads."), ("cloudflare", "cloudflare_admin", "cloudflare."),

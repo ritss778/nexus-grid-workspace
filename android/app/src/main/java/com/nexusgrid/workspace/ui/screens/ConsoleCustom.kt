@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,14 +44,14 @@ private suspend fun con(area: String, route: String) = Net.getObj("/app/api/cons
 // ---------------------------------------------------------------- Power manager (batch 38)
 private class PAct(val key: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val tone: String, val what: String)
 private val PACTS = mapOf(
-    "start" to PAct("start", "Start", Icons.Rounded.PlayArrow, "", "Boots the machine."),
-    "resume" to PAct("resume", "Resume", Icons.Rounded.PlayArrow, "", "Unfreezes it; programs carry on where they were."),
-    "wake" to PAct("wake", "Wake up", Icons.Rounded.PowerSettingsNew, "", "Sends Wake-on-LAN through MeshCentral."),
-    "shutdown" to PAct("shutdown", "Shut down", Icons.Rounded.PowerSettingsNew, "warn", "Asks the operating system to shut down cleanly (programs get to save). Up to 3 minutes."),
-    "freeze" to PAct("freeze", "Freeze", Icons.Rounded.Pause, "warn", "Pauses it instantly in memory. Nothing runs and nobody can reach it until you resume it."),
-    "reboot" to PAct("reboot", "Reboot", Icons.Rounded.Refresh, "warn", "Restarts it cleanly through the operating system."),
-    "reset" to PAct("reset", "Hard reboot", Icons.Rounded.Bolt, "danger", "Restarts it immediately, like pressing the reset button. Unsaved work and open files can be lost."),
-    "stop" to PAct("stop", "Hard stop", Icons.Rounded.Stop, "danger", "Cuts power immediately, like pulling the plug. Unsaved work and open files can be lost; databases may need recovery."),
+    "start" to PAct("start", "Start", Icons.Outlined.PlayArrow, "", "Boots the machine."),
+    "resume" to PAct("resume", "Resume", Icons.Outlined.PlayArrow, "", "Unfreezes it; programs carry on where they were."),
+    "wake" to PAct("wake", "Wake up", Icons.Outlined.PowerSettingsNew, "", "Sends Wake-on-LAN through MeshCentral."),
+    "shutdown" to PAct("shutdown", "Shut down", Icons.Outlined.PowerSettingsNew, "warn", "Asks the operating system to shut down cleanly (programs get to save). Up to 3 minutes."),
+    "freeze" to PAct("freeze", "Freeze", Icons.Outlined.Pause, "warn", "Pauses it instantly in memory. Nothing runs and nobody can reach it until you resume it."),
+    "reboot" to PAct("reboot", "Reboot", Icons.Outlined.Refresh, "warn", "Restarts it cleanly through the operating system."),
+    "reset" to PAct("reset", "Hard reboot", Icons.Outlined.Bolt, "danger", "Restarts it immediately, like pressing the reset button. Unsaved work and open files can be lost."),
+    "stop" to PAct("stop", "Hard stop", Icons.Outlined.Stop, "danger", "Cuts power immediately, like pulling the plug. Unsaved work and open files can be lost; databases may need recovery."),
 )
 private val KIND_LABEL = mapOf("host" to "Proxmox host", "vm" to "Virtual machine", "container" to "Container", "nas" to "Storage (TrueNAS)", "pc" to "Windows PC")
 private fun gb(n: Double) = if (n <= 0) "—" else String.format(java.util.Locale.US, if (n > 1e11) "%.0f GB" else "%.1f GB", n / 1073741824)
@@ -103,7 +103,7 @@ internal fun PowerPane(area: String, onLocked: () -> Unit) {
                             Text(l, style = G.text(12, FontWeight.Medium, p.muted)) } } } }
                 item { Row(verticalAlignment = Alignment.CenterVertically) {
                     GSearch(q, { q = it }, "Find a machine, ID, IP or tag…", Modifier.weight(1f))
-                    IconButton(onClick = { n++ }) { Icon(Icons.Rounded.Refresh, "Refresh", tint = p.muted) } } }
+                    IconButton(onClick = { n++ }) { Icon(Icons.Outlined.Refresh, "Refresh", tint = p.muted) } } }
                 item { Text("${shown.size} of ${all.size}", style = G.num(12, FontWeight.Medium, p.muted)) }
                 groups.forEach { (title, kind) ->
                     val list = shown.filter { it.optString("kind") == kind }
@@ -132,7 +132,7 @@ private fun PowerCard(m: JSONObject, onAct: (String) -> Unit) {
     GCard(Modifier.fillMaxWidth().then(if (m.optBoolean("quarantined")) Modifier.border(2.dp, p.crit, RoundedCornerShape(G.radius)) else Modifier)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(when { paused -> p.warn; running -> p.ok; else -> p.muted }.copy(alpha = .18f)), Alignment.Center) {
-                Icon(when (kind) { "host" -> Icons.Rounded.Dns; "vm" -> Icons.Rounded.DesktopWindows; "container" -> Icons.Rounded.Inventory2; "nas" -> Icons.Rounded.Storage; else -> Icons.Rounded.Laptop }, null,
+                Icon(when (kind) { "host" -> Icons.Outlined.Dns; "vm" -> Icons.Outlined.DesktopWindows; "container" -> Icons.Outlined.Inventory2; "nas" -> Icons.Outlined.Storage; else -> Icons.Outlined.Laptop }, null,
                     tint = when { paused -> p.warn; running -> p.ok; else -> p.muted }) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -174,7 +174,7 @@ private fun PowerConfirm(m: JSONObject, a: PAct, onClose: () -> Unit, onRun: (St
         GButton(if (busy) "Sending…" else a.label, primary = a.tone != "danger", icon = a.icon) { if (ok && !busy) { busy = true; onRun(typed) } }
     }) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background((if (a.tone == "danger") p.crit else if (a.tone == "warn") p.warn else p.info).copy(alpha = .12f)).padding(10.dp)) {
-            Icon(if (a.tone == "danger") Icons.Rounded.Warning else Icons.Rounded.Info, null, tint = if (a.tone == "danger") p.crit else p.info); Spacer(Modifier.width(8.dp))
+            Icon(if (a.tone == "danger") Icons.Outlined.Warning else Icons.Outlined.Info, null, tint = if (a.tone == "danger") p.crit else p.info); Spacer(Modifier.width(8.dp))
             Text(a.what, style = G.text(13, color = p.text)) }
         KvRow("Machine", name); KvRow("Type", (KIND_LABEL[m.optString("kind")] ?: "") + (m.optString("vmid").takeIf { it.isNotBlank() }?.let { " · ID $it" } ?: ""))
         KvRow("Now", if (m.optBoolean("paused")) "Frozen" else m.optString("status")); if (m.optLong("uptime") > 0) KvRow("Up for", upFor(m.optLong("uptime"))); KvRow("Address", m.optString("ip"))
@@ -190,7 +190,7 @@ private fun PowerConfirm(m: JSONObject, a: PAct, onClose: () -> Unit, onRun: (St
 @Composable
 private fun CopyBtn(text: String, label: String = "Copy") {
     val clip = LocalClipboardManager.current
-    GButton(label, small = true, icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(text)); GToast.show("Copied") }
+    GButton(label, small = true, icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(text)); GToast.show("Copied") }
 }
 
 @Composable
@@ -248,28 +248,28 @@ private fun WindowsEnrol(area: String, onLocked: () -> Unit) {
             val viaHome = { u: String -> u }      // MeshCentral is served through this site
             val noMesh = devs.value.orEmpty().filter { it.optBoolean("fleet") && !it.optBoolean("mesh") }; val noFleet = devs.value.orEmpty().filter { it.optBoolean("mesh") && !it.optBoolean("fleet") }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { EnrolCard("Fleet agent", "Inventory, scripts, policies, vulnerabilities", Icons.Rounded.Shield, Color(0xFF64D2FF), Color(0xFF0A84FF)) {
+                item { EnrolCard("Fleet agent", "Inventory, scripts, policies, vulnerabilities", Icons.Outlined.Shield, Color(0xFF64D2FF), Color(0xFF0A84FF)) {
                     Steps("On any PC with fleetctl, build the installer:")
                     Code("fleetctl package --type=msi --fleet-desktop --enable-scripts ^\n  --fleet-url=${en.optString("fleet_url")} ^\n  --enroll-secret=${if (show) secret else "••••••••••••••••"}")
                     Steps("Deploy the MSI by Group Policy, by hand, or with Fleet itself. The PC appears under Devices within a few minutes.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GButton(if (show) "Hide secret" else "Show secret", small = true, icon = Icons.Rounded.Visibility) { show = !show }; CopyBtn(cmd, "Copy command") }
+                        GButton(if (show) "Hide secret" else "Show secret", small = true, icon = Icons.Outlined.Visibility) { show = !show }; CopyBtn(cmd, "Copy command") }
                 } }
-                item { EnrolCard("Windows MDM", "Free, built into Windows — needs the Fleet agent first", Icons.Rounded.Laptop, Color(0xFF5CF08A), Color(0xFF00B37E)) {
+                item { EnrolCard("Windows MDM", "Free, built into Windows — needs the Fleet agent first", Icons.Outlined.Laptop, Color(0xFF5CF08A), Color(0xFF00B37E)) {
                     Steps("On the PC open Settings → Accounts → Access work or school.", "Choose Enroll only in device management.", "Server address:")
                     Code(en.optString("mdm_url")); CopyBtn(en.optString("mdm_url"), "Copy server address")
                 } }
-                items(groups.value.orEmpty()) { g -> EnrolCard("Remote control agent · ${g.optString("name")}", "MeshCentral — remote desktop, terminal, files", Icons.Rounded.DesktopWindows, Color(0xFF5EF0E0), Color(0xFF0A9FD8)) {
+                items(groups.value.orEmpty()) { g -> EnrolCard("Remote control agent · ${g.optString("name")}", "MeshCentral — remote desktop, terminal, files", Icons.Outlined.DesktopWindows, Color(0xFF5EF0E0), Color(0xFF0A9FD8)) {
                     Steps("Download the agent on the PC.", "Run it as administrator and choose Install.", "It joins the ${g.optString("name")} group and shows as Remote ready.")
                     val x64 = g.optString("windows_x64"); val x86 = g.optString("windows_x86")
                     if (x64.isBlank()) GFaint("Agent links unavailable.")
                     else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GButton("Windows 64-bit", small = true, primary = true, icon = Icons.Rounded.Download) { Downloads.fetch(ctx, viaHome(x64), "meshagent64-${g.optString("name")}.exe")?.let { GToast.show(it) } }
-                        if (x86.isNotBlank()) GButton("32-bit", small = true, icon = Icons.Rounded.Download) { Downloads.fetch(ctx, viaHome(x86), "meshagent32-${g.optString("name")}.exe")?.let { GToast.show(it) } }
+                        GButton("Windows 64-bit", small = true, primary = true, icon = Icons.Outlined.Download) { Downloads.fetch(ctx, viaHome(x64), "meshagent64-${g.optString("name")}.exe")?.let { GToast.show(it) } }
+                        if (x86.isNotBlank()) GButton("32-bit", small = true, icon = Icons.Outlined.Download) { Downloads.fetch(ctx, viaHome(x86), "meshagent32-${g.optString("name")}.exe")?.let { GToast.show(it) } }
                         CopyBtn(com.nexusgrid.workspace.data.Net.BASE + viaHome(x64), "Copy link")
                     }
                 } }
-                item { EnrolCard("Missing an agent", "Matched by computer name", Icons.Rounded.Warning, Color(0xFFFF9F0A), Color(0xFFFF453A)) {
+                item { EnrolCard("Missing an agent", "Matched by computer name", Icons.Outlined.Warning, Color(0xFFFF9F0A), Color(0xFFFF453A)) {
                     Text("No remote-control agent · ${noMesh.size}", style = G.text(13, FontWeight.Bold, p.text))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { noMesh.forEach { GBadge(it.optString("name"), if (it.optBoolean("online")) Tone.Ok else Tone.Neutral) } }
                     if (noMesh.isEmpty()) GFaint("Every Fleet PC has it.") else GFaint("Tip: Devices → select these PCs → Run script → install-meshagent.ps1.")
@@ -297,21 +297,21 @@ private fun AndroidEnrol(area: String, onLocked: () -> Unit) {
         else -> {
             val qr = c.value!!.filter { it.optString("qr").isNotBlank() }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { EnrolCard("Enrol a tablet or phone", "Headwind MDM — the device becomes fully managed (device owner)", Icons.Rounded.Smartphone, Color(0xFFD4FF5A), Color(0xFF32D74B)) {
+                item { EnrolCard("Enrol a tablet or phone", "Headwind MDM — the device becomes fully managed (device owner)", Icons.Outlined.Smartphone, Color(0xFFD4FF5A), Color(0xFF32D74B)) {
                     Steps("Optional: add the device first (Devices → Add device) to choose its name. Otherwise it registers with its own ID.",
                         "Factory-reset the device. On the first welcome screen, tap six times on the same spot to open the QR scanner.",
                         "Connect to Wi-Fi when asked, then scan the QR code of the configuration it should get (below).",
                         "The device downloads the NEXUS-GRID launcher and shows under Devices within a few minutes.")
                 } }
                 items(qr) { x -> EnrolCard(x.optString("name"), "${x.optInt("devices")} device(s) · " + (listOfNotNull("kiosk".takeIf { x.optBoolean("kioskMode") }, "GPS".takeIf { x.optBoolean("gps") },
-                        "auto-update".takeIf { x.optBoolean("autoUpdate") }).joinToString(" · ").ifBlank { x.optString("description") }), Icons.Rounded.QrCode2, Color(0xFF5CF08A), Color(0xFF00A86B)) {
+                        "auto-update".takeIf { x.optBoolean("autoUpdate") }).joinToString(" · ").ifBlank { x.optString("description") }), Icons.Outlined.QrCode2, Color(0xFF5CF08A), Color(0xFF00A86B)) {
                     Box(Modifier.fillMaxWidth(), Alignment.Center) {
                         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { big = x }.padding(10.dp)) {
                             coil3.compose.AsyncImage(qrSrc(x.optString("qr")), "QR code for ${x.optString("name")}", Modifier.size(200.dp)) } }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { GButton("Full screen", small = true, primary = true, icon = Icons.Rounded.Fullscreen) { big = x }; CopyBtn(x.optString("qr"), "Copy link") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { GButton("Full screen", small = true, primary = true, icon = Icons.Outlined.Fullscreen) { big = x }; CopyBtn(x.optString("qr"), "Copy link") }
                 } }
-                if (qr.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No configuration has an enrolment QR code yet. Create one in the Headwind web console (Overview → Original web console).") } }
+                if (qr.isEmpty()) item { GEmpty("No configuration has an enrolment QR code yet. Create one in the Headwind web console (Overview → Original web console).") }
             }
         }
     }
@@ -347,7 +347,7 @@ private fun VpnEnrol(area: String, level: String, onLocked: () -> Unit) {
                 "android" to (srv to listOf("Install Tailscale from the Play Store.", "Open it → ⋮ → Change server → enter the address below.", "Sign in with the key when asked, or approve the device here.")),
                 "mac" to ("tailscale up --login-server $srv --authkey $k" to listOf("Install Tailscale (standalone, not App Store) and open Terminal.", "Run the command below.")))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { EnrolCard("1 · Create an enrolment key", "Headscale pre-auth key — the device joins without a sign-in", Icons.Rounded.Key, Color(0xFF5E5CE6), Color(0xFFBF5AF2)) {
+                item { EnrolCard("1 · Create an enrolment key", "Headscale pre-auth key — the device joins without a sign-in", Icons.Outlined.Key, Color(0xFF5E5CE6), Color(0xFFBF5AF2)) {
                     if (!can) GFaint("You have read access — ask an admin for a key.")
                     else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         GChoiceMenu("For user", users.value!!.map { it.optString("id") to "${it.optString("display").ifBlank { it.optString("name") }} · ${it.optInt("nodes")} machine(s)" }, uid) { uid = it }
@@ -355,7 +355,7 @@ private fun VpnEnrol(area: String, level: String, onLocked: () -> Unit) {
                         GField("Tags", tags, { tags = it }, "e.g. server, reception")
                         GSwitch("Reusable (many devices)", reusable) { reusable = it }
                         GSwitch("Ephemeral (removed when offline)", ephemeral) { ephemeral = it }
-                        GButton(if (busy) "Creating…" else "Create key", primary = true, icon = Icons.Rounded.Add) {
+                        GButton(if (busy) "Creating…" else "Create key", primary = true, icon = Icons.Outlined.Add) {
                             if (uid.isBlank() || busy) return@GButton
                             busy = true
                             scope.launch {
@@ -369,7 +369,7 @@ private fun VpnEnrol(area: String, level: String, onLocked: () -> Unit) {
                     key?.let { kk -> Spacer(Modifier.height(10.dp)); Text("Key — shown once", style = G.text(13, FontWeight.Bold, p.text)); Code(kk.optString("key"))
                         Row(verticalAlignment = Alignment.CenterVertically) { CopyBtn(kk.optString("key"), "Copy key"); Spacer(Modifier.width(8.dp)); GFaint("expires ${kk.optString("expiry").take(10)}") } }
                 } }
-                item { EnrolCard("2 · Connect the device", "Server $srv", Icons.Rounded.Hub, Color(0xFF64D2FF), Color(0xFF5E5CE6)) {
+                item { EnrolCard("2 · Connect the device", "Server $srv", Icons.Outlined.Hub, Color(0xFF64D2FF), Color(0xFF5E5CE6)) {
                     GSegmented(listOf("windows" to "Windows", "android" to "Android", "linux" to "Linux", "mac" to "macOS"), os) { os = it }
                     Spacer(Modifier.height(8.dp))
                     val (c, steps) = cmd.getValue(os); Steps(*steps.toTypedArray()); Code(c); CopyBtn(c)
@@ -390,7 +390,7 @@ private fun GChoiceMenu(label: String, opts: List<Pair<String, String>>, sel: St
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(12.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(opts.firstOrNull { it.first == sel }?.second ?: "— pick —", style = G.text(14, color = p.text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Rounded.ArrowDropDown, null, tint = p.muted)
+                Icon(Icons.Outlined.ArrowDropDown, null, tint = p.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) { opts.forEach { (v, l) -> DropdownMenuItem(text = { Text(l, style = G.text(14)) }, onClick = { onPick(v); open = false }) } }
         }

@@ -10,10 +10,47 @@ import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp } from "../store";
+import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type GroupInfo = { name?: string; holding?: string; web?: string; note?: string };
-type SitesResp = { sites: Item[]; can_edit: boolean; group?: GroupInfo; kinds?: string[] };
+type SitesResp = { sites: Item[]; can_edit: boolean; group?: GroupInfo; kinds?: string[]; companies?: Item[] };
+
+/** Expandable company profile: cached photo, summary, quick facts and the full description (public sources). */
+function Profile({ s }: { s: Item }) {
+  const pr = s.profile as Item;
+  const facts: [string, string][] = [["Company", pr.company], ["Sector", pr.sector], ["Country / city", pr.country], ...Object.entries((pr.facts || {}) as Record<string, string>)];
+  return (
+    <div className="site-prof">
+      <div className="site-photo"><img src={pr.image} alt={`${pr.company} — ${s.name}`} loading="lazy" decoding="async" onError={e => { (e.currentTarget.parentElement as HTMLElement).classList.add("nophoto"); }} /></div>
+      <p className="site-sum">{pr.summary}</p>
+      <dl className="site-facts">{facts.filter(f => f[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {(pr.details || []).length > 0 && <details className="site-more"><summary>Full description</summary>{(pr.details as string[]).map((t, i) => <p key={i}>{t}</p>)}</details>}
+      {pr.url && <a className="faint" style={{ fontSize: 12 }} href={safeHref(pr.url)} target="_blank" rel="noopener noreferrer">Source: {String(pr.url).replace(/^https?:\/\//, "").split("/")[0]}</a>}
+    </div>
+  );
+}
+
+function Companies({ list }: { list: Item[] }) {
+  const [q, setQ] = useState(""), [mode, setMode] = useViewMode("companies");
+  const f = list.filter(c => !q || `${c.name} ${c.sector} ${c.country}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <section style={{ marginTop: 22 }}>
+      <div className="row-flex" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+        <h2 style={{ margin: 0, fontSize: 18 }}>Group companies <small className="faint">({list.length})</small></h2>
+        <div className="row-flex" style={{ gap: 8, flex: "1 1 320px", justifyContent: "flex-end" }}><SearchBar value={q} onChange={setQ} placeholder="Search companies" className="grow" /><ViewModeToggle mode={mode} onChange={setMode} /></div>
+      </div>
+      <div className={mode === "cards" ? "co-cards" : "co-list glass"}>
+        {f.map(c => (
+          <article key={c.slug} className={mode === "cards" ? "card co-card" : "co-row"}>
+            {mode === "cards" && <img src={c.image} alt="" loading="lazy" decoding="async" />}
+            <div className="co-body"><b>{c.name}</b><small className="muted">{c.sector} · {c.country}</small>{mode === "cards" && <p>{c.summary}</p>}</div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 const KINDS: Record<string, { icon: string; grad: string; label: string; pin: string }> = {
   office:  { icon: "building", grad: "linear-gradient(135deg,#64d2ff,#5e5ce6)", label: "Office",         pin: "🏢" },
@@ -42,6 +79,7 @@ function openNow(s: Item, now: Date) {
 export default function Sites() {
   const { toast } = useApp();
   const [d, setD] = useState<SitesResp | null>(null), [err, setErr] = useState("");
+  const [openP, setOpenP] = useState<Set<string>>(new Set());
   const [now, setNow] = useState(new Date()), [tabs, setTabs] = useState<Item[]>([]), [edit, setEdit] = useState<Item[] | null>(null), [sel, setSel] = useState(""), [country, setCountry] = useState(""), [saving, setSaving] = useState(false);
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>();
   const load = () => { setErr(""); api.get<SitesResp>("/api/live/sites").then(setD).catch(e => setErr(e.message)); };
@@ -144,13 +182,16 @@ export default function Sites() {
               <div className="kvs"><div><span>Local time</span><b>{now.toLocaleTimeString([], { timeZone: s.tz, hour: "2-digit", minute: "2-digit" })} ({s.tz.split("/")[1]?.replace("_", " ")})</b></div><div><span>Hours</span><b>{s.days} · {s.hours}</b></div>
                 <div><span>Sunrise / sunset</span><b>{dl.sunrise?.[0]?.slice(11) || "—"} / {dl.sunset?.[0]?.slice(11) || "—"}</b></div><div><span>Tablets nearby</span><b>{tabs.length ? nb.length : "—"}</b></div></div>
               {s.note && <div className="site-note">{s.note}</div>}
+              {s.profile && openP.has(s.key) && <Profile s={s} />}
               <div className="cfoot"><button className="btn xs" onClick={() => { setSel(s.key); map.current?.setView([s.lat, s.lon], 12); }}><Icon name="pin" size={13} /><span>On the map</span></button>
-                {nb.length > 0 && <Link className="btn xs" to="/consoles/android?v=locations"><Icon name="smartphone" size={13} /><span>{nb.length} tablets</span></Link>}
+                {s.profile && <button className={"btn xs" + (openP.has(s.key) ? " primary" : "")} aria-expanded={openP.has(s.key)} onClick={() => setOpenP(p => { const n = new Set(p); n.has(s.key) ? n.delete(s.key) : n.add(s.key); return n; })}><Icon name="info" size={13} /><span>{openP.has(s.key) ? "Hide details" : "Description"}</span></button>}
+                {nb.length > 0 && <Link className="btn xs" to="/consoles/mdm?os=map"><Icon name="smartphone" size={13} /><span>{nb.length} tablets</span></Link>}
                 <Link className="btn xs" to="/tickets?new=ticket"><Icon name="help" size={13} /><span>Report an issue</span></Link></div>
             </article>
           );
         })}
       </div>
+      {(d.companies || []).length > 0 && <Companies list={d.companies || []} />}
       {edit && <Modal title="Sites & plants" onClose={() => setEdit(null)} width={760} footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
         <button className="btn primary" disabled={saving} onClick={async () => { if (saving) return; setSaving(true); try { await api.put("/api/live/sites", { sites: edit }); toast("Sites saved"); setEdit(null); load(); } catch (e) { toast((e as Error).message); } finally { setSaving(false); } }}>{saving ? "Saving…" : "Save"}</button></>}>
         <div style={{ display: "grid", gap: 10 }}>

@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -36,7 +36,7 @@ fun KudosScreen(nav: NativeNav) {
     val d = data.value
     val mineN = d?.optInt("mine") ?: 0
     GPage("Shout-outs", if (mineN > 0) "$mineN thank-you${if (mineN == 1) "" else "s"} for you this month" else "Say thanks to a colleague — it makes their day.",
-        Icons.Rounded.Favorite, Color(0xFFFF6A88) to Color(0xFFFF453A), onBack = nav::back) {
+        Icons.Outlined.Favorite, Color(0xFFFF6A88) to Color(0xFFFF453A), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
@@ -71,18 +71,22 @@ fun KudosScreen(nav: NativeNav) {
                             top.forEachIndexed { i, t -> GRow("${listOf("🥇", "🥈", "🥉").getOrElse(i) { "⭐" }} ${t.optString("name")}", trailing = { GBadge("${t.optInt("count")}", Tone.Info) }) }
                         }
                     }
-                    if (items.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No shout-outs yet — be the first.") } }
+                    if (items.isEmpty()) item { GEmpty("No shout-outs yet — be the first.") }
                     items(items, key = { it.optInt("id") }) { k ->
                         GCard(Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(k.optString("badge_label"), style = G.text(15, FontWeight.Bold, G.p.text), modifier = Modifier.weight(1f))
+                                Text((if (k.optBoolean("featured")) "🌟 " else "") + k.optString("badge_label"), style = G.text(15, FontWeight.Bold, G.p.text), modifier = Modifier.weight(1f))
                                 Text(ago(k.optString("at")), style = G.text(11, color = G.p.muted))
                             }
                             Spacer(Modifier.height(4.dp))
                             Text("${k.optString("from")} → ${k.optString("to")}", style = G.text(13, FontWeight.SemiBold, G.p.accent))
                             Spacer(Modifier.height(4.dp))
                             Text(k.optString("message"), style = G.text(14, color = G.p.text))
-                            if (k.optString("from_user") == me) { Spacer(Modifier.height(8.dp)); GButton("Remove", small = true) { remove = k } }
+                            if (d.optBoolean("manager") || k.optString("from_user") == me) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                if (d.optBoolean("manager")) GButton(if (k.optBoolean("featured")) "★ Unfeature" else "☆ Shout-out of the week", small = true) {
+                                    scope.launch { runCatching { Net.post("/app/api/kudos/${k.optInt("id")}/feature") }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() } }
+                                if (k.optString("from_user") == me) GButton("Remove", small = true) { remove = k }
+                            }
                         }
                     }
                     item { Spacer(Modifier.height(80.dp)) }

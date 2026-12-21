@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -43,10 +43,10 @@ fun AnnouncementsScreen(nav: NativeNav) {
     fun act(block: suspend () -> Unit, ok: String? = null) = scope.launch {
         runCatching { block() }.onSuccess { ok?.let(GToast::show) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload()
     }
-    GPage("Announcements", if (unread > 0) "$unread you haven't read yet" else "You're all caught up.", Icons.Rounded.Campaign, Color(0xFFFF9F0A) to Color(0xFFFF453A),
+    GPage("Announcements", if (unread > 0) "$unread you haven't read yet" else "You're all caught up.", Icons.Outlined.Campaign, Color(0xFFFF9F0A) to Color(0xFFFF453A),
         onBack = nav::back, actions = {
             if (unread > 0) GButton("Mark all read", small = true) { act({ Net.post("/app/api/announcements/read-all") }) }
-            if (poster) { Spacer(Modifier.width(6.dp)); GButton("New", small = true, primary = true, icon = Icons.Rounded.Add) { posting = true } }
+            if (poster) { Spacer(Modifier.width(6.dp)); GButton("New", small = true, primary = true, icon = Icons.Outlined.Add) { posting = true } }
         }) {
         Box(Modifier.padding(horizontal = 14.dp)) { GSegmented(listOf("all" to "All", "unread" to "Unread"), show) { show = it } }
         when {
@@ -54,7 +54,7 @@ fun AnnouncementsScreen(nav: NativeNav) {
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (items.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint(if (show == "unread") "Nothing unread." else "No announcements yet.") } }
+                    if (items.isEmpty()) item { GEmpty(if (show == "unread") "Nothing unread." else "No announcements yet.") }
                     items(items, key = { it.optInt("id") }) { a ->
                         val read = a.optBoolean("read"); val lvl = a.optString("level")
                         GCard(Modifier.fillMaxWidth().alpha(if (read) .78f else 1f)) {

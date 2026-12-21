@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PhonelinkSetup
+import androidx.compose.material.icons.outlined.PhonelinkSetup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -50,27 +50,32 @@ fun LauncherDevicesScreen(nav: NativeNav) {
     val dev = sel?.let { id -> if (id == "__defaults") null else devs.firstOrNull { it.optString("device_id") == id } }
     GPage(when { sel == "__defaults" -> "Defaults for new devices"; dev != null -> dev.optString("label").ifBlank { dev.optString("device_id") }; else -> "NEXUS-GRID launcher devices" },
         if (dev != null) "${dev.optString("manufacturer")} ${dev.optString("model")} · Android ${dev.optString("os_version")} · NEXUS-GRID ${dev.optString("app_version")}" else "Phones and tablets running the NEXUS-GRID app — kiosk, exit PIN, controls, apps and location.",
-        Icons.Rounded.PhonelinkSetup, Color(0xFF34C759) to Color(0xFF0A84FF), onBack = { if (sel != null) sel = null else nav.back() }) {
+        Icons.Outlined.PhonelinkSetup, Color(0xFF34C759) to Color(0xFF0A84FF), onBack = { if (sel != null) sel = null else nav.back() }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             sel == "__defaults" -> PolicyEditor(defs, null, cat.value.orEmpty(), readOnly) { patch, ok -> put("/app/api/launcher/defaults", patch, ok) }
-            dev != null -> PolicyEditor(dev, defs, cat.value.orEmpty(), readOnly, onDelete = { del = dev }) { patch, ok -> put("/app/api/launcher/devices/" + URLEncoder.encode(dev.optString("device_id"), "UTF-8").replace("+", "%20"), patch, ok) }
+            dev != null -> PolicyEditor(dev, defs, cat.value.orEmpty(), readOnly, onDelete = { del = dev },
+                onHistory = { nav.open("/manage/launcher-map?tab=history&device=" + URLEncoder.encode(dev.optString("device_id"), "UTF-8")) }, nav = nav) { patch, ok -> put("/app/api/launcher/devices/" + URLEncoder.encode(dev.optString("device_id"), "UTF-8").replace("+", "%20"), patch, ok) }
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { GSection("Install the app") {
                         GFaint("Standard: NEXUS-GRID is the home screen and can be Device Owner. Headwind: for phones managed by Headwind MDM (upload it there as the kiosk app).")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GButton("Download standard APK", small = true, primary = true) { Downloads.fetch(ctx, "/app/api/launcher/apk", "NexusWorkspace.apk")?.let { GToast.show(it) } }
-                            if (d.optBoolean("apk_hmdm_ready")) GButton("Headwind APK", small = true) { Downloads.fetch(ctx, "/app/api/launcher/apk/hmdm", "NexusWorkspace-Headwind.apk")?.let { GToast.show(it) } }
+                            GButton("Download standard APK", small = true, primary = true) { Downloads.fetch(ctx, "/app/api/launcher/apk", d.optString("apk_name").ifBlank { "NexusWorkspace.apk" })?.let { GToast.show(it) } }
+                            if (d.optBoolean("apk_hmdm_ready")) GButton("Headwind APK", small = true) { Downloads.fetch(ctx, "/app/api/launcher/apk/hmdm", d.optString("apk_hmdm_name").ifBlank { "NexusWorkspace-Headwind.apk" })?.let { GToast.show(it) } }
                         }
+                    } }
+                    if (!readOnly) item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GCard(Modifier.weight(1f), onClick = { nav.open("/manage/launcher-enrol") }) { Text("Enrolment QR", style = G.text(15, FontWeight.SemiBold, G.p.text)); GFaint("Reset → 6 taps → scan") }
+                        GCard(Modifier.weight(1f), onClick = { nav.open("/manage/launcher-map") }) { Text("Map & geofences", style = G.text(15, FontWeight.SemiBold, G.p.text)); GFaint("Live, routes, alerts") }
                     } }
                     item { GCard(Modifier.fillMaxWidth(), onClick = { sel = "__defaults" }) {
                         Text("Defaults for new devices", style = G.text(15, FontWeight.SemiBold, G.p.text))
                         GFaint("Kiosk ${if (defs.optBoolean("kiosk_mode")) "on" else "off"} · location sharing ${if (defs.optBoolean("track_location")) "on" else "off"} · ${defs.optJSONObject("controls")?.length() ?: 0} control rules · ${defs.optJSONObject("app_rules")?.length() ?: 0} app rules")
                     } }
                     item { Text("Devices · ${devs.size}", style = G.text(15, FontWeight.SemiBold, G.p.text)) }
-                    if (devs.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No device has enrolled yet. Install the app, sign in, and it appears here.") } }
+                    if (devs.isEmpty()) item { GEmpty("No device has enrolled yet. Install the app, sign in, and it appears here.") }
                     devs.forEach { x -> item(key = x.optString("device_id")) {
                         GCard(Modifier.fillMaxWidth(), onClick = { sel = x.optString("device_id") }) {
                             Row { Text(x.optString("label").ifBlank { x.optString("device_id") }, style = G.text(14, FontWeight.SemiBold, G.p.text), modifier = Modifier.weight(1f)); GFaint(agoAny(x.opt("last_seen"))) }
@@ -93,7 +98,7 @@ fun LauncherDevicesScreen(nav: NativeNav) {
 
 /** One policy (a device, or the defaults when [inherited] is null): every setting saves at once, like the web page. */
 @Composable
-private fun PolicyEditor(p: JSONObject, inherited: JSONObject?, catalog: List<JSONObject>, readOnly: Boolean, onDelete: (() -> Unit)? = null, save: (JSONObject, String) -> Unit) {
+private fun PolicyEditor(p: JSONObject, inherited: JSONObject?, catalog: List<JSONObject>, readOnly: Boolean, onDelete: (() -> Unit)? = null, onHistory: (() -> Unit)? = null, nav: NativeNav? = null, save: (JSONObject, String) -> Unit) {
     val ctx = LocalContext.current
     val isDev = inherited != null
     var pin by remember(p.optString("admin_pin")) { mutableStateOf(p.optString("admin_pin")) }; var label by remember(p.optString("label")) { mutableStateOf(p.optString("label")) }
@@ -102,13 +107,35 @@ private fun PolicyEditor(p: JSONObject, inherited: JSONObject?, catalog: List<JS
     val locs = rememberLoad(key = p.optString("device_id") + hours) { if (isDev && !readOnly && p.optBoolean("track_location")) runCatching {
         Net.getObj("/app/api/launcher/devices/" + URLEncoder.encode(p.optString("device_id"), "UTF-8").replace("+", "%20") + "/locations?hours=$hours").optJSONArray("points")?.objs().orEmpty() }.getOrDefault(emptyList()) else emptyList() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (readOnly) item { GCard(Modifier.fillMaxWidth()) { GFaint("Read-only for your account: exit PINs and locations are hidden.") } }
+        if (readOnly) item { GEmpty("Read-only for your account: exit PINs and locations are hidden.") }
         if (isDev) item { GCard(Modifier.fillMaxWidth()) {
             KvRow("Device id", p.optString("device_id"), true); KvRow("Last seen", agoAny(p.opt("last_seen"))); KvRow("Wi-Fi", p.opt("wifi_ssid")); KvRow("Battery", p.opt("battery")?.takeIf { it != JSONObject.NULL }?.let { "$it%" })
             KvRow("Device owner", if (p.optBoolean("is_device_owner")) "yes" else "no"); KvRow("Home app", if (p.optBoolean("is_default_launcher")) "yes" else "no"); KvRow("Enrolled by", p.opt("enrolled_by"))
             if (!readOnly) { Spacer(Modifier.height(6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GField("Name", label, { label = it.take(100) }, modifier = Modifier.weight(1f)); GButton("Save", small = true) { if (label.isNotBlank()) save(JSONObject().put("label", label.trim()), "Renamed") } } }
             onDelete?.let { if (!readOnly) { Spacer(Modifier.height(6.dp)); GButton("Remove this device", small = true, onClick = it) } }
+        } }
+        if (!readOnly) item { GSection(if (isDev) "Remote support" else "Remote support & system panel") {
+            if (isDev) {
+                val id = URLEncoder.encode(p.optString("device_id"), "UTF-8").replace("+", "%20"); val nm = Uri.encode(p.optString("label"))
+                val scope = rememberCoroutineScope(); var msg by remember { mutableStateOf("") }
+                fun cmd(op: String, text: String = "") = scope.launch { runCatching { Net.post("/app/api/launcher/devices/$id/command", JSONObject().put("op", op).put("text", text)) }
+                    .onSuccess { GToast.show(it.optString("message").ifBlank { "Sent" }) }.onFailure { GToast.show(it.message ?: "Failed") } }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GButton("View screen", small = true, primary = true) { nav?.open("/manage/launcher-screen?device=$id&name=$nm") }
+                    if (p.optBoolean("remote_control")) GButton("View & control", small = true) { nav?.open("/manage/launcher-screen?device=$id&control=1&name=$nm") }
+                    GButton("Ring", small = true) { cmd("ring") }; GButton("Locate now", small = true) { cmd("locate") }
+                    GButton("Lock", small = true) { cmd("lock") }; GButton("Refresh policy", small = true) { cmd("sync") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GField("Message to show on the phone", msg, { msg = it.take(300) }, modifier = Modifier.weight(1f))
+                    GButton("Send", small = true) { if (msg.isNotBlank()) { cmd("message", msg.trim()); msg = "" } }
+                }
+                GFaint("Screen sharing: the person taps Start in Android's prompt; a notification with Stop shows while you watch. Sessions are logged.")
+            }
+            GSwitch("Hide Android's status bar, notification panel and quick settings (managed phones; notifications show in NEXUS-GRID's control centre)", p.optBoolean("hide_status_bar"), enabled = !readOnly) {
+                save(JSONObject().put("hide_status_bar", it), if (it) "Android's panel will be hidden" else "Android's panel is back") }
+            GSwitch("Allow IT to tap and type during a screen share", p.optBoolean("remote_control"), enabled = !readOnly) { save(JSONObject().put("remote_control", it), "Saved") }
         } }
         item { GSection("Kiosk & exit PIN") {
             GSwitch("Kiosk mode (locks the phone to NEXUS-GRID and allowed apps — needs Device Owner)", p.optBoolean("kiosk_mode"), enabled = !readOnly) { save(JSONObject().put("kiosk_mode", it), if (it) "Kiosk on" else "Kiosk off") }
@@ -121,7 +148,10 @@ private fun PolicyEditor(p: JSONObject, inherited: JSONObject?, catalog: List<JS
         } }
         item { GSection("Location sharing") {
             GSwitch(if (isDev) "Share this device's location with IT (with an on-screen notice)" else "Location sharing for new devices", p.optBoolean("track_location"), enabled = !readOnly) { save(JSONObject().put("track_location", it), if (it) "Location sharing on" else "Location sharing off") }
-            if (p.optBoolean("track_location")) GChoice("Every", listOf("5" to "5 min", "15" to "15 min", "30" to "30 min", "60" to "1 hour", "240" to "4 hours"), p.optInt("location_interval", 15).toString()) { v -> if (!readOnly) save(JSONObject().put("location_interval", v.toInt()), "Saved") }
+            if (p.optBoolean("track_location")) GChoice("While still, one position every", listOf("5" to "5 min", "15" to "15 min", "30" to "30 min", "60" to "1 hour", "240" to "4 hours"), p.optInt("location_interval", 15).toString()) { v -> if (!readOnly) save(JSONObject().put("location_interval", v.toInt()), "Saved") }
+            if (p.optBoolean("track_location")) GChoice("While moving, one position every", listOf("10" to "10 s", "30" to "30 s", "60" to "1 min", "120" to "2 min", "300" to "5 min"),
+                p.optInt("track_seconds", 30).toString()) { v -> if (!readOnly) save(JSONObject().put("track_seconds", v.toInt()), "Saved — the phone switches on its next sync") }
+            if (isDev && !readOnly && p.optBoolean("track_location")) onHistory?.let { GButton("History & routes (playback, stops, trips)", small = true, onClick = it) }
             if (isDev && !readOnly) {
                 p.optJSONObject("last_location")?.let { l -> GRow("Last position · ${agoAny(l.opt("t"))}", "${l.optDouble("lat")}, ${l.optDouble("lon")} · ±${l.optInt("acc")} m", onClick = {
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${l.optDouble("lat")},${l.optDouble("lon")}?q=${l.optDouble("lat")},${l.optDouble("lon")}(${Uri.encode(p.optString("label"))})")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }) }

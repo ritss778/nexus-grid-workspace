@@ -2,7 +2,7 @@
 // Each service is its own card (modular: a service that is down shows "unavailable" in its card only), and every card
 // links into the console that owns the data, so you can act on what you see.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
@@ -14,11 +14,15 @@ import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
 import { useApp } from "../store";
 import { AssetSuggestInput, itemIcon } from "../components/AssetHelpers";
 import { PersonLink } from "../components/PersonLink";
+import { ChatButtons } from "../components/ChatButtons";
+import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
+import { OrgChart, ReportingLine, type OrgCard } from "../components/OrgChart";
+import { EmpUpdates, EmployeeDetails } from "../components/EmpUpdates";
 export { PersonLink };
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Src { ok: boolean; error?: string; items?: Item[]; [k: string]: unknown }
-interface P360 { user: Item; sources: Record<string, Src>; ms: number; is_me: boolean }
+interface P360 { user: Item; sources: Record<string, Src>; ms: number; is_me: boolean; org?: { chain: OrgCard[]; reports: OrgCard[] } }
 
 const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const initials = (n: string) => { const w = n.split(/\s+/).filter(Boolean); return ((w[0]?.[0] || "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
@@ -34,9 +38,12 @@ export default function People() {
 }
 
 function Directory() {
+  const [vm, setVm] = useViewMode("people", "cards");
   const { me } = useApp();
   const nav = useNavigate();
   const [q, setQ] = useState(""), [div, setDiv] = useState("all");
+  const [sp, setSp] = useSearchParams(), tab = sp.get("v") === "org" ? "org" : sp.get("v") === "updates" && me.user.superadmin ? "updates" : "people", org = tab === "org";
+  const setTab = (t: string) => setSp(p => { const n = new URLSearchParams(p); if (t !== "people") n.set("v", t); else n.delete("v"); n.delete("link"); return n; }, { replace: true });
   const [d, setD] = useState<{ people: Item[]; me: string } | null>(null), [pic, setPic] = useState(false);
   const aliveRef = useRef(true);
   useEffect(() => () => { aliveRef.current = false; }, []);
@@ -51,12 +58,19 @@ function Directory() {
   return (
     <div className="page">
       <PageHeader title="People" sub="Everyone in the company · open a person to see their account, devices, equipment, phone, SIM, tickets and forms in one place" icon="users" color={["#64d2ff", "#b45ae8"]} actions={<button className="btn" onClick={() => setPic(true)}><Icon name="camera" size={14} />My photo</button>} />
+      <div className="seg org-switch" role="tablist" aria-label="Directory view">
+        <button role="tab" aria-selected={tab === "people"} className={tab === "people" ? "on" : ""} onClick={() => setTab("people")}><Icon name="users" size={14} />People</button>
+        <button role="tab" aria-selected={org} className={org ? "on" : ""} onClick={() => setTab("org")}><Icon name="network" size={14} />Org chart</button>
+        {me.user.superadmin && <button role="tab" aria-selected={tab === "updates"} className={tab === "updates" ? "on" : ""} onClick={() => setTab("updates")}><Icon name="clipboard-check" size={14} />Data updates</button>}
+      </div>
+      {tab === "updates" ? <EmpUpdates openLink={Number(sp.get("link")) || undefined} /> : org ? <OrgChart start={sp.get("focus") || undefined} /> : <>
       <section className="glass bill-bar">
-        <div className="search2" style={{ flex: 1, minWidth: 200 }}><Icon name="search" size={15} /><input autoFocus placeholder="Search name, login, title, department…" value={q} onChange={e => setQ(e.target.value)} /></div>
+        <SearchBar value={q} onChange={setQ} placeholder="Search name, login, title, department…" debounce={0} autoFocus className="grow" />
         <div className="seg">{divs.map(x => <button key={x} className={div === x ? "on" : ""} onClick={() => setDiv(x)}>{x === "all" ? `All ${d?.people?.length || ""}` : x[0].toUpperCase() + x.slice(1)}</button>)}</div>
+        <ViewModeToggle mode={vm} onChange={setVm} />
       </section>
       {!d ? <Skeleton cards={8} /> : (
-        <div className="pgrid anim-stagger">
+        <div className={`pgrid anim-stagger vm-${vm}`}>
           {shown.map(p => (
             <Link key={p.username} to={`/people/${p.username}`} className="pcard glass pc2" style={{ ["--dc" as string]: DIVC[p.division || "company"] || DIVC.company }}>
               <Avatar name={p.name} username={p.username} photo={p.photo} size={54} dot={!!p.last_login} />
@@ -67,6 +81,7 @@ function Directory() {
           {shown.length === 0 && <div className="empty">Nobody matches.</div>}
         </div>
       )}
+      </>}
       {pic && <PhotoDialog username={me.user.username} name={me.user.name} photo={(d?.people || []).find(x => x.username === me.user.username)?.photo} mine onClose={() => setPic(false)} onChanged={() => { api.get<{ people: Item[]; me: string }>(`/api/people?q=${encodeURIComponent(q)}`).then(res => { if (aliveRef.current) setD(res); }).catch(() => undefined); }} />}
     </div>
   );
@@ -127,7 +142,10 @@ function Person({ username }: { username: string }) {
               {u.role && <Badge tone="info">{u.role}</Badge>}{u.division && <Badge>{u.division}</Badge>}
               <Badge>{u.last_login ? `last in NEXUS-GRID ${ago(new Date(u.last_login).getTime() / 1000)}` : "never signed in to NEXUS-GRID"}</Badge>
             </div>
+            {u.enabled && !d.is_me && <ChatButtons username={u.username} name={u.name} />}
             <dl className="p360-facts">
+              <div><dt>Reports to</dt><dd>{d.org?.chain?.[0] ? <Link to={`/people/${d.org.chain[0].username}`}>{d.org.chain[0].name}</Link> : "—"}</dd></div>
+              <div><dt>Direct reports</dt><dd>{d.org?.reports?.length || 0}</dd></div>
               <div><dt>Login</dt><dd className="mono">{u.username}</dd></div>
               <div><dt>E-mail</dt><dd>{u.email ? <a href={`mailto:${u.email}`}>{u.email}</a> : "—"}</dd></div>
               <div><dt>Extension</dt><dd>{s.phone?.items?.[0]?.ext || "—"}</dd></div>
@@ -144,6 +162,14 @@ function Person({ username }: { username: string }) {
         </div>
         <Orbit center={initials(u.name)} hue={hue(u.name)} nodes={nodes.map(n => ({ key: n.key, label: n.label, icon: n.icon, color: n.color, value: n.n }))} onPick={jump} />
       </section>
+
+      <EmployeeDetails username={u.username} />
+      {d.org && (
+        <section className="panel glass org-wrap">
+          <header><h2><Icon name="network" size={16} /> Reporting line</h2><Link className="btn sm" to={`/people?v=org&focus=${u.username}`}>Open org chart</Link></header>
+          <ReportingLine person={{ username: u.username, name: u.name, title: u.title, department: u.department, photo: photo === undefined ? u.photo : photo }} chain={d.org.chain} reports={d.org.reports} />
+        </section>
+      )}
 
       <section className="tiles bill-tiles anim-stagger">
         <div className="kpi-tile glass"><small><Icon name="box" size={13} />Equipment</small><b><CountUp value={s.assets?.items?.length || 0} /></b><em>items in Snipe-IT</em></div>

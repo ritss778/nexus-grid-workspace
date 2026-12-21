@@ -236,6 +236,42 @@ def add_rule(body: RuleIn, req: Request, p=Depends(manager), db: DB = Depends(ge
     return {"id": r.id}
 
 
+class CloneIn(BaseModel):
+    from_kind: str = Field(..., pattern="^(user|group|department|division|role)$")
+    from_subject: str = Field(..., min_length=1, max_length=200)
+    to_kind: str = Field(..., pattern="^(user|group|department|division|role)$")
+    to_subject: str = Field(..., min_length=1, max_length=200)
+    replace: bool = False
+
+
+@router.post("/admin/rules/clone")
+def clone_rules(body: CloneIn, req: Request, p=Depends(manager), db: DB = Depends(get_db)):
+    """Copy every rule of one subject (person, group, department, division or role) to another. replace=True first
+    removes the target's own rules, so the target ends up exactly like the source."""
+    src_s, dst_s = body.from_subject.strip().lower(), body.to_subject.strip().lower()
+    if (body.from_kind, src_s) == (body.to_kind, dst_s):
+        raise HTTPException(400, "Pick a different person or group to copy to.")
+    src = db.scalars(select(PermissionRule).where(PermissionRule.subject_kind == body.from_kind, PermissionRule.subject == src_s)).all()
+    if not src:
+        raise HTTPException(400, "The source has no rules of its own to copy (it only has defaults).")
+    have = {r.area: r for r in db.scalars(select(PermissionRule).where(PermissionRule.subject_kind == body.to_kind, PermissionRule.subject == dst_s))}
+    if body.replace:
+        for r in have.values():
+            db.delete(r)
+        have = {}
+    now = datetime.now(timezone.utc)
+    n = 0
+    for x in src:
+        if x.area in authz.SUPERADMIN_ONLY:
+            continue
+        r = have.get(x.area) or PermissionRule(subject_kind=body.to_kind, subject=dst_s, area=x.area)
+        r.level, r.note, r.created_by, r.created_at = x.level, f"copied from {body.from_kind} {src_s}"[:500], p.username, now
+        db.add(r); n += 1
+    audit(db, p.username, "rule.clone", f"{body.from_kind}:{src_s} -> {body.to_kind}:{dst_s}", {"rules": n, "replace": body.replace}, client_ip(req))
+    db.commit()
+    return {"copied": n}
+
+
 @router.delete("/admin/rules/{rid}")
 def del_rule(rid: int, req: Request, p=Depends(manager), db: DB = Depends(get_db)):
     r = db.get(PermissionRule, rid)
@@ -303,8 +339,9 @@ def preview(username: str, p=Depends(manager_read), db: DB = Depends(get_db)):
 
 @router.get("/admin/audit")
 def audit_log(limit: int = 200, p=Depends(manager_read), db: DB = Depends(get_db)):
+    from . import door
     return [{"at": a.at.isoformat(), "actor": a.actor, "action": a.action, "target": a.target, "detail": a.detail, "ip": a.ip}
-            for a in db.scalars(select(Audit).order_by(Audit.id.desc()).limit(min(limit, 1000)))]
+            for a in db.scalars(select(Audit).where(*( [~Audit.action.like("door.%")] if door.hidden_from(p) else [] )).order_by(Audit.id.desc()).limit(min(limit, 1000)))]
 
 
 @router.get("/admin/sessions")

@@ -106,10 +106,12 @@ object Net {
         _auth.value = Auth.SignedOut
     }
 
-    private suspend fun exec(req: Request): okhttp3.Response = withContext(Dispatchers.IO) { client.newCall(req).execute() }
+    /** Status + whole body, read off the main thread (a chunked/gzipped body is still streaming when execute() returns). */
+    private class Res(val code: Int, val body: String)
+    private suspend fun exec(req: Request): Res = withContext(Dispatchers.IO) { client.newCall(req).execute().use { Res(it.code, it.body.string()) } }
 
-    private fun check(r: okhttp3.Response): String {
-        val body = r.body.string()
+    private fun check(r: Res): String {
+        val body = r.body
         if (r.code in 300..399 || r.code == 401) throw AuthExpired(runCatching { JSONObject(body).optString("detail") }.getOrDefault(""))
         if (r.code >= 400) {
             val msg = runCatching { JSONObject(body).optString("detail", body) }.getOrDefault(body).take(200)
@@ -121,6 +123,18 @@ object Net {
 
     suspend fun get(path: String): String = check(exec(Request.Builder().url(BASE + path).header("Accept", "application/json").build()))
     suspend fun getObj(path: String) = JSONObject(get(path))
+    /** Stream a file from the dashboard into [out] (phone storage); returns the bytes written. */
+    suspend fun saveTo(path: String, out: java.io.File, headers: Map<String, String> = emptyMap()): Long = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(BASE + path); headers.forEach { (k, v) -> b.header(k, v) }
+        client.newCall(b.build()).execute().use { r ->
+            if (r.code in 300..399 || r.code == 401) throw AuthExpired()
+            if (r.code >= 400) throw ApiError(r.code, "Error ${r.code}")
+            val tmp = java.io.File(out.parentFile, ".${out.name}.part")
+            val n = r.body.byteStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 64 * 1024) } }
+            if (!tmp.renameTo(out)) { tmp.delete(); throw java.io.IOException("Couldn't save ${out.name}") }
+            n
+        }
+    }
     suspend fun post(path: String, body: JSONObject = JSONObject(), headers: Map<String, String> = emptyMap()): JSONObject {
         val b = Request.Builder().url(BASE + path).header("Accept", "application/json").header("X-CSRF-Token", csrf)
         headers.forEach { (k, v) -> b.header(k, v) }

@@ -6,13 +6,15 @@ import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, PageHeader, Skeleton } from "../components/ui";
 import { useApp, usePoll } from "../store";
+import { PulseAsk } from "./Pulse";
+import { GoalBar } from "./Progress";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const hm = (s: string) => new Date(s).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const dm = (s: string) => new Date(s + (s.length === 10 ? "T12:00" : "")).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 const TONE: Record<string, "info" | "warn" | "crit"> = { info: "info", important: "warn", urgent: "crit" };
 const ACTIONS: [string, string, string, string][] = [["/notes", "pencil", "New note", "#ffd60a"], ["/bookings", "calendar", "Book a room", "#5ac8fa"], ["/leave", "clock", "Request leave", "#30d158"], ["/kudos", "heart", "Give a shout-out", "#ff6a88"],
-  ["/ask", "search", "Ask the assistant", "#bf5af2"], ["/tickets", "ticket", "New ticket", "#ff9f0a"]];
+  ["/ideas", "rocket", "Share an idea", "#ff9f0a"], ["/tickets", "ticket", "New ticket", "#ff9f0a"]];
 
 export default function Today() {
   const { toast } = useApp();
@@ -28,7 +30,17 @@ export default function Today() {
     <div className="page">
       <PageHeader title={`${d.greeting || "Hello"}, ${d.name || ""}`} sub={d.date ? new Date(d.date + "T12:00").toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""} icon="calendar" color={["#ffd60a", "#ff9f0a"]} />
       <div className="td-actions">{ACTIONS.map(([to, ic, label, c]) => <button key={to} className="td-act" style={{ ["--c" as string]: c }} onClick={() => nav(to)}><i><Icon name={ic} size={20} /></i><span>{label}</span></button>)}</div>
+      {d.pulse_due && <section className="panel glass td-card"><header><h2>💬 How was your week?</h2><small>anonymous · 1 tap</small></header><PulseAsk compact onDone={refresh} /></section>}
       <div className="td-grid">
+        {((d.approvals || 0) + (d.training_due || 0)) > 0 && card("Waiting for you", null, <div className="rows">
+          {(d.approvals || 0) > 0 && <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/requests?box=todo")}><span><b>Approvals</b><small>requests waiting for your decision</small></span><Badge tone="warn">{d.approvals}</Badge></div>}
+          {(d.training_due || 0) > 0 && <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/training")}><span><b>Training</b><small>courses to complete</small></span><Badge tone="info">{d.training_due}</Badge></div>}</div>)}
+        {d.featured && card("🌟 Shout-out of the week", "/kudos", <div><p style={{ margin: "2px 0" }}><b>{d.featured.from}</b> → <b>{d.featured.to}</b></p><p className="an-body" style={{ margin: 0 }}>{d.featured.message}</p></div>)}
+        {((d.anniversaries || []) as Item[]).length > 0 && card("🎉 Work anniversaries today", null, <div className="rows">{((d.anniversaries || []) as Item[]).map((a, i) => <div key={i} className="bk-mine"><span><b>{a.name}</b><small>{a.years} year{a.years === 1 ? "" : "s"} with us</small></span></div>)}</div>)}
+        {d.points != null && card("My progress", "/progress", <div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}><b style={{ fontSize: 26 }}>{d.points}</b><small className="faint">points</small><span style={{ flex: 1 }} /><button className="btn sm" onClick={() => nav("/rewards")}>Rewards</button></div>
+          {((d.goals || []) as Item[]).map(g => <div key={g.id} style={{ marginTop: 8 }}><b style={{ fontSize: 13 }}>{g.title}</b><GoalBar g={g} /></div>)}
+          {!((d.goals || []) as Item[]).length && <small className="faint">No open goals — set one on your progress page.</small>}</div>)}
         {card("News for you", "/announcements", ((d.announcements || []) as Item[]).length ? <div className="rows">{((d.announcements || []) as Item[]).map(a => <div key={a.id} className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/announcements")}><span><b>{a.title}</b></span><Badge tone={TONE[a.level]}>{a.level}</Badge></div>)}</div> : <div className="faint">You're all caught up.</div>, d.announcements_unread || 0)}
         {card("Inbox", "/inbox", <div className="faint">{d.notices ? `${d.notices} unread notification${d.notices === 1 ? "" : "s"}` : "No unread notifications."}</div>, d.notices || 0)}
         {card("Meetings & bookings", "/bookings", ((d.bookings || []) as Item[]).length ? <div className="rows">{((d.bookings || []) as Item[]).map(b => <div key={b.id} className="bk-mine"><span><b>{b.title}</b><small>{dm(b.start)} · {hm(b.start)}–{hm(b.end)}</small></span></div>)}</div> : <div className="faint">Nothing booked today or tomorrow.</div>)}
@@ -40,6 +52,7 @@ export default function Today() {
         {card("Community", null, <div className="rows">
           <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/polls")}><span><b>Polls</b><small>{d.polls_open ? `${d.polls_open} waiting for your vote` : "nothing waiting"}</small></span>{(d.polls_open || 0) > 0 && <Badge tone="warn">{d.polls_open}</Badge>}</div>
           <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/kudos")}><span><b>Shout-outs</b><small>{d.kudos_month ? `${d.kudos_month} thank-you${d.kudos_month === 1 ? "" : "s"} for you this month` : "say thanks to a colleague"}</small></span></div>
+          <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/ideas")}><span><b>Ideas</b><small>share and vote on ideas</small></span></div>
           <div className="bk-mine" style={{ cursor: "pointer" }} onClick={() => nav("/notes")}><span><b>Notes</b><small>{d.notes || 0} saved</small></span></div></div>)}
       </div>
     </div>

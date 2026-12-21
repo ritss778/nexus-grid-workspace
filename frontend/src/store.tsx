@@ -75,14 +75,10 @@ export function AppProvider({ children }: { children: (state: "loading" | "error
   const theme: Theme = base.lock ? base : { ...base, ...(prefs.theme || {}) };
   // The look (iOS / Android 17, wallpaper, effects, display size) belongs to the dashboard's own modules (control centre).
   // A department / division design only adds its colours, and only when it sets them.
-  const src = (me?.layout_source?.theme || {}) as Record<string, string>;
-  const deptColour = !!src.accent && !String(src.accent).startsWith("default");
   useEffect(() => {
-    const r = document.documentElement;
-    if (deptColour && theme.accent) { r.style.setProperty("--accent", theme.accent); r.style.setProperty("--accent2", theme.accent2 || theme.accent); }
-    else { r.style.removeProperty("--accent"); r.style.removeProperty("--accent2"); }
+    // accent colours are applied by core/themes.applyThemeTokens (StudioShell), never here — two writers used to fight
     if (base.lock && base.style) { try { const p = JSON.parse(localStorage.getItem("ga-prefs") || "{}"); const want = "a17"; if (p.theme !== want) { p.theme = want; localStorage.setItem("ga-prefs", JSON.stringify(p)); } } catch { /* private */ } }
-  }, [deptColour, theme.accent, theme.accent2, base.lock, base.style]);
+  }, [base.lock, base.style]);
 
   const toast = useCallback((m: string, a?: { label: string; run: () => void }) => { setMsg(m); setTAct(a || null); clearTimeout(tTimer.current); tTimer.current = window.setTimeout(() => { setMsg(""); setTAct(null); }, a ? 5200 : 3200); }, []);
 

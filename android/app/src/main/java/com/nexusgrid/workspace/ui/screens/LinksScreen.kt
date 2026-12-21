@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,8 +51,8 @@ fun LinksScreen(nav: NativeNav) {
     var edit by remember { mutableStateOf<JSONObject?>(null) }
     val d = data.value
     val editor = d?.optBoolean("editor") == true
-    GPage("Company links", "Shortcuts to the systems and sites we use every day", Icons.Rounded.Link, Color(0xFF64D2FF) to Color(0xFF0A84FF), onBack = nav::back,
-        actions = { if (editor) GButton("Add", small = true, primary = true, icon = Icons.Rounded.Add) { edit = JSONObject().put("title", "").put("url", "").put("category", "General").put("note", "").put("emoji", "").put("sort", 100) } }) {
+    GPage("Company links", "Shortcuts to the systems and sites we use every day", Icons.Outlined.Link, Color(0xFF64D2FF) to Color(0xFF0A84FF), onBack = nav::back,
+        actions = { if (editor) GButton("Add", small = true, primary = true, icon = Icons.Outlined.Add) { edit = JSONObject().put("title", "").put("url", "").put("category", "General").put("note", "").put("emoji", "").put("sort", 100) } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
@@ -61,7 +61,7 @@ fun LinksScreen(nav: NativeNav) {
                 val shown = all.filter { l -> q.isBlank() || listOf("title", "note", "category", "url").joinToString(" ") { l.optString(it) }.contains(q.trim(), true) }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { GSearch(q, { q = it }, "Search links…", Modifier.fillMaxWidth()) }
-                    if (shown.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint(if (all.isEmpty()) "No links yet." else "Nothing matches “$q”.") } }
+                    if (shown.isEmpty()) item { GEmpty(if (all.isEmpty()) "No links yet." else "Nothing matches “$q”.") }
                     shown.map { it.optString("category").ifBlank { "General" } }.distinct().forEach { c ->
                         val list = shown.filter { it.optString("category").ifBlank { "General" } == c }
                         item(key = "c-$c") {
@@ -74,7 +74,7 @@ fun LinksScreen(nav: NativeNav) {
                                                 Text(l.optString("emoji").takeIf { it.isNotBlank() && it != "null" } ?: l.optString("title").take(1).uppercase(), style = G.text(17, FontWeight.Bold, G.p.text))
                                             }
                                         },
-                                        trailing = if (editor) ({ IconButton(onClick = { edit = l }) { Icon(Icons.Rounded.Edit, "Edit", tint = G.p.muted) } }) else null)
+                                        trailing = if (editor) ({ IconButton(onClick = { edit = l }) { Icon(Icons.Outlined.Edit, "Edit", tint = G.p.muted) } }) else null)
                                 }
                             }
                         }

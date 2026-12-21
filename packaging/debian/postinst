@@ -8,6 +8,12 @@ getent passwd nexus >/dev/null || adduser --system --ingroup nexus --home /var/l
 install -d -m 0755 -o root -g root /etc/nexus-grid
 install -d -m 0750 -o root -g nexus /etc/nexus-grid/credentials /etc/nexus-grid/tls
 install -d -m 0750 -o nexus -g nexus /var/lib/nexus-grid /var/log/nexus-grid
+# data encryption key (personal data at rest): made once, never replaced — keep an offline copy (docs/SECURITY.md)
+if [ ! -s /etc/nexus-grid/credentials/nexus-data.key ]; then
+    (umask 027; head -c 32 /dev/urandom | base64 > /etc/nexus-grid/credentials/nexus-data.key)
+    chown root:nexus /etc/nexus-grid/credentials/nexus-data.key; chmod 0640 /etc/nexus-grid/credentials/nexus-data.key
+    echo "NEXUS-GRID WORKSPACE: created the data encryption key /etc/nexus-grid/credentials/nexus-data.key — copy it somewhere safe and offline."
+fi
 # Python packages for the workspace come with the package (no internet needed): one private environment
 echo "NEXUS-GRID WORKSPACE: preparing the Python environment (about a minute)…"
 python3 -m venv --clear "$SHARE/venv"

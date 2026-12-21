@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -42,7 +42,7 @@ fun CapacityScreen(nav: NativeNav) {
     val pools = data.value?.optJSONArray("pools")?.objs().orEmpty()
     val first = pools.firstOrNull { (it.num("days_to_full") ?: 99999.0) < 3650 }
     GPage("Capacity planner", first?.let { "${it.optString("name")} is the next to fill: ${whenFull(it.num("days_to_full")!!)}." } ?: "No storage pool is on course to fill up.",
-        Icons.Rounded.Storage, Color(0xFFFF9F0A) to Color(0xFF30D158), onBack = nav::back) {
+        Icons.Outlined.Storage, Color(0xFFFF9F0A) to Color(0xFF30D158), onBack = nav::back) {
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)
             data.value == null -> GSkeleton(3)
@@ -80,7 +80,7 @@ fun CapacityScreen(nav: NativeNav) {
                                 else -> "Growing ${gb(perDay)} a day." + (dtf?.let { " Full ${whenFull(it)}." } ?: "") }, style = G.text(13, color = G.p.text))
                         }
                     }
-                    if (pools.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No storage pools reported yet.") } }
+                    if (pools.isEmpty()) item { GEmpty("No storage pools reported yet.") }
                     item { GFaint("Forecast = straight-line trend over the last 14 days. Big one-off changes (a new VM, a deleted backup) shift it, so treat it as a guide.") }
                     item { Spacer(Modifier.height(80.dp)) }
                 }

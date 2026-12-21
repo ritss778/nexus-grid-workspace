@@ -35,6 +35,7 @@ from . import authz, config, teams
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
+from .crypt import EncBytes, EncJSON, EncText
 
 log = logging.getLogger("nexus.wf")
 router = APIRouter(prefix="/api/wf")
@@ -103,7 +104,7 @@ class WfFile(Base):
     name: Mapped[str] = mapped_column(String(256))
     mime: Mapped[str] = mapped_column(String(128), default="application/octet-stream")
     size: Mapped[int] = mapped_column(Integer, default=0)
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    content: Mapped[bytes] = mapped_column(EncBytes)
     by: Mapped[str] = mapped_column(String(128), default="")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 

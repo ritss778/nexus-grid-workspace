@@ -3,7 +3,7 @@ package com.nexusgrid.workspace.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,7 +40,7 @@ fun AppCenterScreen(nav: NativeNav) {
     val consoles = navJs?.optJSONArray("consoles")?.objs().orEmpty()
     val apps = cat.value?.optJSONArray("apps")?.objs().orEmpty().filter { staff || !it.optBoolean("admin") }
     fun hit(vararg s: String) = q.isBlank() || s.joinToString(" ").contains(q.trim(), true)
-    GPage("App centre", "Every page, control centre and web app you can use", Icons.Rounded.Apps, Color(0xFF64D2FF) to Color(0xFFBF5AF2), onBack = nav::back) {
+    GPage("App centre", "Every page, control centre and web app you can use", Icons.Outlined.Apps, Color(0xFF64D2FF) to Color(0xFFBF5AF2), onBack = nav::back) {
         when {
             navJs == null || cat.value == null -> GSkeleton(4)
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -50,18 +50,18 @@ fun AppCenterScreen(nav: NativeNav) {
                     item(key = "p-$sec") { GSection(sec, l.size) { l.forEach { p ->
                         val id = p.optString("id"); val cs = p.optString("c").split(",")
                         GRow(p.optString("label"), p.optString("tip"), onClick = { if (id.startsWith("ext:")) openLink(ctx, nav, id.drop(4)) else nav.open(id) },
-                            leading = { Tile(p.optString("label"), col(cs.getOrNull(0), G.p.accent), col(cs.getOrNull(1) ?: cs.getOrNull(0), G.p.accent2), 34) },
+                            leading = { AppIcon(id, p.optString("label"), p.optString("icon").ifBlank { "app" }, hexColor(cs.getOrNull(0)), 34) },
                             trailing = { if (NativeRoutes.find(id) != null) GBadge("app", Tone.Ok) }) } } }
                 }
                 if (kind in setOf("all", "consoles")) consoles.filter { hit(it.optString("title"), it.optString("sub")) }.takeIf { it.isNotEmpty() }?.let { l ->
                     item(key = "consoles") { GSection("Control centres", l.size) { l.forEach { c -> val cc = c.optJSONArray("color")
                         GRow(c.optString("title"), c.optString("sub"), onClick = { nav.open("/consoles/" + c.optString("key")) },
-                            leading = { Tile(c.optString("title"), col(cc?.optString(1), G.p.accent), col(cc?.optString(0), G.p.accent2), 34) }) } } }
+                            leading = { AppIcon("/consoles/" + c.optString("key"), c.optString("title"), c.optString("icon").ifBlank { "app" }, hexColor(cc?.optString(0)), 34) }) } } }
                 }
                 if (kind in setOf("all", "apps")) apps.filter { hit(it.optString("title"), it.optString("desc"), it.optString("cat")) }.groupBy { it.optString("cat") }.forEach { (c, l) ->
                     item(key = "a-$c") { GSection("Web apps · $c", l.size) { l.forEach { a -> val cs = a.optString("color").split(",")
                         GRow(a.optString("title"), a.optString("desc"), onClick = { val u = a.optString("url"); openLink(ctx, nav, if (u.startsWith("/")) Net.BASE + u else u) },
-                            leading = { Tile(a.optString("title"), col(cs.getOrNull(0), G.p.accent), col(cs.getOrNull(1) ?: cs.getOrNull(0), G.p.accent2), 34) }) } } }
+                            leading = { AppIcon(a.optString("url"), a.optString("title"), a.optString("icon").ifBlank { "app" }, hexColor(cs.getOrNull(0)), 34) }) } } }
                 }
                 item { GFaint("“app” = opens as a native screen in the NEXUS-GRID app. Web apps open in the browser.") }
                 item { Spacer(Modifier.height(80.dp)) }

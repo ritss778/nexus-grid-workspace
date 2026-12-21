@@ -90,6 +90,28 @@ class TrIn(BaseModel):
     target: str = "fr"
 
 
+@router.get("/updates/weekly")
+def weekly_updates(p: authz.Principal = Depends(current)):
+    """Weekly update status written by /usr/local/sbin/nexus-weekly-update (Sat 03:00; status refresh daily)."""
+    _staff(p)
+    try:
+        d = json.load(open("/var/lib/nexus-app/weekly-update.json"))
+    except (OSError, ValueError):
+        return {"available": False}
+    hist = []
+    try:
+        for ln in open("/var/lib/nexus-app/weekly-update-history.jsonl").read().splitlines()[-60:]:
+            try:
+                h = json.loads(ln)
+                if h.get("mode") == "update":
+                    hist.append(h)
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return {"available": True, "schedule": "Saturday 03:00", **d, "history": hist[-8:]}
+
+
 @router.get("/translate/languages")
 def tr_langs(p: authz.Principal = Depends(current)):
     return {"languages": [{"code": k, "name": v} for k, v in LANGS.items()]}
@@ -260,19 +282,29 @@ def _mgr_group_of(username: str) -> str:
 
 def _can_decide(p: authz.Principal, who: str) -> bool:
     """Superadmins, HR (SG-Dept-HR), people given 'Approve leave for everyone', and the managers of the requester's department."""
-    if p.superadmin or "sg-dept-hr" in p.groups or authz.can(p, "feature:leave_admin", "full"):
+    from . import hr
+    if p.superadmin or authz.can(p, "feature:leave_admin", "full"):
+        return True
+    if hr.is_hr(p) and hr.hr_covers(p, who):
         return True
     g = _mgr_group_of(who)
     return bool(g) and g in p.groups and p.username.lower() != who.lower()
 
 
+def _hr_for(gs: set, div: str) -> bool:
+    from . import hr
+    return hr.hr_for(gs, div)
+
+
 def _approvers_of(db: DB, who: str) -> list[str]:
     """Usernames to notify for a new request: superadmins + the department's managers + HR (when their accounts are known)."""
+    from . import hr
     out = set(config.SUPERADMINS)
     g = _mgr_group_of(who)
+    div = hr.division_of(who)
     for u in db.scalars(select(User).where(User.enabled)):
         gs = {x.name.lower() for x in getattr(u, "groups", [])} if hasattr(u, "groups") else set()
-        if (g and g in gs) or "sg-dept-hr" in gs:
+        if (g and g in gs) or _hr_for(gs, div):
             out.add(u.username.lower())
     out.discard(who.lower())
     return sorted(out)
@@ -310,9 +342,11 @@ def leave(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
         out["year_days"][k] = sum(r.days for r in year if r.kind == k)
     managed = {r.username for r in db.scalars(select(LeaveRequest).limit(2000))}
     seen = [u for u in managed if _can_decide(p, u)]
-    if p.superadmin or "sg-dept-hr" in p.groups or authz.can(p, "feature:leave_admin", "full") or seen:
+    from . import hr as _hr
+    everyone = p.superadmin or authz.can(p, "feature:leave_admin", "full") or (_hr.is_hr(p) and _hr.hr_scope(p) is None)
+    if everyone or seen:
         out["approver"] = True
-        allowed = managed if (p.superadmin or "sg-dept-hr" in p.groups or authz.can(p, "feature:leave_admin", "full")) else set(seen)
+        allowed = managed if everyone else set(seen)
         pend = db.scalars(select(LeaveRequest).where(LeaveRequest.status == "pending", LeaveRequest.username.in_(allowed)).order_by(LeaveRequest.start)).all()
         out["pending"] = [_lv(r, me) for r in pend]
         cal = db.scalars(select(LeaveRequest).where(LeaveRequest.status == "approved", LeaveRequest.username.in_(allowed), LeaveRequest.end >= today - timedelta(days=7),

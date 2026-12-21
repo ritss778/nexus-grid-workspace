@@ -87,6 +87,21 @@ def _load_docs():
                              "url": f"/wiki/link/{pg['id']}"})
     except (OSError, ValueError):
         pass
+    # optional public profile of the organisation and its companies (/etc/nexus-grid/org_profile.json, same shape as
+    # {"group": {leadership, holding, summary, founded, presence}, "companies": [{name, sector, country, summary, facts, details}]})
+    try:
+        from nexus_settings import ETC, S
+        og = json.load(open(os.path.join(ETC, "org_profile.json")))
+        g = og["group"]
+        docs.append({"kind": "company", "title": f"{S.org_name or 'Organisation'} overview", "text": f"{g['leadership']} Holding: {g['holding']}. {g['summary']} Founded {g['founded']}. Presence: {g['presence']}.",
+                     "who": "all", "cat": "Company", "url": "/sites"})
+        for c in og["companies"]:
+            facts = " ".join(f"{k}: {v}." for k, v in c.get("facts", {}).items())
+            body = f"{c['name']} ({c['sector']}, {c['country']}). {c['summary']} {facts} " + " ".join(c.get("details", []))
+            for i in range(0, min(len(body), 2700), 900):
+                docs.append({"kind": "company", "title": c["name"] + (f" ({i // 900 + 1})" if i else ""), "text": body[i:i + 900], "who": "all", "cat": "Company", "url": "/sites"})
+    except (OSError, ValueError, KeyError):
+        pass
     return docs
 
 
@@ -186,7 +201,7 @@ def ask(body: AskIn, p: authz.Principal = Depends(current), db: DB = Depends(get
             msgs.append({"role": h["role"], "content": h["content"][:1500]})
     msgs.append({"role": "user", "content": q})
     try:
-        r = _llm.post(LLM_URL + "/api/chat", json={"model": LLM_MODEL, "messages": msgs, "stream": False, "options": {"temperature": 0.2, "num_ctx": 4096, "num_thread": int(os.environ.get("NEXUS_LLM_THREADS", "6")), "num_predict": 600}})
+        r = _llm.post(LLM_URL + "/api/chat", json={"model": LLM_MODEL, "messages": msgs, "stream": False, "keep_alive": "30m", "options": {"temperature": 0.2, "num_ctx": 4096, "num_thread": int(os.environ.get("NEXUS_LLM_THREADS", "16")), "num_predict": 600}})
         r.raise_for_status()
         answer = (r.json().get("message") or {}).get("content", "").strip()
     except (httpx.HTTPError, ValueError):
@@ -260,7 +275,7 @@ def ask_docs(body: AskIn, p: authz.Principal = Depends(current), db: DB = Depend
     msgs = [{"role": "system", "content": sysmsg}] + [{"role": h["role"], "content": h["content"][:1500]} for h in body.history[-4:]
                                                       if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str)] + [{"role": "user", "content": q}]
     try:
-        rr = _llm.post(LLM_URL + "/api/chat", json={"model": LLM_MODEL, "messages": msgs, "stream": False, "options": {"temperature": 0.1, "num_ctx": 4096, "num_thread": int(os.environ.get("NEXUS_LLM_THREADS", "6")), "num_predict": 600}})
+        rr = _llm.post(LLM_URL + "/api/chat", json={"model": LLM_MODEL, "messages": msgs, "stream": False, "keep_alive": "30m", "options": {"temperature": 0.1, "num_ctx": 4096, "num_thread": int(os.environ.get("NEXUS_LLM_THREADS", "16")), "num_predict": 600}})
         rr.raise_for_status()
         answer = (rr.json().get("message") or {}).get("content", "").strip()
     except (httpx.HTTPError, ValueError):

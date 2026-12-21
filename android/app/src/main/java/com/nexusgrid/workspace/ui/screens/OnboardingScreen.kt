@@ -8,8 +8,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -66,11 +66,11 @@ fun OnboardingScreen(nav: NativeNav) {
         .putExtra(Intent.EXTRA_TEXT, "Welcome to NEXUS-GRID! Please fill in your details here before your first day: $link"), "Send the form link to $who").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     val r = sel?.let { id -> items.firstOrNull { it.optString("id") == id } }
     GPage(r?.let { nameOf(it) } ?: "Onboarding", r?.let { "${LABEL[it.optString("status")] ?: it.optString("status")} · invited by ${it.optString("by_name")} on ${day(it.optLong("created"))}" }
-        ?: "Invite a joiner, review what they sent, add the job details and let the system set up the account.", Icons.Rounded.PersonAdd, Color(0xFF30D158) to Color(0xFF00A86B),
+        ?: "Invite a joiner, review what they sent, add the job details and let the system set up the account.", Icons.Outlined.PersonAdd, Color(0xFF30D158) to Color(0xFF00A86B),
         onBack = { if (sel != null) sel = null else nav.back() },
-        actions = { if (allowed && r == null) GButton("Invite", small = true, primary = true) { invite = true } }) {
+        actions = { if (allowed && r == null) GButton("Invite a joiner", small = true, primary = true, icon = Icons.Outlined.PersonAdd) { invite = true } }) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Onboarding is not part of your access.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Onboarding is not part of your access.") }
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             r != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -121,7 +121,7 @@ fun OnboardingScreen(nav: NativeNav) {
                         GTile("Ready", "${count("done")}", modifier = Modifier.weight(1f), tone = Tone.Ok) } }
                     item { GSearch(q, { q = it }, "Search names, e-mails…", Modifier.fillMaxWidth()) }
                     item { Row(Modifier.horizontalScroll(rememberScrollState())) { GSegmented(listOf("open" to "Open", "invited" to "Invited", "submitted" to "To review", "running" to "Setting up", "done" to "Ready", "all" to "All"), flt) { flt = it } } }
-                    if (shown.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing here.") } }
+                    if (shown.isEmpty()) item { GEmpty("Nothing here.") }
                     items(shown, key = { it.optString("id") }) { x ->
                         GCard(Modifier.fillMaxWidth(), onClick = { sel = x.optString("id") }) {
                             Row { Text(nameOf(x), style = G.text(14, FontWeight.SemiBold, G.p.text), modifier = Modifier.weight(1f)); GBadge(LABEL[x.optString("status")] ?: x.optString("status"), TONE[x.optString("status")] ?: Tone.Neutral) }
@@ -129,7 +129,7 @@ fun OnboardingScreen(nav: NativeNav) {
                                 "invited by ${x.optString("by_name")} on ${day(x.optLong("created"))}").filter { it.isNotBlank() && it != "null" }.joinToString(" · "))
                         }
                     }
-                    if (me?.superadmin == true) item { GButton("Create an account now", small = true, icon = Icons.Rounded.Bolt) { direct = true } }
+                    if (me?.superadmin == true) item { GButton("Create an account now", small = true, icon = Icons.Outlined.Bolt) { direct = true } }
                     item { GFaint("Importing a list from a spreadsheet is on the full page.") }
                     item { GButton("Open the full page", small = true) { nav.web("/onboarding") } }
                     item { Spacer(Modifier.height(80.dp)) }

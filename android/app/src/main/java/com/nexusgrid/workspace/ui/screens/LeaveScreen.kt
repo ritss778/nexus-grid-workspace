@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,8 +51,8 @@ fun LeaveScreen(nav: NativeNav) {
     fun act(path: String, ok: String, body: JSONObject = JSONObject()) = scope.launch {
         runCatching { Net.post(path, body) }.onSuccess { GToast.show(ok) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload()
     }
-    GPage("Leave planner", "Ask for leave, see what you have taken this year, and who is away.", Icons.Rounded.EventAvailable, Color(0xFF30D158) to Color(0xFF00A86B),
-        onBack = nav::back, actions = { GButton("Ask for leave", small = true, primary = true, icon = Icons.Rounded.Add) { ask = true } }) {
+    GPage("Leave planner", "Ask for leave, see what you have taken this year, and who is away.", Icons.Outlined.EventAvailable, Color(0xFF30D158) to Color(0xFF00A86B),
+        onBack = nav::back, actions = { GButton("Ask for leave", small = true, primary = true, icon = Icons.Outlined.Add) { ask = true } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(4)
@@ -62,7 +62,7 @@ fun LeaveScreen(nav: NativeNav) {
                 val approver = d.optBoolean("approver")
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GTileGrid(3) {
                             kinds.keys().asSequence().forEach { k ->
                                 GTile(kinds.optString(k), "${year.optDouble(k, 0.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }} d", "taken in ${LocalDate.now().year}",
                                     Modifier.width(150.dp), if (k == "annual") Tone.Info else Tone.Neutral)
@@ -79,7 +79,7 @@ fun LeaveScreen(nav: NativeNav) {
                     }
                     item {
                         GSection("My requests", mine.size) {
-                            if (mine.isEmpty()) GFaint("No leave requested yet.")
+                            if (mine.isEmpty()) GEmptyInline("No leave requested yet.")
                             mine.forEach { r ->
                                 val st = r.optString("status")
                                 val canCancel = st == "pending" || (st == "approved" && runCatching { !LocalDate.parse(r.optString("end")).isBefore(LocalDate.now()) }.getOrDefault(false))

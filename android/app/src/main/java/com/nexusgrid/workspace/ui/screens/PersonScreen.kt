@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -55,11 +55,11 @@ fun PersonScreen(path: String, nav: NativeNav) {
     val data = rememberLoad(key = login) { Net.getObj("/app/api/people/" + enc(login)) }
     val d = data.value; val u = d?.optJSONObject("user")
     GPage(u?.optString("name") ?: "Person", u?.let { listOf(it.optString("title"), it.optString("department"), it.optString("ou")).filter { s -> s.isNotBlank() && s != "null" }.joinToString(" · ") } ?: "",
-        Icons.Rounded.Person, Color(0xFF64D2FF) to Color(0xFFBF5AF2), onBack = nav::back) {
+        Icons.Outlined.Person, Color(0xFF64D2FF) to Color(0xFFBF5AF2), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(4)
-            u == null -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Person not found.") } }
+            u == null -> Column(Modifier.padding(14.dp)) { GEmpty("Person not found.") }
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 val s = d.optJSONObject("sources") ?: JSONObject()
                 val sim = s.optJSONObject("sim")?.optJSONArray("items")?.optJSONObject(0)

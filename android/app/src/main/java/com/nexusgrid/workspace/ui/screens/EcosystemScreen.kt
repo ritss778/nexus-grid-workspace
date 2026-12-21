@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -45,7 +45,7 @@ fun EcosystemScreen(nav: NativeNav) {
     val rel = cur?.let { c -> (listOf(c.optString("id")) + links(c) + apps.filter { c.optString("id") in links(it) }.map { it.optString("id") }).toSet() } ?: emptySet()
     fun go(r: String) { if (r.startsWith("ext:")) openLink(ctx, nav, r.drop(4)) else nav.open(r) }
     GPage("Ecosystem", "${apps.size} apps working together" + (if ((d?.optInt("checked") ?: 0) > 0) " · ${d!!.optInt("up")} of ${d.optInt("checked")} monitored are up" else "") + ". Tap one to see what it is connected to.",
-        Icons.Rounded.Hub, Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back) {
+        Icons.Outlined.Hub, Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(4)

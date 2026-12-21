@@ -34,7 +34,8 @@ object DeviceLocation {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         if (com.nexusgrid.workspace.BuildConfig.HMDM || !dpm.isDeviceOwnerApp(ctx.packageName)) return
         val admin = ComponentName(ctx, NexusDeviceAdminReceiver::class.java)
-        listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 29) Manifest.permission.ACCESS_BACKGROUND_LOCATION else null)
+        listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 29) Manifest.permission.ACCESS_BACKGROUND_LOCATION else null,
+            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null)
             .forEach { runCatching { dpm.setPermissionGrantState(admin, ctx.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) } }
     }
 
@@ -65,9 +66,14 @@ object DeviceLocation {
 }
 
 class LocationWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    /** Watchdog (every 15 min): keeps the tracking service running; if Android refuses to start it, records one fix itself. */
     override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Policy.sync()
         if (!Policy.state.value.trackLocation) return Result.success()
-        Policy.sync(DeviceLocation.current(applicationContext))
+        LocationTracker.apply(ctx)
+        if (!LocationTracker.running) DeviceLocation.current(ctx)?.let { LocationTracker.record(ctx, it.put("t", it.optLong("t").toDouble())) }
+        LocationTracker.upload(ctx)
         return Result.success()
     }
 }

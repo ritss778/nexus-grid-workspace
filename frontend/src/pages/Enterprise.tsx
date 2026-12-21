@@ -76,7 +76,7 @@ export function ExecutiveOverview() {
           <div style={{ display: "flex", gap: 8 }}>
             <Link to="/compliance" className="btn sm"><Icon name="shield-check" size={14} /> Compliance</Link>
             <Link to="/report" className="btn sm"><Icon name="file-text" size={14} /> Estate Report</Link>
-            <Link to="/estate3d" className="btn sm primary"><Icon name="network" size={14} /> Estate 3D</Link>
+            <Link to="/infra3d" className="btn sm primary"><Icon name="network" size={14} /> 3D stack</Link>
           </div>
         }
       />

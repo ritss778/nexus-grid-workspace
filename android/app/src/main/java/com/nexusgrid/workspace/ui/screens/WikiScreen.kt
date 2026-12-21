@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -73,8 +73,8 @@ fun WikiScreen(path: String, nav: NativeNav) {
     val view = when { pid > 0 -> "page"; bid > 0 -> "book"; q.length > 1 -> "search"; else -> "home" }
     BackHandler(enabled = view != "home") { when (view) { "page" -> { pid = 0; bid = bookId }; else -> { bid = 0; q = ""; box = "" } } }
     val err = listOf(home, hits, page, book).firstNotNullOfOrNull { it.error }
-    GPage("Wiki", "Company and IT knowledge — read it here, edit it in the wiki.", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF30D158) to Color(0xFF1797C8), onBack = nav::back,
-        actions = { GButton("Full wiki", small = true) { openLink(ctx, nav, Net.BASE + "/wiki/") } }) {
+    GPage("Wiki", "Company and IT knowledge — read it here, edit it in the wiki.", Icons.AutoMirrored.Outlined.MenuBook, Color(0xFF30D158) to Color(0xFF1797C8), onBack = nav::back,
+        actions = { GButton("Open the full wiki", small = true) { openLink(ctx, nav, Net.BASE + "/wiki/") } }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +106,7 @@ fun WikiScreen(path: String, nav: NativeNav) {
                             if (h == null) item { GSkeleton(1) }
                             else {
                                 val rs = h.optJSONArray("results")?.objs().orEmpty()
-                                if (rs.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing found. Try other words.") } }
+                                if (rs.isEmpty()) item { GEmpty("Nothing found. Try other words.") }
                                 items(rs, key = { it.optString("type") + it.optInt("id") }) { r ->
                                     GCard(Modifier.fillMaxWidth(), onClick = { when (r.optString("type")) { "page" -> pid = r.optInt("id"); "book" -> { bid = r.optInt("id"); q = "" }
                                         else -> openLink(ctx, nav, Net.BASE + "/wiki/search?term=" + URLEncoder.encode(q, "UTF-8")) } }) {
@@ -123,12 +123,12 @@ fun WikiScreen(path: String, nav: NativeNav) {
                                 item { Row { Text(b.optString("name"), style = G.text(17, FontWeight.Bold, G.p.text), modifier = Modifier.weight(1f)); GButton("All books", small = true) { bid = 0 } } }
                                 b.optString("description").takeIf { it.isNotBlank() }?.let { item { GFaint(it) } }
                                 val contents = b.optJSONArray("contents")?.objs().orEmpty()
-                                if (contents.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("This book is empty.") } }
+                                if (contents.isEmpty()) item { GEmpty("This book is empty.") }
                                 contents.forEach { n ->
                                     item(key = n.optString("type") + n.optInt("id")) {
                                         if (n.optString("type") == "chapter") GSection(n.optString("name"), n.optJSONArray("pages")?.length() ?: 0) {
-                                            n.optJSONArray("pages")?.objs().orEmpty().forEach { pg -> GRow(pg.optString("name"), onClick = { pid = pg.optInt("id") }, leading = { Icon(Icons.Rounded.Description, null, tint = G.p.muted) }) }
-                                        } else GCard(Modifier.fillMaxWidth()) { GRow(n.optString("name"), onClick = { pid = n.optInt("id") }, leading = { Icon(Icons.Rounded.Description, null, tint = G.p.muted) }) }
+                                            n.optJSONArray("pages")?.objs().orEmpty().forEach { pg -> GRow(pg.optString("name"), onClick = { pid = pg.optInt("id") }, leading = { Icon(Icons.Outlined.Description, null, tint = G.p.muted) }) }
+                                        } else GCard(Modifier.fillMaxWidth()) { GRow(n.optString("name"), onClick = { pid = n.optInt("id") }, leading = { Icon(Icons.Outlined.Description, null, tint = G.p.muted) }) }
                                     }
                                 }
                             }
@@ -137,7 +137,7 @@ fun WikiScreen(path: String, nav: NativeNav) {
                             val hm = home.value
                             if (hm == null) item { GSkeleton(3) } else {
                                 val books = hm.optJSONArray("books")?.objs().orEmpty(); val recent = hm.optJSONArray("recent")?.objs().orEmpty()
-                                if (books.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("The wiki has no pages yet. Add the first one in the full wiki.") } }
+                                if (books.isEmpty()) item { GEmpty("The wiki has no pages yet. Add the first one in the full wiki.") }
                                 hm.optJSONArray("shelves")?.objs()?.takeIf { it.isNotEmpty() }?.let { sh -> item { GFaint("Shelves: " + sh.joinToString(" · ") { it.optString("name") }) } }
                                 if (books.isNotEmpty()) item {
                                     GSection("Books", books.size) { books.forEach { b -> GRow(b.optString("name"), (b.optString("description").ifBlank { "—" }) + " · updated ${day(b.optString("updated"))}", onClick = { bid = b.optInt("id") }) } }

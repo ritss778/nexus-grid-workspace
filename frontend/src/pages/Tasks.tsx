@@ -2,11 +2,12 @@
 // The dashboard signs you in there as yourself, so you only see your own tasks and projects shared with you.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../api";
+import { api, onChange } from "../api";
 import { localDateIso } from "../lib/safe";
 import { PageHeader, Skeleton, uiConfirm, uiPrompt, useEsc } from "../components/ui";
 import { useApp } from "../store";
 import "./infra.css";
+import { useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 type Task = { id: number; title: string; done: boolean; due: string | null; priority: number; project_id: number; project: string; bucket_id: number; ref: string; desc: string; labels: { title: string; color: string }[]; people: { username: string; name: string }[]; comments: number };
 type Proj = { id: number; title: string; parent: number; color: string; mine: boolean; owner: string; favorite: boolean };
@@ -67,6 +68,7 @@ function Share({ pid, shared, reload }: { pid: number; shared: PD["shared"]; rel
 }
 
 export default function Tasks() {
+  const [vm, setVm] = useViewMode("tasks", "list");
   const [sp, setSp] = useSearchParams();
   const pid = +(sp.get("p") || 0), mode = sp.get("v") === "board" ? "board" : "list", smart = sp.get("l") || "all";
   const [ov, setOv] = useState<Over | null>(null), [pd, setPd] = useState<PD | null>(null), [err, setErr] = useState(""), [sel, setSel] = useState<Task | null>(null), [title, setTitle] = useState(""), [showDone, setShowDone] = useState(false);
@@ -74,6 +76,7 @@ export default function Tasks() {
   const loadOv = useCallback(() => api.get<Over>("/api/tasks/overview").then(d => { setOv(d); setErr(""); }).catch(e => setErr((e as Error).message)), []);
   const loadP = useCallback(() => pid ? api.get<PD>("/api/tasks/project/" + pid).then(setPd).catch(e => setErr((e as Error).message)) : (setPd(null), Promise.resolve()), [pid]);
   useEffect(() => { loadOv(); }, [loadOv]);
+  useEffect(() => onChange(["tasks"], () => { void loadOv(); }), [loadOv]);
   useEffect(() => {
     let alive = true;
     if (!pid) { setPd(null); return; }
@@ -120,9 +123,9 @@ export default function Tasks() {
   const Pn = ({ p, depth }: { p: Proj; depth: number }) => <><button className={pid === p.id ? "on" : ""} style={{ paddingLeft: 12 + depth * 14 }} onClick={() => setSp({ p: String(p.id), v: mode })}>{p.title}{!p.mine && <small> · {p.owner}</small>}</button>{kids(p.id).map(k => <Pn key={k.id} p={k} depth={depth + 1} />)}</>;
   const openTasks = pd ? (pd.tasks || []).filter(t => !t.done) : [], doneTasks = pd ? (pd.tasks || []).filter(t => t.done) : [];
   return (
-    <div className="page im tk">
+    <div className={`page im tk vm-${vm}`}>
       <PageHeader title="Tasks & boards" sub={pd ? pd.title : `${counts.open} open · ${counts.late} overdue · ${counts.today} due today`} icon="layout-grid" color={["#5ac8fa", "#007aff"]}
-        actions={<button className="btn" onClick={() => window.open("https://tasks.example.com/", "_blank", "noopener,noreferrer")}>Open in Vikunja</button>} />
+        actions={<><ViewModeToggle mode={vm} onChange={setVm} /><button className="btn" onClick={() => window.open("https://tasks.example.com/", "_blank", "noopener,noreferrer")}>Open in Vikunja</button></>} />
       {err && <section className="panel glass"><p className="bad">{err}</p></section>}
       <div className="tk-grid">
         <nav className="panel glass tk-side" aria-label="Lists and projects">

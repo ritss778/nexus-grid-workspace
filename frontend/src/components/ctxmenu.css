@@ -27,3 +27,15 @@
 .ga-sc kbd { font: 12px ui-monospace, "Cascadia Mono", monospace; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); white-space: nowrap; }
 .ga-ctx .ci .ic .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25) inset; }
 .ga-ctx .ci .ic .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25) inset; }
+/* AD Tree: drag & drop + selection (20 Dec 2026) */
+.treewrap .tnode.drop, .treewrap .tree-crumbs button.drop, .treewrap .dtree-card.drop { outline: 2px dashed #5ac8fa; outline-offset: -2px; background: color-mix(in oklab, #5ac8fa 18%, transparent) !important; }
+.treewrap.dragging .dtree-card:not(.drop) { opacity: .85; }
+.treewrap .dtree-card[draggable="true"], .treewrap .tnode[draggable="true"] { -webkit-user-drag: element; }
+.treewrap .dtree-card.picked { outline: 2px solid var(--accent, #5ac8fa); outline-offset: -2px; }
+.treewrap .dtree-card .mdi { cursor: pointer; }
+.dtree-selbar { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: color-mix(in oklab, #5ac8fa 14%, transparent); }
+.dtree-selbar .btn { display: inline-flex; align-items: center; gap: 4px; }
+.dtree-hint { grid-column: 1 / -1; font-size: .78rem; margin: 6px 2px 0; }
+.dtree-pick { max-height: min(55vh, 460px); overflow: auto; display: grid; gap: 1px; }
+.dtree-pick .tnode { width: 100%; }
+.dtree-ctx .ci .ic svg { opacity: .85; }

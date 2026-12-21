@@ -7,9 +7,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -58,7 +58,7 @@ fun EstateReportScreen(nav: NativeNav) {
         }
     }
     val today = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK))
-    GPage("Estate report", today, Icons.Rounded.Assessment, Color(0xFF0A84FF) to Color(0xFF5E5CE6), onBack = nav::back) {
+    GPage("Estate report", today, Icons.Outlined.Assessment, Color(0xFF0A84FF) to Color(0xFF5E5CE6), onBack = nav::back) {
         val v = data.value
         when {
             v == null && data.error != null -> GError(data.error, data.reload)
@@ -86,11 +86,11 @@ fun EstateReportScreen(nav: NativeNav) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                GButton("Share", primary = true, icon = Icons.Rounded.Share) {
+                                GButton("Share", primary = true, icon = Icons.Outlined.Share) {
                                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "NEXUS-GRID estate report — $today")
                                         .putExtra(Intent.EXTRA_TEXT, text), "Share the estate report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { GToast.show("Sharing is not available here") }
                                 }
-                                GButton("Copy as text", icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(text)); GToast.show("Copied") }
+                                GButton("Copy as text", icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(text)); GToast.show("Copied") }
                             }
                         }
                         item {

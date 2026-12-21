@@ -12,7 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -71,7 +71,7 @@ internal fun LayoutDesigner(canEdit: Boolean, onClose: () -> Unit) {
                     else { var q by remember(kind) { mutableStateOf("") }
                         GSearch(q, { q = it }, "Find…", Modifier.fillMaxWidth())
                         Column(Modifier.heightIn(max = 200.dp).verticalScrollable2()) { opts.filter { q.isBlank() || it.second.contains(q.trim(), true) }.forEach { (k, l) ->
-                            GRow(l, onClick = { sc = k }, leading = { Icon(if (k == sc) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (k == sc) p.ok else p.muted) }) } } } }
+                            GRow(l, onClick = { sc = k }, leading = { Icon(if (k == sc) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, tint = if (k == sc) p.ok else p.muted) }) } } } }
                 GFaint(cur?.let { "Saved by ${it.optString("updated_by")} · ${agoAny(it.opt("updated_at"))}" } ?: "No design yet — everything inherits.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     rows.forEach { r -> GButton(r.optString("scope_kind") + (r.optString("scope").takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""), small = true) { kind = r.optString("scope_kind"); sc = r.optString("scope") } } }
@@ -114,9 +114,9 @@ internal fun LayoutDesigner(canEdit: Boolean, onClose: () -> Unit) {
                         GCard(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(t.optString("label"), style = G.text(15, FontWeight.Bold, p.text), modifier = Modifier.weight(1f))
-                                IconButton(onClick = { if (i > 0) edit { val a = optJSONArray("tabs")!!.objs().toMutableList(); a.add(i - 1, a.removeAt(i)); put("tabs", JSONArray(a)) } }) { Icon(Icons.Rounded.ArrowUpward, "Move up", tint = p.muted) }
-                                IconButton(onClick = { if (i < tabs.size - 1) edit { val a = optJSONArray("tabs")!!.objs().toMutableList(); a.add(i + 1, a.removeAt(i)); put("tabs", JSONArray(a)) } }) { Icon(Icons.Rounded.ArrowDownward, "Move down", tint = p.muted) }
-                                IconButton(onClick = { edit { put("tabs", JSONArray(optJSONArray("tabs")!!.objs().filter { it.optString("key") != t.optString("key") })) } }) { Icon(Icons.Rounded.Close, "Remove tab", tint = p.crit) }
+                                IconButton(onClick = { if (i > 0) edit { val a = optJSONArray("tabs")!!.objs().toMutableList(); a.add(i - 1, a.removeAt(i)); put("tabs", JSONArray(a)) } }) { Icon(Icons.Outlined.ArrowUpward, "Move up", tint = p.muted) }
+                                IconButton(onClick = { if (i < tabs.size - 1) edit { val a = optJSONArray("tabs")!!.objs().toMutableList(); a.add(i + 1, a.removeAt(i)); put("tabs", JSONArray(a)) } }) { Icon(Icons.Outlined.ArrowDownward, "Move down", tint = p.muted) }
+                                IconButton(onClick = { edit { put("tabs", JSONArray(optJSONArray("tabs")!!.objs().filter { it.optString("key") != t.optString("key") })) } }) { Icon(Icons.Outlined.Close, "Remove tab", tint = p.crit) }
                             }
                             val have = t.optJSONArray("groups")?.objs().orEmpty()
                             val choices = (allTabs.firstOrNull { it.optString("key") == t.optString("key") }?.optJSONArray("groups")?.objs() ?: have)
@@ -131,10 +131,10 @@ internal fun LayoutDesigner(canEdit: Boolean, onClose: () -> Unit) {
                 item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!canEdit) GBadge("Read-only")
                     else {
-                        GButton("Save design", primary = true, icon = Icons.Rounded.Save) { scope.launch {
+                        GButton("Save design", primary = true, icon = Icons.Outlined.Save) { scope.launch {
                             runCatching { Net.put("/app/api/admin/layouts/$kind/${if (kind == "default") "-" else URLEncoder.encode(sc, "UTF-8").replace("+", "%20")}", JSONObject().put("name", "").put("data", draft)) }
                                 .onSuccess { GToast.show("Saved — people see it on their next page load"); n++ }.onFailure { GToast.show(it.message ?: "Failed") } } }
-                        if (cur != null && kind != "default") GButton("Remove design", icon = Icons.Rounded.Delete) { scope.launch {
+                        if (cur != null && kind != "default") GButton("Remove design", icon = Icons.Outlined.Delete) { scope.launch {
                             runCatching { Net.delete("/app/api/admin/layouts/$kind/${URLEncoder.encode(sc, "UTF-8").replace("+", "%20")}") }.onSuccess { GToast.show("Removed — inherits again"); n++ }.onFailure { GToast.show(it.message ?: "Failed") } } }
                     }
                 } }

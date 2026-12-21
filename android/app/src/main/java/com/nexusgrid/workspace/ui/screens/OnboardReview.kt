@@ -4,7 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -95,7 +95,7 @@ private fun GChoiceMenuOb(label: String, opts: List<Pair<String, String>>, sel: 
     androidx.compose.foundation.layout.Column {
         Text(label, style = G.text(12, FontWeight.SemiBold, p.muted)); Spacer(Modifier.height(4.dp))
         androidx.compose.foundation.layout.Box {
-            GButton(opts.firstOrNull { it.first == sel }?.second?.ifBlank { null } ?: "— pick —", icon = Icons.Rounded.ArrowDropDown) { open = true }
+            GButton(opts.firstOrNull { it.first == sel }?.second?.ifBlank { null } ?: "— pick —", icon = Icons.Outlined.ArrowDropDown) { open = true }
             androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.heightIn(max = 380.dp)) { opts.forEach { (v, l) -> androidx.compose.material3.DropdownMenuItem(text = { Text(l, style = G.text(14)) }, onClick = { onPick(v); open = false }) } }
         }
     }
@@ -132,8 +132,8 @@ internal fun OnboardReview(r: JSONObject, lk: JSONObject, csrf: String, superadm
                 UsernameField(hr, j.optString("first_name"), j.optString("last_name"))
             } }
             item { androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GButton(if (busy == "save") "Saving…" else "Save", icon = Icons.Rounded.Check) { if (busy.isBlank()) post("save", JSONObject().put("id", r.optString("id")).put("hr", hr.json()), "Saved") }
-                GButton(if (busy == "final") "Approving…" else "Approve & set up", primary = true, icon = Icons.Rounded.Bolt) {
+                GButton(if (busy == "save") "Saving…" else "Save", icon = Icons.Outlined.Check) { if (busy.isBlank()) post("save", JSONObject().put("id", r.optString("id")).put("hr", hr.json()), "Saved") }
+                GButton(if (busy == "final") "Approving…" else "Approve & set up", primary = true, icon = Icons.Outlined.Bolt) {
                     if (hr["company"].isBlank() || hr["dept"].isBlank()) GToast.show("Pick the company and department first") else askApprove = true }
             } }
             item { Spacer(Modifier.height(60.dp)) }
@@ -153,8 +153,8 @@ internal fun RevealPassword(r: JSONObject, csrf: String, onClose: () -> Unit, on
         scope.launch { runCatching { Net.post(OB + "reveal", JSONObject().put("id", r.optString("id")), mapOf("X-CSRF-Token" to csrf)) }.onSuccess { pw = it; onChanged() }.onFailure { GToast.show(it.message ?: "Failed"); onClose() }; busy = false }
     }
     else pw?.let { x -> GDialog("First password", onClose, footer = {
-        if (x.optString("password").isNotBlank()) GButton("Copy password", icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(x.optString("password"))); GToast.show("Password copied") }
-        GButton("Share welcome", icon = Icons.Rounded.Share) {
+        if (x.optString("password").isNotBlank()) GButton("Copy password", icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(x.optString("password"))); GToast.show("Password copied") }
+        GButton("Share welcome", icon = Icons.Outlined.Share) {
             val text = "Welcome${x.optString("name").takeIf { it.isNotBlank() }?.let { ", " + it.substringBefore(' ') } ?: ""}!\nUsername: ${x.optString("username")}\n" +
                 (if (x.optString("password").isNotBlank()) "First password: ${x.optString("password")} (you'll choose a new one at first sign-in)\n" else "")
             runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Give it to the joiner privately").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
@@ -186,7 +186,7 @@ internal fun DirectCreate(lk: JSONObject, csrf: String, onClose: () -> Unit, onD
             item { GSection("Job details") { HrFields(hr, lk, full = false, superadmin = false) {}; UsernameField(hr, first, last) } }
             item { GSwitch("I confirm this account was requested by ${who.ifBlank { "the person named above" }}.", ok) { ok = it } }
             if (err.isNotBlank()) item { Text(err, style = G.text(13, color = p.crit)) }
-            item { GButton(if (busy) "Creating…" else "Create now", primary = true, icon = Icons.Rounded.Bolt) {
+            item { GButton(if (busy) "Creating…" else "Create now", primary = true, icon = Icons.Outlined.Bolt) {
                 if (!ready) { GToast.show("Fill in the starred fields, the username and the confirmation"); return@GButton }
                 if (busy) return@GButton; busy = true; err = ""
                 scope.launch { runCatching { Net.post(OB + "direct", JSONObject().put("first_name", first.trim()).put("last_name", last.trim()).put("personal_email", mail.trim())

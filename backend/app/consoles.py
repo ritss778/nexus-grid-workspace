@@ -21,12 +21,13 @@ from .db import get_db
 router = APIRouter(prefix="/api/console")
 UNLOCK_IDLE, UNLOCK_MAX = 30 * 60, 4 * 3600
 KEY_COOKIE = "nexus_ck"
+KEY_PATHS = ("/api/console", "/api/emp-update", "/api/ad-bulk")   # only the routes that act on AD with the unlocked password
 ENGINE = "http://127.0.0.1:8201"
 _engine = httpx.Client(timeout=httpx.Timeout(120, connect=5))
 _fails = {}
 ACCESS = {"read": "ro", "modify": "rm", "full": "rw"}
-READ_ONLY_DENY = {("apps", "inspect")}                       # reads that can reveal secrets stay for full access only
-SUPERADMIN_ROUTES = {("amapi", "connect"), ("amapi", "signup"), ("amapi", "finish"), ("amapi", "device_wipe"), ("mdm", "mesh/fs"), ("wifi", "connect"), ("wifi", "ssid"), ("authentik", "mfa_policy")}                      # browsing PCs' files: Ritesh and Vaibhav only, whatever the console level
+READ_ONLY_DENY = {("apps", "inspect"), ("ad", "attrs"), ("ad", "query"), ("ad", "deleted")}                       # reads that can reveal secrets stay for full access only
+SUPERADMIN_ROUTES = {("ad", "attr/set"), ("ad", "restore"), ("amapi", "connect"), ("amapi", "signup"), ("amapi", "finish"), ("amapi", "device_wipe"), ("amapi", "webtoken"), ("mdm", "mesh/fs"), ("wifi", "connect"), ("wifi", "ssid"), ("authentik", "mfa_policy")}                      # browsing PCs' files: Ritesh only, whatever the console level
 def ad_delegates():
     """directory group (lower case) -> the OU its members may manage in the AD console (settings.json divisions: delegate_groups + ou_dn)."""
     return {g.lower(): d["ou_dn"] for d in S.structure.get("divisions", []) if d.get("ou_dn") for g in d.get("delegate_groups", [])}
@@ -105,7 +106,8 @@ def unlock(body: UnlockIn, req: Request, p: authz.Principal = Depends(current), 
     audit(db, p.username, "console.unlock", ip=ip)
     db.commit()
     resp = Response(status_code=204)
-    resp.set_cookie(KEY_COOKIE, k, httponly=True, secure=True, samesite="strict", path=config.BASE_PATH + "/api/console", max_age=UNLOCK_MAX)
+    for path in KEY_PATHS:          # the approvals in /api/emp-update also write to AD with the unlocked password (fix 21 Dec 2026)
+        resp.set_cookie(KEY_COOKIE, k, httponly=True, secure=True, samesite="strict", path=config.BASE_PATH + path, max_age=UNLOCK_MAX)
     return resp
 
 
@@ -116,7 +118,8 @@ def lock(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(g
     audit(db, p.username, "console.lock", ip=client_ip(req))
     db.commit()
     resp = Response(status_code=204)
-    resp.delete_cookie(KEY_COOKIE, path=config.BASE_PATH + "/api/console")
+    for path in KEY_PATHS:
+        resp.delete_cookie(KEY_COOKIE, path=config.BASE_PATH + path)
     return resp
 
 

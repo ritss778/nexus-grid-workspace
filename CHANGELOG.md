@@ -4,6 +4,32 @@ All notable changes to **NEXUS-GRID WORKSPACE** documented in [docs/ARCHITECTURE
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Release dates are omitted where not recorded in the repository release notes.
 
+## [0.11.0]
+
+### Added
+- **Chat & calls** (new optional module `chat`, `/chat`): the dashboard's own chat on Matrix Synapse with LiveKit calls — direct chats, groups and one room per team, files, photos and voice notes, reactions, replies, edits, forwarding, message search, "seen", online status, pinned and muted chats, chat info with shared files and members, voice and video calls, screen sharing and group meetings (meeting links), incoming calls ring on every page, missed-call notices, "!ticket" / "!task" and message → ticket / task. Backend for polls, pinned and saved messages, status / Do not disturb, threads, scheduled messages, AI chat summaries and chat stats is included (its screens follow in a later release). Teams are kept apart in the app and inside Synapse (`tools/chat/nexus_divisions.py`). Set-up: [docs/CHAT.md](docs/CHAT.md). Chat / Call / Video buttons on people's profiles.
+- **KILO assistant**: a 3D corner robot replaces "Ask the AI" — chat on your private model with server-side privacy scoping, synced Tasks / Tickets tabs, achievements and fun facts. Organisation facts come from `settings.json` → `org.about`; an optional public organisation profile can be placed in `/etc/nexus-grid/org_profile.json`.
+- **Engagement**: ideas board with votes, anonymous weekly pulse, goals, badges, points and rewards.
+- **Own Android MDM (NEXUS-GRID-MDM)** inside **Unified MDM** (one console for Windows, Linux, macOS, iOS and Android, cross-OS live map, routes and export): QR enrolment as device owner, live link with remote screen and commands, own location engine with routes, stops, trips and geofence alerts, profiles, remote files and device info. Old Android links redirect.
+- **Employee data updates**: HR fills in every employee's details through a time-limited link; a superadmin approves per field, per person or all at once; changes are applied to the directory, HR record, registers and photo. Employees can update their own details from their profile (approval needed); new hires added on the form get a disabled directory account on approval.
+- **Reporting lines**: "Reports to" and direct reports on profiles, a reporting-line view and a Directory org chart. AD console: manager field, 20 more user fields, all-attributes panel, attribute editor (superadmin), LDAP query, domain & controllers, Recycle Bin restore; AD Tree drag-and-drop moves, multi-select and its own right-click menu.
+- **Personal data encrypted at rest** (AES-256-GCM): HR contact and bank fields, payslips, document numbers and files, request attachments, phone bills, HR form drafts. The package creates `/etc/nexus-grid/credentials/nexus-data.key` on first install — keep an offline copy.
+- **Bug reports** page (`/bugs`) for everyone, with screenshots, triage and a "copy for support" summary.
+- **Home → Estate** tab: health score, 12 live KPIs with 24-hour trends, traffic, every Proxmox storage, backup pipeline per site, speed test, weekly updates and NAS disk maintenance (scrub / SMART schedule).
+- **Policies**: PDF documents per version, inline viewer and an ONLYOFFICE view-only link.
+- **Personal Home cards** (`settings.json` → `personal_cards`): small action cards only the listed people see.
+- Home greeting with photo, designation and department; birthday wish; Cards / List switch on Tasks, Tickets, Requests, People and Announcements; shared search bars; Access & permissions hub.
+- **Android app 2.33.0**: native-only shell with screens for requests & approvals, workflows, My HR, HR desk, team, attendance, shift, expiry, fleet, stores, training, meetings, travel, data explorer, access groups, 3D infrastructure and CCTV; movable Home cards; native files, wallpapers and appearance; web-matched design; a "full" edition with remote control and phone notifications.
+
+### Changed
+- Themes simplified to Light and Dark with auto-contrast accents; motion and colour layer (`polish4.css`) honouring reduced motion.
+- Division HR routing uses the HR team settings (`teams.HR.group_templates`) — organisation-wide HR hears about everyone, division HR only about their own division.
+- Database: trigram / reverse indexes for search at start-up.
+- nginx: `Permissions-Policy` allows camera, microphone and screen capture for the dashboard's own address (calls, voice notes, screen sharing).
+
+### Removed
+- The Android (Google / AMAPI) console; the 3D Estate page (old links go to the 3D stack); the legacy Home insights view.
+
 ## [0.10.6]
 
 ### Changed

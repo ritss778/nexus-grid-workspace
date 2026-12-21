@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,9 +42,9 @@ fun AdminPeopleScreen(nav: NativeNav) {
     val sync = cat.value?.optJSONObject("sync")
     GPage(if (sel != null) "Access of $sel" else "People & access", if (sel != null) "What they get, and why" else "Everyone comes from Samba AD (synced every 5 minutes" +
         (sync?.optLong("at")?.takeIf { it > 0 }?.let { " · last sync ${agoAny(it)} · ${sync.optInt("users")} people, ${sync.optInt("groups")} groups" } ?: "") + "). Pick someone to see exactly what they get and why.",
-        Icons.Rounded.ManageAccounts, Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = { if (sel != null) sel = null else nav.back() }) {
+        Icons.Outlined.ManageAccounts, Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = { if (sel != null) sel = null else nav.back() }) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Only the dashboard managers or viewers can open this.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Only the dashboard managers or viewers can open this.") }
             sel != null -> UserAccess(sel!!, cat.value)
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { GSearch(q, { q = it }, "Search by name or user name", Modifier.fillMaxWidth()) }

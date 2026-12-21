@@ -15,8 +15,8 @@ android {
         applicationId = "com.nexusgrid.workspace"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "2.23.0"
+        versionCode = 55
+        versionName = "2.33.0"
     }
 
     // two builds: "standard" (NEXUS-GRID is the launcher and, on managed devices, the Device Owner)
@@ -24,6 +24,7 @@ android {
     flavorDimensions += "mdm"
     productFlavors {
         create("standard") { dimension = "mdm"; buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "false") }
+        create("full") { dimension = "mdm"; versionNameSuffix = "-full"; buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "false") }   // + remote control & notifications
         create("hmdm") {
             dimension = "mdm"; applicationIdSuffix = ".hmdm"; versionNameSuffix = "-headwind"
             buildConfigField("boolean", "HMDM", "true"); buildConfigField("boolean", "DEMO", "false")
@@ -85,11 +86,12 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
+    implementation("io.coil-kt.coil3:coil-svg:3.6.3")
 }
 
-// How-to guides: the native screen reads the web app's own guides.json, copied in at every build so both stay the same.
+// How-to guides and the icon tiles' product logos / 3D icon map: the native screens read the web app's own files, copied in at every build so both stay the same.
 val syncGuides by tasks.registering(Copy::class) {
-    from("/opt/nexus-grid/frontend/src/guides.json")
+    from("/opt/nexus-grid/frontend/src/guides.json", "/opt/nexus-grid/frontend/src/icons/brands.json", "/opt/nexus-grid/frontend/src/icons/map3d.json")
     into(layout.projectDirectory.dir("src/main/assets"))
 }
 tasks.named("preBuild") { dependsOn(syncGuides) }

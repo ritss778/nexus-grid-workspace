@@ -142,8 +142,9 @@ def _set(db: DB, p: authz.Principal, username: str, body: PhotoIn):
     return {"ok": True, "v": sha[:8]}
 
 
-def _may_edit_other(p: authz.Principal) -> bool:
-    return p.superadmin or p.role == "admin" or "sg-dept-hr" in p.groups
+def _may_edit_other(p: authz.Principal, username: str = "") -> bool:
+    from . import hr
+    return p.superadmin or p.role == "admin" or (hr.is_hr(p) and bool(username) and hr.hr_covers(p, username))
 
 
 @router.put("/me/photo")
@@ -153,7 +154,7 @@ def set_mine(body: PhotoIn, p: authz.Principal = Depends(current), db: DB = Depe
 
 @router.put("/people/{username}/photo")
 def set_other(username: str, body: PhotoIn, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
-    if not _may_edit_other(p) and username.lower() != p.username.lower():
+    if not _may_edit_other(p, username) and username.lower() != p.username.lower():
         raise HTTPException(403, "Only the person, HR or IT can change a picture.")
     if not re.match(r"^[a-z][a-z0-9._-]{1,63}$", username.lower()):
         raise HTTPException(422, "Bad username.")
@@ -162,7 +163,7 @@ def set_other(username: str, body: PhotoIn, p: authz.Principal = Depends(current
 
 @router.delete("/people/{username}/photo")
 def del_photo(username: str, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
-    if not _may_edit_other(p) and username.lower() != p.username.lower():
+    if not _may_edit_other(p, username) and username.lower() != p.username.lower():
         raise HTTPException(403, "Only the person, HR or IT can remove a picture.")
     r = db.get(ProfilePhoto, username.lower())
     if r:

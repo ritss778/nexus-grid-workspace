@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +52,7 @@ fun MaintenanceScreen(nav: NativeNav) {
     var ed by remember { mutableStateOf(t0.plusHours(2).toLocalDate().toString()) }; var et by remember { mutableStateOf(t0.plusHours(2).toLocalTime().toString().take(5)) }
     var busy by remember { mutableStateOf(false) }; var showSys by remember { mutableStateOf(false) }; var del by remember { mutableStateOf<String?>(null) }
     fun epoch(dd: String, tt: String) = runCatching { LocalDateTime.of(LocalDate.parse(dd), LocalTime.parse(tt)).atZone(ZoneId.systemDefault()).toEpochSecond() }.getOrNull()
-    GPage("Maintenance windows", "Planned work. During a window the chosen systems are marked 'in maintenance' and Down watch stays quiet about them.", Icons.Rounded.Build,
+    GPage("Maintenance windows", "Planned work. During a window the chosen systems are marked 'in maintenance' and Down watch stays quiet about them.", Icons.Outlined.Build,
         Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -84,7 +84,7 @@ fun MaintenanceScreen(nav: NativeNav) {
                         }
                     }
                     item { Text("Windows · this week and later", style = G.text(15, FontWeight.SemiBold, G.p.text)) }
-                    if (wins.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No maintenance planned.") } }
+                    if (wins.isEmpty()) item { GEmpty("No maintenance planned.") }
                     items(wins, key = { it.optString("id") }) { w ->
                         val (l, tone) = when { w.optLong("end") <= now -> "Finished" to Tone.Neutral; w.optLong("start") <= now -> "Running now" to Tone.Ok; else -> "Planned" to Tone.Info }
                         val n = w.optJSONArray("targets")?.length() ?: 0
@@ -96,7 +96,7 @@ fun MaintenanceScreen(nav: NativeNav) {
                                     GFaint((if (n > 0) "$n system(s)" else "whole estate") + (w.optString("note").takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + " · ${w.optString("by")}")
                                 }
                                 GBadge(l, tone)
-                                if (canEdit) IconButton(onClick = { del = w.optString("id") }) { Icon(Icons.Rounded.Close, "Remove", tint = G.p.muted) }
+                                if (canEdit) IconButton(onClick = { del = w.optString("id") }) { Icon(Icons.Outlined.Close, "Remove", tint = G.p.muted) }
                             }
                         }
                     }

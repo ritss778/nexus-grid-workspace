@@ -11,7 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -97,7 +97,7 @@ internal fun ADUserWizard(area: String, onLocked: () -> Unit, onClose: () -> Uni
                         item { GCard(Modifier.fillMaxWidth()) { Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                             folders.value.orEmpty().filter { ouQ.isBlank() || ouPath(it.optString("dn")).contains(ouQ.trim(), true) }.take(60).forEach { n ->
                                 GRow(ouPath(n.optString("dn")), onClick = { ou = n.optString("dn"); if (s("department").isBlank()) Regex("^OU=([^,]+)", RegexOption.IGNORE_CASE).find(ou)?.let { f["department"] = it.groupValues[1] } },
-                                    leading = { Icon(if (ou == n.optString("dn")) Icons.Rounded.CheckCircle else Icons.Rounded.Folder, null, tint = if (ou == n.optString("dn")) p.ok else p.warn) }) }
+                                    leading = { Icon(if (ou == n.optString("dn")) Icons.Outlined.CheckCircle else Icons.Outlined.Folder, null, tint = if (ou == n.optString("dn")) p.ok else p.warn) }) }
                             if (folders.value == null) GSkeleton(1) } } }
                         listOf("title" to "Job title", "department" to "Department", "company" to "Company", "physicalDeliveryOfficeName" to "Office", "employeeID" to "Employee ID", "description" to "Description").forEach { (k, l) ->
                             item { GField(l, s(k), { f[k] = it }) } }
@@ -106,8 +106,8 @@ internal fun ADUserWizard(area: String, onLocked: () -> Unit, onClose: () -> Uni
                         item { Text("First password *", style = G.text(12, FontWeight.SemiBold, p.muted))
                             SecretField(pw, { pw = it }, "First password", secret = false)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                GButton("Generate", small = true, icon = Icons.Rounded.Refresh) { pw = genPw2() }
-                                GButton("Copy", small = true, icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(pw)); GToast.show("Copied") } }
+                                GButton("Generate", small = true, icon = Icons.Outlined.Refresh) { pw = genPw2() }
+                                GButton("Copy", small = true, icon = Icons.Outlined.ContentCopy) { clip.setText(AnnotatedString(pw)); GToast.show("Copied") } }
                             GFaint("The domain policy decides what's accepted (Policy → Password policy).") }
                         item { GSwitch("Account enabled", enabled) { enabled = it } }
                         item { GSwitch("Must change password at first sign-in", must && !never, enabled = !never) { must = it } }
@@ -118,10 +118,10 @@ internal fun ADUserWizard(area: String, onLocked: () -> Unit, onClose: () -> Uni
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 picked.forEach { g -> Row(Modifier.clip(CircleShape).background(p.accent.copy(alpha = .14f)).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(g.optString("name"), style = G.text(12, FontWeight.SemiBold, p.ink)); IconButton(onClick = { picked.remove(g) }) { Icon(Icons.Rounded.Close, "Remove", Modifier.size(16.dp), tint = p.ink) } } } }
+                                    Text(g.optString("name"), style = G.text(12, FontWeight.SemiBold, p.ink)); IconButton(onClick = { picked.remove(g) }) { Icon(Icons.Outlined.Close, "Remove", Modifier.size(16.dp), tint = p.ink) } } } }
                             Spacer(Modifier.height(6.dp)); GSearch(gq, { gq = it }, "Type a group name…", Modifier.fillMaxWidth()) }
                         if (gq.isNotBlank()) items(groups.value.orEmpty().filter { g -> picked.none { it.optString("dn") == g.optString("dn") } && "${g.optString("name")} ${g.optString("description")}".contains(gq.trim(), true) }.take(12)) { g ->
-                            GRow(g.optString("name"), g.optString("description").ifBlank { ouPath(g.optString("dn")) }, onClick = { picked.add(g); gq = "" }, leading = { Icon(Icons.Rounded.Group, null, tint = p.ink) }) }
+                            GRow(g.optString("name"), g.optString("description").ifBlank { ouPath(g.optString("dn")) }, onClick = { picked.add(g); gq = "" }, leading = { Icon(Icons.Outlined.Group, null, tint = p.ink) }) }
                         item { GSwitch("Linux sign-in (POSIX attributes for servers and NAS)", linux) { linux = it } }
                         if (linux) {
                             item { GField("UID", uid, { uid = it.filter { c -> c.isDigit() } }) }
@@ -145,7 +145,7 @@ internal fun ADUserWizard(area: String, onLocked: () -> Unit, onClose: () -> Uni
             Row(Modifier.fillMaxWidth().background(p.cardOnWall).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 GButton(if (step > 0) "Back" else "Cancel") { if (step > 0) step-- else onClose() }
                 if (step < 4) GButton("Next", primary = true) { if (ok) step++ else GToast.show(listOf("Fill in first name, last name and a free username.", "Pick a folder (OU).", "The password needs at least 8 characters.", "", "")[step]) }
-                else GButton(if (busy) "Creating…" else "Create user", primary = true, icon = Icons.Rounded.PersonAdd) {
+                else GButton(if (busy) "Creating…" else "Create user", primary = true, icon = Icons.Outlined.PersonAdd) {
                     if (busy) return@GButton; busy = true; err = ""
                     val body = JSONObject().put("ou", ou).put("password", pw).put("mustChange", must && !never).put("neverExpires", never).put("enabled", enabled)
                         .put("displayName", display).put("groups", JSONArray(picked.map { it.optString("dn") }))

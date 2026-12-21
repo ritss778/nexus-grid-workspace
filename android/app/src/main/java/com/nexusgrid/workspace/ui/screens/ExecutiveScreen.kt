@@ -4,7 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -50,7 +53,10 @@ fun ExecutiveScreen(nav: NativeNav) {
     }
     var bell by remember { mutableStateOf(BellState(JSONObject())) }
     LaunchedEffect(data.value) { nav.js("localStorage.getItem('ga-notify')") { bell = BellState.parse(it) } }
-    GPage("Executive overview", "Estate health, backup posture and active operational risks", Icons.Rounded.Speed, Color(0xFF38E8FF) to Color(0xFF8B5CF6), onBack = nav::back) {
+    GPage("Executive overview", "Estate health, backup posture and active operational risks", Icons.Outlined.Speed, Color(0xFF38E8FF) to Color(0xFF8B5CF6), onBack = nav::back, actions = {   // the web's header buttons
+            GButton("Compliance", small = true, icon = Icons.Outlined.Shield) { nav.open("/compliance") }
+            GButton("Estate report", small = true, icon = Icons.Outlined.Description) { nav.open("/report") }
+            GButton("Estate 3D", small = true, primary = true, icon = Icons.Outlined.ViewInAr) { nav.open("/estate3d") } }) {
         val v = data.value
         when {
             v == null && data.error != null -> GError(data.error, data.reload)
@@ -89,11 +95,6 @@ fun ExecutiveScreen(nav: NativeNav) {
                         }
                     }
                     item { GTile("Backup & DR test", age(bk), "restore verified ${age(rt)}", Modifier.fillMaxWidth(), if (bk != null && bk < 93600) Tone.Ok else Tone.Warn) }
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GButton("Compliance", small = true) { nav.open("/compliance") }; GButton("Estate report", small = true) { nav.open("/report") }; GButton("Alerts", small = true) { nav.open("/alerts") }
-                        }
-                    }
                     if (canAlerts) item {
                         GSection("Priority risk queue", top.size) {
                             if (top.isEmpty()) Text("No active critical or warning alerts.", style = G.text(14, FontWeight.Medium, toneColor(Tone.Ok)))

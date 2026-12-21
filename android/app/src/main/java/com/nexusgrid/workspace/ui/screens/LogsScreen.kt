@@ -10,8 +10,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -85,7 +85,7 @@ fun LogsScreen(nav: NativeNav) {
     LaunchedEffect(live) { while (live) { delay(5000); run() } }
     val arr = { k: String -> meta.value?.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }
     val rows = res?.optJSONArray("rows")?.objs().orEmpty()
-    GPage("Logs", "Search what the servers, firewall, domain controller and apps have written — all in one place.", Icons.AutoMirrored.Rounded.ReceiptLong,
+    GPage("Logs", "Search what the servers, firewall, domain controller and apps have written — all in one place.", Icons.AutoMirrored.Outlined.ReceiptLong,
         Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
@@ -101,7 +101,7 @@ fun LogsScreen(nav: NativeNav) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GButton(if (busy) "Searching…" else "Search", primary = true) { scope.launch { run() } }
                         GButton(if (live) "Live ●" else "Live", small = true) { live = !live }
-                        GButton("Download", small = true, icon = Icons.Rounded.Download) {
+                        GButton("Download", small = true, icon = Icons.Outlined.Download) {
                             if (rows.isEmpty()) return@GButton
                             val txt = rows.joinToString("\n") { r -> "${Instant.ofEpochMilli(r.optLong("t"))}\t${r.optString("host")}\t${r.optString("unit")}\t${r.optString("level")}\t${r.optString("line")}" }
                             scope.launch { withContext(Dispatchers.IO) { Downloads.save(ctx, "logs.txt", "text/plain", android.util.Base64.encodeToString(txt.toByteArray(), android.util.Base64.NO_WRAP)) }?.let { GToast.show(it) } }
@@ -122,7 +122,7 @@ fun LogsScreen(nav: NativeNav) {
                     }
                 }
             }
-            if (res != null && rows.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing matched. Try a longer time range or fewer filters.") } }
+            if (res != null && rows.isEmpty()) item { GEmpty("Nothing matched. Try a longer time range or fewer filters.") }
             itemsIndexed(rows) { i, r ->
                 val tone = lvlTone(r.optString("level"))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (tone == Tone.Neutral) G.p.card else toneColor(tone).copy(alpha = .12f))

@@ -23,6 +23,7 @@ from . import ad, authz, config, workflows as wf, teams
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Birthday, LeaveRequest, Setting, User, now
+from .crypt import EncBytes, EncJSON, EncText
 
 log = logging.getLogger("nexus.hr")
 router = APIRouter(prefix="/api/hr")
@@ -43,16 +44,16 @@ class HrProfile(Base):
     annual_days: Mapped[float] = mapped_column(Float, default=30)
     carry_over: Mapped[float] = mapped_column(Float, default=0)
     probation_months: Mapped[int] = mapped_column(Integer, default=6)
-    phone: Mapped[str] = mapped_column(String(40), default="")
-    personal_email: Mapped[str] = mapped_column(String(200), default="")
-    emergency_name: Mapped[str] = mapped_column(String(200), default="")
-    emergency_phone: Mapped[str] = mapped_column(String(40), default="")
-    emergency_relation: Mapped[str] = mapped_column(String(64), default="")
-    address: Mapped[str] = mapped_column(Text, default="")
+    phone: Mapped[str] = mapped_column(EncText, default="")
+    personal_email: Mapped[str] = mapped_column(EncText, default="")
+    emergency_name: Mapped[str] = mapped_column(EncText, default="")
+    emergency_phone: Mapped[str] = mapped_column(EncText, default="")
+    emergency_relation: Mapped[str] = mapped_column(EncText, default="")
+    address: Mapped[str] = mapped_column(EncText, default="")
     blood_group: Mapped[str] = mapped_column(String(8), default="")
-    bank_name: Mapped[str] = mapped_column(String(128), default="")
-    iban: Mapped[str] = mapped_column(String(64), default="")
-    notes: Mapped[str] = mapped_column(Text, default="")
+    bank_name: Mapped[str] = mapped_column(EncText, default="")
+    iban: Mapped[str] = mapped_column(EncText, default="")
+    notes: Mapped[str] = mapped_column(EncText, default="")
     updated_by: Mapped[str] = mapped_column(String(128), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -65,7 +66,7 @@ class Payslip(Base):
     month: Mapped[str] = mapped_column(String(7), index=True)        # YYYY-MM
     kind: Mapped[str] = mapped_column(String(24), default="Payslip")   # Payslip · Bonus · Final settlement · Tax / contribution statement
     name: Mapped[str] = mapped_column(String(256), default="")
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    content: Mapped[bytes] = mapped_column(EncBytes)
     uploaded_by: Mapped[str] = mapped_column(String(128), default="")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -77,9 +78,9 @@ _adlock = threading.Lock()
 
 
 def ad_info() -> dict:
-    """username → {manager, mobile, phone, department} from AD (cached 30 min)."""
+    """username → {manager, mobile, phone, department} from AD (cached 2 min, so manager edits in the AD console show up quickly)."""
     with _adlock:
-        if time.time() - _adc["t"] < 1800 and _adc["v"]:
+        if time.time() - _adc["t"] < 120 and _adc["v"]:
             return _adc["v"]
     out = {}
     try:
@@ -103,7 +104,7 @@ _lmc = {"t": 0, "v": {}}
 
 def line_managers() -> dict:
     """username → line manager for everybody (HR record first, then AD), cached 5 min — used by the approval engine."""
-    if time.time() - _lmc["t"] < 300:
+    if time.time() - _lmc["t"] < 60:
         return _lmc["v"]
     try:
         with SessionLocal() as db:
@@ -132,6 +133,19 @@ def hr_scope(p) -> set | None:
     if p.superadmin or teams.hr_all(p.groups):     # leave admins approve leave (extras.py); they are not HR
         return None
     return teams.hr_divisions(p.groups)
+
+
+def division_of(username: str) -> str:
+    from .db import SessionLocal
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(func.lower(User.username) == (username or "").lower()))
+        return (u.division or "").lower() if u else ""
+
+
+def hr_covers(p, username: str) -> bool:
+    """Is this person in p's HR scope (every team, or the person's own team)?"""
+    s = hr_scope(p)
+    return s is None if not s else division_of(username) in s
 
 
 def is_hr(p):
@@ -178,15 +192,6 @@ def attendance(d0: date, d1: date, users: set | None = None):
     """Day records with corrections, leave, holidays and phone check-ins (attendance.py)."""
     from .attendance import rows
     return rows(None, d0, d1, users)
-
-
-def terminal_attendance(d0: date, d1: date, users: set | None = None):
-    try:
-        r = _http.get(f"{ACCESS}/attendance", params={"from": d0.isoformat(), "to": d1.isoformat()}, headers={"X-Dash-User": "nexus-app", "X-Dash-Role": "viewer"})
-        rows = r.json().get("rows", []) if r.status_code == 200 else []
-    except Exception:
-        return None
-    return [x for x in rows if x.get("ad_user") and (users is None or x["ad_user"].lower() in users)]
 
 
 def access_settings():
@@ -695,3 +700,12 @@ def loop():
         except Exception:
             log.exception("hr loop failed")
         time.sleep(1800)
+
+
+def hr_for(groups: set, div: str) -> bool:
+    """Should this HR person hear about someone in division div? Organisation-wide HR (teams HR groups, or the classic
+    sg-dept-hr group when they hold no division HR group) always; division HR only for their own divisions."""
+    mine = teams.hr_divisions(groups)
+    if teams.hr_all(groups) or ("sg-dept-hr" in groups and not mine):
+        return True
+    return bool(div) and div in mine

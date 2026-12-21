@@ -5,8 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PersonOff
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -50,10 +50,10 @@ fun OffboardingScreen(path: String, nav: NativeNav) {
     val cases = d?.optJSONArray("cases")?.objs().orEmpty(); val reasons = d?.optJSONObject("reasons") ?: JSONObject()
     val c = open?.let { id -> cases.firstOrNull { it.optInt("id") == id } }
     GPage(c?.let { "${it.optString("name")} — leaving" } ?: "Leaving & lifecycle", c?.let { listOf(it.optString("title"), it.optString("department"), it.optString("username")).filter { s -> s.isNotBlank() && s != "null" }.joinToString(" · ") }
-        ?: "Access is switched off everywhere on the last day — and new people are set up automatically.", Icons.Rounded.PersonOff, Color(0xFFFF9F0A) to Color(0xFFFF453A),
-        onBack = { if (open != null) open = null else nav.back() }, actions = { if (allowed && open == null) GButton("Start", small = true, primary = true, icon = Icons.Rounded.Add) { newCase = JSONObject() } }) {
+        ?: "Access is switched off everywhere on the last day — and new people are set up automatically.", Icons.Outlined.PersonOff, Color(0xFFFF9F0A) to Color(0xFFFF453A),
+        onBack = { if (open != null) open = null else nav.back() }, actions = { if (allowed && open == null) GButton("Start", small = true, primary = true, icon = Icons.Outlined.Add) { newCase = JSONObject() } }) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Leaving & lifecycle is not part of your access.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Leaving & lifecycle is not part of your access.") }
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             c != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -115,7 +115,7 @@ fun OffboardingScreen(path: String, nav: NativeNav) {
                                 Spacer(Modifier.height(8.dp))
                             }
                         } }
-                        if (cases.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nobody is leaving. Start a leaving process when someone hands in their notice.") } }
+                        if (cases.isEmpty()) item { GEmpty("Nobody is leaving. Start a leaving process when someone hands in their notice.") }
                         groups.filter { it.second.isNotEmpty() }.forEach { (title, list) ->
                             item(key = title) { GSection(title, list.size) { list.forEach { x ->
                                 GRow(x.optString("name"), "${listOf(x.optString("title"), x.optString("department")).filter { it.isNotBlank() && it != "null" }.joinToString(" · ").ifBlank { x.optString("username") }} · last day ${whenOf(x)} · ${x.optString("reason_label")}",

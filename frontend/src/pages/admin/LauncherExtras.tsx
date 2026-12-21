@@ -113,7 +113,7 @@ export function LocationMap({ deviceId, last }: { deviceId: string; last?: Loc }
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
         <span className="faint" style={{ fontSize: 12 }}>{last ? `Last location ${ago(last.t)}${last.acc ? ` · ±${Math.round(last.acc)} m` : ""}` : "No location reported yet"}</span>
         <select className="input" value={hours} onChange={e => setHours(+e.target.value)} style={{ marginLeft: "auto" }}>
-          <option value={1}>Last hour</option><option value={24}>Last 24 hours</option><option value={168}>Last 7 days</option>
+          <option value={1}>Last hour</option><option value={24}>Last 24 hours</option><option value={168}>Last 7 days</option><option value={744}>Last 31 days</option>
         </select>
         {last && <a className="btn sm" href={`https://www.openstreetmap.org/?mlat=${last.lat}&mlon=${last.lon}#map=16/${last.lat}/${last.lon}`} target="_blank" rel="noopener noreferrer">Open map</a>}
       </div>

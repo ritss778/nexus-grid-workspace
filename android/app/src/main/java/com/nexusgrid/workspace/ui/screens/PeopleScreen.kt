@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,7 +41,7 @@ fun PeopleScreen(nav: NativeNav) {
     val divs = listOf("all") + people.map { it.optString("division").ifBlank { "company" } }.distinct()
     val shown = people.filter { div == "all" || it.optString("division").ifBlank { "company" } == div }
     GPage("People", "Everyone in the company · open a person to see their account, devices, equipment and tickets",
-        icon = Icons.Rounded.Groups, colors = Color(0xFF64D2FF) to Color(0xFFB45AE8), onBack = nav::back) {
+        icon = Icons.Outlined.Groups, colors = Color(0xFF64D2FF) to Color(0xFFB45AE8), onBack = nav::back) {
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GSearch(q, { q = it }, "Search name, login, title, department…", Modifier.fillMaxWidth())
             Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -54,7 +54,6 @@ fun PeopleScreen(nav: NativeNav) {
             else -> LazyVerticalGrid(GridCells.Adaptive(280.dp), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
                 items(shown, key = { it.optString("username") }) { p ->
-                    val dc = DIVC[p.optString("division").ifBlank { "company" }] ?: DIVC["company"]!!
                     GCard(onClick = { nav.open("/people/" + URLEncoder.encode(p.optString("username"), "UTF-8")) }, padding = PaddingValues(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             GAvatar(p.optString("name"), p.optString("username"), p.optString("photo").takeIf { it.isNotBlank() && it != "null" }, 50.dp, online = !p.isNull("last_login"))
@@ -65,12 +64,11 @@ fun PeopleScreen(nav: NativeNav) {
                                     style = G.text(12, color = G.p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(4.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    if (p.optString("division").isNotBlank()) GBadge(p.optString("division"))
+                                    if (p.optString("division").isNotBlank()) GBadge(p.optString("division").replaceFirstChar { it.uppercase() })
                                     if (p.optBoolean("sim")) GBadge("SIM", Tone.Info)
                                     if (!p.isNull("last_login")) GBadge("uses NEXUS-GRID", Tone.Ok)
                                 }
                             }
-                            Box(Modifier.size(8.dp, 40.dp)) { androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRoundRect(dc) } }
                         }
                     }
                 }

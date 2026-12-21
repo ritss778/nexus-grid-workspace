@@ -42,6 +42,8 @@ import type { LConsole, LItem } from "./Launcher";
 import LiveWallpaper from "./LiveWallpaper";
 import { useNotificationWatcher } from "./NotifyWatcher";
 import { Safe, useWindow, WindowHost } from "./ui";
+import { useChat } from "../chat/ChatStore";
+const CallLayer = lazy(() => import("../chat/CallLayer"));
 
 const ControlCentre = lazy(() => import("./ControlCentre"));
 const Extras = lazy(() => import("./Extras"));
@@ -49,6 +51,7 @@ const Launcher = lazy(() => import("./Launcher"));
 const MusicPlayer = lazy(() => import("./MusicPlayer"));
 const MusicTopbarPill = lazy(() => import("./MusicPlayer").then(m => ({ default: m.MusicTopbarPill })));
 const NoticePopups = lazy(() => import("./NoticePopups").then(m => ({ default: m.NoticePopups })));
+const Kilo = lazy(() => import("./kilo/Kilo"));
 const Notifications = lazy(() => import("./Notifications"));
 const OverviewDrawer = lazy(() => import("./OverviewDrawer"));
 const Palette = lazy(() => import("./Palette"));
@@ -63,6 +66,8 @@ export default function StudioShell() {
   const staff = can("feature:estate") || Object.keys(me.consoles).length > 0;
   const alerts = usePoll<Alerts>(can("feature:alerts") ? "/api/live/alerts" : null, 45000).data;
   const unread = useNotices().data?.unread || 0;
+  const chatUnread = useChat()?.unread || 0;
+  const inCall = !!useChat()?.active, ringing = !!useChat()?.incoming;
   const [hasLine, setHasLine] = useState(false);
 
   const [sideOpen, setSideOpen] = useState(() => {
@@ -133,8 +138,8 @@ export default function StudioShell() {
   }, []);
 
   const navModel = useMemo(
-    () => buildNavigation({ me, can, unread, hasLine }),
-    [me, can, unread, hasLine]
+    () => buildNavigation({ me, can, unread, hasLine, chatUnread }),
+    [me, can, unread, hasLine, chatUnread]
   );
 
   // the page family the open page belongs to (its pages show as tabs at the top; the sidebar entry remembers the last one used)
@@ -280,7 +285,7 @@ export default function StudioShell() {
   };
 
   const quickFlipMode = () => {
-    const next = presetMode === "light" ? "midnight" : "porcelain";
+    const next = presetMode === "light" ? "dark" : "light";
     saveLocalVisualPrefs({ presetId: next });
   };
 
@@ -313,8 +318,10 @@ export default function StudioShell() {
   return (
     <WindowHost>
       <LiveWallpaper />
+      {(inCall || ringing) && <Suspense fallback={null}><CallLayer /></Suspense>}
       <Suspense fallback={null}>
         <NoticePopups />
+        <Kilo />
         <Shortcuts />
         <Extras />
         {musicAllowed && <MusicPlayer />}
@@ -323,7 +330,7 @@ export default function StudioShell() {
       {ToastOverlay}
 
         <NextChrome
-          me={{ name: me.user.name, first: me.user.first_name || "", role: me.user.role_label || "", email: me.user.email || "", dept: me.user.department_name || "", username: me.user.username, workspace: me.layout.name || "Workspace" }}
+          me={{ name: me.user.name, first: me.user.first_name || "", role: me.user.role_label || "", email: me.user.email || "", dept: me.user.department_name || "", username: me.user.username, workspace: me.layout.name || "Workspace" , photo: me.user.photo}}
           pinned={navModel.pinned} sections={navModel.sections} crumbs={crumbs}
           staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher()}
           sideOpen={sideOpen} mobNav={mobNav} setMobNav={setMobNav} toggleSide={toggleSide} closedSecs={closedSecs} toggleSec={toggleSec}

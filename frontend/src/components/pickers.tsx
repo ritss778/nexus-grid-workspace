@@ -1,7 +1,6 @@
 // Type-ahead pickers for people and groups (AD directory), used by billing, asset confirmation and other forms.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { readFileUpload } from "../lib/safe";
 import { Icon } from "./bits";
 
 export interface Hit { kind: string; key: string; label: string; sub: string }
@@ -64,4 +63,3 @@ export function MultiPicker({ value, onChange, kinds = "all", placeholder = "Add
   );
 }
 
-export const fileToB64 = async (f: File) => (await readFileUpload(f, { maxBytes: 128 * 1024 * 1024 })).data;

@@ -50,6 +50,7 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
   const clean = path.replace(/^\/+/, "");
   if (!clean) return ["Home"];
   const [a, b] = clean.split("/");
+  if (a === "hr-update") return ["Employee details form"];                // never show the link's secret token
   const MAP: Record<string, string> = {
     control: "Consoles",
     executive: "Executive",
@@ -87,8 +88,12 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     announcements: "Announcements",
     birthdays: "Birthdays",
     kudos: "Shout-outs",
+    ideas: "Ideas",
+    pulse: "Weekly pulse",
+    progress: "My progress",
+    rewards: "Rewards",
     polls: "Polls",
-    suggestions: "Suggestions",
+    suggestions: "Suggestion box",
     links: "Links",
     onboarding: "Joiners",
     offboarding: "Leavers",
@@ -96,7 +101,6 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     billing: "Phone bills",
     "my-assets": "My equipment",
     push: "Phone alerts",
-    ask: "Ask NEXUS-GRID AI",
     docs: "Wiki",
     guides: "How-to guides",
     policies: "Policies",
@@ -104,7 +108,6 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     alerts: "Alerts",
     cctv: "CCTV",
     infrastructure: "Map",
-    estate3d: "Estate 3D",
     infra3d: "3D stack",
     "data-explorer": "Data explorer",
     devices: "Devices",
@@ -180,9 +183,10 @@ export function buildNavigation(opts: {
   me: Me;
   can: (area: string, need?: "read" | "modify" | "full") => boolean;
   unread: number;
+  chatUnread?: number;
   hasLine: boolean;
 }) {
-  const { me, can, unread, hasLine } = opts;
+  const { me, can, unread, hasLine, chatUnread = 0 } = opts;
   const tabs = me.layout.tabs;
   const hasTab = (k: string) => tabs.some(t => t.key === k);
   const consolesCount = Object.keys(me.consoles).filter(k => CONSOLE_META[k]).length;
@@ -205,6 +209,7 @@ export function buildNavigation(opts: {
   const pinned: NavEntry[] = [
     { to: "/", label: "Home", icon: "home", end: true, tip: "Your day, live health and shortcuts" },
     { to: "/today", label: "Today", icon: "sun", tip: "Meetings, leave, visitors and birthdays today" },
+    { to: "/chat", label: "Chat & calls", icon: "message", badge: chatUnread || undefined, tone: chatUnread ? "info" : undefined, tip: "Message, voice and video call colleagues; !ticket and !task in IT Help" },
     { to: "/inbox", label: "Inbox", icon: "inbox", badge: unread || undefined, tone: unread ? "info" : undefined, tip: "Bills, equipment confirmations and notices for you" },
     ...(inLauncher() ? [{ to: "/android", label: "Apps on this phone", icon: "smartphone", tip: "Apps on this phone or tablet" }] : []),
   ];
@@ -256,11 +261,18 @@ export function buildNavigation(opts: {
       ...when(isHr, { to: "/offboarding", label: "Leavers", icon: "leave", tip: "Leaving checklists and access removal" }),
       ...when(can("feature:asset_confirm"), { to: "/asset-confirm", label: "Equipment forms", icon: "check", tip: "Send and audit staff equipment forms" }),
     ]),
-    ...fam("f-people", "Directory", "users", "Who is who, birthdays and shout-outs", [
+    ...fam("f-people", "Directory", "users", "Who is who and birthdays", [
       ...when(consolesCount > 0, { to: "/people", label: "Directory", icon: "users", tip: "Everyone, with their account, devices, SIMs and equipment" }),
       { to: "/birthdays", label: "Birthdays", icon: "cake", tip: "Colleagues celebrating this month" },
-      { to: "/kudos", label: "Shout-outs", icon: "star", tip: "Thank and recognise colleagues" },
     ], ["/people/"]),
+    ...fam("f-grow", "Engagement", "rocket", "Shout-outs, ideas, suggestions, weekly pulse, your progress and rewards", [
+      { to: "/progress", label: "My progress", icon: "flag", tip: "Your badges, goals and points" },
+      { to: "/kudos", label: "Shout-outs", icon: "star", tip: "Thank and recognise colleagues" },
+      { to: "/ideas", label: "Ideas", icon: "rocket", tip: "Share ideas and vote for the best ones" },
+      { to: "/suggestions", label: "Suggestion box", icon: "message", tip: "Private feedback for management" },
+      { to: "/pulse", label: "Weekly pulse", icon: "heart-pulse", tip: "One anonymous question a week" },
+      { to: "/rewards", label: "Rewards", icon: "coins", tip: "Spend your points on small rewards" },
+    ]),
   ] });
 
   rawSections.push({ id: "operations", title: "Operations", items: [
@@ -275,16 +287,14 @@ export function buildNavigation(opts: {
   ] });
 
   rawSections.push({ id: "co", title: "Company", items: [
-    ...fam("f-news", "News", "bell", "Announcements, polls and the suggestion box", [
+    ...fam("f-news", "News", "bell", "Announcements and polls", [
       { to: "/announcements", label: "Announcements", icon: "bell", tip: "Company notices and urgent bulletins" },
       { to: "/polls", label: "Polls", icon: "chart", tip: "Anonymous votes and surveys" },
-      { to: "/suggestions", label: "Suggestions", icon: "message", tip: "Ideas and feedback for management" },
     ]),
-    ...fam("f-knowledge", "Knowledge", "book-open", "Ask NEXUS-GRID AI, wiki, how-to guides, policies and useful links", [
-      { to: "/ask", label: "Ask NEXUS-GRID AI", icon: "sparkles", tip: "The organisation's private AI assistant" },
+    ...fam("f-knowledge", "Knowledge", "book-open", "Wiki, how-to guides, policies and useful links", [
       { to: "/docs", label: "Wiki", icon: "book-open", tip: "Company and IT knowledge base" },
       { to: "/guides", label: "How-to guides", icon: "book-open", tip: "Step-by-step manuals" },
-      { to: "/policies", label: "Policies", icon: "shield", tip: "Company policies and acknowledgements" },
+      { to: "/policies", label: "Policies, Compliance & SOPs", icon: "shield", tip: "Company policies, IT compliance and SOPs (PDF), with read confirmations" },
       { to: "/links", label: "Links", icon: "link", tip: "Essential internal and external sites" },
     ]),
     ...fam("f-tools", "Tools", "wrench", "Charts on your data, translation, file and PDF tools, and service status", [
@@ -316,7 +326,6 @@ export function buildNavigation(opts: {
       ...fam("f-maps", "Maps", "network", "Infrastructure topology and 3D views", [
         { to: "/infrastructure", label: "Map", icon: "network", tip: "Topology and by-purpose map" },
         { to: "/infra3d", label: "3D stack", icon: "layers", tip: "The estate as an exploded 3D stack" },
-        { to: "/estate3d", label: "Estate 3D", icon: "globe", tip: "Interactive 3D scenes" },
       ]),
       ...fam("f-devices", "Devices", "laptop", "Devices, CCTV cameras and live task manager", [
         { to: "/devices", label: "Devices", icon: "laptop", tip: "Every computer, phone and tablet: Fleet, MeshCentral, Headwind and Snipe-IT" },
@@ -346,16 +355,9 @@ export function buildNavigation(opts: {
       rawSections.push({ id: "admin", title: "Admin", items: [
         ...fam("f-admin", "Manage", "settings", "Who can do what, department designs, the Android launcher and the audit log", [
           ...(admin ? [
-            { to: "/manage/users", label: "People & access", icon: "users", tip: "AD users, groups and what they can open" },
-            { to: "/manage/rules", label: "Permissions", icon: "lock", tip: "Grant or restrict consoles, pages and features" },
-            { to: "/manage/access", label: "Access groups", icon: "key", tip: "AD groups per console, page and feature: add a person to grant read-only, interact or modify" },
+            { to: "/manage/rules", label: "Access & permissions", icon: "lock", tip: "People and their effective access, rules, groups, department templates, sessions and audit" },
           ] : []),
-          ...when(designer, { to: "/manage/layouts", label: "Department designs", icon: "layout-grid", tip: "Tabs, panels and colours per department" }),
-          ...(admin ? [
-            { to: "/manage/launcher", label: "Android launcher", icon: "smartphone", tip: "Quick settings and kiosk control per device" },
-            { to: "/manage/workflows", label: "Workflows", icon: "clipboard-check", tip: "Request forms, approval chains and webhooks" },
-            { to: "/manage/system", label: "Sessions & audit", icon: "settings", tip: "Active sessions, break-glass switches and the audit log" },
-          ] : []),
+          ...when(designer && !admin, { to: "/manage/layouts", label: "Department designs", icon: "layout-grid", tip: "Tabs, panels and colours per department" }),   // admins reach it as a tab of Access & permissions
           ...(me.user.superadmin ? [
             { to: "/automations", label: "Automations", icon: "zap", tip: "Watchers, approvals and work logs" },
             { to: "/gateway", label: "API gateway", icon: "layers", tip: "Service API allow-lists and rate limits" },

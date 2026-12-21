@@ -8,8 +8,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -86,15 +86,15 @@ fun RunbooksScreen(path: String, nav: NativeNav) {
     val all = d?.optJSONArray("runbooks")?.objs().orEmpty()
     val tags = { r: JSONObject -> r.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }
     val list = all.filter { r -> q.isBlank() || (r.optString("title") + " " + r.optString("body") + " " + tags(r).joinToString(" ")).contains(q.trim(), true) }
-    GPage("Runbooks", "What to do when… short, tested procedures for IT.", Icons.AutoMirrored.Rounded.LibraryBooks, Color(0xFF30D158) to Color(0xFF64D2FF), onBack = nav::back,
-        actions = { if (canEdit) GButton("New", small = true, primary = true, icon = Icons.Rounded.Add) { edit = JSONObject().put("title", "").put("body", "").put("tags", JSONArray()).put("targets", JSONArray()) } }) {
+    GPage("Runbooks", "What to do when… short, tested procedures for IT.", Icons.AutoMirrored.Outlined.LibraryBooks, Color(0xFF30D158) to Color(0xFF64D2FF), onBack = nav::back,
+        actions = { if (canEdit) GButton("New", small = true, primary = true, icon = Icons.Outlined.Add) { edit = JSONObject().put("title", "").put("body", "").put("tags", JSONArray()).put("targets", JSONArray()) } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { GSearch(q, { q = it }, "Search runbooks…", Modifier.fillMaxWidth()) }
-                    if (list.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint(if (all.isEmpty()) "No runbooks yet." else "Nothing found.") } }
+                    if (list.isEmpty()) item { GEmpty(if (all.isEmpty()) "No runbooks yet." else "Nothing found.") }
                     items(list, key = { it.optString("id") }) { r ->
                         val isOpen = open == r.optString("id") || list.size == 1
                         GCard(Modifier.fillMaxWidth(), onClick = { open = if (isOpen) null else r.optString("id") }) {

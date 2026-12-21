@@ -98,7 +98,7 @@ export default function InfraMap() {
   return (
     <div className="page im">
       <PageHeader title="Infrastructure map" sub="Every system, how it connects and whether it is healthy — click anything for details." icon="network" color={["#5e5ce6", "#64d2ff"]}
-        actions={<><Link className="btn" to="/estate3d">3D view</Link><button className="ib" title="Refresh" aria-label="Refresh map" onClick={refresh}>↻</button></>} />
+        actions={<><Link className="btn" to="/infra3d">3D view</Link><button className="ib" title="Refresh" aria-label="Refresh map" onClick={refresh}>↻</button></>} />
       <div className="im-kpis">
         <div><b>{(d.nodes || []).filter(n => n.kind === "ct" || n.kind === "vm").length}</b><small>Servers (VM + CT)</small></div>
         <div className="ok"><b>{c.up}</b><small>Up</small></div>

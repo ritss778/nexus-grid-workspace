@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -55,7 +55,7 @@ fun BillingScreen(nav: NativeNav) {
     val denied = d?.optBoolean("denied") == true
     var editing by remember { mutableStateOf(false) }                     // batch 47: entering amounts, uploads, lines and publishing are native
     GPage("Mobile & data billing", if (denied) "Your company SIM and its monthly bills" else "Every company SIM · monthly bills from e& and du · each person gets their own bill",
-        Icons.Rounded.SimCard, Color(0xFF1797C8) to Color(0xFFB45AE8), onBack = nav::back,
+        Icons.Outlined.SimCard, Color(0xFF1797C8) to Color(0xFFB45AE8), onBack = nav::back,
         actions = { if (d != null && !denied && d.optBoolean("can_edit")) GButton("Edit & publish", small = true) { editing = true } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -74,7 +74,7 @@ private fun MyBills() {
     if (v == null) { GSkeleton(2); return }
     val lines = v.optJSONArray("lines")?.objs().orEmpty(); val bills = v.optJSONArray("bills")?.objs().orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (lines.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No company SIM is assigned to you.") } }
+        if (lines.isEmpty()) item { GEmpty("No company SIM is assigned to you.") }
         lines.forEach { l ->
             val bs = bills.filter { it.optInt("line_id") == l.optInt("id") }; val last = bs.lastOrNull(); val plan = l.optDouble("price_vat")
             item(key = "l" + l.optInt("id")) {

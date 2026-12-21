@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -39,10 +39,10 @@ fun AdminSystemScreen(nav: NativeNav) {
         Triple(s.await(), a.await(), w.await()) } }
     var q by remember { mutableStateOf("") }; var signOut by remember { mutableStateOf<JSONObject?>(null) }; var pw by remember { mutableStateOf<Boolean?>(null) }
     fun act(f: suspend () -> Unit, ok: String) = scope.launch { runCatching { f() }.onSuccess { GToast.show(ok) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() }
-    GPage("Sessions & audit", "Who is signed in, and every change in the audit log.", Icons.Rounded.History, Color(0xFF8E8CFF) to Color(0xFF5E5CE6), onBack = nav::back) {
+    GPage("Sessions & audit", "Who is signed in, and every change in the audit log.", Icons.Outlined.History, Color(0xFF8E8CFF) to Color(0xFF5E5CE6), onBack = nav::back) {
         val v = data.value
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Only the dashboard managers or viewers can open this.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Only the dashboard managers or viewers can open this.") }
             v == null && data.error != null -> GError(data.error, data.reload)
             v == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {

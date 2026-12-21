@@ -7,7 +7,8 @@ import { Badge, Modal, PageHeader, Skeleton, useDialogFocus, useWindow } from ".
 import { CONSOLE_GROUPS, SPECS } from "../consoles/specs";
 import { useApp, usePoll } from "../store";
 import { safeHref } from "../lib/safe";
-import { LiquidHeart, SearchExpand } from "../motion";
+import { LiquidHeart } from "../motion";
+import { SearchBar } from "../components/ViewMode";
 import { CCToolbar, QuickActions, StatusStrip, useCCPrefs } from "../components/CCExtras";
 
 type Vals = Record<string, { label: string; value: string }[] | null>;
@@ -29,13 +30,13 @@ export function ControlHub() {
   const [q, setQ] = useState(""), cat = urlCat || "all";
   const setCat = (g: string) => nav(g === "all" ? "/control" : `/control?cat=${g}`, { replace: true });
   const match = (k: string) => { if (!q) return true; const s = SPECS[k], t = q.toLowerCase(); return (s.title + " " + s.sub + " " + s.views.map(v => v.label).join(" ")).toLowerCase().includes(t); };
-  const P = useCCPrefs(), findRef = useRef<HTMLInputElement>(null);
+  const P = useCCPrefs();
   const shown = consoles.filter(([k]) => match(k) && (cat === "all" || q || SPECS[k].group === cat))
     .sort((a, b) => (P.sort === "az" ? SPECS[a[0]].title.localeCompare(SPECS[b[0]].title) : P.sort === "used" ? (P.usage[b[0]] || 0) - (P.usage[a[0]] || 0) : 0));
   useEffect(() => {   // "/" jumps to search, 1-9 opens a pinned console
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t?.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "/") { e.preventDefault(); findRef.current?.focus(); }
+      if (e.key === "/") { e.preventDefault(); document.querySelector<HTMLInputElement>(".cc-search input")?.focus(); }
       else if (/^[1-9]$/.test(e.key)) { const k = P.pins.filter(x => me.consoles[x] && SPECS[x])[Number(e.key) - 1]; if (k) { e.preventDefault(); P.bump(k); nav(`/consoles/${k}`); } }
     };
     addEventListener("keydown", on); return () => removeEventListener("keydown", on);
@@ -47,18 +48,10 @@ export function ControlHub() {
   return (
     <div className="page">
       <PageHeader title="Control centre" sub={`${consoles.length} control centres you can open · each one asks for your password once every 30 minutes`} icon="layout-grid" color={["#64d2ff", "#5e5ce6"]}
-        actions={
-          <SearchExpand
-            inputRef={findRef}
-            value={q}
-            onChange={setQ}
-            placeholder="Find a console or view…"
-            ariaLabel="Find a console or view"
-            hint="/"
-            onSubmit={() => { if (shown[0]) nav(`/consoles/${shown[0][0]}`); }}
-            onEscape={() => { if (q) setQ(""); else findRef.current?.blur(); }}
-          />
-        } />
+      />
+      <form className="cc-search" role="search" onSubmit={e => { e.preventDefault(); if (shown[0]) nav(`/consoles/${shown[0][0]}`); }}>
+        <SearchBar value={q} onChange={setQ} placeholder="Find a console or view…" debounce={0} hint="" />
+      </form>
       <div className="cc-cats" role="tablist" aria-label="Categories">
         <button role="tab" aria-selected={cat === "all"} className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>All <i>{consoles.length}</i></button>
         {CONSOLE_GROUPS.map(([g, label]) => { const n = consoles.filter(([k]) => SPECS[k].group === g).length; return n ? <button key={g} role="tab" aria-selected={cat === g} className={cat === g ? "on" : ""} onClick={() => setCat(g)}>{label} <i>{n}</i></button> : null; })}

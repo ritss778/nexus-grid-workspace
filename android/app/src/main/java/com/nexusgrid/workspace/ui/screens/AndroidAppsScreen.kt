@@ -13,8 +13,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -50,8 +50,8 @@ fun AndroidAppsScreen(nav: NativeNav) {
     val missing = pol.required.filter { !AppControl.installed(ctx, it.pkg) }
     GPage("Android apps", "${pol.label.ifBlank { "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}" }} · NEXUS-GRID ${BuildConfig.VERSION_NAME}" +
         (if (BuildConfig.HMDM) " · Headwind MDM" else if (Policy.isDeviceOwner()) " · managed" else "") + if (pol.trackLocation) " · location shared with IT" else "",
-        Icons.Rounded.Apps, Color(0xFF34C759) to Color(0xFF0A84FF), onBack = nav::back) {
-        if (page == "hide") Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("The apps list is not available on this device (set by IT).") } }
+        Icons.Outlined.Apps, Color(0xFF34C759) to Color(0xFF0A84FF), onBack = nav::back) {
+        if (page == "hide") Column(Modifier.padding(14.dp)) { GEmpty("The apps list is not available on this device (set by IT).") }
         else LazyVerticalGrid(GridCells.Adaptive(88.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (canReq && (missing.isNotEmpty() || removeAsked.isNotEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                 GSection("Requested by IT") {
@@ -71,7 +71,7 @@ fun AndroidAppsScreen(nav: NativeNav) {
                     },
                     onLongClick = { if (pol.canChange("phone_settings")) runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
                     .padding(8.dp).alpha(if (blocked) .45f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box { Image(a.icon, a.label, Modifier.size(46.dp)); if (blocked) Icon(Icons.Rounded.Lock, "Blocked", tint = toneColor(Tone.Crit), modifier = Modifier.size(16.dp).align(Alignment.BottomEnd)) }
+                    Box { Image(a.icon, a.label, Modifier.size(46.dp)); if (blocked) Icon(Icons.Outlined.Lock, "Blocked", tint = toneColor(Tone.Crit), modifier = Modifier.size(16.dp).align(Alignment.BottomEnd)) }
                     Spacer(Modifier.height(4.dp))
                     Text(a.label, style = G.text(12, color = G.p.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

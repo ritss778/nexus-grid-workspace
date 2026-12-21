@@ -50,7 +50,7 @@ export interface View {
   map?: { lat: (it: Item) => number | null | undefined; lon: (it: Item) => number | null | undefined };   // show the items on a map
   trackRoute?: (it: Item, hours: number) => string;                                   // GET route that returns a route for one item
   tree?: boolean;                                                      // AD: browse OUs as a tree
-  custom?: "playback" | "enrol-windows" | "enrol-android" | "enrol-vpn" | "gpo" | "chart" | "power" | "scripts";   // a purpose-built view instead of cards
+  custom?: "nexusmdm" | "playback" | "enrol-windows" | "enrol-android" | "enrol-vpn" | "gpo" | "adadvanced" | "chart" | "power" | "scripts";   // a purpose-built view instead of cards
   toggles?: Toggle[];
   sorts?: [string, (a: Item, b: Item) => number][];                     // sort options for the cards
   groupBy?: [string, (it: Item) => string][];                           // group the cards under headings

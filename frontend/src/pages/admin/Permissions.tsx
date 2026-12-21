@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Icon } from "../../components/bits";
-import { Badge, PageHeader, Skeleton, uiConfirm, useWide } from "../../components/ui";
+import { Badge, Modal, PageHeader, Skeleton, uiConfirm, useWide } from "../../components/ui";
 import { useApp } from "../../store";
 
 interface Area { label: string; section: string; levels: string[]; locked?: boolean }
@@ -22,6 +22,15 @@ export default function Permissions() {
   const [cat, setCat] = useState<Catalog | null>(null), [catErr, setCatErr] = useState(""), [rules, setRules] = useState<Rule[]>([]);
   const [subj, setSubj] = useState<Subject | null>(() => { try { return JSON.parse(sessionStorage.getItem("nexus-perm-subj") || "null"); } catch { return null; } });
   const [eff, setEff] = useState<Record<string, { level: string; why: string }> | null>(null);
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const cloneFrom = async (src: Subject) => {
+    if (!subj) return;
+    const n = rules.filter(r => r.subject_kind === src.kind && r.subject === src.key.toLowerCase()).length;
+    if (!n) { toast(`${src.label} has no rules of its own (only defaults), so there is nothing to copy.`); return; }
+    if (!(await uiConfirm({ title: "Copy permissions", text: `Copy ${n} rule${n === 1 ? "" : "s"} from ${src.label} to ${subj.label}? Rules for the same tabs or consoles are overwritten; their other rules stay.`, confirmLabel: "Copy" }))) return;
+    try { const r = await api.post<{ copied: number }>("/api/admin/rules/clone", { from_kind: src.kind, from_subject: src.key, to_kind: subj.kind, to_subject: subj.key }); toast(`Copied ${r.copied} rules`); setCloneOpen(false); load(); setSubj({ ...subj }); }
+    catch (e) { toast((e as Error).message); }
+  };
   const [sec, setSec] = useState("All"), [aq, setAq] = useState(""), [rq, setRq] = useState(""), [busy, setBusy] = useState("");
   const load = () => api.get<Rule[]>("/api/admin/rules").then(r => setRules(Array.isArray(r) ? r : [])).catch(e => toast((e as Error).message));
   const loadCat = () => { setCatErr(""); api.get<Catalog>("/api/admin/catalog").then(setCat).catch(e => { const msg = (e as Error).message || "Failed to load catalog"; setCatErr(msg); toast(msg); }); };
@@ -83,9 +92,11 @@ export default function Permissions() {
             <header><h2><span className="pb-n">1</span>Who</h2>{subj && <button className="btn sm" onClick={() => setSubj(null)}><Icon name="x" size={14} />Change</button>}</header>
             {subj ? (
               <div className="pm-subj"><span className="en-ic" style={{ background: "linear-gradient(135deg,#ff9f0a,#ff375f)" }}><Icon name={KIND[subj.kind][1]} size={20} /></span>
-                <div><b>{subj.label}</b><small>{KIND[subj.kind][0]}{subj.sub ? ` · ${subj.sub}` : ""} · {nRules} rule{nRules === 1 ? "" : "s"}</small></div></div>
+                <div style={{ flex: 1 }}><b>{subj.label}</b><small>{KIND[subj.kind][0]}{subj.sub ? ` · ${subj.sub}` : ""} · {nRules} rule{nRules === 1 ? "" : "s"}</small></div>
+                {canEdit && <button className="btn sm" onClick={() => setCloneOpen(true)} title="Copy every rule of another person, group or role to this one"><Icon name="copy" size={14} />Copy rules from…</button>}</div>
             ) : <WhoPicker cat={cat} onPick={setSubj} />}
           </section>
+          {cloneOpen && cat && <Modal title={`Copy rules to ${subj?.label || ""}`} onClose={() => setCloneOpen(false)}><WhoPicker cat={cat} onPick={cloneFrom} /></Modal>}
           {subj && <section className="panel glass">
             <header><h2><span className="pb-n">2</span>What {subj.label} can use</h2><small>{subj.kind === "user" ? "“Now” shows what they get today and why." : "Default = this rule doesn't exist; the person's own role, department and groups decide."}</small></header>
             <div className="toolbar flat" style={{ padding: "0 0 10px" }}>
@@ -154,7 +165,7 @@ function WhoPicker({ cat, onPick }: { cat: Catalog; onPick: (s: Subject) => void
       <div className="pm-hits">{["user", "group", "department", "division", "role"].map(k => by(k).length > 0 && <div key={k}><h4><Icon name={KIND[k][1]} size={13} />{KIND[k][0]}s</h4>
         {by(k).map(h => <button key={k + h.key} className={flat[hi] === h ? "hi" : ""} onClick={() => onPick(h)} onMouseEnter={() => setHi(flat.indexOf(h))}><b>{h.label}</b><small>{h.sub}</small></button>)}</div>)}
         {!flat.length && <div className="faint">No match.</div>}</div>
-      <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Tip: rules for a <b>person</b> win over their groups, which win over their department and division, which win over their role. <Badge>↑ ↓ Enter</Badge> to pick.</div>
+      <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Tip: a rule for the <b>person</b> wins; otherwise the highest of their <b>group, department and division</b> rules applies; then their <b>role</b>; then the default. <Badge>↑ ↓ Enter</Badge> to pick.</div>
     </div>
   );
 }

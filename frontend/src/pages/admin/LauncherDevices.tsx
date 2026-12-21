@@ -1,8 +1,11 @@
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import { api, BASE } from "../../api";
 import { ago, Icon } from "../../components/bits";
 import { Badge, PageHeader, Skeleton, uiConfirm } from "../../components/ui";
 import { useApp } from "../../store";
+import { DeviceRemote } from "./LauncherMdm";
+import { DeviceMdmExtras } from "./NexusMdm";
 import { AppRules, ControlsMatrix, LocationMap, RequiredApps, type ControlSpec, type InvApp, type Loc, type ReqApp } from "./LauncherExtras";
 
 interface Perms {
@@ -28,6 +31,9 @@ interface Policy {
   required_apps?: ReqApp[];
   track_location?: boolean;
   location_interval?: number;
+  track_seconds?: number;
+  hide_status_bar?: boolean;
+  remote_control?: boolean;
   controls?: Record<string, string>;
 }
 
@@ -52,6 +58,11 @@ interface LauncherDevice {
   required_apps?: ReqApp[];
   track_location?: boolean;
   location_interval?: number;
+  track_seconds?: number;
+  hide_status_bar?: boolean;
+  remote_control?: boolean;
+  serial?: string;
+  enrolled_by?: string;
   inventory?: InvApp[];
   controls?: Record<string, string>;
   mdm?: string;
@@ -136,13 +147,19 @@ export default function LauncherDevices() {
         icon="smartphone"
         color={["#2563eb", "#7c3aed"]}
         actions={<>
+          <Link className="btn sm primary" to="/consoles/nexusmdm?v=enrol"><Icon name="qr" size={13} /> Enrolment QR</Link>
+          <Link className="btn sm" to="/consoles/nexusmdm?v=map"><Icon name="pin" size={13} /> Map &amp; geofences</Link>
           {apkReady && (
-            <a className="btn primary" href={`${BASE}/api/launcher/apk`} download="NexusWorkspace.apk" title="NEXUS-GRID is the home screen; can be Device Owner on managed devices">
+            <a className="btn primary" href={`${BASE}/api/launcher/apk`} download title="NEXUS-GRID is the home screen; can be Device Owner on managed devices">
               <Icon name="download" size={14} /> Download NEXUS-GRID (standard)
             </a>
           )}
+          {apkReady && (
+            <a className="btn" href={`${BASE}/api/launcher/apk/full`} download title="Adds remote tap/type control and phone notifications. Google Play Protect blocks it unless Play Protect scanning is switched off on the phone (Play Store → Play Protect → settings)">
+              <Icon name="download" size={13} /> NEXUS-GRID Full (remote control)</a>
+          )}
           {hmdmReady && (
-            <a className="btn" href={`${BASE}/api/launcher/apk/hmdm`} download="NexusWorkspace-Headwind.apk" title="For phones managed by Headwind MDM: upload to Headwind > Applications, use as the kiosk app">
+            <a className="btn" href={`${BASE}/api/launcher/apk/hmdm`} download title="For phones managed by Headwind MDM: upload to Headwind > Applications, use as the kiosk app">
               <Icon name="download" size={14} /> Download NEXUS-GRID for Headwind MDM
             </a>
           )}
@@ -171,6 +188,10 @@ export default function LauncherDevices() {
               onClick={() => updateDefaults({ permissions: { ...defaults.permissions, block_system_panel: !defaults.permissions.block_system_panel } })}>
               {defaults.permissions.block_system_panel ? "✓ " : "✕ "}Block phone's own pull-down (Device Owner only)
             </button>
+            <button type="button" disabled={busy === "defaults"} className={`chip ${defaults.hide_status_bar ? "on" : ""}`} onClick={() => updateDefaults({ hide_status_bar: !defaults.hide_status_bar })}>
+              {defaults.hide_status_bar ? "✓ " : "✕ "}Hide Android's status bar &amp; quick settings</button>
+            <button type="button" disabled={busy === "defaults"} className={`chip ${defaults.remote_control ? "on" : ""}`} onClick={() => updateDefaults({ remote_control: !defaults.remote_control })}>
+              {defaults.remote_control ? "✓ " : "✕ "}IT may tap/type during screen share</button>
           </div>
           <details style={{ margin: "6px 0 10px" }}>
             <summary className="muted" style={{ cursor: "pointer" }}>What people can see and change (quick settings, settings, apps, system)</summary>
@@ -187,6 +208,9 @@ export default function LauncherDevices() {
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <button type="button" disabled={busy === "defaults"} className={`chip ${defaults.track_location ? "on" : ""}`}
               onClick={() => updateDefaults({ track_location: !defaults.track_location })}><Icon name="pin" size={13} /> Location sharing for new devices: {defaults.track_location ? "on" : "off"}</button>
+            {defaults.track_location && <select className="input" value={defaults.track_seconds || 30} disabled={busy === "defaults"} onChange={e => updateDefaults({ track_seconds: +e.target.value })}>
+              <option value={10}>Moving: every 10 s</option><option value={30}>Moving: every 30 s</option><option value={60}>Moving: every minute</option><option value={120}>Moving: every 2 min</option><option value={300}>Moving: every 5 min</option>
+            </select>}
             <span className="faint" style={{ fontSize: 12 }}>Default Admin PIN:</span>
             <input
               className="input"
@@ -268,13 +292,26 @@ export default function LauncherDevices() {
                   />
                 </label>
               </div>
+              <DeviceRemote id={dev.device_id} name={dev.label || dev.device_id} control={!!dev.remote_control} />
+              <DeviceMdmExtras id={dev.device_id} name={dev.label || dev.device_id} profile={(dev as { profile?: string }).profile} />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                <button type="button" disabled={busy === dev.device_id} className={`chip ${dev.hide_status_bar ? "on" : ""}`} title="Managed (QR-enrolled) phones: Android's status bar, notification panel and quick settings are switched off; notifications show in NEXUS-GRID's control centre"
+                  onClick={() => updateDevice(dev, { hide_status_bar: !dev.hide_status_bar })}>{dev.hide_status_bar ? "✓ " : "✕ "}Hide Android's status bar &amp; quick settings</button>
+                <button type="button" disabled={busy === dev.device_id} className={`chip ${dev.remote_control ? "on" : ""}`}
+                  onClick={() => updateDevice(dev, { remote_control: !dev.remote_control })}>{dev.remote_control ? "✓ " : "✕ "}IT may tap/type during screen share</button>
+              </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10, alignItems: "center" }}>
                 <button type="button" disabled={busy === dev.device_id} className={`chip ${dev.track_location ? "on" : ""}`}
                   onClick={() => updateDevice(dev, { track_location: !dev.track_location })}><Icon name="pin" size={13} /> Location sharing: {dev.track_location ? "on" : "off"}</button>
-                {dev.track_location && <select className="input" value={dev.location_interval || 15} disabled={busy === dev.device_id}
-                  onChange={e => updateDevice(dev, { location_interval: +e.target.value })}>
-                  <option value={5}>every 5 min (while NEXUS-GRID is open)</option><option value={15}>every 15 min</option><option value={30}>every 30 min</option><option value={60}>every hour</option>
+                {dev.track_location && <select className="input" value={dev.track_seconds || 30} disabled={busy === dev.device_id} title="How often the phone records its position while it is moving"
+                  onChange={e => updateDevice(dev, { track_seconds: +e.target.value })}>
+                  <option value={10}>Moving: every 10 s</option><option value={30}>Moving: every 30 s</option><option value={60}>Moving: every minute</option><option value={120}>Moving: every 2 min</option><option value={300}>Moving: every 5 min</option>
                 </select>}
+                {dev.track_location && <select className="input" value={dev.location_interval || 15} disabled={busy === dev.device_id} title="When the phone is not moving, one position every…"
+                  onChange={e => updateDevice(dev, { location_interval: +e.target.value })}>
+                  <option value={5}>Still: every 5 min</option><option value={15}>Still: every 15 min</option><option value={30}>Still: every 30 min</option><option value={60}>Still: every hour</option>
+                </select>}
+                {dev.track_location && <Link className="btn sm" to={`/manage/launcher-map?tab=history&device=${encodeURIComponent(dev.device_id)}`}><Icon name="route" size={13} /> History &amp; routes</Link>}
                 <span className="faint" style={{ fontSize: 12 }}>{dev.inventory ? `${dev.inventory.length} apps reported ${dev.inventory_at ? ago(dev.inventory_at) : ""}` : "App list not reported yet"}</span>
               </div>
               {(dev.track_location || dev.last_location) && (

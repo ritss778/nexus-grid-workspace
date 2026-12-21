@@ -11,8 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -62,9 +62,9 @@ fun BookingsScreen(nav: NativeNav) {
     val rs = d?.optJSONArray("resources")?.objs().orEmpty(); val bs = d?.optJSONArray("bookings")?.objs().orEmpty()
     val manage = d?.optBoolean("can_manage") == true
     fun act(path: String, ok: String) = scope.launch { runCatching { Net.post(path) }.onSuccess { GToast.show(ok) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() }
-    GPage("Room booking", "Meeting rooms, projector, pool car — see who has what, and book a free slot.", Icons.Rounded.CalendarMonth, Color(0xFFFF9F0A) to Color(0xFFFF6AD5),
+    GPage("Room booking", "Meeting rooms, projector, pool car — see who has what, and book a free slot.", Icons.Outlined.CalendarMonth, Color(0xFFFF9F0A) to Color(0xFFFF6AD5),
         onBack = nav::back, actions = {
-            if (manage) { GButton("Add", small = true, icon = Icons.Rounded.Add) { res = JSONObject() }; Spacer(Modifier.width(6.dp)) }
+            if (manage) { GButton("Add", small = true, icon = Icons.Outlined.Add) { res = JSONObject() }; Spacer(Modifier.width(6.dp)) }
             if (rs.isNotEmpty()) GButton("Book", small = true, primary = true) { form = JSONObject().put("resource_id", rs.first().optInt("id")).put("date", day.toString()).put("from", "10:00").put("to", "11:00") }
         }) {
         when {
@@ -87,11 +87,9 @@ fun BookingsScreen(nav: NativeNav) {
                         }
                     }
                     if (rs.isEmpty()) item {
-                        GCard(Modifier.fillMaxWidth()) {
-                            Text("No rooms or items yet", style = G.text(16, FontWeight.Bold, G.p.text))
-                            GFaint(if (manage) "Add your meeting rooms, projector or pool car — then everyone can book them." else "IT hasn't added any rooms yet.")
-                            if (manage) { Spacer(Modifier.height(8.dp)); GButton("Add the first room", primary = true) { res = JSONObject() } }
-                        }
+                        GEmpty(if (manage) "Add your meeting rooms, projector or pool car — then everyone can book them." else "IT hasn't added any rooms yet.",
+                            Icons.Outlined.CalendarMonth, title = "No rooms or items yet")
+                        if (manage) { Spacer(Modifier.height(8.dp)); GButton("Add the first room", primary = true) { res = JSONObject() } }
                     }
                     KINDS.forEach { (k, label) ->
                         val list = rs.filter { it.optString("kind") == k }
@@ -109,7 +107,7 @@ fun BookingsScreen(nav: NativeNav) {
                         val mine = d.optJSONArray("mine")?.objs().orEmpty()
                         GSection("My bookings") {
                             Text("yours and ones you're invited to", style = G.text(12, color = G.p.muted)); Spacer(Modifier.height(6.dp))
-                            if (mine.isEmpty()) GFaint("Nothing booked.")
+                            if (mine.isEmpty()) GEmptyInline("Nothing booked.")
                             mine.forEach { b ->
                                 val r = rs.firstOrNull { it.optInt("id") == b.optInt("resource_id") }
                                 val when_ = local(b.optString("start"))?.format(DateTimeFormatter.ofPattern("EEE d MMM HH:mm")) ?: ""

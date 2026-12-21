@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -40,12 +40,12 @@ fun ReliabilityScreen(nav: NativeNav) {
     val data = rememberLoad(every = 120_000) { Net.getObj("/app/api/reliability") }
     var q by remember { mutableStateOf("") }; var onlyBad by remember { mutableStateOf(false) }
     val d = data.value
-    GPage("Reliability & backups", "Is everything backed up, up and safe? Risks first — then backups, uptime, certificates and storage.", Icons.Rounded.VerifiedUser,
+    GPage("Reliability & backups", "Is everything backed up, up and safe? Risks first — then backups, uptime, certificates and storage.", Icons.Outlined.VerifiedUser,
         Color(0xFF30D158) to Color(0xFF0A84FF), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(4)
-            d.has("detail") -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint(d.optString("detail")) } }
+            d.has("detail") -> Column(Modifier.padding(14.dp)) { GEmpty(d.optString("detail")) }
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 val b = d.optJSONObject("backups") ?: JSONObject(); val sum = d.optJSONObject("summary") ?: JSONObject(); val score = d.optInt("score")
                 val risks = d.optJSONArray("risks")?.objs().orEmpty()

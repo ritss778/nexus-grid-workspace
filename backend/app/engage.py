@@ -66,7 +66,25 @@ def today(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
             "visitors": [{"name": v.name, "company": v.company, "state": "expected" if v.expected else "here"} for v in visitors],
             "birthdays": [{"name": b["name"], "first": b["first"], "wished": b["wished"], "username": b["username"]} for b in bds],
             "coming_up": cal.upcoming(db), "polls_open": sum(1 for r in open_polls if r.id not in voted), "kudos_month": kudos_in,
-            "notes": db.scalar(select(func.count()).select_from(Note).where(Note.username == p.username)) or 0}
+            "notes": db.scalar(select(func.count()).select_from(Note).where(Note.username == p.username)) or 0, **_more(p, db)}
+
+
+def _more(p, db: DB) -> dict:
+    """My-day extras: points, goals, pulse, approvals and training waiting, anniversaries, shout-out of the week."""
+    from . import grow, training, workflows
+    out: dict = {}
+    for key, fn in (("points", lambda: (grow.sync_points(db, p), db.commit(), grow.balance(db, p.username))[2]),
+                    ("goals", lambda: [g for g in grow.goals_view(db, p)["mine"] + grow.goals_view(db, p)["team"] if not g["done"]][:3]),
+                    ("pulse_due", lambda: not grow.pulse_done(db, p.username)),
+                    ("featured", lambda: grow.featured(db)),
+                    ("anniversaries", lambda: grow.anniversaries(db)),
+                    ("approvals", lambda: workflows.counts(p, db)["todo"]),
+                    ("training_due", lambda: sum(1 for r in training.my(p, db)["items"] if r.get("status") == "assigned"))):
+        try:
+            out[key] = fn()
+        except Exception:
+            db.rollback()
+    return out
 
 
 # ------------------------------------------------------------------ Polls
@@ -155,7 +173,9 @@ def kudos_board(p: authz.Principal = Depends(current), db: DB = Depends(get_db))
     rows = db.scalars(select(Kudos).order_by(Kudos.id.desc()).limit(60)).all()
     month0 = _now() - timedelta(days=30)
     top = db.execute(select(Kudos.to_user, func.max(Kudos.to_name), func.count()).where(Kudos.created_at >= month0).group_by(Kudos.to_user).order_by(func.count().desc()).limit(5)).all()
-    return {"badges": BADGES, "items": [_kview(k) for k in rows], "top": [{"user": u, "name": n or u, "count": c} for u, n, c in top],
+    from .grow import _mgr, featured_ids
+    fids = set(featured_ids(db))
+    return {"badges": BADGES, "manager": _mgr(p), "items": [{**_kview(k), "featured": k.id in fids} for k in rows], "top": [{"user": u, "name": n or u, "count": c} for u, n, c in top],
             "mine": db.scalar(select(func.count()).select_from(Kudos).where(Kudos.to_user == p.username, Kudos.created_at >= month0)) or 0}
 
 

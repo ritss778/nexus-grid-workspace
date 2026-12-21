@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -60,11 +60,11 @@ fun PermissionsScreen(nav: NativeNav) {
     fun subjLabel(r: JSONObject): String { val k = r.optString("subject_kind"); val s = r.optString("subject")
         return when (k) { "department" -> c?.optJSONArray("departments")?.objs()?.firstOrNull { it.optString("key") == s }?.optString("name"); "division" -> c?.optJSONArray("divisions")?.objs()?.firstOrNull { it.optString("key") == s }?.optString("name")
             "role" -> c?.optJSONObject("roles")?.optString(s); else -> null }?.takeIf { it.isNotBlank() } ?: s }
-    GPage("Permissions", "Pick who, then tap the access they should have. Changes save at once. Managers always keep full access.", Icons.Rounded.Lock,
+    GPage("Permissions", "Pick who, then tap the access they should have. Changes save at once. Managers always keep full access.", Icons.Outlined.Lock,
         Color(0xFFFF9F0A) to Color(0xFFFF375F), onBack = { if (subj != null) subj = null else nav.back() },
         actions = { if (!canEdit && allowed) GBadge("Read-only", Tone.Warn); GButton("Who has what", small = true) { nav.open("/manage/users") } }) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Only the dashboard managers or viewers can open this.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Only the dashboard managers or viewers can open this.") }
             c == null -> if (cat.error != null) GError(cat.error, cat.reload) else GSkeleton(4)
             subj == null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { GSection("1 · Who") { WhoPicker(c) { subj = it } } }
@@ -80,7 +80,7 @@ fun PermissionsScreen(nav: NativeNav) {
                                 Text(areas.optJSONObject(r.optString("area"))?.optString("label") ?: r.optString("area"), style = G.text(13, color = G.p.text), modifier = Modifier.weight(1f))
                                 GBadge(LV[r.optString("level")] ?: r.optString("level"), lvTone(r.optString("level")))
                                 if (canEdit) IconButton(onClick = { scope.launch { runCatching { Net.delete("/app/api/admin/rules/${r.optInt("id")}") }.onSuccess { GToast.show("Rule removed") }.onFailure { GToast.show(it.message ?: "Failed") }; rules.reload() } }) {
-                                    Icon(Icons.Rounded.Close, "Remove this rule", tint = G.p.muted) }
+                                    Icon(Icons.Outlined.Close, "Remove this rule", tint = G.p.muted) }
                             } }
                         }
                     }
@@ -123,7 +123,7 @@ fun PermissionsScreen(nav: NativeNav) {
                             }
                         }
                     }
-                    if (list.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing matches.") } }
+                    if (list.isEmpty()) item { GEmpty("Nothing matches.") }
                     item { Spacer(Modifier.height(80.dp)) }
                 }
             }
@@ -162,9 +162,9 @@ private fun WhoPicker(cat: JSONObject, onPick: (Subj) -> Unit) {
 /** The original Permissions page (embedded engine page, /app/api/compat/permissions-page?embed=1) full screen in the app. */
 @Composable
 fun ClassicPermissionsScreen(nav: NativeNav) {
-    GPage("Permissions (classic)", "Raise or lower one person's, group's, department's, division's or role's access. Managers always keep full access.", Icons.Rounded.Lock,
+    GPage("Permissions (classic)", "Raise or lower one person's, group's, department's, division's or role's access. Managers always keep full access.", Icons.Outlined.Lock,
         Color(0xFFFF9F0A) to Color(0xFFFF375F), onBack = nav::back, actions = { GButton("Who has what", small = true) { nav.open("/manage/users") } }) {
-        if (!canPerms()) Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Only the dashboard managers or viewers can open this.") } }
+        if (!canPerms()) Column(Modifier.padding(14.dp)) { GEmpty("Only the dashboard managers or viewers can open this.") }
         else DashWebPane(Net.BASE + "/app/api/compat/permissions-page?embed=1", Modifier.fillMaxSize())
     }
 }

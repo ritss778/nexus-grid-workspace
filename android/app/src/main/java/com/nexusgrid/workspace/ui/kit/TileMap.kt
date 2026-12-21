@@ -8,9 +8,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CenterFocusStrong
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -86,9 +86,9 @@ fun GTileMap(pins: List<MapPin>, route: List<Pair<Double, Double>> = emptyList()
             }
         }
         Column(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(12.dp)).background(p.card.copy(alpha = .92f))) {
-            IconButton(onClick = { if (z < 18) view = Triple(z + 1, cx * 2, cy * 2) }) { Icon(Icons.Rounded.Add, "Zoom in", tint = p.text) }
-            IconButton(onClick = { if (z > 2) view = Triple(z - 1, cx / 2, cy / 2) }) { Icon(Icons.Rounded.Remove, "Zoom out", tint = p.text) }
-            IconButton(onClick = { view = fit() }) { Icon(Icons.Rounded.CenterFocusStrong, "Fit everything", tint = p.text) }
+            IconButton(onClick = { if (z < 18) view = Triple(z + 1, cx * 2, cy * 2) }) { Icon(Icons.Outlined.Add, "Zoom in", tint = p.text) }
+            IconButton(onClick = { if (z > 2) view = Triple(z - 1, cx / 2, cy / 2) }) { Icon(Icons.Outlined.Remove, "Zoom out", tint = p.text) }
+            IconButton(onClick = { view = fit() }) { Icon(Icons.Outlined.CenterFocusStrong, "Fit everything", tint = p.text) }
         }
         Text("© OpenStreetMap · CARTO", style = G.text(9, color = p.muted), modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp))
     }

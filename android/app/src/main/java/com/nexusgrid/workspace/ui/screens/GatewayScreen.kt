@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -40,10 +40,10 @@ fun GatewayScreen(nav: NativeNav) {
     val data = rememberLoad(every = 10_000) { if (sup) Net.getObj("/app/api/gateway/overview") else JSONObject() }
     var open by remember { mutableStateOf<String?>(null) }
     val d = data.value
-    GPage("API gateway", "The apps' API keys live only here. Every call is checked against an allow-list, rate-limited and recorded.", Icons.Rounded.Shield,
+    GPage("API gateway", "The apps' API keys live only here. Every call is checked against an allow-list, rate-limited and recorded.", Icons.Outlined.Shield,
         Color(0xFF30D158) to Color(0xFF0A84FF), onBack = nav::back) {
         when {
-            !sup -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("API gateway is not part of your access.") } }
+            !sup -> Column(Modifier.padding(14.dp)) { GEmpty("API gateway is not part of your access.") }
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {

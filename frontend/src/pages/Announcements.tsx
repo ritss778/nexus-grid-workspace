@@ -5,12 +5,14 @@ import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
+import { useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const TONE: Record<string, "info" | "warn" | "crit"> = { info: "info", important: "warn", urgent: "crit" };
 const ago = (s: string) => { const m = Math.round((Date.now() - Date.parse(s)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : new Date(s).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }); };
 
 export default function Announcements() {
+  const [vm, setVm] = useViewMode("news", "list");
   const { toast } = useApp();
   const { data: d, error: dErr, refresh, mutate } = usePoll<Item>("/api/announcements", 60000);
   const [form, setForm] = useState(false), [show, setShow] = useState<"all" | "unread">("all"), [busyAll, setBusyAll] = useState(false);
@@ -46,19 +48,19 @@ export default function Announcements() {
     }
   };
   return (
-    <div className="page">
+    <div className={`page an-page vm-${vm}`}>
       <PageHeader title="Announcements" sub={d.unread ? `${d.unread} you haven't read yet` : "You're all caught up."} icon="bell" color={["#ff9f0a", "#ff453a"]}
-        actions={<>{d.unread > 0 && <button className="btn" disabled={busyAll} onClick={markAllRead}>Mark all read</button>}
+        actions={<><ViewModeToggle mode={vm} onChange={setVm} />{d.unread > 0 && <button className="btn" disabled={busyAll} onClick={markAllRead}>Mark all read</button>}
           {d.poster && <button className="btn primary" onClick={() => setForm(true)}><Icon name="plus" size={14} />New announcement</button>}</>} />
       <div className="nt-modes" role="tablist" style={{ justifyContent: "flex-start" }}>{(["all", "unread"] as const).map(k => <button key={k} role="tab" aria-selected={show === k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{k === "all" ? "All" : "Unread"}</button>)}</div>
       {!items.length ? <section className="panel glass"><div className="faint">{show === "unread" ? "Nothing unread." : "No announcements yet."}</div></section>
-        : items.map(a => (
+        : <div className="an-wrap">{items.map(a => (
           <section key={a.id} className={"panel glass an-card an-" + a.level + (a.read ? " an-read" : "")} onMouseEnter={() => { if (a.level === "info") void read(a, true); }}>
             <header><h2 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{a.pinned && <Icon name="pin" size={15} />}{a.title}</h2><Badge tone={TONE[a.level]}>{a.level}</Badge>{a.expired && <Badge tone="warn">expired</Badge>}</header>
             <p className="an-body">{a.body}</p>
             <footer><small>{a.by} · {ago(a.at)}{a.expires && !a.expired ? ` · until ${new Date(a.expires).toLocaleDateString([], { day: "numeric", month: "short" })}` : ""}{d.poster ? ` · read by ${a.reads} of ${d.people}` : ""}</small>
               <span className="spacer" />{!a.read && <button className="btn sm" onClick={() => read(a)}>Mark as read</button>}{d.poster && <button className="btn sm" onClick={() => del(a)}>Remove</button>}</footer>
-          </section>))}
+          </section>))}</div>}
       {form && <Post onClose={() => setForm(false)} onDone={() => { setForm(false); refresh(); }} />}
     </div>
   );

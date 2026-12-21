@@ -30,7 +30,7 @@ import {
   API,
   OFFICE_RE,
   TAG_COLOURS,
-  THEMES,
+  dashboardTheme,
   archiveFileUrl,
   basename,
   buildUncPath,
@@ -70,7 +70,6 @@ import { PaneContentView } from "./explorer/Views";
 import "./explorer/rusty.css";
 
 const LS_SESSION = "nexus-rf-session";
-const LS_THEME = "nexus-rf-theme";
 const LS_VIEW = "nexus-rf-view";
 const LS_GROUP = "nexus-rf-group";
 const LS_PREVIEW = "nexus-rf-preview";
@@ -115,8 +114,9 @@ export default function Explorer({
   const [perr, setPerr] = useState("");
 
   // Theme & UI preferences
-  const [themeId, setThemeId] = useState<string>(() => localStorage.getItem(LS_THEME) || "charcoal");
-  const theme = useMemo(() => THEMES.find((t) => t.id === themeId) || THEMES[0], [themeId]);
+  const [themeTick, setThemeTick] = useState(0);
+  useEffect(() => { const on = () => setThemeTick(n => n + 1); window.addEventListener("ga-appearance", on); return () => window.removeEventListener("ga-appearance", on); }, []);
+  const theme = useMemo(() => dashboardTheme(), [themeTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const themeStyle = useMemo(() => themeVarsStyle(theme), [theme]);
 
   const [view, setView] = useState<ViewMode>(
@@ -267,7 +267,6 @@ export default function Explorer({
   // Persist preferences
   useEffect(() => {
     try {
-      localStorage.setItem(LS_THEME, themeId);
       localStorage.setItem(LS_VIEW, view);
       localStorage.setItem(LS_GROUP, groupBy);
       localStorage.setItem(LS_PREVIEW, showPreview ? "1" : "0");
@@ -277,7 +276,7 @@ export default function Explorer({
     } catch {
       /* private mode */
     }
-  }, [themeId, view, groupBy, showPreview, favs, nets, shelf]);
+  }, [view, groupBy, showPreview, favs, nets, shelf]);
 
   useEffect(() => {
     if (!places) return;
@@ -2551,7 +2550,7 @@ export default function Explorer({
           <button
             type="button"
             className={"rf-ib sm" + (showSettings ? " on" : "")}
-            title="Themes & settings"
+            title="Explorer settings"
             aria-label="Settings"
             onClick={() => setShowSettings((v) => !v)}
           >
@@ -2559,8 +2558,6 @@ export default function Explorer({
           </button>
           {showSettings && (
             <SettingsPopover
-              themeId={themeId}
-              onTheme={(id) => setThemeId(id)}
               showHiddenInfo={showPreview}
               onTogglePreview={() => setShowPreview((v) => !v)}
               onOpenShortcuts={() => setShortcutsOpen(true)}

@@ -17,10 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,19 +69,35 @@ internal fun toneOf(t: String?) = when (t) { "ok" -> Tone.Ok; "warn" -> Tone.War
 
 /** The web console icon names (lucide-style) → Material icons. */
 internal fun conIcon(n: String?): ImageVector = when (n?.lowercase()) {
-    "server", "servers" -> Icons.Rounded.Dns; "monitor", "screen" -> Icons.Rounded.DesktopWindows; "laptop", "computer" -> Icons.Rounded.Laptop
-    "user", "user-round" -> Icons.Rounded.Person; "users", "group" -> Icons.Rounded.Group; "folder", "folder-tree" -> Icons.Rounded.Folder
-    "printer", "print" -> Icons.Rounded.Print; "wifi", "wifi-off" -> Icons.Rounded.Wifi; "shield", "shield-check" -> Icons.Rounded.Shield
-    "key", "key-round", "lock" -> Icons.Rounded.Key; "globe", "cloud" -> Icons.Rounded.Public; "network", "router" -> Icons.Rounded.Hub
-    "hard-drive", "database", "storage" -> Icons.Rounded.Storage; "box", "package", "container" -> Icons.Rounded.Inventory2
-    "smartphone", "tablet", "phone" -> Icons.Rounded.Smartphone; "file", "file-text", "files" -> Icons.Rounded.Description
-    "camera", "video", "cctv" -> Icons.Rounded.Videocam; "activity", "heart-pulse" -> Icons.Rounded.MonitorHeart; "terminal" -> Icons.Rounded.Terminal
-    "power" -> Icons.Rounded.PowerSettingsNew; "zap", "bolt" -> Icons.Rounded.Bolt; "play" -> Icons.Rounded.PlayArrow; "refresh", "rotate-cw" -> Icons.Rounded.Refresh
-    "trash", "trash-2" -> Icons.Rounded.Delete; "plus", "user-plus" -> Icons.Rounded.Add; "download" -> Icons.Rounded.Download; "upload" -> Icons.Rounded.Upload
-    "edit", "pencil" -> Icons.Rounded.Edit; "search", "scan" -> Icons.Rounded.Search; "qr", "qr-code" -> Icons.Rounded.QrCode2; "mail" -> Icons.Rounded.Mail
-    "bot", "sparkles", "brain" -> Icons.Rounded.AutoAwesome; "map", "map-pin" -> Icons.Rounded.Place; "certificate", "badge-check" -> Icons.Rounded.Verified
-    "history", "clock" -> Icons.Rounded.History; "dashboard", "layout-dashboard" -> Icons.Rounded.Dashboard; "flame", "firewall" -> Icons.Rounded.Security
-    else -> Icons.Rounded.Widgets
+    "server", "servers" -> Icons.Outlined.Dns; "monitor", "screen" -> Icons.Outlined.DesktopWindows; "laptop", "computer" -> Icons.Outlined.Laptop
+    "user", "user-round" -> Icons.Outlined.Person; "users", "group", "team" -> Icons.Outlined.Group; "folder", "folder-tree" -> Icons.Outlined.Folder
+    "folder-plus" -> Icons.Outlined.CreateNewFolder; "printer", "print" -> Icons.Outlined.Print; "wifi", "wifi-off" -> Icons.Outlined.Wifi
+    "shield", "shield-check", "security" -> Icons.Outlined.Shield; "key", "key-round", "lock" -> Icons.Outlined.Key; "unlock" -> Icons.Outlined.LockOpen
+    "globe", "cloud" -> Icons.Outlined.Public; "network", "router" -> Icons.Outlined.Hub; "vpn" -> Icons.Outlined.VpnKey; "signal" -> Icons.Outlined.SignalCellularAlt
+    "hard-drive", "database", "storage", "disc" -> Icons.Outlined.Storage; "box", "package", "container" -> Icons.Outlined.Inventory2; "cpu" -> Icons.Outlined.Memory
+    "smartphone", "tablet", "phone", "devices" -> Icons.Outlined.Smartphone; "phone-call" -> Icons.Outlined.Call; "phone-off" -> Icons.Outlined.PhoneDisabled
+    "file", "file-text", "files" -> Icons.Outlined.Description; "file-code", "code" -> Icons.Outlined.Code; "clipboard-list", "clipboard" -> Icons.Outlined.Assignment
+    "clipboard-check" -> Icons.Outlined.FactCheck; "list", "tasks" -> Icons.Outlined.Checklist; "layers" -> Icons.Outlined.Layers
+    "camera", "video", "cctv" -> Icons.Outlined.Videocam; "eye" -> Icons.Outlined.Visibility; "activity", "heart-pulse" -> Icons.Outlined.MonitorHeart
+    "terminal" -> Icons.Outlined.Terminal; "power" -> Icons.Outlined.PowerSettingsNew; "zap", "bolt" -> Icons.Outlined.Bolt; "play" -> Icons.Outlined.PlayArrow
+    "pause" -> Icons.Outlined.Pause; "refresh", "rotate-cw" -> Icons.Outlined.Refresh; "trash", "trash-2", "eraser" -> Icons.Outlined.Delete
+    "plus", "user-plus" -> Icons.Outlined.Add; "download" -> Icons.Outlined.Download; "upload" -> Icons.Outlined.Upload; "copy" -> Icons.Outlined.ContentCopy
+    "edit", "pencil" -> Icons.Outlined.Edit; "search", "scan" -> Icons.Outlined.Search; "qr", "qr-code" -> Icons.Outlined.QrCode2
+    "mail", "at" -> Icons.Outlined.Mail; "message" -> Icons.Outlined.Chat; "send" -> Icons.Outlined.Send; "inbox" -> Icons.Outlined.Inbox
+    "bell" -> Icons.Outlined.Notifications; "bot", "sparkles", "brain" -> Icons.Outlined.AutoAwesome; "map", "map-pin", "maps" -> Icons.Outlined.Place
+    "route" -> Icons.Outlined.Route; "radar" -> Icons.Outlined.Radar; "certificate", "badge-check", "badge" -> Icons.Outlined.Verified
+    "history", "clock" -> Icons.Outlined.History; "calendar", "calendar-clock" -> Icons.Outlined.CalendarMonth; "cake" -> Icons.Outlined.Cake
+    "dashboard", "layout-dashboard", "layout-grid", "grid" -> Icons.Outlined.GridView; "gauge", "overview" -> Icons.Outlined.Speed
+    "chart", "trend-up" -> Icons.Outlined.TrendingUp; "flame", "firewall" -> Icons.Outlined.LocalFireDepartment; "home" -> Icons.Outlined.Home
+    "settings", "sliders" -> Icons.Outlined.Tune; "wrench", "tools" -> Icons.Outlined.Build; "star" -> Icons.Outlined.Star; "sun" -> Icons.Outlined.LightMode
+    "plane", "travel" -> Icons.Outlined.Flight; "car" -> Icons.Outlined.DirectionsCar; "truck", "fleet" -> Icons.Outlined.LocalShipping
+    "building", "factory", "plant" -> Icons.Outlined.Factory; "news", "newspaper" -> Icons.Outlined.Newspaper; "book", "book-open", "knowledge" -> Icons.Outlined.MenuBook
+    "ticket" -> Icons.Outlined.ConfirmationNumber; "tag" -> Icons.Outlined.Tag; "pin" -> Icons.Outlined.PushPin; "link" -> Icons.Outlined.Link
+    "archive" -> Icons.Outlined.Archive; "filter" -> Icons.Outlined.FilterList; "swap" -> Icons.Outlined.SwapHoriz; "leave" -> Icons.Outlined.EventBusy
+    "share" -> Icons.Outlined.Share; "external", "external-link", "out" -> Icons.AutoMirrored.Outlined.OpenInNew; "check" -> Icons.Outlined.Check
+    "alert", "alert-triangle", "danger" -> Icons.Outlined.Warning; "x" -> Icons.Outlined.Close; "arrow-right" -> Icons.AutoMirrored.Outlined.ArrowForward
+    "arrow-up" -> Icons.Outlined.North; "chevron" -> Icons.Outlined.ExpandMore
+    else -> Icons.Outlined.Widgets
 }
 
 /** Console colours: the spec's two gradient colours. */
@@ -112,7 +128,7 @@ fun ConsoleScreen(path: String, nav: NativeNav) {
     val onLocked = { locked = true; GToast.show("Locked — confirm your password again.") }
     GPage(m?.optString("title") ?: "Control centre", m?.let { "${it.optString("sub")} · ${it.optString("level")}" } ?: "", conIcon(m?.optString("icon")), c1 to c2, onBack = nav::back,
         actions = { if (locked == false) IconButton(onClick = { scope.launch { runCatching { Net.post("/app/api/console/lock") }; locked = true; GToast.show("Every control centre is locked") } }) {
-            Icon(Icons.Rounded.Lock, "Lock every control centre", tint = G.p.muted) } }) {
+            Icon(Icons.Outlined.Lock, "Lock every control centre", tint = G.p.muted) } }) {
         when {
             err != null -> GError(err!!) { tick++ }
             m == null || locked == null -> if (m?.optString("level") == "none") NoAccess() else GSkeleton(5)
@@ -123,7 +139,7 @@ fun ConsoleScreen(path: String, nav: NativeNav) {
     }
 }
 
-@Composable private fun NoAccess() = Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("You don't have access to this console.") } }
+@Composable private fun NoAccess() = Column(Modifier.padding(14.dp)) { GEmpty("You don't have access to this console.") }
 
 /** Same as the web UnlockPrompt: the person's own password, sent to /api/console/unlock (30 minutes, every console). */
 @Composable
@@ -132,7 +148,7 @@ internal fun UnlockCard(label: String, onDone: () -> Unit) {
     var pw by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var e by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         GCard(Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Lock, null, Modifier.size(34.dp), tint = p.ink)
+            Icon(Icons.Outlined.Lock, null, Modifier.size(34.dp), tint = p.ink)
             Spacer(Modifier.height(8.dp))
             Text("Unlock $label", style = G.text(18, FontWeight.Bold, p.text))
             Spacer(Modifier.height(6.dp))
@@ -141,7 +157,7 @@ internal fun UnlockCard(label: String, onDone: () -> Unit) {
             SecretField(pw, { pw = it }, "Your password")
             if (e.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(e, style = G.text(13, color = p.crit)) }
             Spacer(Modifier.height(12.dp))
-            GButton(if (busy) "Checking…" else "Unlock", primary = true, icon = Icons.Rounded.LockOpen) {
+            GButton(if (busy) "Checking…" else "Unlock", primary = true, icon = Icons.Outlined.LockOpen) {
                 if (pw.isBlank() || busy) return@GButton
                 busy = true; e = ""
                 scope.launch {
@@ -204,7 +220,7 @@ private fun ConsoleBody(area: String, m: JSONObject, qv: String?, nav: NativeNav
                 view == null -> GFaint("This view is not available.")
                 view.optString("custom") == "power" -> PowerPane(area, onLocked)
                 view.optString("custom").startsWith("enrol-") -> EnrolPane(area, view.optString("custom").removePrefix("enrol-"), m.optString("level"), onLocked)
-                view.optString("custom") == "playback" -> PlaybackPane(area, onLocked)                                   // batch 43
+                view.optString("custom") == "playback" -> PlaybackPane(area, onLocked = onLocked)                                   // batch 43
                 view.optString("custom") == "scripts" -> ScriptsPane(area, m.optString("level"), nav, onLocked)           // batch 44
                 view.optBoolean("tree") -> TreePane(area, m, nav, onLocked)                                               // batch 45
                 view.optBoolean("map") -> MapPane(area, m, view, nav, onLocked)                                           // batch 42
@@ -233,7 +249,7 @@ private fun HandOff(area: String, view: JSONObject, nav: NativeNav) {
                 else -> "This tool (${view.optString("custom").replace('-', ' ')}) opens in the full dashboard page."
             })
             Spacer(Modifier.height(12.dp))
-            GButton("Open ${view.optString("label")}", primary = true, icon = Icons.AutoMirrored.Rounded.OpenInNew) { nav.web("/consoles/$area?v=${view.optString("key")}") }
+            GButton("Open ${view.optString("label")}", primary = true, icon = Icons.AutoMirrored.Outlined.OpenInNew) { nav.web("/consoles/$area?v=${view.optString("key")}") }
         }
     }
 }
@@ -281,7 +297,7 @@ private fun OverviewPane(area: String, nav: NativeNav, onLocked: () -> Unit, onO
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         quick.forEach { q -> GButton(q.optString("label"), small = true, primary = true, icon = conIcon(q.optString("icon").ifBlank { "play" })) { onAction(q.optString("view"), q.optString("ref")) } }
                         pages.forEach { pg -> GButton(pg.optString("label"), small = true, icon = conIcon(pg.optString("icon"))) { onOpen(pg.optString("view")) } }
-                        if (web.isNotBlank()) GButton("Original web console", small = true, icon = Icons.AutoMirrored.Rounded.OpenInNew) { openLink(ctx, nav, web) }
+                        if (web.isNotBlank()) GButton("Original web console", small = true, icon = Icons.AutoMirrored.Outlined.OpenInNew) { openLink(ctx, nav, web) }
                     }
                 }
             }
@@ -344,7 +360,7 @@ private fun ActivityPane(area: String, nav: NativeNav) {
                 item { GSearch(q, { q = it }, "Search changes…", Modifier.fillMaxWidth()) }
                 if (people.size > 1) item { Row(Modifier.horizontalScroll(rememberScrollState())) { GSegmented(listOf("" to "Everyone") + people.map { it to it }, who) { who = it } } }
                 item { GFaint("Changes made through this console since the console engine started · ${rows.size}. The full history is in Manage → Sessions & audit.") }
-                if (shown.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint(if (q.isNotBlank() || who.isNotBlank()) "No changes match." else "No changes yet.") } }
+                if (shown.isEmpty()) item { GEmpty(if (q.isNotBlank() || who.isNotBlank()) "No changes match." else "No changes yet.") }
                 shown.groupBy { it.optString("day") }.forEach { (day, list) ->
                     item { Text(if (day == today) "Today" else day.ifBlank { "—" }, style = G.text(13, FontWeight.Bold, p.muted), modifier = Modifier.padding(top = 6.dp)) }
                     items(list) { r ->
@@ -408,10 +424,10 @@ private fun ListPane(area: String, m: JSONObject, view: JSONObject, nav: NativeN
                 GSegmented(listOf("0" to "All") + filters.mapIndexed { i, l -> "${i + 1}" to (l + (counts?.let { c -> " ${c.optInt(i)}" } ?: "")) }, "$flt") { flt = it.toInt() } } }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    view.optJSONArray("sorts")?.strs()?.takeIf { it.isNotEmpty() }?.let { s -> MenuPick(Icons.Rounded.Sort, listOf("Default order") + s, sort) { sort = it } }
-                    view.optJSONArray("groups")?.strs()?.takeIf { it.isNotEmpty() }?.let { g -> MenuPick(Icons.Rounded.Layers, listOf("No grouping") + g.map { "By ${it.lowercase()}" }, grp) { grp = it } }
+                    view.optJSONArray("sorts")?.strs()?.takeIf { it.isNotEmpty() }?.let { s -> MenuPick(Icons.Outlined.Sort, listOf("Default order") + s, sort) { sort = it } }
+                    view.optJSONArray("groups")?.strs()?.takeIf { it.isNotEmpty() }?.let { g -> MenuPick(Icons.Outlined.Layers, listOf("No grouping") + g.map { "By ${it.lowercase()}" }, grp) { grp = it } }
                     GSwitchChip("Live", live) { live = it }
-                    IconButton(onClick = { n++ }) { Icon(Icons.Rounded.Refresh, "Refresh", tint = p.muted) }
+                    IconButton(onClick = { n++ }) { Icon(Icons.Outlined.Refresh, "Refresh", tint = p.muted) }
                     d?.let { Text("${it.optInt("shown")} of ${it.optInt("total")}", style = G.num(12, FontWeight.Medium, p.muted)) }
                     if (stamp > 0) Text(java.time.Instant.ofEpochMilli(stamp).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).toString(), style = G.num(12, FontWeight.Normal, p.muted))
                 }
@@ -523,17 +539,17 @@ internal fun DetailSheet(area: String, view: JSONObject, id: String, nav: Native
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = p.text) }
+                IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Close", tint = p.text) }
                 Column(Modifier.weight(1f)) {
                     Text(d?.optString("title") ?: "…", style = G.text(18, FontWeight.Bold, p.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     d?.optString("subtitle")?.takeIf { it.isNotBlank() }?.let { Text(it, style = G.text(12, color = p.muted), maxLines = 2) }
                 }
                 d?.let { dd ->
-                    IconButton(onClick = { clip.setText(AnnotatedString(dd.optString("copy"))); GToast.show("Details copied") }) { Icon(Icons.Rounded.ContentCopy, "Copy all details", tint = p.muted) }
+                    IconButton(onClick = { clip.setText(AnnotatedString(dd.optString("copy"))); GToast.show("Details copied") }) { Icon(Icons.Outlined.ContentCopy, "Copy all details", tint = p.muted) }
                     if (dd.optInt("of") > 1) {
-                        IconButton(onClick = { onStep(dd.optString("prev")) }, enabled = dd.optString("prev").isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Previous", tint = p.muted) }
+                        IconButton(onClick = { onStep(dd.optString("prev")) }, enabled = dd.optString("prev").isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Previous", tint = p.muted) }
                         Text("${dd.optInt("pos")}/${dd.optInt("of")}", style = G.num(12, FontWeight.Medium, p.muted))
-                        IconButton(onClick = { onStep(dd.optString("next")) }, enabled = dd.optString("next").isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Next", tint = p.muted) }
+                        IconButton(onClick = { onStep(dd.optString("next")) }, enabled = dd.optString("next").isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Next", tint = p.muted) }
                     }
                 }
             }
@@ -611,7 +627,7 @@ private fun DetailPanel(area: String, vkey: String, id: String, pn: JSONObject, 
     GCard(Modifier.fillMaxWidth(), onClick = { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(pn.optString("title"), style = G.text(14, FontWeight.SemiBold, p.text), modifier = Modifier.weight(1f))
-            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = p.muted)
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = p.muted)
         }
         if (open) {
             Spacer(Modifier.height(8.dp))
@@ -732,7 +748,7 @@ private fun GChoiceOrMenu(label: String, opts: List<Pair<String, String>>, sel: 
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(12.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(opts.firstOrNull { it.first == sel }?.second ?: "— pick —", style = G.text(14, color = if (sel.isBlank()) p.muted else p.text), modifier = Modifier.weight(1f))
-                Icon(Icons.Rounded.ArrowDropDown, null, tint = p.muted)
+                Icon(Icons.Outlined.ArrowDropDown, null, tint = p.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) { opts.forEach { (v, l) -> DropdownMenuItem(text = { Text(l, style = G.text(14)) }, onClick = { onPick(v); open = false }) } }
         }
@@ -750,7 +766,7 @@ private fun SuggestField(label: String, sug: List<JSONArray>, value: String, onP
         if (!open) Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(12.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(12.dp)).clickable { open = true; q = "" }.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(cur?.optString(1) ?: value.ifBlank { if (sug.isEmpty()) "Type a value…" else "Tap to search…" }, style = G.text(14, color = if (value.isBlank()) p.muted else p.text), modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.Search, null, tint = p.muted)
+            Icon(Icons.Outlined.Search, null, tint = p.muted)
         } else {
             GSearch(q, { q = it; if (sug.isEmpty()) onPick(it) }, "Type to search…", Modifier.fillMaxWidth())
             val hits = sug.filter { q.isBlank() || "${it.optString(1)} ${it.optString(2)} ${it.optString(0)}".contains(q.trim(), true) }.take(30)

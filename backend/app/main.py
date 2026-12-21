@@ -7,6 +7,12 @@ from fastapi.staticfiles import StaticFiles
 
 from . import access_groups, appauth, office, gatewayapi, tasks, ecosystem, wiki, sso, logs, checklist, runbooks, maintenance, toolbox, automations, infra, ad, api, auth, birthdays, compat, consoles, devices, erp, live, mypc, onboarding, reliability, people, personal, seed, switches, push, extras, knowledge, notes, board, lifecycle, leavelinks, engage, cal, photos, culture, launcher, workflows, fleet, shift, wf_seed, registers, hr, inventory, attendance, training, meetings, travel
 from .db import Base, SessionLocal, engine
+from . import empdata  # noqa: E402  employee data updates (HR link + approval)
+from . import bugs  # noqa: E402  bug reports
+from . import chat  # noqa: E402  chat bot + people/teams sync
+from . import chatapp  # noqa: E402  the dashboard's own chat / calls app (Synapse + LiveKit)
+from . import mecards  # noqa: E402  personal Home cards (settings.json personal_cards)
+from . import grow, kilo, launcher_enrol, launcher_link, launcher_mdm, launcher_track  # noqa: E402  engagement, KILO assistant, own MDM
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 STATIC = os.environ.get("NEXUS_STATIC", "/opt/nexus-grid/frontend/dist")
@@ -48,31 +54,43 @@ app.include_router(runbooks.router)
 app.include_router(checklist.router)
 app.include_router(push.router)
 app.include_router(extras.router)
+app.include_router(bugs.router)
+app.include_router(chatapp.router)
 app.include_router(notes.router)
 app.include_router(board.router)
 app.include_router(lifecycle.router)
 app.include_router(engage.router)
+app.include_router(grow.router)
+app.include_router(kilo.router)
 app.include_router(cal.router)
 app.include_router(photos.router)
 app.include_router(access_groups.router)
 app.include_router(culture.router)
 app.include_router(knowledge.router)
 app.include_router(launcher.router)
+app.include_router(launcher_track.router)
+app.include_router(launcher_link.router)
+app.include_router(launcher_mdm.router)
+app.include_router(launcher_enrol.router)
 app.include_router(appauth.router)
 app.include_router(workflows.router)
 app.include_router(fleet.router)
 app.include_router(travel.router)
 app.include_router(shift.router)
 app.include_router(registers.router)
+app.include_router(empdata.router)
 app.include_router(hr.router)
 app.include_router(inventory.router)
 app.include_router(attendance.router)
 app.include_router(training.router)
 app.include_router(meetings.router)
+app.include_router(mecards.router)
 
 
 def startup():
     Base.metadata.create_all(engine)
+    from . import indexes
+    indexes.ensure(engine)
     with engine.begin() as c:   # columns added after the first release
         for col, typ in (("unlock_blob", "BYTEA"), ("unlock_at", "TIMESTAMPTZ"), ("unlock_t0", "TIMESTAMPTZ")):
             c.exec_driver_sql(f"ALTER TABLE sessions ADD COLUMN IF NOT EXISTS {col} {typ}")
@@ -97,6 +115,8 @@ def startup():
     threading.Thread(target=attendance.startup, daemon=True, name="att-init").start()
     threading.Thread(target=training.loop, daemon=True, name="training").start()
     threading.Thread(target=meetings.loop, daemon=True, name="actions").start()
+    threading.Thread(target=launcher_track.loop, daemon=True, name="loc-prune").start()
+    threading.Thread(target=chat.loop, daemon=True, name="chat-bot").start()
 
 
 @app.middleware("http")

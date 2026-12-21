@@ -1,0 +1,45 @@
+/* polish4: dashboard-wide visual layer (20 Dec 2026). One colour per area and device type, readable surfaces,
+   consistent motion. Loaded last; every animation here is switched off under prefers-reduced-motion. */
+:root {
+  --c-identity: #6366f1; --c-security: #ef4444; --c-network: #0ea5e9; --c-devices: #14b8a6; --c-ops: #f59e0b;
+  --c-windows: #3b82f6; --c-linux: #f59e0b; --c-macos: #a855f7; --c-ios: #64748b; --c-android: #22c55e;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --dur-1: .16s; --dur-2: .24s;
+  --elev-1: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 14px rgba(15, 23, 42, .06);
+  --elev-2: 0 2px 6px rgba(15, 23, 42, .08), 0 12px 30px rgba(15, 23, 42, .12);
+}
+html.st-dark { --elev-1: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25); --elev-2: 0 2px 6px rgba(0, 0, 0, .35), 0 14px 34px rgba(0, 0, 0, .4); }
+
+/* readable secondary text on glass: never fainter than the theme's muted colour */
+.glass .faint, .card .faint, .panel .faint { color: color-mix(in srgb, var(--st-muted) 88%, var(--st-text)); }
+.glass small, .card small { color: inherit; }
+.seg button small, [role="tab"] small { opacity: .9; }
+
+/* interactive cards lift a little on hover; static panels stay put */
+:is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row, .tk-item, .tk-row) {
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-1), background-color var(--dur-1);
+}
+@media (hover: hover) {
+  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
+}
+:is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):active { transform: translateY(0) scale(.99); }
+
+/* tabs and segmented controls: the selected state slides in instead of snapping */
+.seg button, [role="tab"], .acc-tabs a, .umdm-tabs button, .chip { transition: background-color var(--dur-2) var(--ease-out), color var(--dur-1), border-color var(--dur-1), box-shadow var(--dur-2); }
+.seg button.on, [role="tab"][aria-selected="true"] { box-shadow: var(--elev-1); }
+:is(.seg button, [role="tab"], .chip, .btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* modals, drawers and expanding panels enter softly */
+[role="dialog"][aria-modal="true"] > :first-child, .drawer, .modal { animation: p4-in var(--dur-2) var(--ease-out); }
+@keyframes p4-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+.vm-cards, .vm-list { view-transition-name: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; animation-timing-function: var(--ease-out); }
+
+/* colour-coded console groups and badges use the shared tokens */
+.umdm-tabs button[style*="--tc"] small { font-variant-numeric: tabular-nums; }
+.tile b, .kpi-tile b, .umdm-big { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):hover { transform: none; }
+  [role="dialog"][aria-modal="true"] > :first-child, .drawer, .modal { animation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

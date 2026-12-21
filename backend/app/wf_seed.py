@@ -116,7 +116,7 @@ DEFS = {
                                                                      actions=[A("received", "Cash received")])],
     },
     "salary_advance": {
-        "name": "Salary advance", "category": "Money", "icon": "banknote" if False else "credit-card", "prefix": "SAL",
+        "name": "Salary advance", "category": "Money", "icon": "credit-card", "prefix": "SAL",
         "description": "Part of your salary early, repaid from the next months' salary.",
         "fields": [*money(), F("months", "Repay over (months)", "select", True, options=["1", "2", "3", "4", "6"]), F("reason", "Reason (kept confidential)", "textarea", True)],
         "title": "{amount} {currency} over {months} months", "amount": "amount", "start": {"all": True},

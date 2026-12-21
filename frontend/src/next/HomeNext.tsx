@@ -3,7 +3,8 @@
 // then an asymmetric 8/4 grid. Design read: internal operations workspace for IT, managers and accountants —
 // corporate-trust restraint (white/ink, one deep-blue accent, mono labels, hairlines), motion only where it explains.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { openKilo } from "../components/kilo/bus";
+import { Link } from "react-router-dom";
 import { api } from "../api";
 import { safeInternalPath } from "../lib/safe";
 import { uiConfirm, useEsc } from "../components/ui";
@@ -18,20 +19,23 @@ import { ForYou, KpiCards, SpeedTest } from "../components/HomeWidgets";
 import { AlertTriageCard, Card, CompanyPulseCard, FocusAndNotesCard, greet, MyTasksCard, RequestsCard, YourDayCard, type Alerts, type Estate, type Today } from "../components/HomeCards";
 import { AttendanceHomeCard, ExpiryHomeCard, MyHrHomeCard, MyTripsHomeCard, StoresHomeCard, WfHomeCard } from "../components/HomeFeatureCards";
 import { useApp, usePoll } from "../store";
+import { Avatar } from "../components/Avatar";
 import { CountUp, PulseTile, UnderlineTabs, useTilt } from "./motion";
 import HeroStack from "./HeroStack";
 import { ArrangeGrid, builtin, normalise, sameLayout, type Slot } from "./HomeArrange";
 import type { HomeLayout } from "../types";
 
-const Interactive3DStudioLazy = lazy(() => import("../components/Interactive3DStudio"));
+const EstatePanelLazy = lazy(() => import("../components/EstatePanel"));
 const NowPlayingHomeCardLazy = lazy(() => import("../components/MusicPlayer").then(m => ({ default: m.NowPlayingHomeCard })));
-const LegacyHomeLazy = lazy(() => import("../pages/HomeInsights"));
-type View = "all" | "focus" | "3d" | "ops";
+const PrivateCardsLazy = lazy(() => import("../components/PrivateCards"));
+type View = "all" | "focus" | "estate" | "ops";
 
 export default function HomeNext({ staff }: { staff: boolean }) {
   const { me, can, toast, prefs, savePrefs, reload } = useApp();
-  const nav = useNavigate();
   const { data: today } = usePoll<Today>("/api/today", 90000);
+  const bday = usePoll<{ today: string; me: { month: number | null; day: number | null } }>("/api/birthdays", 3600000).data;
+  const isBday = !!bday?.me.month && `${bday.today.slice(5, 7)}-${bday.today.slice(8, 10)}` === `${String(bday.me.month).padStart(2, "0")}-${String(bday.me.day).padStart(2, "0")}`;
+  const priv = usePoll<{ items: import("../components/PrivateCards").PrivateCardSpec[] }>("/api/me/cards", 600000).data?.items || [];
   const alerts = usePoll<Alerts>(staff && can("feature:alerts") ? "/api/live/alerts" : null, 45000).data;
   const estate = usePoll<Estate>(staff ? "/api/live/estate" : null, 45000).data;
   const isSuper = !!me.user.superadmin;
@@ -40,7 +44,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   useTilt(actsRef); useTilt(kpiRef);
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<HomeLayout | null>(null);
   useEsc(() => { if (editing) { setDraft(null); setEditing(false); } }, editing);
-  const [view, setView] = useState<View>("all"), [q, setQ] = useState(""), [ins, setIns] = useState(false), [nSync, setNSync] = useState(0);
+  const [view, setView] = useState<View>("all"), [q, setQ] = useState(""), [nSync, setNSync] = useState(0);
   useEffect(() => { const f = () => setNSync(v => v + 1); addEventListener("ga-notify-sync", f); return () => removeEventListener("ga-notify-sync", f); }, []);
 
   const SKIP = new Set(["home", "for-you", "control-center", "tickets", "taskmgr", "howto", "files", "remote-desktops", "help", "vault"]);
@@ -69,7 +73,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const go = (mode: "ask" | "web" | "find") => {
     const t = q.trim();
     if (mode === "web") window.open("https://www.google.com/search?q=" + encodeURIComponent(t), "_blank", "noopener,noreferrer");
-    else if (mode === "ask") nav("/ask" + (t ? "?q=" + encodeURIComponent(t.replace(/^\?\s*/, "")) : ""));
+    else if (mode === "ask") openKilo("chat", t ? t.replace(/^\?\s*/, "") : undefined);
     else (window as unknown as { GA_PAL?: (o?: boolean) => void }).GA_PAL?.(true);
   };
   const flip = async (s: { key: string; label: string; on: boolean; text?: string }) => {
@@ -111,7 +115,6 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     { id: "trips", label: "My trips", col: "left", show: show("all", "focus"), node: <MyTripsHomeCard /> },
     { id: "stores", label: "Stores", col: "right", show: show("all", "focus"), node: <StoresHomeCard /> },
     { id: "expiry", label: "Expiring documents", col: "right", show: show("all", "focus"), node: <ExpiryHomeCard /> },
-    { id: "studio3d", label: "3D studio", col: "left", show: staff && show("ops"), node: <Suspense fallback={<div className="skel" style={{ height: 260 }} />}><Interactive3DStudioLazy staff={staff} /></Suspense> },
     { id: "alerts", label: "Alert triage", col: "left", show: staff && show("all", "ops") && can("feature:alerts"), node: <AlertTriageCard alerts={alerts || null} /> },
     { id: "requests", label: "Requests", col: "left", show: staff && show("all", "ops"), node: <RequestsCard /> },
     { id: "your-day", label: "Your day", col: "left", show: show("all", "focus"), node: <YourDayCard d={today || null} /> },
@@ -128,6 +131,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
       <Card title="Department workspaces" icon="layers" extra={<small className="faint">{me.layout.name}</small>}>
         <ul className="nx-list">{deptTabs.map(t => <li key={t.key}><Link to={`/t/${t.key}`}><Icon name={t.icon || "layers"} size={15} /><span>{t.label}</span></Link></li>)}</ul>
       </Card>) },
+    { id: "personal", label: "Personal", col: "right", show: priv.length > 0, node: <Suspense fallback={null}><PrivateCardsLazy items={priv} /></Suspense> },
     { id: "switches", label: "Company switches", col: "right", show: isSuper && !!sw?.switches && sw.switches.length > 0, node: (
       <Card title="Company switches" icon="shield">
         <div className="st-sw-mini">{(sw?.switches || []).map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} disabled={swBusy === s.key} onChange={() => flip(s)} /></label>)}</div>
@@ -164,17 +168,22 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     <div className={`nx-home${editing ? " nxa-on" : ""}`}>
       <section className="nxh-head" data-tour="welcome">
         <div className="nxh-intro">
+          <div className="nxh-me">
+            <span className="nxh-me-pic"><Avatar name={me.user.name} username={me.user.username} photo={me.user.photo || null} size={72} round eager />{isBday && <i className="nxh-cake" aria-hidden="true"><Icon name="cake" size={16} /></i>}</span>
+            <span className="nxh-me-txt"><b>{me.user.title || me.user.role_label}</b>{me.user.department_name && <small>{me.user.department_name}</small>}</span>
+          </div>
           <h1>{greet()}, {me.user.first_name || me.user.name}</h1>
+          {isBday && <p className="nxh-bday"><Icon name="cake" size={18} />Happy birthday, {me.user.first_name || me.user.name}! Have a wonderful day.</p>}
           <p className={`nxh-status ${lineTone}`}><i />{statusLine}</p>
-          <p className="nxh-note">{dateStr}{me.user.department_name ? ` · ${me.user.department_name}` : ""}{me.layout.greeting ? ` · ${me.layout.greeting}` : ""}</p>
+          <p className="nxh-note">{dateStr}{me.layout.greeting ? ` · ${me.layout.greeting}` : ""}</p>
         </div>
         {staff && can("feature:estate") ? <HeroStack tone={tone}>{statusBody}</HeroStack> : <PulseTile tone={tone}>{statusBody}</PulseTile>}
       </section>
 
       <form className="nxh-cmd" data-tour="home-search" onSubmit={e => { e.preventDefault(); go(q.trim().startsWith("?") ? "ask" : "find"); }}>
         <Icon name="search" size={17} />
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search pages, people and tickets — start with ? to ask NEXUS-GRID AI" aria-label="Search or ask" />
-        <button type="button" className="nx-btn ghost" onClick={() => go("ask")}><Icon name="sparkles" size={14} />Ask AI</button>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search pages, people and tickets — start with ? to ask KILO" aria-label="Search or ask" />
+        <button type="button" className="nx-btn ghost" onClick={() => go("ask")}><Icon name="sparkles" size={14} />Ask KILO</button>
         <button type="button" className="nx-btn ghost" onClick={() => go("web")}>Web</button>
         <button type="submit" className="nx-btn primary">Find<kbd>Ctrl K</kbd></button>
       </form>
@@ -196,8 +205,8 @@ export default function HomeNext({ staff }: { staff: boolean }) {
 
       <div className="nxa-tabsrow" data-tour="home-views">
         <UnderlineTabs label="Home view" value={view} onChange={v => { if (editing) cancelEdit(); setView(v); }}
-          tabs={[{ k: "all", name: "Overview" }, { k: "focus", name: "My day" }, ...(staff ? [{ k: "ops" as View, name: "Live operations" }] : []), { k: "3d", name: "3D explorer" }]} />
-        {view !== "3d" && (
+          tabs={[{ k: "all", name: "Overview" }, { k: "focus", name: "My day" }, ...(staff ? [{ k: "ops" as View, name: "Live operations" }] : []), ...(staff ? [{ k: "estate" as View, name: "Estate" }] : [])]} />
+        {view !== "estate" && (
           <button type="button" className={`nxa-pencil${editing ? " on" : ""}`} aria-label={editing ? "Stop arranging cards" : "Edit layout"} aria-pressed={editing}
             title={editing ? "Stop arranging (changes are not saved)" : "Move cards"} onClick={() => (editing ? cancelEdit() : beginEdit())}>
             <Icon name="pencil" size={16} />
@@ -205,7 +214,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
         )}
       </div>
 
-      {editing && view !== "3d" && (
+      {editing && view !== "estate" && (
         <div className="nxa-toolbar" role="toolbar" aria-label="Arrange Home cards">
           <span className="nxa-hint"><Icon name="grip" size={14} />Drag a card by its bar, or use the arrows</span>
           <span className="nxa-acts">
@@ -217,14 +226,8 @@ export default function HomeNext({ staff }: { staff: boolean }) {
         </div>
       )}
 
-      {view === "3d" ? <Suspense fallback={<div className="skel" style={{ height: 320 }} />}><Interactive3DStudioLazy staff={staff} /></Suspense> : <ArrangeGrid slots={slots} layout={shown} editing={editing} onChange={setDraft} />}
+      {view === "estate" ? <Suspense fallback={<div className="skel" style={{ height: 320 }} />}><EstatePanelLazy /></Suspense> : <ArrangeGrid slots={slots} layout={shown} editing={editing} onChange={setDraft} />}
 
-      {staff && (
-        <section className="nxh-more">
-          <button type="button" className="nx-btn ghost" onClick={() => setIns(x => !x)} aria-expanded={ins}><Icon name={ins ? "chevron-down" : "chevron"} size={14} />{ins ? "Hide" : "Show"} detailed estate metrics and speed test</button>
-          {ins && <div style={{ marginTop: 12 }}><Suspense fallback={<div className="skel" style={{ height: 220 }} />}><LegacyHomeLazy /></Suspense></div>}
-        </section>
-      )}
     </div>
   );
 }

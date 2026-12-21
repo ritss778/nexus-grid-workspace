@@ -1,0 +1,57 @@
+/* KILO: only .kl-hit, .kl-bubble and .kl-panel catch the pointer — the rest of the corner stays clickable. */
+.kl-root.open, .kl-root:has(.kl-bubble) { z-index: 9990; }
+.kl-root { position: fixed; right: calc(8px + env(safe-area-inset-right)); bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 60; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.kl-bot { position: relative; width: 176px; height: 226px; margin: -24px -6px -14px 0; pointer-events: none; background: transparent; border: 0; box-shadow: none; }
+.kl-canvas { width: 100%; height: 100%; display: block; pointer-events: none; background: transparent !important; border: 0; box-shadow: none; }
+.kl-hit { position: absolute; left: 40px; top: 44px; width: 96px; height: 140px; border-radius: 45%; pointer-events: auto; cursor: pointer; background: transparent; border: 0; padding: 0; }
+.kl-hit:focus-visible { outline: 2px solid #5ad7ff; outline-offset: 2px; }
+.kl-badge { position: absolute; right: 34px; top: 48px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff453a; color: #fff; font: 700 11px/20px system-ui; text-align: center; box-shadow: 0 2px 8px rgba(255,69,58,.5); pointer-events: none; animation: kl-pop .3s ease; }
+.kl-bubble { pointer-events: auto; max-width: min(300px, 80vw); margin-right: 40px; padding: 10px 14px; border-radius: 16px 16px 4px 16px; font: 500 13px/1.4 system-ui; color: #e8eefc; text-align: left; cursor: pointer; border: 1px solid rgba(90,215,255,.35); background: #0b1730; box-shadow: 0 8px 30px rgba(0,0,0,.35); animation: kl-pop .25s ease; }
+.kl-panel { pointer-events: auto; width: min(400px, calc(100vw - 20px)); height: min(600px, calc(100vh - 210px)); display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: #0b1730; border: 1px solid rgba(90,215,255,.25); opacity: 1; backdrop-filter: none; box-shadow: 0 18px 60px rgba(0,0,0,.45); animation: kl-pop .22s ease; color: #e8eefc; }
+html .kl-root .kl-panel .input, html .kl-root .kl-panel select, html .kl-root .kl-panel textarea { background: #13213f !important; color: #e8eefc !important; border-color: rgba(255,255,255,.18) !important; }
+.kl-panel .input::placeholder { color: rgba(232,238,252,.5); } .kl-panel option { color: #14213d; }
+html .kl-root .kl-panel .seg button, html .kl-root .kl-panel .chip, html .kl-root .kl-panel .btn:not(.primary) { color: #e8eefc !important; background: #18284a !important; border-color: rgba(255,255,255,.16) !important; }
+html .kl-root .kl-panel .seg button.on { background: #2a6df4 !important; color: #fff !important; }
+.kl-edit { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+/* the page's "back to top" button moves left so it never sits under KILO */
+body:has(.kl-root) .ga-totop { right: 168px; }
+.kl-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+.kl-head > div { flex: 1; display: flex; flex-direction: column; } .kl-head b { font-size: 16px; letter-spacing: .08em; } .kl-head small { opacity: .65; font-size: 11px; }
+.kl-quiet { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; opacity: .85; cursor: pointer; }
+.kl-tabs { display: flex; gap: 4px; padding: 0 10px 8px; } .kl-tabs button { flex: 1; padding: 7px 4px; border-radius: 10px; border: 0; background: rgba(127,127,127,.12); color: inherit; font: 600 12px system-ui; cursor: pointer; }
+.kl-tabs button.on { background: linear-gradient(135deg,#2ab8ff,#5e5ce6); color: #fff; }
+.kl-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 12px 10px; overflow: auto; }
+.kl-msgs { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.kl-hello { padding: 12px; border-radius: 14px; background: rgba(90,215,255,.08); font-size: 13px; } .kl-hello p { margin: 6px 0 0; opacity: .85; }
+.kl-msg { max-width: 88%; padding: 8px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; } .kl-msg.user { align-self: flex-end; background: #2a6df4; color: #fff; border-bottom-right-radius: 4px; }
+.kl-msg.assistant { align-self: flex-start; background: rgba(127,127,127,.14); border-bottom-left-radius: 4px; }
+.kl-p { margin: 0 0 4px; white-space: pre-wrap; word-break: break-word; } .kl-kind { display: block; opacity: .65; font-size: 11px; margin-bottom: 3px; }
+.kl-navs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.kl-chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; scrollbar-width: none; } .kl-chips .chip { white-space: nowrap; flex: none; font-size: 12px; }
+.kl-send { display: flex; gap: 6px; } .kl-send .input { flex: 1; min-width: 0; }
+.kl-clear, .kl-docs { align-self: center; font-size: 11px; opacity: .6; background: none; border: 0; color: inherit; cursor: pointer; margin-top: 4px; display: inline-flex; gap: 5px; align-items: center; }
+.kl-dots i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: #5ad7ff; animation: kl-dot 1s infinite; } .kl-dots i:nth-child(2) { animation-delay: .15s; } .kl-dots i:nth-child(3) { animation-delay: .3s; }
+.kl-list { display: flex; flex-direction: column; gap: 8px; } .kl-list h4 { margin: 8px 0 2px; font-size: 13px; opacity: .8; }
+.kl-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .kl-row .input { flex: 1; min-width: 100px; }
+.kl-item { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(127,127,127,.1); cursor: pointer; }
+.kl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .kl-main b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; } .kl-main small { opacity: .65; font-size: 11px; }
+.kl-check { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid #30d158; background: transparent; color: #30d158; cursor: pointer; font-weight: 800; }
+.kl-check:hover { background: #30d158; color: #fff; }
+.kl-edit { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; }
+.kl-empty { padding: 16px; text-align: center; opacity: .7; font-size: 13px; } .kl-full { align-self: center; margin-top: 4px; }
+.kl-thread { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow: auto; }
+.kl-points { display: flex; align-items: center; gap: 8px; font-size: 13px; } .kl-points b { font-size: 24px; }
+.kl-ach { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.kl-ach > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; background: rgba(127,127,127,.1); text-align: center; opacity: .55; filter: grayscale(.8); font-size: 11px; }
+.kl-ach > div.on { opacity: 1; filter: none; background: rgba(255,214,10,.12); } .kl-ach span { font-size: 22px; }
+.kl-ach i { width: 80%; height: 4px; border-radius: 2px; background: linear-gradient(90deg,#5ad7ff var(--p),rgba(127,127,127,.25) var(--p)); }
+@keyframes kl-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+@keyframes kl-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (max-width: 760px) {
+  .kl-root { bottom: calc(66px + env(safe-area-inset-bottom)); right: 2px; }
+  .kl-bot { width: 116px; height: 150px; margin: -16px -4px -10px 0; } .kl-hit { left: 26px; top: 29px; width: 64px; height: 93px; } .kl-badge { right: 22px; top: 30px; }
+  .kl-panel { height: min(560px, calc(100vh - 200px)); }
+  body:has(.kl-root) .ga-totop { right: 112px; }
+}
+@media (prefers-reduced-motion: reduce) { .kl-panel, .kl-bubble, .kl-badge { animation: none; } .kl-dots i { animation: none; } }
+@media print { .kl-root { display: none; } }

@@ -48,6 +48,10 @@ object NativeRoutes {
         NativeRoute(Regex("^/birthdays$"), "batch 5") { _, n -> com.nexusgrid.workspace.ui.screens.BirthdaysScreen(n) },
         NativeRoute(Regex("^/polls$"), "batch 5") { _, n -> com.nexusgrid.workspace.ui.screens.PollsScreen(n) },
         NativeRoute(Regex("^/kudos$"), "batch 6") { _, n -> com.nexusgrid.workspace.ui.screens.KudosScreen(n) },
+        NativeRoute(Regex("^/ideas$"), "engage") { _, n -> com.nexusgrid.workspace.ui.screens.IdeasScreen(n) },
+        NativeRoute(Regex("^/pulse$"), "engage") { _, n -> com.nexusgrid.workspace.ui.screens.PulseScreen(n) },
+        NativeRoute(Regex("^/progress$"), "engage") { _, n -> com.nexusgrid.workspace.ui.screens.ProgressScreen(n) },
+        NativeRoute(Regex("^/rewards$"), "engage") { _, n -> com.nexusgrid.workspace.ui.screens.RewardsScreen(n) },
         NativeRoute(Regex("^/calendar$"), "batch 6") { _, n -> com.nexusgrid.workspace.ui.screens.CalendarScreen(n) },
         NativeRoute(Regex("^/policies$"), "batch 7") { _, n -> com.nexusgrid.workspace.ui.screens.PoliciesScreen(n) },
         NativeRoute(Regex("^/suggestions$"), "batch 7") { _, n -> com.nexusgrid.workspace.ui.screens.SuggestionsScreen(n) },
@@ -89,7 +93,7 @@ object NativeRoutes {
         NativeRoute(Regex("^/asset-confirm$"), "batch 25") { p, n -> com.nexusgrid.workspace.ui.screens.AssetConfirmScreen(p, n) },
         NativeRoute(Regex("^/infrastructure$"), "batch 26") { _, n -> com.nexusgrid.workspace.ui.screens.InfraMapScreen(n) },
         NativeRoute(Regex("^/taskmanager$"), "batch 26") { _, n -> com.nexusgrid.workspace.ui.screens.TaskManagerScreen(n) },
-        NativeRoute(Regex("^/explorer$"), "batch 27") { p, n -> com.nexusgrid.workspace.ui.screens.FilesScreen(p, n) },
+        NativeRoute(Regex("^/(explorer|files)$"), "batch 27/65") { p, n -> com.nexusgrid.workspace.ui.screens.FilesScreen(p, n) },
         NativeRoute(Regex("^/cctv$"), "batch 27") { _, n -> com.nexusgrid.workspace.ui.screens.CctvScreen(n) },
         NativeRoute(Regex("^/onboarding$"), "batch 28") { _, n -> com.nexusgrid.workspace.ui.screens.OnboardingScreen(n) },
         NativeRoute(Regex("^/offboarding$"), "batch 28") { p, n -> com.nexusgrid.workspace.ui.screens.OffboardingScreen(p, n) },
@@ -105,15 +109,40 @@ object NativeRoutes {
         // batches 34–39: every IT console (/consoles/<area>), drawn natively from the web's own console specs via the page's GA_CON bridge (screens/ConsoleScreen.kt)
         // batches 40–41: the dashboard Home itself (the full web Home — 3D, Live Ops, music — stays one tap away)
         NativeRoute(Regex("^/estate3d$"), "batch 57") { _, n -> com.nexusgrid.workspace.ui.screens.Estate3DScreen(n) },
+        // batch 61: the last web pages (app 2.27.0) — after this the app never shows the web dashboard
+        NativeRoute(Regex("^/travel$"), "batch 61") { _, n -> com.nexusgrid.workspace.ui.screens.TravelScreen(n) },
+        NativeRoute(Regex("^/data-explorer$"), "batch 61") { _, n -> com.nexusgrid.workspace.ui.screens.DataExplorerScreen(n) },
+        NativeRoute(Regex("^/manage/access$"), "batch 61") { _, n -> com.nexusgrid.workspace.ui.screens.AccessGroupsScreen(n) },
+        NativeRoute(Regex("^/infra3d$"), "batch 61") { _, n -> com.nexusgrid.workspace.ui.screens.Infra3DScreen(n) },
+        NativeRoute(Regex("^/consoles/cctv$"), "batch 61") { _, n -> com.nexusgrid.workspace.ui.screens.CctvScreen(n) },
+        // batch 62: add a Google Play app to company devices (shared from the Play Store)
+        NativeRoute(Regex("^/mdm/add-app$"), "batch 62") { p, n -> com.nexusgrid.workspace.ui.screens.PlayAddScreen(p, n) },
+        NativeRoute(Regex("^/manage/launcher-screen$"), "batch 63") { p, n -> com.nexusgrid.workspace.ui.screens.ScreenViewScreen(p, n) },
+        NativeRoute(Regex("^/manage/launcher-map$"), "batch 63") { p, n -> com.nexusgrid.workspace.ui.screens.NexusMapScreen(p, n) },
+        NativeRoute(Regex("^/manage/launcher-enrol$"), "batch 63") { _, n -> com.nexusgrid.workspace.ui.screens.EnrolQrScreen(n) },
+        NativeRoute(Regex("^/requests$"), "batch 60") { p, n -> com.nexusgrid.workspace.ui.screens.RequestsScreen(n, p) },
+        NativeRoute(Regex("^/requests/[^/]+$"), "batch 60") { p, n -> com.nexusgrid.workspace.ui.screens.RequestDetailScreen(p, n) },
+        NativeRoute(Regex("^/manage/workflows$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.WorkflowsScreen(n) },
+        NativeRoute(Regex("^/my-hr$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.MyHrScreen(n) },
+        NativeRoute(Regex("^/hr$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.HrDeskScreen(n) },
+        NativeRoute(Regex("^/team$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.TeamScreen(n) },
+        NativeRoute(Regex("^/attendance$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.AttendanceScreen(n) },
+        NativeRoute(Regex("^/shift$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.ShiftScreen(n) },
+        NativeRoute(Regex("^/expiry$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.ExpiryScreen(n) },
+        NativeRoute(Regex("^/fleet$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.FleetScreen(n) },
+        NativeRoute(Regex("^/stores$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.StoresScreen(n) },
+        NativeRoute(Regex("^/training$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.TrainingScreen(n) },
+        NativeRoute(Regex("^/meetings$"), "batch 60") { _, n -> com.nexusgrid.workspace.ui.screens.MeetingsScreen(n) },
         NativeRoute(Regex("^/$"), "batches 40-41") { _, n -> com.nexusgrid.workspace.ui.screens.DashHomeScreen(n) },
         NativeRoute(Regex("^/consoles/(?!cctv$)[A-Za-z0-9_-]+$"), "batches 34-39") { p, n -> com.nexusgrid.workspace.ui.screens.ConsoleScreen(p, n) },
     )
 
     private var prefs: android.content.SharedPreferences? = null
-    fun init(ctx: Context) { prefs = ctx.getSharedPreferences("native_screens", 0) }
+    private val on = androidx.compose.runtime.mutableStateOf(true)        // observed by MainActivity (Off = the whole web dashboard again)
+    fun init(ctx: Context) { prefs = ctx.getSharedPreferences("native_screens", 0); on.value = prefs?.getBoolean("on", true) ?: true }
     var enabled: Boolean
-        get() = prefs?.getBoolean("on", true) ?: true
-        set(v) { prefs?.edit()?.putBoolean("on", v)?.apply() }
+        get() = on.value
+        set(v) { on.value = v; prefs?.edit()?.putBoolean("on", v)?.apply() }
 
     fun find(path: String): NativeRoute? = if (!enabled) null else all.firstOrNull { it.pattern.matches(path.substringBefore('?').trimEnd('/').ifEmpty { "/" }) }
     fun patterns(): List<String> = if (enabled) all.map { it.pattern.pattern } else emptyList()

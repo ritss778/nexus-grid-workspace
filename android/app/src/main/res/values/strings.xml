@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">NEXUS-GRID</string>
+    <string name="control_desc">Lets NEXUS-GRID IT tap and type on this phone, only while you are sharing your screen with them (Android shows a notification the whole time). IT can only use it on company devices where they switched remote control on.</string>
+    <string name="r_pin_salt">Kiosk PIN salt</string>
+    <string name="r_pin_hash">Kiosk PIN hash</string>
+    <string name="r_pin_iter">Kiosk PIN rounds</string>
 </resources>

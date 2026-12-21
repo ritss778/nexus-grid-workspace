@@ -13,7 +13,7 @@ const TOURS: Record<string, { name: string; steps: Step[] }> = {
     steps: [
       { title: "Welcome to NEXUS-GRID", text: "A one-minute tour of the dashboard. Use the arrow keys or the buttons to move; Esc ends it." },
       { el: "welcome", title: "Your day at a glance", text: "The greeting line shows what needs you right now — alerts, meetings, unread news." },
-      { el: "home-views", title: "Views", text: "Switch between the full overview, your day and focus, the 3D explorer and live operations." },
+      { el: "home-views", title: "Views", text: "Switch between the full overview, your day and focus, live operations and the estate numbers." },
       { el: "home-search", title: "Ask or find anything", text: "Type to search pages, people and tickets. Ask AI answers questions; start with “?” to ask straight away." },
       { el: "quick-actions", title: "Quick actions", text: "The things people do most: raise a ticket, book a room, request leave, write a note, start a document." },
       { el: "kpis", title: "Live health", text: "Estate health, active alerts, services online and the newest SQL backup. Tap a number to open the details." },

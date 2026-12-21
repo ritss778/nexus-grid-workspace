@@ -1,8 +1,10 @@
 """Policies with read-acknowledgements, and the suggestion box."""
+import base64, binascii, os, re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
@@ -58,7 +60,7 @@ def policies(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
         for pid, v, n in db.execute(select(PolicyAck.policy_id, PolicyAck.version, func.count()).group_by(PolicyAck.policy_id, PolicyAck.version)).all():
             counts[(pid, v)] = n
     items = [{"id": r.id, "title": r.title, "category": r.category, "summary": r.summary, "body": r.body, "url": r.url, "version": r.version, "requires_ack": r.requires_ack, "active": r.active,
-              "acked": (r.id, r.version) in mine, "updated": r.updated_at.isoformat(), **({"acks": counts.get((r.id, r.version), 0)} if poster else {})} for r in rows]
+              "acked": (r.id, r.version) in mine, "updated": r.updated_at.isoformat(), "pdf": os.path.isfile(_pdf_path(r.id, r.version)), **({"acks": counts.get((r.id, r.version), 0)} if poster else {})} for r in rows]
     return {"poster": poster, "people": people, "items": items, "pending": sum(1 for i in items if i["active"] and i["requires_ack"] and not i["acked"])}
 
 
@@ -125,6 +127,54 @@ def retire_policy(pid: int, p: authz.Principal = Depends(current), db: DB = Depe
     r.active = not r.active                       # retire / restore (nothing is deleted: the acknowledgements stay as a record)
     audit(db, p.username, "policy.retire" if not r.active else "policy.restore", r.title); db.commit()
     return {"ok": True, "active": r.active}
+
+
+# ------------------------------------------------------------------ policy PDFs (Compliance & SOPs, 21 Dec 2026)
+PDF_DIR = "/var/lib/nexus-app/policies"
+
+
+def _pdf_path(pid: int, v: int) -> str:
+    return os.path.join(PDF_DIR, str(int(pid)), f"v{int(v)}.pdf")
+
+
+class PdfIn(BaseModel):
+    data: str = Field(..., max_length=36_000_000)          # data:application/pdf;base64,… (≤ 25 MB file)
+
+
+@router.post("/policies/{pid}/pdf")
+def upload_pdf(pid: int, body: PdfIn, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    if not _poster(p):
+        raise HTTPException(403, "You can't upload policy documents.")
+    r = db.get(Policy, pid)
+    if not r:
+        raise HTTPException(404, "Not found.")
+    try:
+        raw = base64.b64decode(body.data.split(",", 1)[-1], validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(422, "That file couldn't be read.")
+    if not raw.startswith(b"%PDF-") or len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(422, "Upload a PDF of at most 25 MB.")
+    path = _pdf_path(pid, r.version)
+    os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw)
+    os.replace(tmp, path)
+    audit(db, p.username, "policy.pdf", f"{r.title} v{r.version}", {"bytes": len(raw)})
+    db.commit()
+    return {"ok": True, "version": r.version}
+
+
+@router.get("/policies/{pid}/pdf")
+def get_pdf(pid: int, v: int | None = None, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    r = db.get(Policy, pid)
+    if not r or (not r.active and not _poster(p)):
+        raise HTTPException(404, "Not found.")
+    path = _pdf_path(pid, v or r.version)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "No PDF for this version.")
+    name = re.sub(r"[^A-Za-z0-9 ._-]", "", r.title)[:80].strip() or "policy"
+    return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name} v{v or r.version}.pdf"', "Cache-Control": "private, no-store"})
 
 
 # ------------------------------------------------------------------ suggestion box

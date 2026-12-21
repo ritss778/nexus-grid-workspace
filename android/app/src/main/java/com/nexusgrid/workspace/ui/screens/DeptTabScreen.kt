@@ -3,8 +3,8 @@ package com.nexusgrid.workspace.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SpaceDashboard
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -51,22 +51,22 @@ fun DeptTabScreen(path: String, nav: NativeNav) {
     val liveKeys = groups.flatMap { g -> g.optJSONArray("cards")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }.filter { cards.optJSONObject(it)?.optBoolean("live") == true }
     val vals = rememberLoad(key = liveKeys.joinToString(","), every = 60_000) { if (liveKeys.isEmpty()) JSONObject() else Net.getObj("/app/api/live/cards?keys=" + URLEncoder.encode(liveKeys.joinToString(","), "UTF-8")) }
     val total = groups.sumOf { it.optJSONArray("cards")?.length() ?: 0 }
-    GPage(t?.optString("label") ?: "Dashboard tab", "${groups.size} groups · $total cards · live numbers refresh every minute", Icons.Rounded.SpaceDashboard,
+    GPage(t?.optString("label") ?: "Dashboard tab", "${groups.size} groups · $total cards · live numbers refresh every minute", Icons.Outlined.SpaceDashboard,
         Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back) {
         when {
             me.value == null && me.error != null -> GError(me.error, me.reload)
             me.value == null -> GSkeleton(4)
-            t == null -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("This tab isn't part of your dashboard.") } }
+            t == null -> Column(Modifier.padding(14.dp)) { GEmpty("This tab isn't part of your dashboard.") }
             else -> PullToRefreshBox(vals.loading, { me.reload(); vals.reload() }, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (groups.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("Nothing here yet.") } }
+                    if (groups.isEmpty()) item { GEmpty("Nothing here yet.") }
                     groups.forEach { g -> item(key = g.optString("name")) {
                         val keys = g.optJSONArray("cards")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                         GSection(g.optString("name"), keys.size) {
                             keys.mapNotNull { k -> cards.optJSONObject(k)?.let { k to it } }.forEach { (k, c) ->
                                 GCard(Modifier.fillMaxWidth().padding(vertical = 4.dp), onClick = { openHref(ctx, nav, c.optString("href")) }) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Tile(c.optString("name"), G.p.accent, G.p.accent2, 36); Spacer(Modifier.width(10.dp))
+                                        AppIcon(c.optString("href").ifBlank { k }, c.optString("name"), c.optString("icon").ifBlank { "app" }, null, 36); Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) { Text(c.optString("name"), style = G.text(14, FontWeight.SemiBold, G.p.text)); c.optString("description").takeIf { it.isNotBlank() }?.let { GFaint(it) } }
                                     }
                                     if (c.optBoolean("live")) {
@@ -99,10 +99,10 @@ fun LayoutsScreen(nav: NativeNav) {
     var open by remember { mutableStateOf<String?>(null) }; var designer by remember { mutableStateOf(false) }      // batch 56: native designer
     val kindOrder = listOf("default", "role", "division", "department", "group", "user")
     GPage("Department designs", "Which tabs and cards each part of the company sees. The most specific design wins: person → group → department → division → role → everyone.",
-        Icons.Rounded.SpaceDashboard, Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back,
-        actions = { if (allowed) GButton("Edit", small = true, primary = true, icon = Icons.Rounded.Edit) { designer = true } }) {
+        Icons.Outlined.SpaceDashboard, Color(0xFFBF5AF2) to Color(0xFF5E5CE6), onBack = nav::back,
+        actions = { if (allowed) GButton("Edit", small = true, primary = true, icon = Icons.Outlined.Edit) { designer = true } }) {
         when {
-            !allowed -> Column(Modifier.padding(14.dp)) { GCard(Modifier.fillMaxWidth()) { GFaint("Department designs are not part of your access.") } }
+            !allowed -> Column(Modifier.padding(14.dp)) { GEmpty("Department designs are not part of your access.") }
             data.value == null && data.error != null -> GError(data.error, data.reload)
             data.value == null -> GSkeleton(3)
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

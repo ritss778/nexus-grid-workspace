@@ -205,6 +205,31 @@ def new_project(b: NewProject, p=Depends(current)):
     return {"id": r["id"], "title": r["title"]}
 
 
+class AssignIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    remove: bool = False
+
+
+@router.post("/task/{tid}/assign")
+def assign(tid: int, b: AssignIn, p=Depends(current), db: DB = Depends(get_db)):
+    """Assign (or unassign) a person. They must already be able to see the project (Vikunja's own rule)."""
+    _guard(p)
+    who = b.username.strip().lower()
+    t = vk(p, "GET", f"/tasks/{tid}")
+    if b.remove:
+        a = next((x for x in (t.get("assignees") or []) if (x.get("username") or "").lower() == who), None)
+        if a:
+            vk(p, "DELETE", f"/tasks/{tid}/assignees/{a['id']}")
+    else:
+        hits = vk(p, "GET", "/users", params={"s": who}) or []
+        u = next((x for x in hits if (x.get("username") or "").lower() == who), None)
+        if not u:
+            raise HTTPException(404, "That person hasn't opened Boards yet, or can't see this project. Share the project with them first.")
+        vk(p, "PUT", f"/tasks/{tid}/assignees", json={"user_id": u["id"]})
+    audit(db, p.username, "tasks.assign", f"{tid} {'-' if b.remove else '+'}{who}"); db.commit()
+    return _task(vk(p, "GET", f"/tasks/{tid}"))
+
+
 @router.get("/people")
 def people(q: str = Query("", max_length=60), p=Depends(current), db: DB = Depends(get_db)):
     _guard(p)
@@ -282,7 +307,7 @@ def assist(b: Assist, p=Depends(current)):
         raise HTTPException(429, "Give the assistant a moment.")
     _ai_last[p.username] = time.time()
     r = gw.call("ollama", "POST", "/api/generate", json={"model": os.environ.get("NEXUS_LLM_MODEL", "qwen2.5:3b-instruct"), "prompt": _MODES[b.mode] + "\n\n---\n" + b.text.strip(), "stream": False,
-                                                       "options": {"temperature": 0.2, "num_predict": 400, "num_thread": int(os.environ.get("NEXUS_LLM_THREADS", "3"))}})
+                                                       "options": {"temperature": 0.2, "num_predict": 400, "num_thread": int(os.environ.get("NEXUS_LLM_THREADS", "16"))}})
     if r.status_code != 200:
         raise HTTPException(502, "The assistant is not available right now.")
     return {"text": (r.json().get("response") or "").strip()[:4000]}

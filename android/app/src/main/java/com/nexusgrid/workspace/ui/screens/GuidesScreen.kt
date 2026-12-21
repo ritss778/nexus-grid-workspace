@@ -10,7 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,7 +68,7 @@ fun GuidesScreen(path: String, nav: NativeNav) {
         (q.isBlank() || (g.optString("title") + " " + g.optString("summary") + " " + g.optJSONArray("steps").toString() + " " + g.optString("tip")).contains(q.trim(), true)) }
     val linkStyle = TextLinkStyles(SpanStyle(color = G.p.accent, textDecoration = TextDecoration.Underline))
     val html = { h: String -> AnnotatedString.fromHtml(h, linkStyle) { la -> (la as? LinkAnnotation.Url)?.url?.let { u -> if (u.startsWith("/")) nav.open(u) else openLink(ctx, nav, u) } } }
-    GPage("How to", "Step-by-step guides for what your account can use · ${mine.size} guides", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFFFE066) to Color(0xFFFF6AD5), onBack = nav::back) {
+    GPage("How to", "Step-by-step guides for what your account can use · ${mine.size} guides", Icons.AutoMirrored.Outlined.MenuBook, Color(0xFFFFE066) to Color(0xFFFF6AD5), onBack = nav::back) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { GSearch(q, { q = it }, "Search the guides — e.g. password, VPN, ERP…", Modifier.fillMaxWidth()) }
             item {
@@ -80,7 +80,7 @@ fun GuidesScreen(path: String, nav: NativeNav) {
                     }
                 }
             }
-            if (list.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No guide matches. Ask IT with a ticket.") } }
+            if (list.isEmpty()) item { GEmpty("No guide matches. Ask IT with a ticket.") }
             items(list, key = { it.optString("title") }) { g ->
                 val title = g.optString("title"); val isOpen = open == title || list.size == 1
                 val steps = g.optJSONArray("steps")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()

@@ -3,7 +3,9 @@ package com.nexusgrid.workspace.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -54,9 +56,9 @@ fun VisitorsScreen(nav: NativeNav) {
         })
     }
     GPage("Visitors", if (reception) "Check visitors in and out. Their host is told when they arrive." else "Your visitors, and tell reception who you expect.",
-        Icons.Rounded.Badge, Color(0xFF5EF0E0) to Color(0xFF5E5CE6), onBack = nav::back, actions = {
-            GButton("Expecting", small = true) { form = "expect" }
-            if (reception) { Spacer(Modifier.width(6.dp)); GButton("Check in", small = true, primary = true) { form = "in" } }
+        Icons.Outlined.Badge, Color(0xFF5EF0E0) to Color(0xFF5E5CE6), onBack = nav::back, actions = {
+            GButton("I'm expecting someone", small = true, icon = Icons.Outlined.Add) { form = "expect" }
+            if (reception) { Spacer(Modifier.width(6.dp)); GButton("Check in a visitor", small = true, primary = true, icon = Icons.Outlined.Check) { form = "in" } }
         }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -72,7 +74,7 @@ fun VisitorsScreen(nav: NativeNav) {
                             GTile("Expected", "${expected.size}", modifier = Modifier.weight(1f))
                         }
                     }
-                    item { GSection("In the building now") { if (inside.isEmpty()) GFaint("Nobody."); inside.forEach { row(it, "inside") } } }
+                    item { GSection("In the building now") { if (inside.isEmpty()) GEmptyInline("Nobody."); inside.forEach { row(it, "inside") } } }
                     if (expected.isNotEmpty()) item { GSection("Expected") { expected.forEach { row(it, "expected") } } }
                     item {
                         GSection("Recent visitors") {

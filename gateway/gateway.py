@@ -11,6 +11,7 @@ from urllib.parse import unquote
 import httpx
 import uvicorn
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import StreamingResponse
 
 CRED = os.environ.get("CREDENTIALS_DIRECTORY", "/etc/nexus-grid/credentials")
 CFG = json.load(open(os.path.join(CRED, "gateway.json")))
@@ -190,6 +191,23 @@ async def proxy(svc: str, path: str, req: Request):
         j.update(s["body_auth"])
         body = json.dumps(j).encode()
         headers["Content-Type"] = "application/json"
+    if s.get("stream"):
+        # streamed services (the local AI): pass chunks through as they are produced, and close the upstream request the
+        # moment the caller goes away, so an abandoned answer never keeps the AI busy for everyone else
+        try:
+            up = await client(svc).send(client(svc).build_request(req.method, s["base"] + path, params=req.query_params, content=body or None, headers=headers), stream=True)
+        except Exception as e:
+            record(svc, who, req.method, path, 0, int((time.time() - t0) * 1000), "error")
+            return Response(json.dumps({"error": "the service did not answer", "why": type(e).__name__}), 502, media_type="application/json")
+
+        async def relay():
+            try:
+                async for chunk in up.aiter_raw():
+                    yield chunk
+            finally:
+                await up.aclose()
+                record(svc, who, req.method, path, up.status_code, int((time.time() - t0) * 1000), "ok" if up.status_code < 500 else "error")
+        return StreamingResponse(relay(), up.status_code, media_type=up.headers.get("content-type"))
     try:
         r = await client(svc).request(req.method, s["base"] + path, params=req.query_params, content=body or None, headers=headers)
     except Exception as e:

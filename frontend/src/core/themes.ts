@@ -47,12 +47,12 @@ export interface LocalVisualPrefs {
   size: DensitySize;
 }
 
+// Two themes only (owner decision 20 Dec 2026): Light and Dark. Retired preset ids map to the one with the same mode.
 export const THEME_PRESETS: ThemePreset[] = [
-  // ---- Light Office Themes (5)
   {
-    id: "porcelain",
-    name: "Daylight Porcelain",
-    subtitle: "Crisp white & cobalt slate",
+    id: "light",
+    name: "Light",
+    subtitle: "Bright, clean workspace",
     mode: "light",
     bg: "#f4f6fb",
     bg2: "#eaeff7",
@@ -71,95 +71,9 @@ export const THEME_PRESETS: ThemePreset[] = [
     info: "#0284c7",
   },
   {
-    id: "sandstone",
-    name: "Warm Sandstone",
-    subtitle: "Architectural travertine",
-    mode: "light",
-    bg: "#f6f2ea",
-    bg2: "#ece6da",
-    card: "#fffefb",
-    cardSoft: "#faf6ee",
-    glass: "rgba(255, 254, 251, 0.84)",
-    text: "#1e1915",
-    text2: "#4a4036",
-    muted: "#615548",
-    line: "rgba(74, 64, 54, 0.11)",
-    accent: "#c2410c",
-    accent2: "#d97706",
-    ok: "#15803d",
-    warn: "#b45309",
-    crit: "#dc2626",
-    info: "#0369a1",
-  },
-  {
-    id: "sapphire",
-    name: "Nordic Sapphire",
-    subtitle: "Cool fjord ice glass",
-    mode: "light",
-    bg: "#ebf2fc",
-    bg2: "#dfe9f8",
-    card: "#ffffff",
-    cardSoft: "#f4f8ff",
-    glass: "rgba(255, 255, 255, 0.82)",
-    text: "#0b1f3a",
-    text2: "#2c4669",
-    muted: "#516b8f",
-    line: "rgba(11, 31, 58, 0.095)",
-    accent: "#1d4ed8",
-    accent2: "#0284c7",
-    ok: "#059669",
-    warn: "#d97706",
-    crit: "#e11d48",
-    info: "#0284c7",
-  },
-  {
-    id: "sage",
-    name: "Sage Botanical",
-    subtitle: "Quiet mineral eucalyptus",
-    mode: "light",
-    bg: "#edf3ef",
-    bg2: "#e1ece5",
-    card: "#ffffff",
-    cardSoft: "#f4f9f6",
-    glass: "rgba(255, 255, 255, 0.82)",
-    text: "#12261c",
-    text2: "#2f4e3f",
-    muted: "#537061",
-    line: "rgba(18, 38, 28, 0.095)",
-    accent: "#0f766e",
-    accent2: "#059669",
-    ok: "#059669",
-    warn: "#d97706",
-    crit: "#dc2626",
-    info: "#0284c7",
-  },
-  {
-    id: "lavender",
-    name: "Morning Mist (M3)",
-    subtitle: "Expressive pastel alabaster",
-    mode: "light",
-    bg: "#f4f2fa",
-    bg2: "#eae5f5",
-    card: "#ffffff",
-    cardSoft: "#f9f7fd",
-    glass: "rgba(255, 255, 255, 0.82)",
-    text: "#1d182d",
-    text2: "#443d5e",
-    muted: "#5c5478",
-    line: "rgba(45, 34, 84, 0.095)",
-    accent: "#6d28d9",
-    accent2: "#4f46e5",
-    ok: "#059669",
-    warn: "#d97706",
-    crit: "#e11d48",
-    info: "#0284c7",
-  },
-
-  // ---- Dark Executive Themes (5)
-  {
-    id: "midnight",
-    name: "Executive Midnight",
-    subtitle: "Low-glare navy slate",
+    id: "dark",
+    name: "Dark",
+    subtitle: "Low-glare navy",
     mode: "dark",
     bg: "#0b1120",
     bg2: "#111a2e",
@@ -177,154 +91,8 @@ export const THEME_PRESETS: ThemePreset[] = [
     crit: "#ef4444",
     info: "#38bdf8",
   },
-  {
-    id: "graphite",
-    name: "Obsidian Graphite",
-    subtitle: "Neutral carbon studio",
-    mode: "dark",
-    bg: "#101216",
-    bg2: "#171a20",
-    card: "#1b1f27",
-    cardSoft: "#222731",
-    glass: "rgba(25, 29, 37, 0.82)",
-    text: "#f3f4f6",
-    text2: "#d1d5db",
-    muted: "#9ca3af",
-    line: "rgba(255, 255, 255, 0.095)",
-    accent: "#38bdf8",
-    accent2: "#3b82f6",
-    ok: "#22c55e",
-    warn: "#f59e0b",
-    crit: "#ef4444",
-    info: "#38bdf8",
-  },
-  {
-    id: "espresso",
-    name: "Warm Espresso",
-    subtitle: "Executive walnut & bronze",
-    mode: "dark",
-    bg: "#141110",
-    bg2: "#1c1714",
-    card: "#211b18",
-    cardSoft: "#29221e",
-    glass: "rgba(33, 27, 24, 0.82)",
-    text: "#f8f4ee",
-    text2: "#ded4c9",
-    muted: "#b3a497",
-    line: "rgba(248, 244, 238, 0.105)",
-    accent: "#f59e0b",
-    accent2: "#ea580c",
-    ok: "#22c55e",
-    warn: "#fbbf24",
-    crit: "#f87171",
-    info: "#38bdf8",
-  },
-  {
-    id: "frost",
-    name: "Glacier Slate",
-    subtitle: "Deep slate blue dark",
-    mode: "dark",
-    bg: "#09131d",
-    bg2: "#0e1b29",
-    card: "#112131",
-    cardSoft: "#172b3f",
-    glass: "rgba(17, 33, 49, 0.82)",
-    text: "#f0f6fc",
-    text2: "#c9d9ea",
-    muted: "#8ba4be",
-    line: "rgba(139, 164, 190, 0.15)",
-    accent: "#0ea5e9",
-    accent2: "#2563eb",
-    ok: "#22c55e",
-    warn: "#f59e0b",
-    crit: "#ef4444",
-    info: "#38bdf8",
-  },
-  {
-    id: "emerald",
-    name: "Deep Forest (M3)",
-    subtitle: "Calm botanical obsidian",
-    mode: "dark",
-    bg: "#091410",
-    bg2: "#0e1f19",
-    card: "#12261f",
-    cardSoft: "#183128",
-    glass: "rgba(18, 38, 31, 0.82)",
-    text: "#eef7f2",
-    text2: "#c6dfd2",
-    muted: "#8bb09e",
-    line: "rgba(139, 176, 158, 0.14)",
-    accent: "#10b981",
-    accent2: "#0d9488",
-    ok: "#34d399",
-    warn: "#fbbf24",
-    crit: "#f87171",
-    info: "#38bdf8",
-  },
-  {
-    id: "cyberpunk",
-    name: "Neon Cyberpunk",
-    subtitle: "Neon glassy cybernetic",
-    mode: "dark",
-    bg: "#060714",
-    bg2: "#0d0f28",
-    card: "#0e122a",
-    cardSoft: "#161c3d",
-    glass: "rgba(14, 18, 42, 0.72)",
-    text: "#f0f9ff",
-    text2: "#b8d4ff",
-    muted: "#7c93c3",
-    line: "rgba(0, 240, 255, 0.24)",
-    accent: "#00f0ff",
-    accent2: "#ff2a85",
-    ok: "#00ffa3",
-    warn: "#ffe600",
-    crit: "#ff2a6d",
-    info: "#00f0ff",
-  },
-  {
-    id: "plasma",
-    name: "Plasma Glow",
-    subtitle: "AI console — aurora light bleeding under every tile",
-    mode: "dark",
-    bg: "#07060d",
-    bg2: "#0b0914",
-    card: "#100d1a",
-    cardSoft: "#171327",
-    glass: "rgba(16, 13, 26, 0.86)",
-    text: "#f3f0ff",
-    text2: "#d2cbeb",
-    muted: "#9d95bd",
-    line: "rgba(176, 124, 255, 0.16)",
-    accent: "#b07cff",
-    accent2: "#ff4fd8",
-    ok: "#3ee8a6",
-    warn: "#fbbf24",
-    crit: "#ff6b8b",
-    info: "#2ee6ff",
-  },
-  {
-    id: "android17",
-    name: "Android 17",
-    subtitle: "Material 3 Expressive",
-    mode: "dark",
-    bg: "#0f0d18",
-    bg2: "#171424",
-    card: "#1c182c",
-    cardSoft: "#25203a",
-    glass: "rgba(28, 24, 44, 0.78)",
-    text: "#f5f2ff",
-    text2: "#d8d1f5",
-    muted: "#a39bc7",
-    line: "rgba(192, 132, 252, 0.20)",
-    accent: "#c084fc",
-    accent2: "#60a5fa",
-    ok: "#4ade80",
-    warn: "#fbbf24",
-    crit: "#fb7185",
-    info: "#60a5fa",
-  },
 ];
+const RETIRED_DARK = ["midnight", "graphite", "espresso", "frost", "emerald", "cyberpunk", "plasma", "android17"];
 
 export const ACCENT_PRESETS: AccentPreset[] = [
   { id: "cobalt", name: "Cobalt Blue", accent: "#2563eb", accent2: "#4f46e5" },
@@ -352,20 +120,16 @@ const LS_PRESET = "ga-studio-preset";
 const LS_VIS = "ga-studio-visual";
 
 export function presetById(id?: string): ThemePreset {
-  if (id === "light") return THEME_PRESETS[0];
-  if (id === "dark") return THEME_PRESETS[5];
-  return THEME_PRESETS.find(p => p.id === id) || THEME_PRESETS[0];
+  return THEME_PRESETS.find(p => p.id === id) || (id && RETIRED_DARK.includes(id) ? THEME_PRESETS[1] : THEME_PRESETS[0]);
 }
 
 function getSavedPresetId(): string {
   try {
     const p = localStorage.getItem(LS_PRESET);
-    if (p && THEME_PRESETS.some(t => t.id === p)) return p;
-    const old = localStorage.getItem("ga-studio-mode");
-    if (old === "dark") return "midnight";
-    if (old === "light") return "porcelain";
+    if (p) return presetById(p).id;
+    if (localStorage.getItem("ga-studio-mode") === "dark") return "dark";
   } catch { /* private */ }
-  return "porcelain";
+  return "light";
 }
 
 export function getLocalVisualPrefs(): LocalVisualPrefs {
@@ -430,12 +194,13 @@ function contrast(a: [number, number, number], b: [number, number, number]): num
 }
 const hex = (c: [number, number, number]) => "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
 /** The accent shifted toward black (light themes) or white (dark themes) until it reads at 4.5:1 on the page background. */
-function accentInk(accent: string, bg: string, dark: boolean): string {
+/** the same hue, darkened (light theme) or lightened (dark theme) until it reaches `min` contrast with the background */
+function accentInk(accent: string, bg: string, dark: boolean, min = 4.5): string {
   const a = rgbOf(accent), b = rgbOf(bg); if (!a || !b) return accent;
   const to = dark ? 255 : 0;
-  for (let k = 0; k <= 0.8; k += 0.08) {
+  for (let k = 0; k <= 0.8; k += 0.04) {
     const c: [number, number, number] = [a[0] + (to - a[0]) * k, a[1] + (to - a[1]) * k, a[2] + (to - a[2]) * k];
-    if (contrast(c, b) >= 4.5) return hex(c);
+    if (contrast(c, b) >= min) return k ? hex(c) : accent;
   }
   return dark ? "#f8fafc" : "#0f172a";
 }
@@ -447,7 +212,9 @@ export function onAccent(a1: string, a2: string): string {
   return w >= 3 || w >= d ? "#ffffff" : "#0b1220";
 }
 
+let lastAccent: { accent?: string; accent2?: string } = {};
 export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { accent?: string; accent2?: string }): void {
+  if (accentOverride) lastAccent = accentOverride; else accentOverride = lastAccent;
   const v = vis || getLocalVisualPrefs();
   const p = presetById(v.presetId);
   const html = document.documentElement;
@@ -460,8 +227,10 @@ export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { acce
   html.classList.toggle("ga-noblur", !v.blur);
   html.dataset.density = v.size;
 
-  const a1 = accentOverride?.accent || p.accent;
-  const a2 = accentOverride?.accent2 || p.accent2;
+  // any accent (department default, preset or custom pick) is nudged until it stays readable on this theme's background
+  const dk = p.mode === "dark";
+  const a1 = accentInk(accentOverride?.accent || p.accent, p.bg, dk, 3);
+  const a2 = accentInk(accentOverride?.accent2 || accentOverride?.accent || p.accent2, p.bg, dk, 3);
   const lineHi = withAlpha(a1, 0.36);
 
   const s = html.style;
@@ -469,7 +238,8 @@ export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { acce
   s.setProperty("--st-bg-2", p.bg2);
   s.setProperty("--st-card", p.card);
   s.setProperty("--st-card-soft", p.cardSoft);
-  s.setProperty("--st-glass", withAlpha(p.card, v.glass));
+  // panels never go below 70% opacity, so text and muted labels stay readable over busy wallpapers
+  s.setProperty("--st-glass", withAlpha(p.card, Math.max(0.7, v.glass)));
   s.setProperty("--st-text", p.text);
   s.setProperty("--st-text-2", p.text2);
   s.setProperty("--st-muted", p.muted);

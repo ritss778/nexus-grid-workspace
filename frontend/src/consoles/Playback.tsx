@@ -17,9 +17,20 @@ interface Track { points: Pt[]; stops: Stop[]; trips?: Trip[]; stats: Item }
 
 const LAYERS: Record<string, string[]> = { Dark: ["/tiles/dark/{z}/{x}/{y}", "/tiles/darklabels/{z}/{x}/{y}"], Streets: ["/tiles/streets/{z}/{x}/{y}"], Satellite: ["/tiles/sat/{z}/{x}/{y}", "/tiles/satlabels/{z}/{x}/{y}"] };
 const RANGES: [string, number][] = [["1 h", 1], ["6 h", 6], ["Today", -1], ["24 h", 24], ["3 days", 72], ["7 days", 168], ["31 days", 744]];
-const SPEEDS = [1, 5, 20, 60, 240, 900];
+const SPEEDS = [1, 2, 5, 10, 60, 240, 900];
 const tfmt = (t: number) => new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const dur = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.round(s / 60)} min`);
+function save(name: string, type: string, text: string) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const xml = (v: string) => v.replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
+function exportTrack(t: Track, name: string, kind: "csv" | "gpx") {
+  const base = `${name.replace(/[^\w.-]+/g, "_")}-${new Date(t.points[0]?.[2] || Date.now()).toISOString().slice(0, 10)}`;
+  if (kind === "csv") return save(`${base}.csv`, "text/csv", "time,lat,lon,speed_kmh,battery\n" + t.points.map(p => [new Date(p[2]).toISOString(), p[0], p[1], p[3] ?? "", p[4] ?? ""].join(",")).join("\n"));
+  save(`${base}.gpx`, "application/gpx+xml", `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="NEXUS-GRID dashboard" xmlns="http://www.topografix.com/GPX/1/1">\n`
+    + t.stops.map(s => `<wpt lat="${s.lat}" lon="${s.lon}"><time>${new Date(s.start).toISOString()}</time><name>Stop ${Math.round(s.duration_s / 60)} min</name>${s.address ? `<desc>${xml(s.address)}</desc>` : ""}</wpt>`).join("\n")
+    + `\n<trk><name>${xml(name)}</name><trkseg>\n` + t.points.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join("\n") + "\n</trkseg></trk></gpx>\n");
+}
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 export default function Playback({ call }: { call: Call }) {
@@ -93,6 +104,14 @@ export default function Playback({ call }: { call: Call }) {
     if (!tr || !tr.points.length) return;
     const line = tr.points.map(p => [p[0], p[1]] as L.LatLngTuple);
     L.polyline(line, { color: "#8e8cff", weight: 5, opacity: .45 }).addTo(g);
+    // direction arrows: about 12 along the route, each turned to the heading between its two fixes
+    const every = Math.max(1, Math.floor(line.length / 12));
+    for (let k = every; k < line.length; k += every) {
+      const [a1, o1] = line[k - 1], [a2, o2] = line[k];
+      if (a1 === a2 && o1 === o2) continue;
+      const deg = (Math.atan2((o2 - o1) * Math.cos((a1 * Math.PI) / 180), a2 - a1) * 180) / Math.PI;
+      L.marker([(a1 + a2) / 2, (o1 + o2) / 2], { interactive: false, icon: L.divIcon({ className: "pb-arrow", html: `<span style="transform:rotate(${deg.toFixed(0)}deg)">▲</span>`, iconSize: [14, 14] }) }).addTo(g);
+    }
     done.current = L.polyline([], { color: "#64d2ff", weight: 5, opacity: .95 }).addTo(g);
     L.circleMarker(line[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#30d158", fillOpacity: 1 }).bindTooltip("Start · " + tfmt(tr.points[0][2])).addTo(g);
     L.circleMarker(line[line.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#ff453a", fillOpacity: 1 }).bindTooltip("End · " + tfmt(tr.points[tr.points.length - 1][2])).addTo(g);
@@ -174,6 +193,12 @@ export default function Playback({ call }: { call: Call }) {
             <div><span>Stops</span><b>{tr.stops.length}</b></div>
             <div><span>Trips</span><b>{(tr.trips || []).length}</b></div>
             <div><span>Fixes</span><b>{tr.points.length}</b></div>
+            <div><span>Idle</span><b>{dur(tr.stops.reduce((a, x) => a + (x.duration_s || 0), 0))}</b></div>
+            <div><span>Avg speed</span><b>{tr.stats.avg_kmh ?? (tr.stats.moving_s ? Math.round((tr.stats.distance_m || 0) / 1000 / (tr.stats.moving_s / 3600)) : 0)} km/h</b></div>
+          </div>}
+          {tr && tr.points.length > 0 && <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+            <button className="btn xs" onClick={() => exportTrack(tr, dev?.name || num, "csv")}><Icon name="download" size={13} /> CSV</button>
+            <button className="btn xs" onClick={() => exportTrack(tr, dev?.name || num, "gpx")}><Icon name="download" size={13} /> GPX</button>
           </div>}
           {tr && (tr.trips || []).length > 0 && <><h4>Trips</h4><div className="pb-list">{(tr.trips || []).map((x, k) => <button key={k} className={"pb-item" + (curT >= x.start && curT <= x.end ? " on" : "")} onClick={() => jumpTo(x.start)}>
             <b>{new Date(x.start).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} → {new Date(x.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</b><small>{(x.distance_m / 1000).toFixed(1)} km · avg {x.avg_kmh} · max {x.max_kmh} km/h</small></button>)}</div></>}

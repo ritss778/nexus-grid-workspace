@@ -13,10 +13,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -87,16 +87,16 @@ internal fun BillingEditor(d: JSONObject, reload: () -> Unit, onClose: () -> Uni
     GDialogFull("Edit & publish · ${mlab(month, true)}", onClose) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { month = YearMonth.parse(month).minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous month", tint = p.text) }
+                IconButton(onClick = { month = YearMonth.parse(month).minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", tint = p.text) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(mlab(month, true), style = G.text(17, FontWeight.Bold, p.text))
                     when { cur?.optString("status") == "published" -> GBadge("sent to everyone", Tone.Ok); cur != null && (cur.optJSONObject("entries")?.length() ?: 0) > 0 -> GBadge("draft — not sent yet", Tone.Warn); else -> GBadge("no bill entered") }
                 }
-                IconButton(onClick = { month = YearMonth.parse(month).plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next month", tint = p.text) }
+                IconButton(onClick = { month = YearMonth.parse(month).plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", tint = p.text) }
             } }
             item { GTile("Total entered", "AED ${money2(total)}", "${lines.count { amt[it.optInt("id").toString()]?.toDoubleOrNull() != null }} of ${lines.count { it.optBoolean("active") }} active lines", Modifier.fillMaxWidth()) }
             item { FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                GButton(if (busy) "Saving…" else "Save amounts", small = true, primary = true, icon = Icons.Rounded.Save) {
+                GButton(if (busy) "Saving…" else "Save amounts", small = true, primary = true, icon = Icons.Outlined.Save) {
                     if (busy) return@GButton; busy = true
                     val entries = JSONObject(); (amt.keys + use.keys + rem.keys).toSet().forEach { k -> val a = amt[k]?.replace(",", "")?.toDoubleOrNull()
                         if (a != null || !use[k].isNullOrBlank() || !rem[k].isNullOrBlank()) entries.put(k, JSONObject().put("amount", a ?: JSONObject.NULL).put("usage", use[k] ?: "").put("remark", rem[k] ?: "")) }
@@ -104,18 +104,18 @@ internal fun BillingEditor(d: JSONObject, reload: () -> Unit, onClose: () -> Uni
                 }
                 GButton("Fill plan prices", small = true) { lines.filter { it.optBoolean("active") }.forEach { l -> val k = l.optInt("id").toString(); if (amt[k].isNullOrBlank()) amt[k] = l.optDouble("price_vat").toString() } }
                 if (prev != null) GButton("Copy ${mlab(prev.optString("month"))}", small = true) { prev.optJSONObject("entries")?.let { e -> e.keys().forEach { k -> val x = e.optJSONObject(k); if (amt[k].isNullOrBlank() && x != null && !x.isNull("amount")) amt[k] = x.optDouble("amount").toString() } } }
-                GButton("Add line", small = true, icon = Icons.Rounded.Add) { lineEd = JSONObject().put("operator", "e&").put("active", true).put("price", 0) }
-                GButton("Publish", small = true, icon = Icons.AutoMirrored.Rounded.Send) { pub = true }
+                GButton("Add line", small = true, icon = Icons.Outlined.Add) { lineEd = JSONObject().put("operator", "e&").put("active", true).put("price", 0) }
+                GButton("Publish", small = true, icon = Icons.AutoMirrored.Outlined.Send) { pub = true }
             } }
             item { GCard(Modifier.fillMaxWidth()) {
                 Text("Upload the operator's bill", style = G.text(14, FontWeight.Bold, p.text))
                 GFaint("PDF bill (kept with the month; amounts per number are read from it where possible) or the billing workbook (.xlsx) to import whole months.")
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) { GSegmented(OPS.map { it to it }, upOp) { upOp = it }; Spacer(Modifier.width(8.dp))
-                    GButton(if (busy) "Reading…" else "Choose file", small = true, icon = Icons.Rounded.UploadFile) { if (!busy) pick.launch("*/*") } }
+                    GButton(if (busy) "Reading…" else "Choose file", small = true, icon = Icons.Outlined.UploadFile) { if (!busy) pick.launch("*/*") } }
                 files.value?.takeIf { it.isNotEmpty() }?.let { fl -> Spacer(Modifier.height(8.dp)); Text("Bills on file", style = G.text(13, FontWeight.SemiBold, p.muted))
                     fl.forEach { f -> GRow("${f.optString("operator")} · ${f.optString("name")}", "${f.optLong("size") / 1024} KB", onClick = { Downloads.fetch(ctx, "/app/api/billing/file/${f.opt("id")}", f.optString("name"))?.let { GToast.show(it) } },
-                        leading = { Icon(Icons.Rounded.Receipt, null, tint = p.ink) }) } }
+                        leading = { Icon(Icons.Outlined.Receipt, null, tint = p.ink) }) } }
             } }
             item { GSearch(q, { q = it }, "Search number, person, plan…", Modifier.fillMaxWidth()) }
             item { GSegmented(listOf("all" to "All") + OPS.map { it to it }, op) { op = it } }
@@ -126,7 +126,7 @@ internal fun BillingEditor(d: JSONObject, reload: () -> Unit, onClose: () -> Uni
                             Text("${num(l.optString("number"))} · ${l.optString("person").ifBlank { l.optString("label").ifBlank { "unassigned" } }}", style = G.text(14, FontWeight.SemiBold, p.text))
                             GFaint("${l.optString("operator")} · ${l.optString("plan")} · plan AED ${money2(l.optDouble("price_vat"))}" + if (!l.optBoolean("active")) " · inactive" else "")
                         }
-                        IconButton(onClick = { lineEd = l }) { Icon(Icons.Rounded.Edit, "Edit line", tint = p.muted) }
+                        IconButton(onClick = { lineEd = l }) { Icon(Icons.Outlined.Edit, "Edit line", tint = p.muted) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GField("Amount (AED)", amt[k] ?: "", { amt[k] = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, modifier = Modifier.weight(1f))
@@ -166,7 +166,7 @@ internal fun GDialogFull(title: String, onClose: () -> Unit, content: @Composabl
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = p.text) }
+                IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Close", tint = p.text) }
                 Text(title, style = G.text(18, FontWeight.Bold, p.text), modifier = Modifier.weight(1f))
             }
             Box(Modifier.weight(1f)) { content(); GToastHost(Modifier.align(Alignment.BottomCenter)) }
@@ -182,7 +182,7 @@ private fun LineEditor(line: JSONObject, onClose: () -> Unit, onDone: () -> Unit
     var del by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     fun s(k: String) = f[k]?.toString()?.takeIf { it != "null" } ?: ""
     GDialog(if (existing) "Line ${num(line.optString("number"))}" else "Add a line", onClose, footer = {
-        if (existing) GButton("Remove", icon = Icons.Rounded.Delete) { del = true }
+        if (existing) GButton("Remove", icon = Icons.Outlined.Delete) { del = true }
         GButton("Cancel", onClick = onClose)
         GButton(if (busy) "Saving…" else "Save", primary = true) {
             if (busy) return@GButton; busy = true

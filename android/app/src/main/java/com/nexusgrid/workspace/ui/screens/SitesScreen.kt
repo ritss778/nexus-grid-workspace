@@ -10,13 +10,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Business
-import androidx.compose.material.icons.rounded.Factory
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.TabletAndroid
-import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Factory
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.TabletAndroid
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -88,8 +88,8 @@ fun SitesScreen(nav: NativeNav) {
         val h = Math.sin(dA / 2).let { it * it } + Math.cos(Math.toRadians(a1)) * Math.cos(Math.toRadians(a2)) * Math.sin(dO / 2).let { it * it }; return 2 * r * Math.asin(Math.sqrt(h)) }
     fun near(s: JSONObject) = tabs.count { km(s.optDouble("lat"), s.optDouble("lon"), it.optDouble("lat"), it.optDouble("lon")) < 60 }
     var focus by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    GPage("Sites & plants", "Head office and the factories — local time, working hours and weather", Icons.Rounded.Business, Color(0xFF30D158) to Color(0xFFFF9F0A), onBack = nav::back,
-        actions = { if (d?.optBoolean("can_edit") == true) GButton("Add", small = true, icon = Icons.Rounded.Add) {
+    GPage("Sites & plants", "Head office and the factories — local time, working hours and weather", Icons.Outlined.Business, Color(0xFF30D158) to Color(0xFFFF9F0A), onBack = nav::back,
+        actions = { if (d?.optBoolean("can_edit") == true) GButton("Add", small = true, icon = Icons.Outlined.Add) {
             edit = -1 to JSONObject().put("key", "site${System.currentTimeMillis()}").put("name", "").put("country", "").put("kind", "office").put("lat", 0.0).put("lon", 0.0).put("tz", java.util.TimeZone.getDefault().id).put("hours", "07:00-17:00").put("days", "Mon-Sat") } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -109,7 +109,7 @@ fun SitesScreen(nav: NativeNav) {
                             }
                         }
                     }
-                    if (sites.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No sites set up yet.") } }
+                    if (sites.isEmpty()) item { GEmpty("No sites set up yet.") }
                     else item {
                         GTileMap(sites.map { MapPin(it.optDouble("lat"), it.optDouble("lon"), it.optString("name"), if (it.optString("kind") == "plant") G.p.warn else G.p.accent) } +
                             tabs.map { MapPin(it.optDouble("lat"), it.optDouble("lon"), it.optString("name").ifBlank { it.optString("number") }, G.p.info) }, height = 260.dp, focus = focus) { i ->
@@ -124,7 +124,7 @@ fun SitesScreen(nav: NativeNav) {
                         GCard(Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(if (plant) listOf(Color(0xFFFF9F0A), Color(0xFFFF6A3D)) else listOf(Color(0xFF64D2FF), Color(0xFF5E5CE6)))), contentAlignment = Alignment.Center) {
-                                    Icon(if (plant) Icons.Rounded.Factory else Icons.Rounded.Business, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                    Icon(if (plant) Icons.Outlined.Factory else Icons.Outlined.Business, null, tint = Color.White, modifier = Modifier.size(22.dp))
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -168,14 +168,14 @@ fun SitesScreen(nav: NativeNav) {
                             GFaint("Local time ${t.format(hm)} (${s.optString("tz").substringAfter("/").replace("_", " ")}) · ${s.optString("days")} ${s.optString("hours")} · sunrise $rise · sunset $set")
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                GButton("Show", small = true, icon = Icons.Rounded.Place) { focus = s.optDouble("lat") to s.optDouble("lon") }
-                                near(s).takeIf { it > 0 }?.let { n -> GButton("$n tablets", small = true, icon = Icons.Rounded.TabletAndroid) { nav.open("/consoles/android?v=locations") } }
-                                GButton("Maps app", small = true, icon = Icons.Rounded.Map) {
+                                GButton("Show", small = true, icon = Icons.Outlined.Place) { focus = s.optDouble("lat") to s.optDouble("lon") }
+                                near(s).takeIf { it > 0 }?.let { n -> GButton("$n tablets", small = true, icon = Icons.Outlined.TabletAndroid) { nav.open("/consoles/android?v=locations") } }
+                                GButton("Maps app", small = true, icon = Icons.Outlined.Map) {
                                     val lat = s.optDouble("lat"); val lon = s.optDouble("lon")
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(s.optString("name"))})")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                         .onFailure { GToast.show("No maps app on this phone") }
                                 }
-                                GButton("Report an issue", small = true, icon = Icons.Rounded.SupportAgent) { nav.open("/tickets?new=ticket") }
+                                GButton("Report an issue", small = true, icon = Icons.Outlined.SupportAgent) { nav.open("/tickets?new=ticket") }
                                 if (d.optBoolean("can_edit")) GButton("Edit", small = true) { edit = idx to JSONObject(s.toString()) }
                             }
                         }

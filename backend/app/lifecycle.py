@@ -49,8 +49,11 @@ def _can(p: authz.Principal) -> bool:
 def _people_to_tell(db: DB, who: str = "", extra=()):
     """HR (SG-Dept-HR), the superadmins and anyone given the Leaving feature."""
     out = set(config.SUPERADMINS) | {x.lower() for x in extra if x}
+    from . import hr
+    div = hr.division_of(who) if who else ""
     for u in db.scalars(select(User).where(User.enabled)):
-        if "sg-dept-hr" in {g.name.lower() for g in u.groups}:
+        gs = {g.name.lower() for g in u.groups}
+        if hr.hr_for(gs, div):
             out.add(u.username.lower())
     out.discard(who.lower())
     return sorted(out)

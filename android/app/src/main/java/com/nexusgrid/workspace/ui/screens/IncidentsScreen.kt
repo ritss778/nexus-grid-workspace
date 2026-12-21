@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -40,7 +40,7 @@ fun IncidentsScreen(nav: NativeNav) {
     val scope = rememberCoroutineScope()
     val made = remember { mutableStateMapOf<String, String>() }
     val d = data.value
-    GPage("Incidents", "Everything that went down and came back — recorded automatically by Down watch.", Icons.Rounded.ReportProblem,
+    GPage("Incidents", "Everything that went down and came back — recorded automatically by Down watch.", Icons.Outlined.ReportProblem,
         Color(0xFFFF453A) to Color(0xFFFF9F0A), onBack = nav::back) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -60,7 +60,7 @@ fun IncidentsScreen(nav: NativeNav) {
                     }
                     if (worst.size > 1) item { GSection("Most frequent", worst.size) { worst.forEach { (n, c) -> GRow(n, trailing = { GBadge("$c×", Tone.Warn) }) } } }
                     item { Text("Timeline" + (if (!d.isNull("tracking_since") && d.optDouble("tracking_since") > 0) " · tracking since " + whenS(d.optDouble("tracking_since")) else ""), style = G.text(15, FontWeight.SemiBold, G.p.text)) }
-                    if (inc.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No incidents recorded yet. Down watch checks every minute — make sure it is on under Automations.") } }
+                    if (inc.isEmpty()) item { GEmpty("No incidents recorded yet. Down watch checks every minute — make sure it is on under Automations.") }
                     itemsIndexed(inc) { i, x ->
                         val k = x.optString("id") + i; val up = !x.isNull("end"); val start = x.optDouble("start"); val end = if (up) x.optDouble("end") else null
                         GCard(Modifier.fillMaxWidth()) {

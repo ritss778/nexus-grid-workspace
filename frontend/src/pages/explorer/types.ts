@@ -141,21 +141,16 @@ export interface ThemeDef {
   light?: boolean;
 }
 
-export const THEMES: ThemeDef[] = [
-  { id: "charcoal", name: "Charcoal", bg: "#1B1C1F", surface: "#232428", accent: "#F0A64A" },
-  { id: "deep-tide", name: "Deep Tide", bg: "#0E1A24", surface: "#152633", accent: "#3DD6C6" },
-  { id: "ink", name: "Ink", bg: "#12151C", surface: "#1A1F29", accent: "#6E9BFF" },
-  { id: "graphite", name: "Graphite", bg: "#202226", surface: "#2A2C31", accent: "#7CC4B8" },
-  { id: "onyx", name: "Onyx", bg: "#19181A", surface: "#222024", accent: "#E3B964" },
-  { id: "obsidian", name: "Obsidian", bg: "#15141B", surface: "#1E1C26", accent: "#9D7CFF" },
-  { id: "carbon", name: "Carbon", bg: "#1C1C1C", surface: "#252525", accent: "#A3D96B" },
-  { id: "glacier", name: "Glacier", bg: "#E9EEF3", surface: "#FFFFFF", accent: "#1F5FBF", light: true },
-  { id: "paper", name: "Paper", bg: "#F3EFE7", surface: "#FFFEFB", accent: "#B4532A", light: true },
-];
+/** The explorer follows the dashboard theme (Light or Dark) and accent; it no longer has its own theme list. */
+export function dashboardTheme(): ThemeDef {
+  const cs = getComputedStyle(document.documentElement), v = (k: string, d: string) => cs.getPropertyValue(k).trim() || d;
+  const light = document.documentElement.dataset.appearance !== "dark";
+  return { id: light ? "light" : "dark", name: light ? "Light" : "Dark", bg: v("--st-bg", light ? "#f4f6fb" : "#0b1120"), surface: v("--st-card", light ? "#ffffff" : "#141f36"), accent: v("--st-accent", "#2563eb"), light };
+}
 
 export function themeVarsStyle(theme: ThemeDef): CSSProperties {
   const isLight = !!theme.light;
-  const onAccent = isLight ? "#FFFFFF" : "#111214";
+  const onAccent = getComputedStyle(document.documentElement).getPropertyValue("--st-on-accent").trim() || "#FFFFFF";
   return {
     "--rf-bg": theme.bg,
     "--rf-surface": theme.surface,

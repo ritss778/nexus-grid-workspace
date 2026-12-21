@@ -17,6 +17,7 @@ from . import authz, teams, workflows as wf
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
+from .crypt import EncBytes, EncJSON, EncText
 
 log = logging.getLogger("nexus.registers")
 router = APIRouter(prefix="/api/expiry")
@@ -57,7 +58,7 @@ class ExpiryItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(48), default="Other")
     title: Mapped[str] = mapped_column(String(300), default="")
-    number: Mapped[str] = mapped_column(String(128), default="")
+    number: Mapped[str] = mapped_column(EncText, default="")
     owner: Mapped[str] = mapped_column(String(128), default="", index=True)       # a person (username) or "" for company documents
     owner_name: Mapped[str] = mapped_column(String(256), default="")
     division: Mapped[str] = mapped_column(String(32), default="")
@@ -67,7 +68,7 @@ class ExpiryItem(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     file_name: Mapped[str] = mapped_column(String(256), default="")
     file_mime: Mapped[str] = mapped_column(String(128), default="")
-    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    content: Mapped[bytes | None] = mapped_column(EncBytes, nullable=True)
     last_notice: Mapped[int | None] = mapped_column(Integer, nullable=True)       # the reminder step already sent (days), -N for weekly overdue
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_by: Mapped[str] = mapped_column(String(128), default="")

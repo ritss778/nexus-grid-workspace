@@ -5,8 +5,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -38,15 +38,15 @@ fun PoliciesScreen(nav: NativeNav) {
     val poster = d?.optBoolean("poster") == true
     val items = d?.optJSONArray("items")?.objs().orEmpty()
     val pending = d?.optInt("pending") ?: 0
-    GPage("Policies", if (pending > 0) "$pending waiting for you to read" else "You've read everything that applies to you.", Icons.Rounded.Policy,
+    GPage("Policies", if (pending > 0) "$pending waiting for you to read" else "You've read everything that applies to you.", Icons.Outlined.Policy,
         Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back,
-        actions = { if (poster) GButton("New", small = true, primary = true, icon = Icons.Rounded.Add) { edit = JSONObject().put("title", "").put("category", "General").put("summary", "").put("body", "").put("url", "").put("requires_ack", true) } }) {
+        actions = { if (poster) GButton("New", small = true, primary = true, icon = Icons.Outlined.Add) { edit = JSONObject().put("title", "").put("category", "General").put("summary", "").put("body", "").put("url", "").put("requires_ack", true) } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (items.isEmpty()) item { GCard(Modifier.fillMaxWidth()) { GFaint("No policies published yet.") } }
+                    if (items.isEmpty()) item { GEmpty("No policies published yet.") }
                     items.map { it.optString("category") }.distinct().forEach { c ->
                         val list = items.filter { it.optString("category") == c }
                         item {

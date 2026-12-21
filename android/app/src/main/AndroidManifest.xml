@@ -20,12 +20,44 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
+    <!-- MDM operational set: pushed as a fully-managed device-owner app, so the policy's
+         defaultPermissionPolicy=GRANT auto-grants these at enrolment with no user prompt.
+         Camera / microphone are deliberately NOT here: live remote capture needs a visible
+         on-device indicator and sign-off before it ships (see MDM.md). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.GET_ACCOUNTS" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" tools:ignore="CoarseFineLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:ignore="CoarseFineLocation" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+
     <queries>
         <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
     </queries>
 
+    <!-- GPU: OpenGL ES 3.0 for the native 3D views (optional, phones without it fall back to the 2D canvas) -->
+    <uses-feature android:glEsVersion="0x00030000" android:required="false" />
     <application
+        android:hardwareAccelerated="true"
+        android:requestLegacyExternalStorage="true"
         android:name=".NexusApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -35,6 +67,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Nexus"
         android:usesCleartextTraffic="false">
+        <meta-data android:name="android.content.APP_RESTRICTIONS" android:resource="@xml/app_restrictions" />
 
         <activity
             android:name=".MainActivity"
@@ -56,8 +89,43 @@
                 <data android:scheme="nexusworkspace" android:host="signin" />
             </intent-filter>
         </activity>
+        <!-- Play Store → Share → "Add to company devices": switched on at runtime only for people who manage Android (Google) -->
+        <activity-alias
+            android:name=".AddToCompanyDevices"
+            android:targetActivity=".MainActivity"
+            android:label="Add to company devices"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver android:name=".launcher.InstallStatusReceiver" android:exported="false" />
+        <!-- location tracking (only when IT turns it on; always with the "Location shared with IT" notification) -->
+        <service android:name=".policy.LocationTracker" android:exported="false" android:foregroundServiceType="location" />
+        <!-- live link to the dashboard (commands, screen share requests) while the device is enrolled -->
+        <service android:name=".remote.LinkService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Company device management: keeps the managed device connected to its management server for IT commands." />
+        </service>
+        <!-- screen share: only after the person taps Start in Android's own prompt; a notification with Stop shows all the time -->
+        <activity android:name=".remote.ScreenConsentActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" />
+        <service android:name=".remote.ScreenShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <!-- remote control (accessibility) and phone notifications (notification access) are only in the Full build: Play Protect blocks
+             sideloaded apps that declare them, which also stops QR enrolment. -->
+        <receiver android:name=".policy.BootReceiver" android:exported="true" android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
+        <!-- open / share a file from the phone's own storage in another app (Files screen, "This phone") -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

@@ -17,6 +17,7 @@ function load(src: string) { return new Promise<void>((ok, bad) => { if (window.
 
 export default function OfficeEditor() {
   const [sp] = useSearchParams(), nav = useNavigate();
+  const policy = Number(sp.get("policy")) || 0;
   const place = sp.get("place") || "", path = sp.get("path") || "", mode = sp.get("mode") === "edit" ? "edit" : "view";
   const [info, setInfo] = useState<Opened | null>(null), [err, setErr] = useState(""), [ready, setReady] = useState(false);
   const ed = useRef<{ destroyEditor?: () => void } | null>(null);
@@ -24,19 +25,19 @@ export default function OfficeEditor() {
     let dead = false; setInfo(null); setErr(""); setReady(false);
     (async () => {
       try {
-        const o = await api.post<Opened>("/api/office/open", { place, path, mode });
+        const o = policy ? await api.post<Opened>("/api/office/open-policy", { id: policy }) : await api.post<Opened>("/api/office/open", { place, path, mode });
         if (dead) return;
         if (!o || !o.server) throw new Error("Opening Word, Excel and PowerPoint files here needs a document server (ONLYOFFICE). Connect it in nexus-setup → Office documents in the browser.");
-        setInfo(o); rememberDoc({ place, path, name: o.name });
+        setInfo(o); if (!policy) rememberDoc({ place, path, name: o.name });
         await load(o.server + "/web-apps/apps/api/documents/api.js");
         if (dead || !window.DocsAPI) return;
         ed.current = new window.DocsAPI.DocEditor("oo-editor", { ...o.config, events: { onAppReady: () => { if (!dead) setReady(true); }, onError: (e: { data?: { errorDescription?: string } }) => { if (!dead) setErr(e?.data?.errorDescription || "The editor reported a problem."); } } });
       } catch (e) { if (!dead) setErr((e as Error).message); }
     })();
     return () => { dead = true; try { ed.current?.destroyEditor?.(); } catch { /* already gone */ } ed.current = null; };
-  }, [place, path, mode]);
+  }, [place, path, mode, policy]);
   const app = info ? APP[info.kind] || ["Document", "#8e8e93"] : ["Document", "#8e8e93"];
-  const back = () => { if (history.length > 1) nav(-1); else nav("/explorer"); };
+  const back = () => { if (history.length > 1) nav(-1); else nav(policy ? "/policies" : "/explorer"); };
   return (
     <div className="page oe">
       <header className="oe-bar" style={{ ["--c" as string]: app[1] }}>
@@ -46,7 +47,8 @@ export default function OfficeEditor() {
         <span style={{ flex: 1 }} />
         {info && mode === "view" && info.can_edit && <button className="btn primary" onClick={() => nav(`/doc?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}&mode=edit`, { replace: true })}><Icon name="pencil" size={15} /> Edit</button>}
         {info && mode === "edit" && <button className="btn" onClick={() => nav(`/doc?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}&mode=view`, { replace: true })}>Done editing</button>}
-        {info && mode === "view" && !info.can_edit && <small className="faint">read-only for you</small>}
+        {info && policy > 0 && <a className="btn" href={`/api/policies/${policy}/pdf`} target="_blank" rel="noopener"><Icon name="download" size={15} /> PDF</a>}
+        {info && mode === "view" && !info.can_edit && !policy && <small className="faint">read-only for you</small>}
       </header>
       {err && <section className="panel glass"><p className="bad">{err}</p><button className="btn" onClick={() => location.reload()}>Try again</button></section>}
       <div className={`oe-host ${ready ? "ready" : ""}`}><div id="oo-editor" />{!ready && !err && <div className="oe-wait" style={{ width: "min(680px, 90%)", padding: 24, display: "grid", gap: 12 }}><Skeleton rows={6} /><span className="faint" style={{ fontSize: 13 }}>Opening {info?.name || "the document"}…</span></div>}</div>

@@ -11,8 +11,10 @@ import {
   Bluetooth, Flashlight, RotateCw, BatteryCharging, Plane, Cast, Radio, GripVertical, ArrowDown,
   type LucideIcon,
 } from "lucide-react";
+import { Mic, MicOff, VideoOff, Smile, CheckCheck, UserMinus as UserMinusI, SwitchCamera, Hand, Settings2, Fullscreen } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
+  mic: Mic, "mic-off": MicOff, "video-off": VideoOff, smile: Smile, "check-check": CheckCheck, "user-minus": UserMinusI, "switch-camera": SwitchCamera, hand: Hand, "settings-2": Settings2, fullscreen: Fullscreen,
   home: Home, "layout-grid": LayoutGrid, ticket: Ticket, activity: Activity, shield: Shield, "book-open": BookOpen, monitor: Monitor,
   folder: Folder, "life-buoy": LifeBuoy, users: Users, laptop: Laptop, server: Server, wifi: Wifi, database: Database, box: Box,
   "activity-square": ActivitySquare, sparkles: Sparkles, bell: Bell, "bell-off": BellOff, search: Search, settings: Settings, cpu: Cpu, gauge: Gauge,

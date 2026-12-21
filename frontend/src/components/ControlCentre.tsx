@@ -20,7 +20,8 @@ import {
 } from "../lib/adaptive";
 import { getHz, getPerfMode, setPerf, type PerfMode } from "../lib/display";
 import { useApp } from "../store";
-import { Icon, initials } from "./bits";
+import { Icon } from "./bits";
+import { Avatar } from "./Avatar";
 import { dndSummaryText, isNotifyMutedNow, readNotifyState, saveNotifyState } from "../lib/notifyState";
 import { setSlideshowIds } from "./LiveWallpaper";
 import { ProgressButton, Slider } from "../motion";
@@ -312,7 +313,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
 
   const resetDefaults = async () => {
     if (!(await uiConfirm({ title: "Reset appearance", text: "Reset Studio appearance and visual preferences to defaults?", danger: true, confirmLabel: "Reset" }))) return;
-    updateVis({ presetId: "porcelain", bright: 1, dim: 0, glass: 0.78, tilt: true, blur: true, size: "studio" });
+    updateVis({ presetId: "light", bright: 1, dim: 0, glass: 0.78, tilt: true, blur: true, size: "studio" });
     setTheme({ accent: undefined, accent2: undefined, wallpaper: "off", effects: "full" });
     savePrefs({ compact: false });
     setDeviceOverride("auto");
@@ -324,15 +325,13 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
   const brightPct = Math.round(((vis.bright - 0.35) / 0.65) * 100);
   const dimPct = Math.round((vis.dim / 0.8) * 100);
   const glassPct = Math.round(((vis.glass - 0.25) / 0.7) * 100);
-  const lightThemes = THEME_PRESETS.filter(t => t.mode === "light");
-  const darkThemes = THEME_PRESETS.filter(t => t.mode === "dark");
 
   return (
     <div className="scrim clear" onClick={onClose}>
-      <div ref={sheetRef} tabIndex={-1} className="sheet glass anim-pop st-cc a17-sheet" role="dialog" aria-modal="true" aria-label="Appearance & Android 17 Quick Settings" onClick={e => e.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet glass anim-pop st-cc a17-sheet" role="dialog" aria-modal="true" aria-label="Appearance settings" onClick={e => e.stopPropagation()}>
         <div className="row-flex" style={{ justifyContent: "space-between", marginBottom: 12 }}>
           <div className="row-flex">
-            <span className="avatar" style={{ width: 42, height: 42 }}>{initials(me.user.name)}</span>
+            <Avatar name={me.user.name} username={me.user.username} photo={me.user.photo} size={42} round eager />
             <div>
               <b>{me.user.name}</b>
               <div className="muted" style={{ fontSize: 12 }}>{me.user.email || me.user.username} · {me.user.role_label}</div>
@@ -346,119 +345,18 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
         {inLauncher() && appearance !== "change" && <div className="faint" style={{ fontSize: 12, margin: "4px 0 10px" }}>{appearance === "hide" ? "Dashboard appearance is managed by IT on this device." : "Dashboard appearance is view-only on this device."}</div>}
         {(!inLauncher() || appearance !== "hide") && <div className={inLauncher() && appearance === "view" ? "cc-locked" : undefined}>
 
-        {/* Android 17 Quick Toggle Pills */}
-        {inLauncher() && <h3>Dashboard</h3>}
-        <div className="a17-qs-toggles">
-          <button
-            type="button"
-            className={`a17-qpill ${notifyMuted ? "on" : ""}`}
-            onClick={toggleDnd}
-            title="Pause pop-ups & notification sound (Shift+M)"
-          >
-            <Icon name={notifyMuted ? "bell-off" : "bell"} size={15} />
-            <div><b>{notifyMuted ? "Muted (DND)" : "Alerts Live"}</b><small>{notifyMuted ? "Tap to unmute" : "Tap for 1h mute"}</small></div>
-          </button>
-          <button
-            type="button"
-            className={`a17-qpill ${vis.tilt ? "on" : ""}`}
-            onClick={() => updateVis({ tilt: !vis.tilt })}
-          >
-            <Icon name="layers" size={15} />
-            <div><b>3D Motion Tilt</b><small>{vis.tilt ? "Enabled" : "Flat cards"}</small></div>
-          </button>
-          <button
-            type="button"
-            className={`a17-qpill ${vis.blur ? "on" : ""}`}
-            onClick={() => updateVis({ blur: !vis.blur })}
-          >
-            <Icon name="sparkles" size={15} />
-            <div><b>M3 Glass Blur</b><small>{vis.blur ? "Frosted" : "Opaque"}</small></div>
-          </button>
-          
-        </div>
-
-        {/* Android 17 Quick Sliders */}
-        <h3>Display &amp; Surface Levels</h3>
-        <div className="a17-sliders">
-          <label className="a17-slider">
-            <Icon name="sun" size={14} />
-            <span>Brightness</span>
-            <Slider
-              min={35}
-              max={100}
-              value={Math.round(vis.bright * 100)}
-              formatValue={v => `${Math.round(((v / 100 - 0.35) / 0.65) * 100)}%`}
-              onChange={e => updateVis({ bright: Number(e.target.value) / 100 })}
-            />
-            <em>{brightPct}%</em>
-          </label>
-          <label className="a17-slider">
-            <Icon name="moon" size={14} />
-            <span>Backdrop dim</span>
-            <Slider
-              min={0}
-              max={80}
-              value={Math.round(vis.dim * 100)}
-              formatValue={v => `${Math.round((v / 80) * 100)}%`}
-              onChange={e => updateVis({ dim: Number(e.target.value) / 100 })}
-            />
-            <em>{dimPct}%</em>
-          </label>
-          <label className="a17-slider">
-            <Icon name="eye" size={14} />
-            <span>Panel opacity</span>
-            <Slider
-              min={25}
-              max={95}
-              value={Math.round(vis.glass * 100)}
-              formatValue={v => `${Math.round(((v / 100 - 0.25) / 0.7) * 100)}%`}
-              onChange={e => updateVis({ glass: Number(e.target.value) / 100 })}
-            />
-            <em>{glassPct}%</em>
-          </label>
-        </div>
-
-        {/* Curated Android 17 Office Themes */}
-        <h3>Office Themes · Light</h3>
+        <h3>Theme</h3>
         <div className="a17-theme-grid">
-          {lightThemes.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              className={`a17-tcard ${vis.presetId === t.id ? "on" : ""}`}
-              onClick={() => updateVis({ presetId: t.id })}
-            >
-              <span className="a17-tpreview" style={{ background: t.bg, borderColor: t.line }}>
-                <i style={{ background: t.card }} />
-                <u style={{ background: t.accent }} />
-              </span>
+          {THEME_PRESETS.map(t => (
+            <button key={t.id} type="button" className={`a17-tcard ${vis.presetId === t.id ? "on" : ""}`} onClick={() => updateVis({ presetId: t.id })} aria-pressed={vis.presetId === t.id}>
+              <span className="a17-tpreview" style={{ background: t.bg, borderColor: t.line }}><i style={{ background: t.card }} /><u style={{ background: prefs.theme?.accent || t.accent }} /></span>
               <b>{t.name}</b>
               <small>{t.subtitle}</small>
             </button>
           ))}
         </div>
 
-        <h3>Office Themes · Dark</h3>
-        <div className="a17-theme-grid">
-          {darkThemes.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              className={`a17-tcard ${vis.presetId === t.id ? "on" : ""}`}
-              onClick={() => updateVis({ presetId: t.id })}
-            >
-              <span className="a17-tpreview" style={{ background: t.bg, borderColor: t.line }}>
-                <i style={{ background: t.card }} />
-                <u style={{ background: t.accent }} />
-              </span>
-              <b>{t.name}</b>
-              <small>{t.subtitle}</small>
-            </button>
-          ))}
-        </div>
-
-        {/* Accent Swatches + Custom Color Picker */}
-        <h3>Accent Colour</h3>
+                <h3>Accent colour</h3>
         {locked && <div className="faint" style={{ fontSize: 12, marginBottom: 6 }}>Your department's accent is locked by IT policy.</div>}
         <div className="swatches">
           <button
@@ -494,8 +392,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
 
         <IconSettings />
 
-        {/* Live & Uploaded Wallpapers */}
-        <h3>Live Wallpaper</h3>
+                <h3>Wallpaper</h3>
         <div className="st-wall-grid">
           {WALLPAPERS.map(w => (
             <button
@@ -512,7 +409,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="row-flex" style={{ justifyContent: "space-between", marginTop: 12, marginBottom: 6 }}>
-          <h3 style={{ margin: 0 }}>Uploaded Wallpapers &amp; Video</h3>
+          <h3 style={{ margin: 0 }}>Your wallpapers &amp; videos</h3>
           <div className="row-flex" style={{ gap: 6 }}>
             {walls.filter(w => w.kind !== "video").length > 1 && (
               <button type="button" className={`btn xs ${activeWall === "slideshow" ? "primary" : ""}`} onClick={startSlideshow}>
@@ -552,8 +449,91 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        {/* Motion, Typography Scale & Hardware Form Factor */}
-        <h3>Device &amp; Display Type</h3>
+                <h3>Display</h3>
+        <div className="a17-sliders">
+          <label className="a17-slider">
+            <Icon name="sun" size={14} />
+            <span>Brightness</span>
+            <Slider
+              min={35}
+              max={100}
+              value={Math.round(vis.bright * 100)}
+              formatValue={v => `${Math.round(((v / 100 - 0.35) / 0.65) * 100)}%`}
+              onChange={e => updateVis({ bright: Number(e.target.value) / 100 })}
+            />
+            <em>{brightPct}%</em>
+          </label>
+          <label className="a17-slider">
+            <Icon name="moon" size={14} />
+            <span>Dim wallpaper</span>
+            <Slider
+              min={0}
+              max={80}
+              value={Math.round(vis.dim * 100)}
+              formatValue={v => `${Math.round((v / 80) * 100)}%`}
+              onChange={e => updateVis({ dim: Number(e.target.value) / 100 })}
+            />
+            <em>{dimPct}%</em>
+          </label>
+          <label className="a17-slider">
+            <Icon name="eye" size={14} />
+            <span>Panel opacity</span>
+            <Slider
+              min={25}
+              max={95}
+              value={Math.round(vis.glass * 100)}
+              formatValue={v => `${Math.round(((v / 100 - 0.25) / 0.7) * 100)}%`}
+              onChange={e => updateVis({ glass: Number(e.target.value) / 100 })}
+            />
+            <em>{glassPct}%</em>
+          </label>
+        </div>
+
+        <div className="ic-lbl">Text &amp; spacing size</div>
+        <div className="seg" style={{ marginBottom: 10 }}>
+          {(["compact", "studio", "comfortable", "large", "huge"] as DensitySize[]).map(sz => (
+            <button key={sz} type="button" className={vis.size === sz ? "on" : ""} onClick={() => updateVis({ size: sz })}>
+              {sz[0].toUpperCase() + sz.slice(1)}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: "grid", gap: 6 }}>
+          <label className="chk"><input type="checkbox" checked={!!prefs.compact} onChange={e => { const on = e.target.checked; savePrefs({ compact: on }); document.documentElement.classList.toggle("ga-compact", on); try { localStorage.setItem("ga-compact", on ? "1" : ""); } catch { /* private */ } }} /> Compact card spacing</label>
+        </div>
+
+                <h3>Alerts &amp; effects</h3>
+        <div className="a17-qs-toggles">
+          <button
+            type="button"
+            className={`a17-qpill ${notifyMuted ? "on" : ""}`}
+            onClick={toggleDnd}
+            title="Pause pop-ups & notification sound (Shift+M)"
+          >
+            <Icon name={notifyMuted ? "bell-off" : "bell"} size={15} />
+            <div><b>{notifyMuted ? "Alerts muted" : "Alerts on"}</b><small>{notifyMuted ? "Tap to unmute" : "Tap for 1h mute"}</small></div>
+          </button>
+          <button
+            type="button"
+            className={`a17-qpill ${vis.tilt ? "on" : ""}`}
+            onClick={() => updateVis({ tilt: !vis.tilt })}
+          >
+            <Icon name="layers" size={15} />
+            <div><b>Card tilt</b><small>{vis.tilt ? "On" : "Off"}</small></div>
+          </button>
+          <button
+            type="button"
+            className={`a17-qpill ${vis.blur ? "on" : ""}`}
+            onClick={() => updateVis({ blur: !vis.blur })}
+          >
+            <Icon name="sparkles" size={15} />
+            <div><b>Glass blur</b><small>{vis.blur ? "On" : "Off"}</small></div>
+          </button>
+          
+        </div>
+
+        <details className="cc-adv">
+          <summary><h3 style={{ display: "inline" }}>Advanced</h3> <small className="faint">screen type, smoothness, animation level</small></summary>
+                <div className="ic-lbl">Screen type</div>
         <div className="a17-telemetry">
           Active: <b>{telemetry.device}</b> · {telemetry.width}×{telemetry.height} ({telemetry.res.toUpperCase()}) · {telemetry.orient} · {telemetry.dpr}× {telemetry.dpi.toUpperCase()} · {telemetry.input} · {hz} Hz
         </div>
@@ -573,7 +553,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
-        <h3>Refresh Rate &amp; Smoothness</h3>
+        <div className="ic-lbl">Smoothness</div>
         <div className="seg" style={{ marginBottom: 8 }}>
           {PERF_MODES.map(p => (
             <button key={p.id} type="button" className={perfMode === p.id ? "on" : ""} onClick={() => changePerf(p.id)}>
@@ -582,7 +562,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
-        <h3>Effects &amp; Scale</h3>
+        <div className="ic-lbl">Animation level</div>
         <div className="seg" style={{ marginBottom: 8 }}>
           {(["full", "balanced", "light"] as const).map(e => (
             <button key={e} type="button" className={(theme.effects || "full") === e ? "on" : ""} onClick={() => setTheme({ effects: e })}>
@@ -590,16 +570,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <div className="seg" style={{ marginBottom: 10 }}>
-          {(["compact", "studio", "comfortable", "large", "huge"] as DensitySize[]).map(sz => (
-            <button key={sz} type="button" className={vis.size === sz ? "on" : ""} onClick={() => updateVis({ size: sz })}>
-              {sz[0].toUpperCase() + sz.slice(1)}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: "grid", gap: 6 }}>
-          <label className="chk"><input type="checkbox" checked={!!prefs.compact} onChange={e => { const on = e.target.checked; savePrefs({ compact: on }); document.documentElement.classList.toggle("ga-compact", on); try { localStorage.setItem("ga-compact", on ? "1" : ""); } catch { /* private */ } }} /> Compact card spacing</label>
-        </div>
+        </details>
 
         <div className="faint" style={{ fontSize: 11.5, marginTop: 12 }}>
           Shortcuts: <kbd>Ctrl K</kbd> search · <kbd>Ctrl Space</kbd> launcher · <kbd>[</kbd> sidebar · <kbd>]</kbd> overview · <kbd>Shift M</kbd> mute alerts

@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -51,13 +51,13 @@ fun TranslateScreen(path: String, nav: NativeNav) {
             .onFailure { err = it.message ?: "Failed" }
         busy = false
     }
-    GPage("Translate", "English ⇄ French, Arabic and Hindi — runs on our own server, so private text never leaves the company.", Icons.Rounded.Translate,
+    GPage("Translate", "English ⇄ French, Arabic and Hindi — runs on our own server, so private text never leaves the company.", Icons.Outlined.Translate,
         Color(0xFF5E5CE6) to Color(0xFF64D2FF), onBack = nav::back) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             GCard(Modifier.fillMaxWidth()) {
                 GChoice("From", listOf("auto" to (if (src == "auto" && det != null) "Detect (${lname(det)})" else "Detect")) + LANGS, src) { src = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { val from = if (src == "auto") det ?: "en" else src; src = dst; dst = from; q = out }) { Icon(Icons.Rounded.SwapHoriz, "Swap languages", tint = G.p.accent) }
+                    IconButton(onClick = { val from = if (src == "auto") det ?: "en" else src; src = dst; dst = from; q = out }) { Icon(Icons.Outlined.SwapHoriz, "Swap languages", tint = G.p.accent) }
                     GFaint("Swap")
                 }
                 GChoice("To", LANGS, dst) { dst = it }
@@ -75,7 +75,7 @@ fun TranslateScreen(path: String, nav: NativeNav) {
                         .copy(textDirection = if (dst == "ar") TextDirection.Rtl else TextDirection.Content), modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GFaint(if (busy) "Translating…" else if (out.isNotBlank()) lname(dst) else ""); Spacer(Modifier.weight(1f))
-                    if (out.isNotBlank()) GButton("Copy", small = true, icon = Icons.Rounded.ContentCopy) { clip.setText(androidx.compose.ui.text.AnnotatedString(out)); GToast.show("Copied") }
+                    if (out.isNotBlank()) GButton("Copy", small = true, icon = Icons.Outlined.ContentCopy) { clip.setText(androidx.compose.ui.text.AnnotatedString(out)); GToast.show("Copied") }
                 }
             }
             GSection("Quick phrases") {

@@ -11,9 +11,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -50,7 +50,7 @@ fun CctvScreen(nav: NativeNav) {
     BackHandler(enabled = big != null) { big = null }
     big?.let { cam ->
         val ch = cam.optInt("ch")
-        GPage(cam.optString("name"), "Live · channel $ch · ${if (hd) "HD" else "fast SD"}", Icons.Rounded.Videocam, Color(0xFF30D158) to Color(0xFF0A84FF), onBack = { big = null },
+        GPage(cam.optString("name"), "Live · channel $ch · ${if (hd) "HD" else "fast SD"}", Icons.Outlined.Videocam, Color(0xFF30D158) to Color(0xFF0A84FF), onBack = { big = null },
             actions = { GButton(if (hd) "SD" else "HD", small = true) { hd = !hd } }) {
             Column(Modifier.fillMaxSize().padding(10.dp)) {
                 key(ch, hd) {
@@ -69,16 +69,16 @@ fun CctvScreen(nav: NativeNav) {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     val i = cams.indexOfFirst { it.optInt("ch") == ch }
-                    IconButton(onClick = { if (cams.isNotEmpty()) big = cams[(i - 1 + cams.size) % cams.size] }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Previous camera", tint = G.p.text) }
+                    IconButton(onClick = { if (cams.isNotEmpty()) big = cams[(i - 1 + cams.size) % cams.size] }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Previous camera", tint = G.p.text) }
                     GFaint("${i + 1} of ${cams.size}")
-                    IconButton(onClick = { if (cams.isNotEmpty()) big = cams[(i + 1) % cams.size] }) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Next camera", tint = G.p.text) }
+                    IconButton(onClick = { if (cams.isNotEmpty()) big = cams[(i + 1) % cams.size] }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Next camera", tint = G.p.text) }
                 }
                 GFaint("If the picture stalls, switch between HD and fast SD.")
             }
         }
         return
     }
-    GPage("CCTV", "Cameras at the sites — tap one for live video", Icons.Rounded.Videocam, Color(0xFF30D158) to Color(0xFF0A84FF), onBack = nav::back,
+    GPage("CCTV", "Cameras at the sites — tap one for live video", Icons.Outlined.Videocam, Color(0xFF30D158) to Color(0xFF0A84FF), onBack = nav::back,
         actions = { if (data.value?.optBoolean("can_rename") == true) GButton("Rename", small = true) { ren = cams.associate { it.optInt("ch").toString() to it.optString("name") } } }) {
         when {
             data.value == null && data.error != null -> GError(data.error, data.reload)

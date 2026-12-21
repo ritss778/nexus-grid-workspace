@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,7 +51,7 @@ fun GPersonPicker(label: String, value: List<Hit>, onChange: (List<Hit>) -> Unit
                 value.forEach { h ->
                     Row(Modifier.clip(CircleShape).background(p.accent.copy(alpha = .12f)).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(h.label, style = G.text(13, FontWeight.SemiBold, p.text))
-                        Icon(Icons.Rounded.Close, "Remove", Modifier.size(22.dp).clip(CircleShape).clickable { onChange(value - h) }.padding(4.dp), tint = p.muted)
+                        Icon(Icons.Outlined.Close, "Remove", Modifier.size(22.dp).clip(CircleShape).clickable { onChange(value - h) }.padding(4.dp), tint = p.muted)
                     }
                 }
             }
@@ -61,7 +61,7 @@ fun GPersonPicker(label: String, value: List<Hit>, onChange: (List<Hit>) -> Unit
         hits.forEach { h ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onChange(if (single) listOf(h) else value + h); q = "" }.padding(horizontal = 6.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Person, null, Modifier.size(18.dp), tint = p.muted); Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.Person, null, Modifier.size(18.dp), tint = p.muted); Spacer(Modifier.width(8.dp))
                 Column { Text(h.label, style = G.text(14, FontWeight.Medium, p.text)); if (h.sub.isNotBlank()) Text(h.sub, style = G.text(11, color = p.muted)) }
             }
         }

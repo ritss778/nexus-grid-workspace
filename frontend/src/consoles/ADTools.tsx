@@ -405,3 +405,97 @@ export function PasswordReset({ call, user, onClose, onDone }: { call: Call; use
     </Modal>
   );
 }
+
+// ------------------------------------------------------------------ Advanced: LDAP query + attribute editor (like ADSI Edit)
+// Any read-only LDAP filter under any base; open a result to see every attribute and (superadmin, full access) set, add,
+// remove or clear values. Passwords, permissions, SIDs and object classes are refused by the server (portal/ad_more.py).
+export function AdAdvanced({ call, level }: { call: Call; level: string }) {
+  const { toast, me } = useApp();
+  const [flt, setFlt] = useState("(&(objectCategory=person)(objectClass=user))"), [base, setBase] = useState(""), [attrs, setAttrs] = useState("sAMAccountName, title, manager");
+  const [scope, setScope] = useState("sub"), [res, setRes] = useState<Item | null>(null), [busy, setBusy] = useState(false), [open, setOpen] = useState("");
+  const run = async () => {
+    setBusy(true);
+    try { setRes(await call<Item>("GET", `query?filter=${encodeURIComponent(flt)}&base=${encodeURIComponent(base)}&attrs=${encodeURIComponent(attrs)}&scope=${scope}`)); }
+    catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  const can = level === "full" && !!me.user.superadmin;
+  const PRESETS: [string, string, string][] = [
+    ["All users", "(&(objectCategory=person)(objectClass=user))", "sAMAccountName, title, department, manager"],
+    ["People without a manager", "(&(objectCategory=person)(objectClass=user)(!(manager=*))(!(userAccountControl:1.2.840.113556.1.4.803:=2)))", "sAMAccountName, title, department"],
+    ["Disabled accounts", "(&(objectCategory=person)(objectClass=user)(userAccountControl:1.2.840.113556.1.4.803:=2))", "sAMAccountName, whenChanged"],
+    ["Password never expires", "(&(objectCategory=person)(objectClass=user)(userAccountControl:1.2.840.113556.1.4.803:=65536))", "sAMAccountName, pwdLastSet"],
+    ["Admin-protected (adminCount=1)", "(adminCount=1)", "sAMAccountName, objectClass"],
+    ["Computers", "(objectClass=computer)", "dNSHostName, operatingSystem, lastLogonTimestamp"],
+    ["Contacts", "(objectClass=contact)", "mail, telephoneNumber"],
+  ];
+  return (
+    <div className="adv">
+      <section className="panel glass">
+        <header><h2><Icon name="search" size={16} /> LDAP query</h2><small>read-only · max 500 results</small></header>
+        <div className="chips sm" style={{ marginBottom: 8 }}>{PRESETS.map(([l, f, a]) => <button key={l} type="button" className="chip" onClick={() => { setFlt(f); setAttrs(a); }}>{l}</button>)}</div>
+        <div className="adv-form">
+          <label className="grow">Filter<input className="mono" value={flt} onChange={e => setFlt(e.target.value)} onKeyDown={e => e.key === "Enter" && run()} spellCheck={false} /></label>
+          <label>Base (empty = whole domain)<OuPicker call={call} value={base} onChange={setBase} label="" /></label>
+          <label>Attributes to show<input value={attrs} onChange={e => setAttrs(e.target.value)} spellCheck={false} /></label>
+          <label>Scope<select value={scope} onChange={e => setScope(e.target.value)}><option value="sub">Whole subtree</option><option value="one">One level</option><option value="base">This object only</option></select></label>
+          <button className="btn primary" disabled={busy} onClick={run}><Icon name="search" size={14} />{busy ? "Searching…" : "Run"}</button>
+        </div>
+      </section>
+      {res && (
+        <section className="panel glass">
+          <header><h2>{res.count} result{res.count === 1 ? "" : "s"}{res.truncated ? " (first 500)" : ""}</h2></header>
+          <div className="adv-rows">{(res.rows as Item[]).map(r => (
+            <button key={r.dn} type="button" className="adv-row" onClick={() => setOpen(r.dn)}>
+              <b>{r.name}</b>{r.kind && <Badge>{r.kind}</Badge>}<small className="mono">{r.dn}</small>
+              <span className="adv-kv">{Object.entries(r.attrs as Record<string, string>).filter(([k]) => k !== "objectClass").map(([k, v]) => <span key={k}><i>{k}</i> {v}</span>)}</span>
+            </button>))}
+            {!res.rows.length && <p className="faint">Nothing matches.</p>}
+          </div>
+        </section>
+      )}
+      {open && <AttrEditor call={call} dn={open} can={can} onClose={() => setOpen("")} />}
+    </div>
+  );
+}
+
+export function AttrEditor({ call, dn, can, onClose }: { call: Call; dn: string; can: boolean; onClose: () => void }) {
+  const { toast } = useApp();
+  const [d, setD] = useState<Item | null>(null), [q, setQ] = useState(""), [edit, setEdit] = useState<{ attr: string; op: string; values: string } | null>(null), [busy, setBusy] = useState(false);
+  const load = useCallback(() => { call<Item>("GET", `attrs?dn=${encodeURIComponent(dn)}`).then(setD).catch(e => toast((e as Error).message)); }, [call, dn, toast]);
+  useEffect(load, [load]);
+  const save = async () => {
+    if (!edit) return;
+    if (!(await uiConfirm(`${edit.op === "clear" ? "Clear" : edit.op === "remove" ? "Remove values from" : edit.op === "add" ? "Add values to" : "Replace"} ${edit.attr} on this object?`))) return;
+    setBusy(true);
+    try { const r = await call<Item>("POST", "attr/set", { dn, attr: edit.attr, op: edit.op, values: edit.values.split("\n") }); toast(r.message || "Saved"); setEdit(null); load(); }
+    catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  const rows = ((d?.attrs || []) as Item[]).filter(a => !q || a.name.toLowerCase().includes(q.toLowerCase()) || a.values.join(" ").toLowerCase().includes(q.toLowerCase()));
+  return (
+    <Modal title="Attribute editor" onClose={onClose} width={780}>
+      <p className="mono faint" style={{ wordBreak: "break-all", marginTop: 0 }}>{dn}</p>
+      <div className="row-flex" style={{ gap: 8, marginBottom: 8 }}>
+        <input className="grow" placeholder="Filter attributes…" value={q} onChange={e => setQ(e.target.value)} />
+        {can && <button className="btn sm" onClick={() => setEdit({ attr: "", op: "replace", values: "" })}><Icon name="plus" size={14} />Set any attribute</button>}
+      </div>
+      {!d ? <Skeleton cards={2} /> : (
+        <div className="adv-attrs">{rows.map(a => (
+          <div key={a.name} className="adv-attr">
+            <b className="mono">{a.name}</b>
+            <span>{(a.values as string[]).map((v, i) => <span key={i} className="mono">{v}</span>)}</span>
+            {can && a.editable && <button className="ib" title={`Edit ${a.name}`} aria-label={`Edit ${a.name}`} onClick={() => setEdit({ attr: a.name, op: "replace", values: (a.values as string[]).join("\n") })}><Icon name="pencil" size={14} /></button>}
+          </div>))}
+        </div>
+      )}
+      {!can && <p className="faint">Viewing only. Changing raw attributes is for the superadmin with full access to this console.</p>}
+      {edit && (
+        <div className="adv-edit glass">
+          <label>Attribute<input className="mono" value={edit.attr} onChange={e => setEdit({ ...edit, attr: e.target.value })} placeholder="e.g. extensionAttribute1" /></label>
+          <label>Operation<select value={edit.op} onChange={e => setEdit({ ...edit, op: e.target.value })}><option value="replace">Replace all values</option><option value="add">Add values</option><option value="remove">Remove these values</option><option value="clear">Clear (remove every value)</option></select></label>
+          {edit.op !== "clear" && <label>Values (one per line)<textarea className="mono" rows={4} value={edit.values} onChange={e => setEdit({ ...edit, values: e.target.value })} /></label>}
+          <div className="row-flex" style={{ gap: 8, justifyContent: "flex-end" }}><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={busy || !edit.attr} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+        </div>
+      )}
+    </Modal>
+  );
+}

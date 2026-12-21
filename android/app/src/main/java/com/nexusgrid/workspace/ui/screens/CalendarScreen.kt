@@ -10,10 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -56,8 +56,8 @@ fun CalendarScreen(nav: NativeNav) {
     val sites = d?.optJSONArray("sites")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     val today = d?.optString("today")?.takeIf { it.isNotBlank() } ?: LocalDate.now().toString()
     fun on(k: String) = items.filter { it.optString("day") <= k && it.optString("end") >= k }
-    GPage("Company calendar", "Holidays, events and deadlines for every office.", Icons.Rounded.Event, Color(0xFF5AC8FA) to Color(0xFF0A84FF), onBack = nav::back,
-        actions = { if (poster) GButton("Add", small = true, primary = true, icon = Icons.Rounded.Add) { form = true } }) {
+    GPage("Company calendar", "Holidays, events and deadlines for every office.", Icons.Outlined.Event, Color(0xFF5AC8FA) to Color(0xFF0A84FF), onBack = nav::back,
+        actions = { if (poster) GButton("Add", small = true, primary = true, icon = Icons.Outlined.Add) { form = true } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
             d == null -> GSkeleton(3)
@@ -65,9 +65,9 @@ fun CalendarScreen(nav: NativeNav) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous month", Modifier.clip(CircleShape).clickable { month = month.minusMonths(1) }.padding(6.dp), tint = G.p.muted)
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", Modifier.clip(CircleShape).clickable { month = month.minusMonths(1) }.padding(6.dp), tint = G.p.muted)
                             Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = G.text(16, FontWeight.Bold, G.p.text))
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next month", Modifier.clip(CircleShape).clickable { month = month.plusMonths(1) }.padding(6.dp), tint = G.p.muted)
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", Modifier.clip(CircleShape).clickable { month = month.plusMonths(1) }.padding(6.dp), tint = G.p.muted)
                             Spacer(Modifier.width(6.dp)); GButton("Today", small = true) { month = YearMonth.now(); sel = LocalDate.now().toString() }
                         }
                         Spacer(Modifier.height(6.dp))

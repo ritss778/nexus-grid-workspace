@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -55,7 +55,7 @@ fun InfraMapScreen(nav: NativeNav) {
     var q by remember { mutableStateOf("") }; var gf by remember { mutableStateOf("all") }; var bad by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf<String?>(null) }
     val d = data.value
     val c = d?.optJSONObject("counts") ?: JSONObject()
-    GPage("Infrastructure map", "${c.optInt("up")} up · ${c.optInt("down")} down — internet, network, host, every container and VM, live", Icons.Rounded.AccountTree,
+    GPage("Infrastructure map", "${c.optInt("up")} up · ${c.optInt("down")} down — internet, network, host, every container and VM, live", Icons.Outlined.AccountTree,
         Color(0xFF64D2FF) to Color(0xFF5E5CE6), onBack = nav::back, actions = { GButton("3D view", small = true) { nav.open("/estate3d") } }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
