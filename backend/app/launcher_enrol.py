@@ -9,18 +9,19 @@ permission. The QR's token is a random secret (only its hash is checked); IT can
 import base64, hashlib, io, secrets, time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
+from nexus_settings import S
 from . import authz
 from .auth import audit, current
 from .db import get_db
 from .models import EnrolCode
 
 router = APIRouter(prefix="/api/launcher")
-PUBLIC = "https://home.example.com"
+PUBLIC = S.home_url
 APK_URL = PUBLIC + "/app/api/launcher/apk/v2"
 ADMIN = "com.nexusgrid.workspace/.policy.NexusDeviceAdminReceiver"
 # SHA-256 of the NEXUS-GRID signing certificate (the key never changes), base64url without padding, as Android's provisioning wants it.
@@ -28,10 +29,11 @@ CERT_SHA256 = "ba3c2b198e1e197ae4f1330eefcaba8323b16de0b78fe70ef4008434827c374f"
 SIG = base64.urlsafe_b64encode(bytes.fromhex(CERT_SHA256)).decode().rstrip("=")
 
 
-def _it(p: authz.Principal = Depends(current)):
+def _it(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not (p.superadmin or p.role in ("admin", "siteadmin")):
         raise HTTPException(403, "Enrolment is for IT admins.")
-    return p
+    from .launcher import gate
+    return gate(req, p, db)
 
 
 class Profile(BaseModel):
@@ -54,20 +56,27 @@ class CodeIn(BaseModel):
     wifi_security: str = Field("WPA", pattern="^(WPA|WEP|NONE)$")
     max_uses: int = Field(0, ge=0, le=10000)
     days: int = Field(30, ge=0, le=3650)            # 0 = never expires
+    username: str = Field("", max_length=128)       # the phone is for this person…
+    division: str = Field("", max_length=24)        # …or only for this division
 
 
 def _view(c: EnrolCode) -> dict:
     pr = dict(c.profile or {})
-    wifi = pr.pop("_wifi", None) or {}
-    return {"id": c.id, "name": c.name, "profile": {k: v for k, v in pr.items() if k != "admin_pin"}, "pin_set": bool(pr.get("admin_pin")),
+    wifi, who = pr.pop("_wifi", None) or {}, pr.pop("_for", None) or {}
+    return {"division": who.get("division", ""), "username": who.get("username", ""), "id": c.id, "name": c.name, "profile": {k: v for k, v in pr.items() if k != "admin_pin"}, "pin_set": bool(pr.get("admin_pin")),
             "wifi_ssid": wifi.get("ssid", ""), "uses": c.uses, "max_uses": c.max_uses,
             "expires": c.expires.isoformat() if c.expires else None, "expired": bool(c.expires and c.expires < datetime.now(timezone.utc)),
             "created_by": c.created_by, "created_at": c.created_at.isoformat() if c.created_at else None}
 
 
+def _theirs(p, c: EnrolCode | None) -> bool:
+    from .launcher import mine
+    return bool(c) and mine(p, (c.profile or {}).get("_for"))
+
+
 @router.get("/enrol-codes")
 def codes(p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
-    return {"items": [_view(c) for c in db.scalars(select(EnrolCode).order_by(EnrolCode.created_at.desc())).all()],
+    return {"items": [_view(c) for c in db.scalars(select(EnrolCode).order_by(EnrolCode.created_at.desc())).all() if _theirs(p, c)],
             "apk_url": APK_URL, "how": "Factory reset the phone, tap the first welcome screen 6 times, connect to Wi-Fi if asked, then scan."}
 
 
@@ -75,6 +84,11 @@ def codes(p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
 def code_add(b: CodeIn, p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
     tok = secrets.token_urlsafe(24)
     pr = b.profile.model_dump()
+    who = {}
+    from . import launcher as L
+    L._assign(db, p, who, L.DeviceUpdate(username=b.username or None, division=b.division or None))
+    if who:
+        pr["_for"] = who
     if b.wifi_ssid:
         pr["_wifi"] = {"ssid": b.wifi_ssid, "password": b.wifi_password, "security": b.wifi_security}
     c = EnrolCode(token_hash=hashlib.sha256(tok.encode()).hexdigest(), token=tok, name=b.name, profile=pr, max_uses=b.max_uses,
@@ -89,7 +103,7 @@ def code_add(b: CodeIn, p: authz.Principal = Depends(_it), db: DB = Depends(get_
 @router.delete("/enrol-codes/{cid}")
 def code_delete(cid: int, p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
     c = db.get(EnrolCode, cid)
-    if not c:
+    if not _theirs(p, c):
         raise HTTPException(404, "Not found")
     db.delete(c)
     audit(db, p.username, "launcher.enrolcode.delete", str(cid), {"name": c.name})
@@ -123,7 +137,7 @@ def provisioning_json(c: EnrolCode) -> dict:
 def code_qr(cid: int, p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
     import json, segno
     c = db.get(EnrolCode, cid)
-    if not c:
+    if not _theirs(p, c):
         raise HTTPException(404, "Not found")
     buf = io.BytesIO()
     segno.make(json.dumps(provisioning_json(c), separators=(",", ":")), error="m").save(buf, kind="png", scale=6, border=3)
@@ -166,6 +180,7 @@ def provision(b: ProvisionReq, db: DB = Depends(get_db)):
     for k in ("kiosk_mode", "track_location", "track_seconds", "location_interval", "hide_status_bar", "remote_control"):
         if k in pr:
             cur[k] = pr[k]
+    cur.update((c.profile or {}).get("_for") or {})                      # whose phone it is
     cur["admin_pin"] = pr.get("admin_pin") or str(data["defaults"].get("admin_pin", "2468"))
     if pr.get("policy") and pr["policy"] in (data.get("profiles") or {}):
         from . import launcher_mdm as M

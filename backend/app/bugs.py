@@ -71,7 +71,7 @@ def _out(b: BugReport, full=False):
          "created_at": b.created_at.isoformat() if b.created_at else None, "updated_at": b.updated_at.isoformat() if b.updated_at else None}
     if full:
         d["env"] = b.env or {}
-        d["files"] = [f"/api/bugs/{b.id}/shot/{i}" for i in range(len(b.files or []))]
+        d["files"] = [f"/app/api/bugs/{b.id}/shot/{i}" for i in range(len(b.files or []))]
     return d
 
 

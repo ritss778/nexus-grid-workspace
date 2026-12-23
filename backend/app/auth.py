@@ -192,6 +192,11 @@ def _start_session(req: Request, db: DB, username: str, method: str, nxt: str):
         audit(db, username, "signin.refused", detail={"why": "not in AD or disabled", "method": method}, ip=client_ip(req))
         db.commit()
         return RedirectResponse("/signin?error=disabled", 302)
+    from . import lockout
+    if lockout.active(db, username):                       # emergency lockout: refused even if AD still says yes
+        audit(db, username, "signin.refused", detail={"why": "locked out", "method": method}, ip=client_ip(req))
+        db.commit()
+        return RedirectResponse("/signin?error=disabled", 302)
     raw = secrets.token_urlsafe(32)
     db.add(Session(id=_hash(raw), user_id=user.id, csrf=secrets.token_urlsafe(24), ip=client_ip(req),
                    user_agent=(req.headers.get("user-agent") or "")[:500], method=method))
@@ -301,6 +306,8 @@ def current(req: Request, db: DB = Depends(get_db)) -> authz.Principal:
     s, p = _resolve_session(req, db)
     if req.method not in ("GET", "HEAD", "OPTIONS") and not secrets.compare_digest(req.headers.get("x-csrf-token", ""), s.csrf):
         raise HTTPException(403, "Bad CSRF token")
+    from . import divs
+    divs.enter(db, p)                       # from here every query on this request sees only this person's divisions
     return p
 
 

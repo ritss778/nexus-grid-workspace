@@ -141,7 +141,7 @@ internal fun fleetTripRoute(t: JSONObject): String {
 internal fun FleetDangerButton(text: String, small: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
     val p = G.p
     Row(
-        Modifier.defaultMinSize(minHeight = if (small) 36.dp else 44.dp)
+        Modifier.defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(p.rCtl))
             .background(p.crit)
             .clickable(onClick = onClick)
@@ -199,7 +199,7 @@ internal fun FleetVehiclePicker(
         }
         Row(
             Modifier.fillMaxWidth()
-                .defaultMinSize(minHeight = 44.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(p.bg)
                 .border(1.dp, p.line, RoundedCornerShape(12.dp))
@@ -262,7 +262,7 @@ internal fun FleetDriverSelect(
         }
         Row(
             Modifier.fillMaxWidth()
-                .defaultMinSize(minHeight = 44.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(p.bg)
                 .border(1.dp, p.line, RoundedCornerShape(12.dp))
@@ -316,7 +316,7 @@ internal fun FleetChecklistRows(items: List<String>, values: Map<String, String>
                         val on = cur == k
                         Box(
                             Modifier.weight(1f)
-                                .defaultMinSize(minHeight = 40.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (on) c.copy(alpha = .16f) else p.card)
                                 .border(1.dp, if (on) c else p.line, RoundedCornerShape(10.dp))

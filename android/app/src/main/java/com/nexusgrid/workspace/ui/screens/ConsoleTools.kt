@@ -388,9 +388,12 @@ internal fun TreePane(area: String, m: JSONObject, nav: NativeNav, onLocked: () 
             val kids = nodes.filter { it.optString("parent").equals(cur, true) }.sortedBy { it.optString("name").lowercase() }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.optString("domain").ifBlank { "Domain" }, style = G.text(13, FontWeight.SemiBold, p.ink), modifier = Modifier.clip(CircleShape).clickable { cur = t.optString("root") }.padding(8.dp))
-                    crumbs.forEach { c -> Text("›", style = G.text(13, color = p.muted)); Text(c.optString("name"), style = G.text(13, FontWeight.SemiBold, if (c == crumbs.last()) p.text else p.ink),
-                        modifier = Modifier.clip(CircleShape).clickable { cur = c.optString("dn") }.padding(8.dp)) }
+                    Box(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).clickable { cur = t.optString("root") }.padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(t.optString("domain").ifBlank { "Domain" }, style = G.text(13, FontWeight.SemiBold, p.ink))
+                    }
+                    crumbs.forEach { c -> Text("›", style = G.text(13, color = p.muted)); Box(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).clickable { cur = c.optString("dn") }.padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(c.optString("name"), style = G.text(13, FontWeight.SemiBold, if (c == crumbs.last()) p.text else p.ink))
+                    } }
                 } }
                 item { GSearch(q, { q = it }, "Filter this folder…", Modifier.fillMaxWidth()) }
                 if (kids.isNotEmpty()) item { GSection("Folders", kids.size) { kids.filter { q.isBlank() || it.optString("name").contains(q.trim(), true) }.forEach { k ->

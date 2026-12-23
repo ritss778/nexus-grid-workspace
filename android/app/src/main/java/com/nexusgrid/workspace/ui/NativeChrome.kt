@@ -117,9 +117,9 @@ internal fun NativeChrome(path: String, nav: NativeNav, content: @Composable () 
 @Composable
 private fun BarIcon(icon: ImageVector, label: String, badge: String = "", tone: Color? = null, onClick: () -> Unit) {
     val p = G.p
-    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) {
         Icon(icon, label, tint = p.text, modifier = Modifier.size(20.dp))
-        if (badge.isNotBlank()) Text(badge, style = G.num(10, FontWeight.Bold, Color.White), modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp)
+        if (badge.isNotBlank()) Text(badge, style = G.num(10, FontWeight.Bold, Color.White), modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp)
             .clip(CircleShape).background(tone ?: p.crit).padding(horizontal = 5.dp, vertical = 1.dp))
     }
 }
@@ -139,21 +139,31 @@ private fun pageTitle(sections: List<JSONObject>, cur: String): String {
 private fun TopBar(title: String, bell: JSONObject, onMenu: () -> Unit, onSearch: () -> Unit, onLook: () -> Unit, nav: NativeNav, go: (String) -> Unit) {
     val p = G.p
     Column(Modifier.fillMaxWidth().background(p.bg.copy(alpha = if (p.hasWall) .72f else .96f))) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarIcon(Icons.Outlined.ViewSidebar, "Open menu", onClick = onMenu)
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).clickable { go("/") }, Alignment.Center) { NexusMark(p, 28.dp) }
-            Spacer(Modifier.width(8.dp))
-            Text(title, style = G.text(16, FontWeight.SemiBold, p.text), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            // search: a round outlined button, like the web's collapsed search
-            Box(Modifier.padding(horizontal = 2.dp).size(38.dp).clip(CircleShape).border(1.dp, p.line, CircleShape).clickable(onClick = onSearch), Alignment.Center) {
-                Icon(Icons.Outlined.Search, "Search", tint = p.text, modifier = Modifier.size(19.dp)) }
-            BarIcon(Icons.Outlined.Settings, "Quick settings") { ChromeState.controlAsk++ }        // Wi-Fi, brightness, phone notifications … (web: in-app gear)
-            BarIcon(Icons.Outlined.GridView, "All apps") { go("/control") }
-            val n = bell.optInt("n"); BarIcon(Icons.Outlined.Notifications, "Notifications", if (n > 0) (if (n > 99) "99+" else "$n") else "",
-                if (bell.optInt("crit") > 0) p.crit else if (bell.optInt("warn") > 0) p.warn else p.info) { go(if (bell.optInt("crit") + bell.optInt("warn") > 0) "/alerts" else "/inbox") }
-            BarIcon(if (p.dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (p.dark) "Light mode" else "Dark mode") {
-                nav.js("(function(){var b=document.querySelector('[aria-label=\"Toggle Light/Dark Mode\"]');if(b){b.click();return 1}return 0})()") }
-            BarIcon(Icons.Outlined.Tune, "Appearance", onClick = onLook)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val full = maxWidth; val narrow = full < 460.dp
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                BarIcon(Icons.Outlined.ViewSidebar, "Open menu", onClick = onMenu)
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).clickable { go("/") }, Alignment.Center) { NexusMark(p, 28.dp) }
+                Spacer(Modifier.width(4.dp))
+                Text(title, style = G.text(16, FontWeight.SemiBold, p.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Row(
+                    Modifier.then(if (narrow) Modifier.widthIn(max = full * 0.52f).horizontalScroll(rememberScrollState()) else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape).clickable(onClick = onSearch), Alignment.Center) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).border(1.dp, p.line, CircleShape), Alignment.Center) {
+                            Icon(Icons.Outlined.Search, "Search", tint = p.text, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                    val n = bell.optInt("n"); BarIcon(Icons.Outlined.Notifications, "Notifications", if (n > 0) (if (n > 99) "99+" else "$n") else "",
+                        if (bell.optInt("crit") > 0) p.crit else if (bell.optInt("warn") > 0) p.warn else p.info) { go(if (bell.optInt("crit") + bell.optInt("warn") > 0) "/alerts" else "/inbox") }
+                    BarIcon(Icons.Outlined.Settings, "Quick settings") { ChromeState.controlAsk++ }
+                    BarIcon(Icons.Outlined.GridView, "All apps") { go("/control") }
+                    BarIcon(if (p.dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (p.dark) "Light mode" else "Dark mode") {
+                        nav.js("(function(){var b=document.querySelector('[aria-label=\"Toggle Light/Dark Mode\"]');if(b){b.click();return 1}return 0})()") }
+                    BarIcon(Icons.Outlined.Tune, "Appearance", onClick = onLook)
+                }
+            }
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
     }
@@ -162,18 +172,18 @@ private fun TopBar(title: String, bell: JSONObject, onMenu: () -> Unit, onSearch
 /** The web's mobile tab bar (.nx-tabbar): outline icons, the current one in the accent colour. */
 @Composable
 private fun BottomBar(cur: String, onSearch: () -> Unit, onMenu: () -> Unit, go: (String) -> Unit) {
-    val p = G.p
+    val p = G.p; val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480      // held sideways: icons only
     Column(Modifier.fillMaxWidth().background(p.card.copy(alpha = if (p.hasWall) .9f else 1f))) {
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = if (short) 0.dp else 2.dp)) {
             listOf(Triple("Home", Icons.Outlined.Home, "/"), Triple("Today", Icons.Outlined.WbSunny, "/today"), Triple("Search", Icons.Outlined.Search, "search"),
                 Triple("Inbox", Icons.Outlined.Inbox, "/inbox"), Triple("Menu", Icons.AutoMirrored.Outlined.List, "menu")).forEach { (l, ic, to) ->
                 val on = to == cur
-                Column(Modifier.weight(1f).defaultMinSize(minHeight = 56.dp).clickable { when (to) { "search" -> onSearch(); "menu" -> onMenu(); else -> go(to) } }
-                    .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(1f).defaultMinSize(minHeight = if (short) 44.dp else 56.dp).clickable { when (to) { "search" -> onSearch(); "menu" -> onMenu(); else -> go(to) } }
+                    .padding(vertical = if (short) 2.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(ic, l, tint = if (on) p.ink else p.muted, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(3.dp))
-                    Text(l, style = G.text(11, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) p.ink else p.muted))
+                    if (!short) Spacer(Modifier.height(3.dp))
+                    if (!short) Text(l, style = G.text(11, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) p.ink else p.muted))
                 }
             }
         }
@@ -184,11 +194,11 @@ private fun BottomBar(cur: String, onSearch: () -> Unit, onMenu: () -> Unit, go:
 @Composable
 private fun MeFoot(name: String, username: String, role: String, nav: NativeNav, onLook: () -> Unit, go: (String) -> Unit) {
     val p = G.p
-    var open by remember { mutableStateOf(false) }; var askOut by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }; var askOut by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(8.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             GAvatar(name.ifBlank { "?" }, username, null, 34.dp); Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) { Text(name.substringBefore(' ').ifBlank { name }, style = G.text(14, FontWeight.SemiBold, p.text), maxLines = 1); Text(role, style = G.text(12, color = p.muted), maxLines = 1) }
+            Column(Modifier.weight(1f)) { Text(name.substringBefore(' ').ifBlank { name }, style = G.text(14, FontWeight.SemiBold, p.text), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(role, style = G.text(12, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Icon(Icons.Outlined.MoreHoriz, "Account menu", tint = p.muted)
         }
         DropdownMenu(open, { open = false }) {
@@ -201,9 +211,11 @@ private fun MeFoot(name: String, username: String, role: String, nav: NativeNav,
             DropdownMenuItem(text = { Text("Quick settings") }, leadingIcon = { Icon(Icons.Outlined.Settings, null) }, onClick = { open = false; ChromeState.controlAsk++ })
             DropdownMenuItem(text = { Text("Ask NEXUS-GRID AI") }, leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) }, onClick = { open = false; go("/ask") })
             DropdownMenuItem(text = { Text("How-to guides") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, null) }, onClick = { open = false; go("/guides") })
+            DropdownMenuItem(text = { Text("About and licences") }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { open = false; showAbout = true })
             HorizontalDivider(color = p.line)
             DropdownMenuItem(text = { Text("Sign out", color = p.crit) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = p.crit) }, onClick = { open = false; askOut = true })
         }
+        if (showAbout) AboutLicencesDialog { showAbout = false }
         if (askOut) {
             val scope = rememberCoroutineScope()
             AlertDialog(onDismissRequest = { askOut = false }, title = { Text("Sign out of NEXUS-GRID?") },
@@ -219,7 +231,7 @@ private fun SideMenu(sections: List<JSONObject>, cur: String, onClose: () -> Uni
     val p = G.p
     var q by remember { mutableStateOf("") }
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }; val expanded = remember { mutableStateMapOf<String, Boolean>() }
-    Column(Modifier.fillMaxHeight().width(300.dp).background(p.card).pointerInput(Unit) { detectTapGestures { } }) {
+    Column(Modifier.fillMaxHeight().fillMaxWidth(0.84f).widthIn(max = 320.dp).background(p.card).safeDrawingPadding().pointerInput(Unit) { detectTapGestures { } }) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             NexusMark(p, 34.dp)
             Spacer(Modifier.width(10.dp)); Text("NEXUS-GRID", style = G.text(17, FontWeight.Bold, p.text), modifier = Modifier.weight(1f))
@@ -269,7 +281,7 @@ private fun SearchSheet(sections: List<JSONObject>, entries: List<JSONObject>, o
     val all = remember(sections, entries) {
         (sections.flatMap { s -> s.optJSONArray("items")?.objs().orEmpty().flatMap { f -> f.optJSONArray("kids")?.objs()?.takeIf { k -> k.isNotEmpty() } ?: listOf(f) }.map { Triple(it.optString("label"), s.optString("title"), if (it.optBoolean("ext")) "ext:${it.optString("to")}" else it.optString("to")) to it.optString("icon") } } +
             entries.map { Triple(it.optString("label"), it.optString("hint"), it.optString("to")) to it.optString("icon") }).distinctBy { it.first.third + it.first.first } }
-    Column(Modifier.fillMaxSize().background(p.bg).pointerInput(Unit) { detectTapGestures { } }.padding(12.dp)) {
+    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().pointerInput(Unit) { detectTapGestures { } }.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GSearch(q, { q = it }, "Search pages, people, consoles — or ask NEXUS-GRID AI", Modifier.weight(1f)); BarIcon(Icons.Outlined.Close, "Close", onClick = onClose) }
         Spacer(Modifier.height(8.dp))
@@ -312,7 +324,7 @@ private fun FamilyBar(f: JSONObject, cur: String, go: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (p.next) { kids.forEach { k -> val to = k.optString("to"); val on = to == cur        // new design: text tabs with a line under the open one
             Column(Modifier.width(IntrinsicSize.Max).clickable { go(if (k.optBoolean("ext")) "ext:$to" else to) }.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.defaultMinSize(minHeight = 42.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.defaultMinSize(minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(k.optString("label"), style = G.text(15, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) p.text else p.muted))
                     k.opt("badge")?.takeIf { b -> b != JSONObject.NULL && b.toString().isNotBlank() }?.let { b -> Spacer(Modifier.width(5.dp)); Text(b.toString(), style = G.num(11, FontWeight.Medium, p.muted)) }
                     if (k.optBoolean("ext")) { Spacer(Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = p.muted, modifier = Modifier.size(12.dp)) } }
@@ -320,7 +332,7 @@ private fun FamilyBar(f: JSONObject, cur: String, go: (String) -> Unit) {
             } }
             return@Row }
         kids.forEach { k -> val to = k.optString("to"); val on = to == cur
-            Row(Modifier.defaultMinSize(minHeight = 36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.accent else p.text.copy(alpha = .06f))
+            Row(Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.accent else p.text.copy(alpha = .06f))
                 .clickable { go(if (k.optBoolean("ext")) "ext:$to" else to) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(k.optString("label"), style = G.text(13, FontWeight.SemiBold, if (on) p.onAccent else p.text))
                 k.opt("badge")?.takeIf { b -> b != JSONObject.NULL && b.toString().isNotBlank() }?.let { b -> Spacer(Modifier.width(6.dp)); Text(b.toString(), style = G.num(11, FontWeight.Medium, if (on) p.onAccent else p.muted)) }
@@ -334,7 +346,7 @@ private fun FamilyBar(f: JSONObject, cur: String, go: (String) -> Unit) {
 @Composable
 private fun MenuRow(icon: String, label: String, on: Boolean, ext: Boolean, badge: Any?, tone: String, indent: Boolean = false, trailing: ImageVector? = null, onClick: () -> Unit) {
     val p = G.p
-    Row(Modifier.fillMaxWidth().padding(start = if (indent) 34.dp else 0.dp).defaultMinSize(minHeight = if (indent) 40.dp else 46.dp).clip(RoundedCornerShape(12.dp))
+    Row(Modifier.fillMaxWidth().padding(start = if (indent) 34.dp else 0.dp).defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
         .background(if (on) p.accent.copy(alpha = .14f) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!indent) { Icon(conIcon(icon), null, tint = if (on) p.ink else p.muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
         Text(label, style = G.text(if (indent) 13 else 14, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) p.ink else if (indent) p.muted else p.text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

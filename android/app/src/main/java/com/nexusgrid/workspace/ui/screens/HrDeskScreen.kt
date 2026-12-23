@@ -289,15 +289,12 @@ fun HrDeskScreen(n: NativeNav) {
                             }
                             item {
                                 GSection("Records to complete") {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            "Use the CSV import in People records to fill missing fields quickly",
-                                            style = G.text(12, color = G.p.muted),
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        GButton("Open People records", small = true, primary = true) { tab = "profiles" }
-                                    }
+                                    Text(
+                                        "Use the CSV import in People records to fill missing fields quickly",
+                                        style = G.text(12, color = G.p.muted),
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    GButton("Open People records", small = true, primary = true) { tab = "profiles" }
                                     Spacer(Modifier.height(8.dp))
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         val mLm = missing.optInt("line_manager", 0)

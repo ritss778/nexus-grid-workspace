@@ -164,7 +164,7 @@ fun DashHomeScreen(nav: NativeNav) {
                             if (t == "3d") nav.open("/estate3d") else tab = t }
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (editing) p.accent else p.cardOnWall).border(1.dp, if (editing) p.accent else p.line, RoundedCornerShape(10.dp))
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(if (editing) p.accent else p.cardOnWall).border(1.dp, if (editing) p.accent else p.line, RoundedCornerShape(10.dp))
                         .clickable { if (editing) { editing = false; dragId = null } else { order = shownIds; editing = true } }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Edit, if (editing) "Stop arranging cards" else "Edit layout", Modifier.size(18.dp), tint = if (editing) p.onAccent else p.text)
                     }
@@ -448,7 +448,7 @@ class HomeSlot(val id: String, val label: String, val show: Boolean, val content
 @Composable
 private fun ArrangeStep(icon: ImageVector, desc: String, enabled: Boolean, onClick: () -> Unit) {
     val p = G.p
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.line, RoundedCornerShape(12.dp)).background(p.card)
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.line, RoundedCornerShape(12.dp)).background(p.card)
         .clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else .35f), contentAlignment = Alignment.Center) {
         Icon(icon, desc, Modifier.size(20.dp), tint = p.text)
     }
@@ -459,7 +459,7 @@ private fun PillRowInline(items: List<Pair<String, String>>, sel: String, onPick
     val p = G.p
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         items.forEach { (k, l) -> val on = k == sel
-            Column(Modifier.clickable { onPick(k) }.padding(end = 18.dp), horizontalAlignment = Alignment.Start) {
+            Column(Modifier.defaultMinSize(minHeight = 48.dp).clickable { onPick(k) }.padding(end = 18.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
                 Text(l, style = G.text(15, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) p.text else p.muted), maxLines = 1, modifier = Modifier.padding(vertical = 10.dp))
                 Box(Modifier.height(2.dp).width(if (on) 28.dp else 0.dp).background(p.text))
             }
@@ -481,7 +481,9 @@ private fun HomeSearch(nav: NativeNav) {
                 modifier = Modifier.fillMaxWidth())
         }
         Spacer(Modifier.width(6.dp))
-        Text("Find", style = G.text(14, FontWeight.SemiBold, p.onAccent), modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(p.accent).clickable { find() }.padding(horizontal = 14.dp, vertical = 8.dp))
+        Box(Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(7.dp)).background(p.accent).clickable { find() }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Text("Find", style = G.text(14, FontWeight.SemiBold, p.onAccent))
+        }
     }
 }
 
@@ -847,7 +849,9 @@ private fun QuickLinksCard(nav: NativeNav) {
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) { Text(q.optString("n"), style = G.text(13, FontWeight.SemiBold, p.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(q.optString("u").removePrefix("https://").removePrefix("http://").removePrefix("www."), style = G.text(11, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            if (edit) Icon(Icons.Outlined.Close, "Remove", Modifier.size(20.dp).clickable { save(l.filterIndexed { j, _ -> j != i }) }, tint = p.crit)
+                            if (edit) IconButton(onClick = { save(l.filterIndexed { j, _ -> j != i }) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Outlined.Close, "Remove", Modifier.size(20.dp), tint = p.crit)
+                            }
                         } }
                     if (row.size == 1) Spacer(Modifier.weight(1f)) } }
             }
@@ -869,7 +873,11 @@ private fun LinkEditor(cur: JSONObject, existing: Boolean, onClose: () -> Unit, 
         GButton("Save", primary = true) { if (ok) onSave(JSONObject(cur.toString()).put("n", n.trim()).put("u", u.trim()).put("c", c).apply { if (f.isBlank()) remove("f") else put("f", f.trim()) }) else GToast.show("Give it a name and a full address (https://… or /page)") }
     }) {
         GField("Name", n, { n = it }); GField("Address", u, { u = it }, "https://… or /page"); GField("Folder (optional)", f, { f = it })
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            colors.forEach { x -> Box(Modifier.size(32.dp).clip(CircleShape).background(col(x, Color.Gray)).border(3.dp, if (x == c) G.p.text else Color.Transparent, CircleShape).clickable { c = x }) } }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            colors.forEach { x ->
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable { c = x }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(32.dp).clip(CircleShape).background(col(x, Color.Gray)).border(3.dp, if (x == c) G.p.text else Color.Transparent, CircleShape))
+                }
+            } }
     }
 }

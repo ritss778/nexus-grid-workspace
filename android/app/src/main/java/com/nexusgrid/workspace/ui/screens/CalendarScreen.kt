@@ -65,9 +65,9 @@ fun CalendarScreen(nav: NativeNav) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", Modifier.clip(CircleShape).clickable { month = month.minusMonths(1) }.padding(6.dp), tint = G.p.muted)
+                            androidx.compose.material3.IconButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", tint = G.p.muted) }
                             Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = G.text(16, FontWeight.Bold, G.p.text))
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", Modifier.clip(CircleShape).clickable { month = month.plusMonths(1) }.padding(6.dp), tint = G.p.muted)
+                            androidx.compose.material3.IconButton(onClick = { month = month.plusMonths(1) }, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", tint = G.p.muted) }
                             Spacer(Modifier.width(6.dp)); GButton("Today", small = true) { month = YearMonth.now(); sel = LocalDate.now().toString() }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -81,7 +81,7 @@ fun CalendarScreen(nav: NativeNav) {
                                     (0 until 7).forEach { i ->
                                         val day = first.plusDays((w * 7 + i).toLong()); val k = day.toString(); val ev = on(k)
                                         val out = day.month != month.month; val isToday = k == today; val isSel = k == sel
-                                        Column(Modifier.weight(1f).height(52.dp).padding(1.5.dp).clip(RoundedCornerShape(10.dp))
+                                        Column(Modifier.weight(1f).heightIn(min = 52.dp).padding(1.5.dp).clip(RoundedCornerShape(10.dp))
                                             .background(if (isSel) G.p.accent.copy(alpha = .15f) else Color.Transparent)
                                             .border(if (isToday) 1.5.dp else 0.dp, if (isToday) G.p.accent else Color.Transparent, RoundedCornerShape(10.dp))
                                             .clickable { sel = if (isSel) null else k }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {

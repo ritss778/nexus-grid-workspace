@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
+import { TranslateButton } from "../components/Translate";
 import { useApp, usePoll } from "../store";
 import { useViewMode, ViewModeToggle } from "../components/ViewMode";
 
@@ -58,6 +59,7 @@ export default function Announcements() {
           <section key={a.id} className={"panel glass an-card an-" + a.level + (a.read ? " an-read" : "")} onMouseEnter={() => { if (a.level === "info") void read(a, true); }}>
             <header><h2 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{a.pinned && <Icon name="pin" size={15} />}{a.title}</h2><Badge tone={TONE[a.level]}>{a.level}</Badge>{a.expired && <Badge tone="warn">expired</Badge>}</header>
             <p className="an-body">{a.body}</p>
+            <TranslateButton text={`${a.title || ""}${a.body ? `\n\n${a.body}` : ""}`} />
             <footer><small>{a.by} · {ago(a.at)}{a.expires && !a.expired ? ` · until ${new Date(a.expires).toLocaleDateString([], { day: "numeric", month: "short" })}` : ""}{d.poster ? ` · read by ${a.reads} of ${d.people}` : ""}</small>
               <span className="spacer" />{!a.read && <button className="btn sm" onClick={() => read(a)}>Mark as read</button>}{d.poster && <button className="btn sm" onClick={() => del(a)}>Remove</button>}</footer>
           </section>))}</div>}

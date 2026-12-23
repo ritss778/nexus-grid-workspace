@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session as DB
 
 from nexus_settings import S
@@ -105,11 +105,25 @@ def downloads(p: authz.Principal = Depends(current)):
 def download_file(fid: str, req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not authz.can(p, "feature:downloads_page"):
         raise HTTPException(403)
-    r = httpx.get("http://127.0.0.1:8201/userfiles/file", params={"id": fid, "role": _audience(p)}, timeout=120,
-                  headers={"X-Engine-Key": config.ENGINE_KEY, "X-Nexus-User": p.username})
-    if r.status_code != 200:
-        raise HTTPException(r.status_code, "File not found.")
-    name = r.headers.get("x-filename", "download").replace('"', "")
-    audit(db, p.username, "download", name, ip=client_ip(req))
-    db.commit()
-    return Response(r.content, media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"})
+    c = httpx.Client(timeout=httpx.Timeout(60, read=120))
+    try:
+        r = c.send(c.build_request("GET", "http://127.0.0.1:8201/userfiles/file", params={"id": fid, "role": _audience(p)},
+                                   headers={"X-Engine-Key": config.ENGINE_KEY, "X-Nexus-User": p.username}), stream=True)
+        if r.status_code != 200:
+            raise HTTPException(r.status_code, "File not found.")
+        name = r.headers.get("x-filename", "download").replace('"', "")
+        audit(db, p.username, "download", name, ip=client_ip(req))
+        db.commit()
+    except BaseException:
+        c.close()
+        raise
+
+    def body():                      # passed on piece by piece: installers are over 100 MB
+        try:
+            yield from r.iter_raw(1 << 18)
+        finally:
+            r.close(); c.close()
+    head = {"Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"}
+    if r.headers.get("content-length"):
+        head["Content-Length"] = r.headers["content-length"]
+    return StreamingResponse(body(), media_type="application/octet-stream", headers=head)

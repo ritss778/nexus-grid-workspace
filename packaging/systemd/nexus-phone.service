@@ -1,0 +1,32 @@
+# NEXUS-GRID WORKSPACE — phone relay for calls from the browser. Off until you switch it on: systemctl enable --now nexus-phone
+# Property of NEXUS-GRIDS · Author: Ritesh Vyas
+[Unit]
+Description=NEXUS-GRID WORKSPACE phone relay
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/nexus-grid/credentials/phones.env
+
+[Service]
+EnvironmentFile=/etc/nexus-grid/credentials/phones.env
+ExecStart=/opt/nexus-grid/venv/bin/python -I /opt/nexus-grid/phone/relay.py
+DynamicUser=yes
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

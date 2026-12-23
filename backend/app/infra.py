@@ -37,7 +37,7 @@ CAT = {str(k): (v.get("group", "tools"), v.get("desc", ""), v.get("link"), int(b
        for k, v in (S.data.get("guests") or {}).items()}
 # service name (probe) -> vmid it lives on ("host" = the hypervisor): optional, settings.json "service_hosts"
 SVC_HOST = dict(S.data.get("service_hosts") or {})
-KIND_GROUP = {"network": "network", "printer": "devices", "phone": "devices", "cctv": "devices", "storage": "compute", "server": "compute", "other": "devices", "internet": "edge"}
+KIND_GROUP = {"network": "network", "wifi": "network", "printer": "devices", "phone": "devices", "cctv": "devices", "storage": "compute", "server": "compute", "other": "devices", "internet": "edge"}
 
 
 def _q(expr):
@@ -156,6 +156,21 @@ def _add_cloudflare(nodes, edges, fw):
             "ssl": (cf.get("dns") or {}).get("ssl"), "dns_records": len(recs), "proxied": proxied}
 
 
+def _wifi() -> dict:
+    """{address: access point} straight from the Wi-Fi controller, so names and addresses are always the current ones."""
+    from types import SimpleNamespace
+    from .lockout import _eng
+    try:
+        d = _eng("GET", "wifi", "overview", SimpleNamespace(username="system"))
+        n = {}
+        for c in d.get("clients") or []:
+            n[c.get("ap")] = n.get(c.get("ap"), 0) + 1
+        return {a["ip"]: {**{k: a.get(k) for k in ("name", "model", "firmware", "uptime", "cpu", "mem", "status")}, "n": n.get(a["name"], 0)} for a in d.get("devices") or [] if a.get("type") == "ap" and a.get("ip")}
+    except Exception as ex:
+        log.debug("wifi for the map: %s", ex)
+        return {}
+
+
 def _build():
     guests = {}
     for r in _q("pve_guest_info"):
@@ -190,7 +205,9 @@ def _build():
         dc = S.data.get("directory_guest")          # vmid of the domain controller, when it runs on the hypervisor
         if dc and dom in ("joined", "pending"):
             edges.append({"a": f"g{dc}", "b": "g" + vmid, "kind": "auth" if dom == "joined" else "auth-pending"})
-    # probes: devices + internet + services
+    # probes: devices + internet + services. Everything not answering says since when.
+    aps = _wifi()
+    seen = {(r["metric"].get("device") or r["metric"].get("service") or ""): _f(r) for r in _q("max_over_time((timestamp(probe_success) and probe_success == 1)[7d:5m])")}
     ids = {n["id"] for n in nodes}
     for r in _q("probe_success"):
         m, ok = r["metric"], _f(r)
@@ -199,15 +216,21 @@ def _build():
             nid = "d:" + name
             if name in set(S.data.get("hide_devices", [])):
                 continue                                           # already shown as host / guest
-            nodes.append({"id": nid, "label": name, "kind": "net" if kind == "network" else kind, "group": KIND_GROUP.get(kind, "devices"), "status": "up" if ok == 1 else "down",
-                          "desc": {"network": "Network device", "printer": "Printer", "phone": "Phone system", "cctv": "CCTV recorder", "storage": "Storage", "internet": "Internet check", "other": "Device"}.get(kind, "Device"),
-                          "ip": (m.get("instance") or "").split(":")[0], "metrics": {}, "meta": {}})
+            ip = (m.get("instance") or "").split(":")[0]
+            ap = aps.get(ip)
+            if kind == "wifi":
+                kind, name = "network", (ap or {}).get("name") or name.removeprefix("Wi-Fi ")
+            # a printer that is switched off is no fault: "off", not "down"
+            st = "up" if ok == 1 else "off" if kind == "printer" else "down"
+            nodes.append({"id": nid, "label": name, "kind": "ap" if ap or nid.startswith("d:Wi-Fi") else "net" if kind == "network" else kind, "group": KIND_GROUP.get(kind, "devices"), "status": st, "last_seen": seen.get(m["device"]),
+                          "desc": ("Wi-Fi access point" + (f" · {ap['n']} connected" if ap else "")) if nid.startswith("d:Wi-Fi") else {"network": "Network device", "printer": "Printer", "phone": "Phone system", "cctv": "CCTV recorder", "storage": "Storage", "internet": "Internet check", "other": "Device"}.get(kind, "Device"),
+                          "ip": ip, "metrics": {"cpu": ap["cpu"] / 100, "mem": ap["mem"] / 100} if ap and ap.get("cpu") is not None and ap.get("mem") is not None else {}, "meta": {"Model": ap["model"], "Firmware": ap["firmware"], "Running for": ap["uptime"], "Connected devices": str(ap["n"])} if ap else {}})
             ids.add(nid)
         elif m.get("service"):
             nid = "s:" + m["service"]
             h = SVC_HOST.get(m["service"])
             hg = "compute" if h == "host" else (CAT.get(h, ("platform",))[0] if h else "platform")
-            nodes.append({"id": nid, "label": m["service"], "kind": "svc", "group": hg, "status": "up" if ok == 1 else "down", "desc": "Monitored service (" + m.get("job", "").replace("probe_", "") + " check)",
+            nodes.append({"id": nid, "label": m["service"], "kind": "svc", "group": hg, "status": "up" if ok == 1 else "down", "last_seen": seen.get(m["service"]), "desc": "Monitored service (" + m.get("job", "").replace("probe_", "") + " check)",
                           "ip": "", "metrics": {}, "meta": {}})
             ids.add(nid)
             edges.append({"a": host_id if h == "host" else ("g" + h if h else host_id), "b": nid, "kind": "serves"})
@@ -230,9 +253,6 @@ def _build():
                 edges.append({"a": core or fw or host_id, "b": n["id"], "kind": "lan"})
     if core:
         edges.append({"a": core, "b": host_id, "kind": "lan"})
-    cnt = {"up": 0, "down": 0, "unknown": 0}
-    for n in nodes:
-        cnt[n["status"]] = cnt.get(n["status"], 0) + 1
     # storage pools
     pools = []
     sz = {r["metric"]["storage"]: (_f(r), r["metric"].get("plugin")) for r in _q("pve_storage_size_bytes")}
@@ -249,8 +269,11 @@ def _build():
         cfinfo = _add_cloudflare(nodes, edges, fw)
     except Exception as ex:
         log.warning("cloudflare map: %s", ex)
+    cnt = {"up": 0, "down": 0, "unknown": 0, "off": 0}
+    for n in nodes:
+        cnt[n["status"]] = cnt.get(n["status"], 0) + 1
     return {"generated": time.time(), "groups": GROUPS, "nodes": nodes, "edges": edges, "counts": cnt, "pools": pools, "cloudflare": cfinfo,
-            "domain": {"name": "corp.example.com", "joined": [n["label"] for n in nodes if n.get("domain") == "joined"], "pending": [n["label"] for n in nodes if n.get("domain") == "pending"],
+            "domain": {"name": S.get("directory", "AD_DOMAIN") or S.get("directory", "LDAP_BASE_DN"), "joined": [n["label"] for n in nodes if n.get("domain") == "joined"], "pending": [n["label"] for n in nodes if n.get("domain") == "pending"],
                        "windows": [n["label"] for n in nodes if n.get("windows")]}}
 
 

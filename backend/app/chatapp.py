@@ -120,7 +120,10 @@ async def _token(u, fresh=False):
 async def mx(u, method, path, raw=False, **kw):
     for attempt in (0, 1):
         t = await _token(u, fresh=attempt == 1)
-        r = await _ac.request(method, chat.HS + path, headers={"Authorization": f"Bearer {t}", **kw.pop("headers", {})}, **kw)
+        try:
+            r = await _ac.request(method, chat.HS + path, headers={"Authorization": f"Bearer {t}", **kw.pop("headers", {})}, **kw)
+        except httpx.TransportError:
+            raise HTTPException(503, "Chat server is not answering. Trying again…")
         if r.status_code == 401 and attempt == 0:
             _tok.pop(u, None)
             continue
@@ -595,6 +598,20 @@ async def _in_call(rid):
         return []
 
 
+async def _ensure_room(rid):
+    """Create the call's LiveKit room on the server (LiveKit does not auto-create rooms here, so a client joining a room that
+    is not there yet failed with "requested room does not exist"). Idempotent: an existing room is returned unchanged."""
+    name = _lk_room(rid)
+    try:
+        r = await _ac.post(LK_API + "CreateRoom", json={"name": name, "empty_timeout": 300, "max_participants": 50},
+                           headers={"Authorization": "Bearer " + _lk_jwt({"roomCreate": True, "room": name}, ttl=60)}, timeout=8)
+    except httpx.HTTPError:
+        raise HTTPException(503, "The call server is not answering. Try again in a minute.")
+    if r.status_code != 200:
+        log.warning("LiveKit CreateRoom %s: %s %s", name, r.status_code, r.text[:200])
+        raise HTTPException(503, "The call server refused to open the call. Try again in a minute.")
+
+
 @router.get("/rooms/{rid}/call")
 async def call_state(rid: str, p=Depends(current)):
     me = await run_in_threadpool(_me, p)
@@ -629,6 +646,7 @@ async def call(rid: str, b: CallIn, p=Depends(current)):
     if b.action == "start":
         await send("ring")
         await run_in_threadpool(_audit, me, "chat.call", f"{b.media} {rid[:24]}")
+    await _ensure_room(rid)
     grant = {"room": _lk_room(rid), "roomJoin": True, "canPublish": True, "canSubscribe": True, "canPublishData": True}
     return {"url": LK_URL, "token": _lk_jwt(grant, identity=me, name=_name(me)), "call_id": cid, "room": rid}
 
@@ -1117,9 +1135,11 @@ class SumIn(BaseModel):
 _sum_rate: dict[str, list] = {}
 
 
+_jobs: dict[str, dict] = {}                                     # summary jobs (AI box can need minutes; Cloudflare cuts at ~100 s)
+
+
 @router.post("/rooms/{rid}/summary")
 async def summary(rid: str, b: SumIn, p=Depends(current)):
-    from . import knowledge
     me = await run_in_threadpool(_me, p)
     rid = _rid(rid)
     now = time.time()
@@ -1127,25 +1147,54 @@ async def summary(rid: str, b: SumIn, p=Depends(current)):
     if len(_sum_rate[me]) >= 5:
         raise HTTPException(429, "Five summaries per 5 minutes — try again shortly.")
     _sum_rate[me].append(now)
+    for k in [k for k, v in _jobs.items() if now - v["at"] > 1800]:
+        _jobs.pop(k, None)
     q = {"dir": "b", "limit": 200, "filter": json.dumps({"types": ["m.room.message"]})}
     j = await mx(me, "GET", f"/_matrix/client/v3/rooms/{_q(rid)}/messages?" + urllib.parse.urlencode(q))
     cut = (now - b.hours * 3600) * 1000
     lines = [f"{x['name']}: {x['body'][:400]}" for x in (_ev(e) for e in reversed(j.get("chunk") or []))
              if x and x.get("kind") == "msg" and x["ts"] >= cut and x.get("msgtype") in ("m.text", "m.notice")]
+    job = secrets.token_urlsafe(12)
+    _jobs[job] = {"user": me, "at": now, "state": "running", "text": "", "count": len(lines)}
     if not lines:
-        return {"text": "No messages in that period."}
-    text = "\n".join(lines)[-9000:]
-    body = {"model": knowledge.LLM_MODEL, "stream": False, "keep_alive": "30m",
-            "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 260},
+        _jobs[job].update(state="done", text="No messages in that period.")
+    else:
+        asyncio.get_running_loop().create_task(_summarise(job, "\n".join(lines)[-5000:]))
+    return {"job": job}
+
+
+@router.get("/summary/{job}")
+def summary_job(job: str, p=Depends(current)):
+    x = _jobs.get(job)
+    if not x or x["user"] != p.username.lower():
+        raise HTTPException(404, "That summary has expired.")
+    return {k: x[k] for k in ("state", "text", "count")}
+
+
+async def _summarise(job, text):
+    from . import knowledge
+    body = {"model": knowledge.LLM_MODEL, "stream": True, "keep_alive": "30m",
+            "options": {"temperature": 0.2, "num_ctx": 3072, "num_predict": 200},
             "messages": [{"role": "system", "content": "Summarise this workplace chat in 3-6 short bullet points: decisions, requests, who must do what, open questions. Plain English. Do not invent anything."},
                          {"role": "user", "content": text}]}
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(240, connect=5), headers=dict(knowledge._llm.headers)) as cl:
-            r = await cl.post(knowledge.LLM_URL + "/api/chat", json=body)
+    out = ""
+    try:                                                          # streamed like KILO's chat: no gateway time-out while the model loads
+        async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=5), headers=dict(knowledge._llm.headers)) as cl, \
+                cl.stream("POST", knowledge.LLM_URL + "/api/chat", json=body) as r:
             r.raise_for_status()
-            return {"text": (r.json().get("message") or {}).get("content", "").strip() or "No summary.", "count": len(lines)}
-    except httpx.HTTPError:
-        raise HTTPException(503, "KILO AI is busy. Try again in a minute.")
+            async for line in r.aiter_lines():
+                if not line:
+                    continue
+                j = json.loads(line)
+                out += (j.get("message") or {}).get("content", "")
+                if job in _jobs:
+                    _jobs[job]["text"] = out
+                if j.get("done"):
+                    break
+        _jobs.get(job, {}).update(state="done", text=out.strip() or "No summary.")
+    except Exception as e:                                        # noqa: BLE001
+        log.warning("chat summary: %s", e)
+        _jobs.get(job, {}).update(state="done" if out else "error", text=out.strip() or "KILO AI is busy. Try again in a few minutes.")
 
 
 @router.get("/rooms/{rid}/stats")

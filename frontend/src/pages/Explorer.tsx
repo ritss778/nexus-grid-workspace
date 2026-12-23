@@ -25,9 +25,15 @@ import {
   SettingsPopover,
   ShortcutsModal,
 } from "./explorer/Modals";
+import { ArchivePasswordModal, CompareModal, CompressModal, DuplicatesModal, type CmpSide, type FileCommand } from "./explorer/Tools";
 import { PreviewPane, ShelfDrawer } from "./explorer/PreviewAndShelf";
 import {
-  API,
+  PC_API,
+  apiFor,
+  isPc,
+  jgetFrom,
+  writeHeaders,
+  type PcInfo,
   OFFICE_RE,
   TAG_COLOURS,
   dashboardTheme,
@@ -51,6 +57,7 @@ import {
   themeVarsStyle,
   type ArchiveEntry,
   type Entry,
+  type FileError,
   type Fav,
   type FolderSizeInfo,
   type GroupBy,
@@ -96,7 +103,15 @@ export interface ExplorerProps {
   initPath?: string;
   onWhere?: (w: { place: string; path: string; label: string }) => void;
   headerExtra?: ReactNode;
+  /** Inside another page (e.g. the IT console): no URL changes and no saved session/recent folders. */
+  embedded?: boolean;
+  /** Show only the folders of this Windows PC (device id), loaded as IT. */
+  lockDevice?: string;
 }
+
+const PC_FOLDER_ICON: Record<string, string> = {
+  Desktop: "monitor", Documents: "file-text", Downloads: "download", Pictures: "file-image", Music: "music", Videos: "file-video",
+};
 
 export default function Explorer({
   onDevice,
@@ -105,6 +120,8 @@ export default function Explorer({
   initPath,
   onWhere,
   headerExtra,
+  embedded = false,
+  lockDevice,
 }: ExplorerProps = {}) {
   useWide();
   const { toast } = useApp();
@@ -112,6 +129,11 @@ export default function Explorer({
 
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [perr, setPerr] = useState("");
+  // Windows PCs (NEXUS-GRID agent): my own PC for everyone; IT can add any PC they manage
+  const [pcs, setPcs] = useState<PcInfo[]>([]);
+  const [pcIt, setPcIt] = useState(false);
+  const [pcPick, setPcPick] = useState(false);
+  const [pcQ, setPcQ] = useState("");
 
   // Theme & UI preferences
   const [themeTick, setThemeTick] = useState(0);
@@ -247,6 +269,10 @@ export default function Explorer({
     diffPair?: [Entry, Entry] | null;
   } | null>(null);
   const [quickSearch, setQuickSearch] = useState(false);
+  const [zipDlg, setZipDlg] = useState<{ place: string; path: string; names: string[]; suggested: string } | null>(null);
+  const [pwDlg, setPwDlg] = useState<{ place: string; path: string; wrong: boolean; then: () => void } | null>(null);
+  const [cmpDlg, setCmpDlg] = useState<{ left: CmpSide; right: CmpSide } | null>(null);
+  const [dupDlg, setDupDlg] = useState<{ place: string; path: string; label: string; writable: boolean } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // Refs for latest state in event listeners / async handlers
@@ -279,7 +305,7 @@ export default function Explorer({
   }, [view, groupBy, showPreview, favs, nets, shelf]);
 
   useEffect(() => {
-    if (!places) return;
+    if (!places || embedded) return;
     try {
       const sess: SavedSession = {
         tabs: tabs.map((t) => ({
@@ -453,8 +479,13 @@ export default function Explorer({
     [activeTabId, loadDirIntoTab, updPane]
   );
 
+  const loadArchiveRef = useRef<(i: 0 | 1, place: string, archivePath: string, innerPath: string) => unknown>(() => undefined);
   const loadArchive = useCallback(
     async (i: 0 | 1, place: string, archivePath: string, innerPath = "") => {
+      if (isPc(place) && !/\.zip$/i.test(archivePath)) {
+        toast("Only .zip files open like folders on a PC. Copy it to the NAS to open it.");
+        return;
+      }
       const cKey = tagKey(place, archivePath);
       updPane(i, (p) => ({
         ...p,
@@ -496,10 +527,13 @@ export default function Explorer({
         );
       } catch (e) {
         updPane(i, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
+        const need = (e as FileError).password;
+        if (need) setPwDlg({ place, path: archivePath, wrong: need === "wrong", then: () => void loadArchiveRef.current(i, place, archivePath, innerPath) });
       }
     },
     [updPane]
   );
+  loadArchiveRef.current = loadArchive;
 
   // Initial load of places + restore saved session
   const initialized = useRef(false);
@@ -507,9 +541,23 @@ export default function Explorer({
     if (initialized.current) return;
     initialized.current = true;
 
-    loadTags();
-    jget<{ places: Place[] }>("/places")
+    if (!lockDevice) loadTags();
+    const nasReq = lockDevice ? Promise.resolve({ places: [] as Place[] }) : jget<{ places: Place[] }>("/places");
+    const pcReq = jgetFrom<{ places: Place[] }>(PC_API, lockDevice ? `/places?device=${encodeURIComponent(lockDevice)}` : "/places")
+      .then((x) => ({ places: (x.places || []).filter((pl) => !lockDevice || pl.key.startsWith(`pc:${lockDevice}:`)) }))
+      .catch(() => ({ places: [] as Place[] }));
+    if (!lockDevice)
+      jgetFrom<{ pcs: PcInfo[]; it: boolean }>(PC_API, "/pcs")
+        .then((x) => { setPcs(x.pcs || []); setPcIt(!!x.it); })
+        .catch(() => undefined);
+    Promise.all([nasReq, pcReq])
+      .then(([nasR, pcR]) => ({ places: [...nasR.places, ...pcR.places] }))
       .then((r) => {
+        if (lockDevice && !r.places.length) {
+          setPlaces([]);
+          setPerr("Nobody is signed in to this PC right now, so there are no folders to open.");
+          return;
+        }
         setPlaces(r.places);
         if (!r.places.length) return;
         const validPlace = (pl?: string) =>
@@ -519,7 +567,7 @@ export default function Explorer({
         const urlPath = u.get("path") || "";
 
         let restored: SavedSession | null = null;
-        if (!initPlace && !urlPlace) {
+        if (!initPlace && !urlPlace && !embedded) {
           try {
             const raw = JSON.parse(localStorage.getItem(LS_SESSION) || "null");
             if (raw && Array.isArray(raw.tabs) && raw.tabs.length) restored = raw;
@@ -592,7 +640,7 @@ export default function Explorer({
 
   // Track recent folders, URL history, and parent Files.tsx onWhere
   useEffect(() => {
-    if (!cur.place || cur.special || cur.archive || !cur.path) return;
+    if (embedded || !cur.place || cur.special || cur.archive || !cur.path) return;
     setRecent((r) => {
       const n = [
         { place: cur.place, path: cur.path, label: basename(cur.path) || cur.path },
@@ -608,7 +656,7 @@ export default function Explorer({
   }, [cur.place, cur.path, cur.special, cur.archive]);
 
   useEffect(() => {
-    if (cur.place && !cur.special && active) {
+    if (cur.place && !cur.special && active && !embedded) {
       history.replaceState(
         null,
         "",
@@ -1049,7 +1097,7 @@ export default function Explorer({
         toast("Download search or tag results one at a time.");
         return;
       } else {
-        a.href = `${API}/tar?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&names=${encodeURIComponent(list.map((e) => e.name).join("\n"))}`;
+        a.href = `${apiFor(p.place)}/tar?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&names=${encodeURIComponent(list.map((e) => e.name).join("\n"))}`;
       }
       a.download = "";
       document.body.appendChild(a);
@@ -1059,8 +1107,92 @@ export default function Explorer({
     [activeTab.pane, secondPane, pathOf, toast]
   );
 
+  // IT: add another PC's folders (the person signed in there) to the sidebar and open Documents
+  const openPc = async (pc: PcInfo) => {
+    try {
+      const r = await jgetFrom<{ places: Place[] }>(PC_API, `/places?device=${encodeURIComponent(pc.device)}`);
+      const add = (r.places || []).filter((pl) => pl.key.startsWith(`pc:${pc.device}:`));
+      if (!add.length) {
+        toast(`Nobody is signed in to ${pc.host} right now.`);
+        return;
+      }
+      setPlaces((cur0) => {
+        const have = new Set((cur0 || []).map((x) => x.key));
+        return [...(cur0 || []), ...add.filter((x) => !have.has(x.key))];
+      });
+      setPcPick(false);
+      setPcQ("");
+      const first = add.find((x) => x.folder === "Documents") || add[0];
+      go(actPane, first.key, "");
+      setMobileSide(false);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  // Between a Windows PC and the NAS (or two PCs): each file is read from one back end and uploaded to the other by the browser.
+  const crossTransfer = useCallback(
+    async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string) => {
+      const target = places?.find((x) => x.key === toPlace);
+      if (target && !target.writable) {
+        toast("That folder is read-only for you.");
+        return;
+      }
+      const done: string[] = [];
+      for (const src of paths) {
+        const name = basename(src);
+        const id = ++xid.current;
+        setXfers((x) => [...x, { id, name, size: 0, done: 0, state: "queued" }]);
+        const fail = (err: string) => setXfers((x) => x.map((t) => (t.id === id ? { ...t, state: "err", err } : t)));
+        try {
+          const got = await fetch(fileUrl(place, src), { credentials: "same-origin" });
+          if (!got.ok) {
+            const j = await got.json().catch(() => ({} as { error?: string; detail?: string }));
+            const msg = (j as { error?: string; detail?: string }).error || (j as { detail?: string }).detail || "";
+            fail(/folder/i.test(msg) ? "Folders can only be copied within the same place" : msg || `Couldn't read it (${got.status})`);
+            continue;
+          }
+          const blob = await got.blob();
+          setXfers((x) => x.map((t) => (t.id === id ? { ...t, size: blob.size, state: "up" } : t)));
+          const send = async (replace: boolean) =>
+            (
+              await fetch(
+                `${apiFor(toPlace)}/upload?place=${encodeURIComponent(toPlace)}&path=${encodeURIComponent(to)}&name=${encodeURIComponent(name)}${replace ? "&replace=1" : ""}`,
+                { method: "POST", credentials: "same-origin", headers: writeHeaders(toPlace), body: blob }
+              )
+            ).status;
+          let st = await send(false);
+          if (st === 409) {
+            const ok = await new Promise<boolean>((r) => setDlg({ kind: "replace", pane: actPane, names: [name], resolve: r }));
+            st = ok ? await send(true) : -2;
+          }
+          if (st === 200) {
+            done.push(src);
+            setXfers((x) => x.map((t) => (t.id === id ? { ...t, done: t.size, state: "ok" } : t)));
+          } else fail(st === -2 ? "Skipped" : st === 413 ? "Too large (100 MB limit for PCs)" : `Refused (${st})`);
+        } catch {
+          fail("Network error");
+        }
+      }
+      if (op === "move" && done.length) {
+        try {
+          await jpost("/delete", { place, paths: done });
+        } catch (e) {
+          toast(`Copied, but the originals couldn't be removed: ${(e as Error).message}`);
+        }
+      }
+      if (done.length) toast(`${op === "move" ? "Moved" : "Copied"} ${done.length} of ${paths.length} item${paths.length > 1 ? "s" : ""}`);
+      refreshAllVisible();
+    },
+    [places, toast, refreshAllVisible, actPane] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const transfer = useCallback(
     async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string) => {
+      if (place !== toPlace && (isPc(place) || isPc(toPlace))) {
+        await crossTransfer(op, place, paths, to, toPlace);
+        return;
+      }
       if (place !== toPlace) {
         toast("Copy and move only work within the same place — download and upload instead.");
         return;
@@ -1103,7 +1235,7 @@ export default function Explorer({
       }
       refreshAllVisible();
     },
-    [toast, pushUndo, refreshAllVisible]
+    [toast, pushUndo, refreshAllVisible, crossTransfer]
   );
 
   const paste = useCallback(
@@ -1262,9 +1394,9 @@ export default function Explorer({
             const xhr = new XMLHttpRequest();
             xhr.open(
               "POST",
-              `${API}/upload?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${replace ? "&replace=1" : ""}`
+              `${apiFor(p.place)}/upload?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${replace ? "&replace=1" : ""}`
             );
-            xhr.setRequestHeader("X-GA-Files", "1");
+            Object.entries(writeHeaders(p.place)).forEach(([k, v]) => xhr.setRequestHeader(k, v));
             xhr.upload.onprogress = (ev) =>
               setXfers((x) => x.map((t) => (t.id === id ? { ...t, done: ev.loaded, state: "up" } : t)));
             xhr.onload = () => res(xhr.status);
@@ -1471,6 +1603,9 @@ export default function Explorer({
             },
             `Moved ${s.length} item${s.length > 1 ? "s" : ""} to Recycle bin`
           );
+        } else if (isPc(p.place)) {
+          const host = places?.find((x) => x.key === p.place)?.host || "the PC";
+          toast(`Moved ${s.length} item${s.length > 1 ? "s" : ""} to the Recycle Bin on ${host}`);
         } else {
           toast(`Deleted ${s.length} item${s.length > 1 ? "s" : ""}`);
         }
@@ -1505,6 +1640,14 @@ export default function Explorer({
     to?: string,
     entries?: string[]
   ) => {
+    if (isPc(place) && !/\.zip$/i.test(archivePath)) {
+      toast("Only .zip files can be unpacked on a PC. Copy it to the NAS to open it.");
+      return;
+    }
+    if (isPc(place) && (entries?.length || (to !== undefined && to !== parent(archivePath)))) {
+      toast("On a PC the whole zip is unpacked next to it. Open the zip and copy single files out instead.");
+      return;
+    }
     try {
       const res = await jpost<{ folder: string }>("/extract", {
         place,
@@ -1515,7 +1658,9 @@ export default function Explorer({
       toast(`Extracted to "${res.folder}"`);
       refreshAllVisible();
     } catch (e) {
-      toast((e as Error).message);
+      const need = (e as FileError).password;
+      if (need) setPwDlg({ place, path: archivePath, wrong: need === "wrong", then: () => extractArchive(place, archivePath, to, entries) });
+      else toast((e as Error).message);
     }
   };
 
@@ -1523,6 +1668,10 @@ export default function Explorer({
     const p = panes[i];
     const s = selected(p);
     if (!s.length || !p.writable || p.archive || p.special) return;
+    if (isPc(p.place) && format !== "zip") {
+      toast("A PC can only make .zip files.");
+      return;
+    }
     if (s.some((e) => e.rel)) {
       toast("Compress items from a regular folder (not search results).");
       return;
@@ -1539,6 +1688,54 @@ export default function Explorer({
     } catch (e) {
       toast((e as Error).message);
     }
+  };
+
+  const openZip = (i: 0 | 1) => {
+    const p = panes[i];
+    const s = selected(p);
+    if (!s.length || !p.writable || p.archive || p.special || isPc(p.place)) return;
+    if (s.some((e) => e.rel)) {
+      toast("Compress items from a regular folder (not search results).");
+      return;
+    }
+    const one = s.length === 1 ? s[0] : null;
+    setZipDlg({ place: p.place, path: p.path, names: s.map((e) => e.name), suggested: one ? (one.dir ? one.name : one.name.replace(/\.[^.]+$/, "")) : basename(p.path) || "archive" });
+  };
+  const paneSide = (p: Pane): CmpSide => ({ place: p.place, path: p.path, label: basename(p.path) || placeLabel(p.place), writable: p.writable });
+  const toolsHere = (p: Pane) => !p.archive && !p.special && !isPc(p.place) && !!p.place;
+  const canComparePanes = dualPane && toolsHere(panes[0]) && toolsHere(panes[1]) && (panes[0].place !== panes[1].place || panes[0].path !== panes[1].path);
+  const openCompare = () => {
+    if (canComparePanes) setCmpDlg({ left: paneSide(panes[0]), right: paneSide(panes[1]) });
+    else toast("Open two different NAS folders in the two panes first (F3).");
+  };
+  const openDup = (i: 0 | 1, path?: string) => {
+    const p = panes[i];
+    if (toolsHere(p)) setDupDlg({ ...paneSide(p), path: path ?? p.path, label: basename(path ?? p.path) || placeLabel(p.place) });
+  };
+  const fileCommands = (): FileCommand[] => {
+    const p = cur, s = selected(p), i = actPane, w = p.writable && !p.archive && !p.special, l: FileCommand[] = [];
+    const add = (on: boolean, icon: string, name: string, keys: string, run: () => void) => { if (on) l.push({ icon, name, keys, run }); };
+    add(w, "folder-plus", "New folder", "Ctrl+Shift+N", () => { setDlgText("New folder"); setDlg({ kind: "mkdir", pane: i }); });
+    add(s.length > 0, "eye", "Quick look", "Space", () => openDirectLook(i));
+    add(w && s.length === 1, "pencil", "Rename", "F2", () => { setDlgText(s[0].name); setDlg({ kind: "rename", pane: i, entry: s[0] }); });
+    add(w && s.length > 1, "pencil", "Rename several files", "F2", () => setBulkDlg({ pane: i, items: s.map((e) => ({ entry: e, fullPath: pathOf(p, e) })) }));
+    add(w && s.length > 0 && !isPc(p.place), "archive", "Compress with options", "", () => openZip(i));
+    add(s.length > 0 && !p.archive, "copy", "Copy", "Ctrl+C", () => copyCut(i, "copy"));
+    add(s.length > 0 && w, "cut", "Cut", "Ctrl+X", () => copyCut(i, "cut"));
+    add(w && !!clip, "clipboard", "Paste", "Ctrl+V", () => paste(i));
+    add(toolsHere(p), "pie", "What takes the space here", "", () => setUsageDlg({ place: p.place, path: p.path }));
+    add(toolsHere(p), "copy", "Find files that are there twice", "", () => openDup(i));
+    add(canComparePanes, "columns", "Compare the two panes", "", openCompare);
+    add(!p.archive && !p.special, "gauge", "Work out folder sizes", "", () => calculateAllFolderSizes(i));
+    add(true, "columns", dualPane ? "Close the second pane" : "Two panes", "F3", () => setDualPane((v) => !v));
+    add(true, "panel-right", "Preview on or off", "Alt+P", () => setShowPreview((v) => !v));
+    add(true, "inbox", "Shelf on or off", "", () => setShowShelf((v) => !v));
+    add(true, "plus", "New tab", "Ctrl+T", () => addTab());
+    add(undoStack.length > 0, "undo", `Undo: ${undoStack[undoStack.length - 1]?.label || ""}`, "Ctrl+Z", () => undoRef.current());
+    add(redoStack.length > 0, "rotate", `Redo: ${redoStack[redoStack.length - 1]?.label || ""}`, "Ctrl+Y", () => redoRef.current());
+    (["details", "grid", "list", "columns", "photos"] as ViewMode[]).forEach((v, n) => add(true, "layers", `Show as ${v}`, `Ctrl+${n + 1}`, () => setView(v)));
+    add(true, "keyboard", "All keyboard shortcuts", "?", () => setShortcutsOpen(true));
+    return l;
   };
 
   // Search inside pane
@@ -1641,6 +1838,10 @@ export default function Explorer({
       extractDlg ||
       netDlg ||
       quickSearch ||
+      zipDlg ||
+      pwDlg ||
+      cmpDlg ||
+      dupDlg ||
       shortcutsOpen
     );
 
@@ -1897,8 +2098,27 @@ export default function Explorer({
   if (!places.length) {
     return (
       <div className="page">
-        <PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} />
-        <div className="glass empty">You don't have a folder on the NAS yet. Ask IT.</div>
+        {!embedded && <PageHeader title="Files" icon="folder" color={["#ffe066", "#ff9f0a"]} />}
+        {lockDevice ? (
+          <div className="glass empty">{perr || "There are no folders to open on this PC right now."}</div>
+        ) : pcIt ? (
+          <div className="glass rf-pc-empty">
+            <h3>Windows PCs</h3>
+            <p className="faint">You don't have a NAS folder. As IT you can open the folders of any PC with NEXUS-GRID Shell — Desktop, Documents, Downloads, Pictures, Music and Videos of whoever is signed in there.</p>
+            <div className="rf-pc-cards">
+              {pcs.map((pc) => (
+                <button key={pc.device} type="button" className="btn rf-pc-card" disabled={!pc.user} onClick={() => openPc(pc)}>
+                  <i className={"rf-dot" + (pc.online ? " on" : "")} aria-label={pc.online ? "online" : "offline"} />
+                  <b>{pc.host}</b>
+                  <small className="faint">{pc.user ? `signed in: ${pc.user}` : "nobody signed in"}</small>
+                </button>
+              ))}
+              {!pcs.length && <p className="faint">No PCs with NEXUS-GRID Shell yet.</p>}
+            </div>
+          </div>
+        ) : (
+          <div className="glass empty">You don't have a folder on the NAS yet. Ask IT.</div>
+        )}
       </div>
     );
   }
@@ -2716,6 +2936,12 @@ export default function Explorer({
           </button>
         )}
 
+        {canComparePanes && !canCompareSelected && (
+          <button type="button" className="rf-btn sm rf-desktop-only" title="What is different between the two panes" onClick={openCompare}>
+            <Icon name="columns" size={13} /> Compare
+          </button>
+        )}
+
         {!cur.archive && !cur.special && (
           <button
             type="button"
@@ -2775,8 +3001,8 @@ export default function Explorer({
           onClick={() => setMobileSide(false)}
         />
         <aside className={"rf-sidebar" + (mobileSide ? " open" : "")}>
-          <div className="rf-side-sec">Places</div>
-          {places.map((pl) => (
+          {!lockDevice && <div className="rf-side-sec">Places</div>}
+          {places.filter((pl) => !pl.pc).map((pl) => (
             <button
               key={pl.key}
               type="button"
@@ -2800,7 +3026,7 @@ export default function Explorer({
             </button>
           ))}
 
-          {onDevice && (
+          {onDevice && !lockDevice && (
             <button type="button" className="rf-place" onClick={onDevice}>
               <Icon name="laptop" size={15} />
               <span>This device</span>
@@ -2808,7 +3034,88 @@ export default function Explorer({
             </button>
           )}
 
-          <div className="rf-side-sec">Collections</div>
+          {(() => {
+            const pcPlaces = places.filter((pl) => pl.pc);
+            if (!pcPlaces.length && !pcIt) return null;
+            const devices = [...new Set(pcPlaces.map((pl) => pl.device || ""))];
+            const allMine = pcPlaces.every((pl) => pl.mine);
+            const q = pcQ.trim().toLowerCase();
+            return (
+              <>
+                <div className="rf-side-sec">
+                  <span>{lockDevice ? "This PC" : allMine && devices.length <= 1 ? "My PC" : "PCs"}</span>
+                  {pcIt && !lockDevice && (
+                    <button type="button" className="rf-ib xs" title="Open another PC's folders (IT)" aria-expanded={pcPick}
+                      onClick={() => setPcPick((v) => !v)}>
+                      <Icon name={pcPick ? "x" : "plus"} size={12} />
+                    </button>
+                  )}
+                </div>
+                {pcPick && (
+                  <div className="rf-pc-pick">
+                    <input className="rf-input rf-pc-q" placeholder="Find a PC or person" value={pcQ} autoFocus aria-label="Find a PC"
+                      onChange={(e) => setPcQ(e.target.value)} />
+                    <div className="rf-pc-list">
+                      {pcs
+                        .filter((pc) => !q || pc.host.toLowerCase().includes(q) || pc.user.toLowerCase().includes(q))
+                        .slice(0, 60)
+                        .map((pc) => (
+                          <button key={pc.device} type="button" className="rf-place" disabled={!pc.user}
+                            title={pc.user ? `${pc.host} · signed in: ${pc.user}` : `${pc.host} · nobody signed in`}
+                            onClick={() => openPc(pc)}>
+                            <i className={"rf-dot" + (pc.online ? " on" : "")} aria-label={pc.online ? "online" : "offline"} />
+                            <span>{pc.host}</span>
+                            <small>{pc.user || "nobody"}</small>
+                          </button>
+                        ))}
+                      {!pcs.length && <small className="rf-faint rf-pc-none">No PCs with NEXUS-GRID Shell yet.</small>}
+                    </div>
+                  </div>
+                )}
+                {!pcPlaces.length && !pcPick && (
+                  <small className="rf-faint rf-pc-none">Press + to open a PC's folders.</small>
+                )}
+                {devices.map((dev) => {
+                  const list = pcPlaces.filter((pl) => (pl.device || "") === dev);
+                  const h = list[0];
+                  return (
+                    <div key={dev} className="rf-pc-group">
+                      <div className="rf-pc-host" title={h.online ? "Online" : "Offline — folders open again when the PC is back"}>
+                        <i className={"rf-dot" + (h.online ? " on" : "")} />
+                        <Icon name="laptop" size={13} />
+                        <span>{h.host || "PC"}{h.mine ? "" : ` · ${h.profile}`}</span>
+                      </div>
+                      {list.map((pl) => (
+                        <button
+                          key={pl.key}
+                          type="button"
+                          className={
+                            "rf-place rf-pc-place" +
+                            (!cur.special && cur.place === pl.key && !cur.path && !cur.archive ? " on" : "") +
+                            (dropOn === `p:${pl.key}` ? " drop" : "")
+                          }
+                          onClick={() => {
+                            go(actPane, pl.key, "");
+                            setMobileSide(false);
+                          }}
+                          onDragOver={dragOverKey(`p:${pl.key}`)}
+                          onDrop={(ev) => {
+                            if (pl.key === cur.place) onDropTarget(actPane, "", ev);
+                          }}
+                        >
+                          <Icon name={PC_FOLDER_ICON[pl.folder || ""] || "folder"} size={15} />
+                          <span>{pl.folder || pl.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })}
+              </>
+            );
+          })()}
+
+          {!lockDevice && <div className="rf-side-sec">Collections</div>}
+          {!lockDevice && (<>
           <button
             type="button"
             className={"rf-place" + (cur.special?.kind === "tags" ? " on" : "")}
@@ -2852,7 +3159,9 @@ export default function Explorer({
             <span>Recycle bin</span>
             {trashItems.length > 0 && <small>{trashItems.length}</small>}
           </button>
+          </>)}
 
+          {!lockDevice && (<>
           <div className="rf-side-sec">
             <span>Favourites</span>
             {!cur.special && !cur.archive && (
@@ -2979,6 +3288,8 @@ export default function Explorer({
               </button>
             </div>
           ))}
+
+          </>)}
 
           {xfers.length > 0 && (
             <>
@@ -3262,11 +3573,11 @@ export default function Explorer({
                   )}
                 {mItem(
                   "download",
-                  s.length > 1 || menu.entry.dir ? "Download as .tar" : "Download",
+                  s.length > 1 || menu.entry.dir ? (isPc(p.place) ? "Download as .zip" : "Download as .tar") : "Download",
                   () => download(menu.pane, s),
                   inArch && (s.length > 1 || menu.entry.dir)
                 )}
-                {!inArch &&
+                {!inArch && !isPc(targetPlace) &&
                   mItem("copy", "Copy UNC path", () => {
                     const unc = buildUncPath(
                       places.find((x) => x.key === targetPlace),
@@ -3310,6 +3621,7 @@ export default function Explorer({
                         false,
                         "F2"
                       )}
+                    {!isPc(targetPlace) && (
                     <div className={"rf-menu-sub" + (menuFlip ? " flip-left" : "")}>
                       <button type="button" className="rf-menu-btn">
                         <Icon name="tag" size={14} />
@@ -3345,6 +3657,7 @@ export default function Explorer({
                         </button>
                       </div>
                     </div>
+                    )}
 
                     {mItem("inbox", "Add to Shelf", () => addToShelf(targetPlace, targetPaths))}
 
@@ -3367,6 +3680,7 @@ export default function Explorer({
                             <Icon name="file-archive" size={13} />
                             <span>Compress to .zip</span>
                           </button>
+                          {!isPc(p.place) && (
                           <button
                             type="button"
                             className="rf-menu-btn"
@@ -3378,6 +3692,20 @@ export default function Explorer({
                             <Icon name="file-archive" size={13} />
                             <span>Compress to .7z</span>
                           </button>
+                          )}
+                          {!isPc(p.place) && (
+                          <button
+                            type="button"
+                            className="rf-menu-btn"
+                            onClick={() => {
+                              setMenu(null);
+                              openZip(menu.pane);
+                            }}
+                          >
+                            <Icon name="lock" size={13} />
+                            <span>More options…</span>
+                          </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -3446,7 +3774,7 @@ export default function Explorer({
 
                 {menu.entry.dir && !inArch && (
                   <>
-                    {mItem("pie", "Disk usage", () =>
+                    {!isPc(targetPlace) && mItem("pie", "Disk usage", () =>
                       setUsageDlg({ place: targetPlace, path: menu.entry!.vPath ?? pathOf(p, menu.entry!) })
                     )}
                     {mItem("star", "Add to favourites", () =>
@@ -3588,7 +3916,9 @@ export default function Explorer({
                 </div>
                 <hr />
                 {!inArch && !p.special && mItem("gauge", "Calculate folder sizes", () => calculateAllFolderSizes(menu.pane))}
-                {!inArch && !p.special && mItem("pie", "Disk usage", () => setUsageDlg({ place: p.place, path: p.path }))}
+                {toolsHere(p) && mItem("copy", "Find files that are there twice", () => openDup(menu.pane))}
+                {canComparePanes && mItem("columns", "Compare the two panes", openCompare)}
+                {!inArch && !p.special && !isPc(p.place) && mItem("pie", "Disk usage", () => setUsageDlg({ place: p.place, path: p.path }))}
                 {inArch && places.find((x) => x.key === p.archive!.place)?.writable &&
                   mItem("archive", "Extract all here", () =>
                     extractArchive(p.archive!.place, p.archive!.archivePath)
@@ -3655,7 +3985,9 @@ export default function Explorer({
                 ) : (
                   <b>{dlg.names!.length} items</b>
                 )}{" "}
-                to the Recycle bin?
+                {isPc(panes[dlg.pane]?.place)
+                  ? `to the Recycle Bin on ${places?.find((x) => x.key === panes[dlg.pane]?.place)?.host || "the PC"}?`
+                  : "to the Recycle bin?"}
                 {dlg.names!.length > 1 && (
                   <small className="faint" style={{ display: "block", marginTop: 4 }}>
                     {dlg.names!.slice(0, 8).join(", ")}
@@ -3876,6 +4208,7 @@ export default function Explorer({
 
       {quickSearch && (
         <QuickSearchPalette
+          commands={fileCommands()}
           curPlace={cur.place || places[0].key}
           curPath={cur.path}
           places={places}
@@ -3894,6 +4227,65 @@ export default function Explorer({
                 pane: actPane,
                 entry: { ...entry, vPlace: pl, vPath: pa },
               });
+            }
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+
+      {zipDlg && (
+        <CompressModal
+          {...zipDlg}
+          onClose={() => setZipDlg(null)}
+          onDone={(n) => {
+            toast(`Created "${n}"`);
+            refreshAllVisible();
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+      {pwDlg && (
+        <ArchivePasswordModal
+          place={pwDlg.place}
+          path={pwDlg.path}
+          wrong={pwDlg.wrong}
+          onClose={() => setPwDlg(null)}
+          onOpen={() => {
+            const then = pwDlg.then;
+            setPwDlg(null);
+            then();
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+      {cmpDlg && (
+        <CompareModal
+          {...cmpDlg}
+          onClose={() => setCmpDlg(null)}
+          onCopied={(t) => {
+            toast(t);
+            refreshAllVisible();
+          }}
+          themeStyle={themeStyle}
+        />
+      )}
+      {dupDlg && (
+        <DuplicatesModal
+          {...dupDlg}
+          onClose={() => setDupDlg(null)}
+          onShow={(pa) => {
+            setDupDlg(null);
+            go(actPane, dupDlg.place, parent(pa));
+          }}
+          onDelete={async (paths) => {
+            try {
+              const r = await jpost<{ trash?: string[] }>("/delete", { place: dupDlg.place, paths });
+              pushUndo({ kind: "delete", label: `Delete ${paths.length} duplicates`, place: dupDlg.place, paths, trashIds: r.trash || [] }, `${paths.length} files moved to the recycle bin`);
+              refreshAllVisible();
+              return true;
+            } catch (e) {
+              toast((e as Error).message);
+              return false;
             }
           }}
           themeStyle={themeStyle}

@@ -59,26 +59,5 @@ export function PulseTile({ tone, children }: { tone: "ok" | "warn" | "crit" | "
 }
 
 /** Gentle 3D tilt toward the pointer for the tiles inside a container (mouse only, never for reduced motion or touch).
- *  Max 4°, springs back on leave. Decorative pointer-tracking is where a spring-like follow belongs (Emil Kowalski). */
-export function useTilt<T extends HTMLElement>(ref: React.RefObject<T>, selector = ":scope > *") {
-  useEffect(() => {
-    const box = ref.current;
-    if (!box || reducedMotion() || !(typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches)) return;
-    let cur: HTMLElement | null = null, raf = 0;
-    const reset = (el: HTMLElement | null) => { if (el) { el.style.transform = ""; el.classList.remove("nx-tilting"); } };
-    const move = (e: PointerEvent) => {
-      const tile = [...box.querySelectorAll<HTMLElement>(selector)].find(x => x.contains(e.target as Node)) || null;
-      if (tile !== cur) { reset(cur); cur = tile; }
-      if (!tile) return;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = tile.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-        tile.classList.add("nx-tilting");
-        tile.style.transform = `perspective(700px) rotateX(${(-y * 4).toFixed(2)}deg) rotateY(${(x * 4).toFixed(2)}deg) translateZ(6px)`;
-      });
-    };
-    const leave = () => { cancelAnimationFrame(raf); reset(cur); cur = null; };
-    box.addEventListener("pointermove", move); box.addEventListener("pointerleave", leave);
-    return () => { box.removeEventListener("pointermove", move); box.removeEventListener("pointerleave", leave); leave(); };
-  }, [ref, selector]);
-}
+ *  Reuses the shared helper from src/core/motion.ts. */
+export { useCardTilt as useTilt } from "../core/motion";

@@ -1,3 +1,4 @@
+import { SearchBar } from "../components/ViewMode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
@@ -14,6 +15,7 @@ export interface StockStore {
   id: number;
   code: string;
   name: string;
+  division: string;
   site: string;
   keepers: string[];
   active: boolean;
@@ -29,6 +31,7 @@ export interface StockMeta {
   admin: boolean;
   keeper: boolean;
   sites: string[];
+  divisions?: { key: string; name: string }[];
 }
 
 interface StockLevelRow {
@@ -42,6 +45,7 @@ interface StockLevelRow {
 
 interface StockItemRow {
   id: number;
+  division?: string;
   sku: string;
   name: string;
   category: string;
@@ -398,6 +402,7 @@ export default function Stores() {
   const [itemSaving, setItemSaving] = useState(false);
   const [itemForm, setItemForm] = useState({
     id: null as number | null,
+    division: "",
     sku: "",
     name: "",
     category: "Other",
@@ -416,6 +421,7 @@ export default function Stores() {
   const openNewItem = () => {
     setItemForm({
       id: null,
+      division: meta?.divisions?.length === 1 ? meta.divisions[0].key : "",
       sku: "",
       name: "",
       category: meta?.categories?.[0] || "Other",
@@ -436,6 +442,7 @@ export default function Stores() {
   const openEditItem = (it: StockItemRow) => {
     setItemForm({
       id: it.id,
+      division: it.division || "",
       sku: it.sku || "",
       name: it.name || "",
       category: it.category || "Other",
@@ -465,6 +472,7 @@ export default function Stores() {
     try {
       const res = await api.put<{ id: number; sku: string }>("/api/stock/items", {
         id: itemForm.id,
+        division: itemForm.division,
         sku: itemForm.sku.trim(),
         name: itemForm.name.trim(),
         category: itemForm.category,
@@ -1001,6 +1009,7 @@ export default function Stores() {
     id: null as number | null,
     code: "",
     name: "",
+    division: "",
     site: "",
     keepers: [] as string[],
     active: true,
@@ -1012,6 +1021,7 @@ export default function Stores() {
       id: null,
       code: "",
       name: "",
+      division: meta?.divisions?.length === 1 ? meta.divisions[0].key : "",
       site: meta?.sites?.[0] || "",
       keepers: [],
       active: true,
@@ -1025,6 +1035,7 @@ export default function Stores() {
       id: s.id,
       code: s.code,
       name: s.name,
+      division: s.division || "",
       site: s.site || "",
       keepers: Array.isArray(s.keepers) ? [...s.keepers] : [],
       active: Boolean(s.active),
@@ -1042,6 +1053,7 @@ export default function Stores() {
         id: storeForm.id,
         code: storeForm.code.trim().toUpperCase(),
         name: storeForm.name.trim(),
+        division: storeForm.division,
         site: storeForm.site.trim(),
         keepers: storeForm.keepers,
         active: storeForm.active,
@@ -1340,19 +1352,7 @@ export default function Stores() {
       {activeTab === "items" && (
         <div style={{ display: "grid", gap: 12 }}>
           <div className="st-toolbar">
-            <div className="wf-search" style={{ minWidth: 200 }}>
-              <Icon name="search" size={16} />
-              <input
-                placeholder="Search name, SKU, barcode or supplier…"
-                value={itemQ}
-                onChange={e => setItemQ(e.target.value)}
-              />
-              {itemQ && (
-                <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setItemQ("")}>
-                  <Icon name="x" size={13} />
-                </button>
-              )}
-            </div>
+            <SearchBar value={itemQ} onChange={setItemQ} placeholder="Search name, SKU, barcode or supplier…" debounce={0} className="grow" />
             <StockScanButton onCode={code => void handleItemScan(code)} className="btn sm" />
             <select
               aria-label="Filter by store"
@@ -2266,6 +2266,7 @@ export default function Stores() {
                       </span>
                     </div>
                     <div className="st-item-meta">
+                      {s.division && <span>{meta?.divisions?.find(d => d.key === s.division)?.name || s.division}</span>}
                       {s.site && <span>Site: {s.site}</span>}
                       <span>
                         Keepers: {s.keepers.length > 0 ? s.keepers.join(", ") : "Admins only"}
@@ -2540,8 +2541,8 @@ export default function Stores() {
             </div>
             <div className="st-pick-list">
               {movePickLoading && movePickHits.length === 0 ? (
-                <div className="faint" style={{ padding: 14, textAlign: "center" }}>
-                  Loading…
+                <div style={{ padding: 14 }}>
+                  <Skeleton rows={4} />
                 </div>
               ) : movePickHits.length === 0 ? (
                 <div className="faint" style={{ padding: 14, textAlign: "center" }}>
@@ -2599,6 +2600,13 @@ export default function Stores() {
         >
           <form id="st-item-form" onSubmit={saveItemForm} className="st-form">
             <div className="st-form-2">
+              <div className="st-field">
+                <label className="st-field-lbl" htmlFor="st-it-division">Division *</label>
+                <select id="st-it-division" className="input" required value={itemForm.division} onChange={e => setItemForm(f => ({ ...f, division: e.target.value }))}>
+                  <option value="">Choose the division…</option>
+                  {(meta?.divisions || []).map(d => <option key={d.key} value={d.key}>{d.name}</option>)}
+                </select>
+              </div>
               <div className="st-field">
                 <label className="st-field-lbl" htmlFor="st-it-name">
                   Name *
@@ -2833,7 +2841,7 @@ export default function Stores() {
         >
           <div className="st-form">
             <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
-              Columns: <code>sku,name,category,unit,barcode,min_qty,reorder_qty,unit_cost,currency,supplier,critical</code>
+              Columns: <code>division,sku,name,category,unit,barcode,min_qty,reorder_qty,unit_cost,currency,supplier,critical</code>
               {stores.length > 0 && (
                 <>
                   {" "}
@@ -2862,7 +2870,7 @@ export default function Stores() {
               rows={8}
               value={csvText}
               onChange={e => setCsvText(e.target.value)}
-              placeholder="sku,name,category,unit,barcode,min_qty,reorder_qty,unit_cost,currency,supplier,critical"
+              placeholder="division,sku,name,category,unit,barcode,min_qty,reorder_qty,unit_cost,currency,supplier,critical"
               style={{ fontFamily: "var(--nx-mono, monospace)", fontSize: 12 }}
             />
             {importRes && (
@@ -3035,6 +3043,14 @@ export default function Stores() {
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div className="st-field">
+              <label className="st-field-lbl" htmlFor="st-st-division">Division *</label>
+              <select id="st-st-division" className="input" required value={storeForm.division} onChange={e => setStoreForm(f => ({ ...f, division: e.target.value }))}>
+                <option value="">Choose the division…</option>
+                {(meta?.divisions || []).map(d => <option key={d.key} value={d.key}>{d.name}</option>)}
+              </select>
             </div>
 
             <div className="st-field">

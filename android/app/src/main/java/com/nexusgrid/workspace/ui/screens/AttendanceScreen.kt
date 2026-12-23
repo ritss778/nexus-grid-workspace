@@ -329,14 +329,14 @@ fun AttendanceScreen(n: NativeNav) {
                                 Spacer(Modifier.height(12.dp))
                                 // the web's punch card: one big full-width button (green to check in, orange to check out), the correction link under it
                                 val punchC = if (checkedIn) Color(0xFFEA580C) else Color(0xFF15803D)
-                                Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(G.p.rCtl)).background(punchC.copy(alpha = if (punchBusy) .6f else 1f))
-                                    .clickable(enabled = !punchBusy) { triggerPunch(if (checkedIn) "out" else "in") }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(G.p.rCtl)).background(punchC.copy(alpha = if (punchBusy) .6f else 1f))
+                                    .clickable(enabled = !punchBusy) { triggerPunch(if (checkedIn) "out" else "in") }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Outlined.Schedule, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
                                     Text(when { punchBusy -> "Sending…"; checkedIn -> "Check out"; else -> "Check in" }, style = G.text(17, FontWeight.SemiBold, Color.White))
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(G.p.rCtl)).border(1.dp, G.p.line, RoundedCornerShape(G.p.rCtl)).background(G.p.card)
-                                    .clickable { n.open("/requests?new=attendance_fix") }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(G.p.rCtl)).border(1.dp, G.p.line, RoundedCornerShape(G.p.rCtl)).background(G.p.card)
+                                    .clickable { n.open("/requests?new=attendance_fix") }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Outlined.EditCalendar, null, tint = G.p.text, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp))
                                     Text("Ask for a correction", style = G.text(14, FontWeight.Medium, G.p.text))
                                 }
@@ -510,15 +510,16 @@ fun AttendanceScreen(n: NativeNav) {
                                         val opts = listOf("" to "All divisions") + divisions.map { it to it }
                                         opts.forEach { (k, lbl) ->
                                             val on = k == teamDiv
-                                            Text(
-                                                lbl,
-                                                style = G.text(12, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.text),
-                                                modifier = Modifier.clip(CircleShape)
+                                            Box(
+                                                Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape)
                                                     .background(if (on) G.p.accent else G.p.bg)
                                                     .border(1.dp, if (on) G.p.accent else G.p.line, CircleShape)
                                                     .clickable { teamDiv = k }
-                                                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                                            )
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(lbl, style = G.text(12, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.text))
+                                            }
                                         }
                                     }
                                 }
@@ -605,12 +606,13 @@ fun AttendanceScreen(n: NativeNav) {
                                                     else -> G.p.bg
                                                 }
                                                 Column(
-                                                    Modifier.width(34.dp).clip(RoundedCornerShape(8.dp))
+                                                    Modifier.defaultMinSize(minWidth = 38.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp))
                                                         .background(bg)
                                                         .border(1.dp, if (cell?.optBoolean("corrected") == true) G.p.info else G.p.line, RoundedCornerShape(8.dp))
                                                         .clickable { daySheet = AttDayKey(pUser, pName, dateStr) }
-                                                        .padding(vertical = 4.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                        .padding(vertical = 4.dp, horizontal = 4.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center
                                                 ) {
                                                     Text("${d.optInt("day")}", style = G.num(10, FontWeight.SemiBold, G.p.muted))
                                                     Text(
@@ -737,7 +739,7 @@ private fun AttCalendarGrid(
                         val bg = if (code == "none") G.p.bg else col.copy(alpha = .13f)
                         val hrs = rec?.optDouble("hours", 0.0)?.takeIf { !it.isNaN() && it > 0 }
                         Box(
-                            Modifier.weight(1f).height(52.dp)
+                            Modifier.weight(1f).heightIn(min = 52.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(bg)
                                 .border(if (isToday) 2.dp else 1.dp, if (isToday) G.p.accent else G.p.line, RoundedCornerShape(10.dp))
@@ -1078,10 +1080,9 @@ private fun AttEditorsSection(editorsLoad: Loaded<JSONObject>, onSaved: () -> Un
                         ) {
                             Text("$name ($u)", style = G.text(13, FontWeight.SemiBold, G.p.text))
                             if (draft.size > 1) {
-                                Spacer(Modifier.width(4.dp))
-                                Icon(Icons.Outlined.Close, "Remove", Modifier.size(18.dp).clip(CircleShape).clickable {
-                                    draft = draft.filterNot { it.first == u }
-                                }.padding(2.dp), tint = G.p.muted)
+                                IconButton(onClick = { draft = draft.filterNot { it.first == u } }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Outlined.Close, "Remove", Modifier.size(18.dp), tint = G.p.muted)
+                                }
                             }
                         }
                     }

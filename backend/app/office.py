@@ -5,7 +5,9 @@ Security: the editor configuration is signed (JWT) with a secret only this back 
 short-lived signed links that carry the person's identity, so it can only ever touch the one file the person opened, with that person's rights."""
 import base64, hashlib, hmac, json, os, posixpath, re, time, urllib.parse
 
+import anyio
 import httpx
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -16,7 +18,8 @@ from nexus_settings import S
 from . import authz
 from .api import OLD_ROLE
 from .auth import audit, current
-from .db import get_db
+from .db import SessionLocal, get_db
+from .models import User
 from sqlalchemy.orm import Session as DB
 
 router = APIRouter(prefix="/api/office")
@@ -113,6 +116,37 @@ def _entry(user, role, place, path):
     return e, bool(j.get("writable"))
 
 
+# ---- files on a Windows PC (NEXUS-GRID Shell agent): every read and save re-checks the person's current rights to that PC folder
+def _is_pc(place):
+    return place.startswith("pc:")
+
+
+def _principal_of(user):
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.username == user))
+        return authz.principal(db, u) if u is not None and u.enabled else None
+
+
+async def _pc_target(user, place):
+    from . import winctl
+    pr = await run_in_threadpool(_principal_of, user)
+    if pr is None:
+        raise HTTPException(403, "Not allowed")
+    return await run_in_threadpool(winctl._resolve, pr, place, True)
+
+
+async def _pc_entry(p, place, path):
+    from . import winctl
+    t = await run_in_threadpool(winctl._resolve, p, place, True)
+    rel = winctl._clean_rel(path)
+    st = await winctl.HUB.get(t.dev.device_id).request("fs.stat", t.args(path=rel))
+    if not rel or not st or st.get("dir"):
+        raise HTTPException(404, "That file isn't available to you.")
+    if int(st.get("size") or 0) > winctl.MAX_FILE:
+        raise HTTPException(413, "Files over 100 MB can't be opened from a PC.")
+    return {"name": posixpath.basename(rel), "size": int(st.get("size") or 0), "mtime": int(st.get("mtime") or 0), "dir": False}, True
+
+
 def _guard(p):
     if not authz.can(p, "tab:home"):
         raise HTTPException(403, "You don't have access to this.")
@@ -121,7 +155,7 @@ def _guard(p):
 
 
 class Open(BaseModel):
-    place: str = Field(min_length=1, max_length=40)
+    place: str = Field(min_length=1, max_length=140)
     path: str = Field(min_length=1, max_length=600)
     mode: str = Field(default="view", pattern="^(view|edit)$")
 
@@ -130,7 +164,7 @@ class Open(BaseModel):
 def open_doc(b: Open, p=Depends(current), db: DB = Depends(get_db)):
     _guard(p)
     role = OLD_ROLE.get(p.role, "general")
-    e, writable = _entry(p.username, role, b.place, b.path)
+    e, writable = anyio.from_thread.run(_pc_entry, p, b.place, b.path) if _is_pc(b.place) else _entry(p.username, role, b.place, b.path)
     ext = e["name"].rsplit(".", 1)[-1].lower() if "." in e["name"] else ""
     dt = _kind(ext)
     if not dt:
@@ -160,6 +194,8 @@ def file(link: str, name: str):
     if not t:
         raise HTTPException(403, "Link expired.")
     user, role, place, path, _ = t
+    if _is_pc(place):
+        return anyio.from_thread.run(_pc_stream, user, place, path)
     r = _http.build_request("GET", FILES + "/get", params={"place": place, "path": path}, headers=_files_hdr(user, role))
     resp = _http.send(r, stream=True)
     if resp.status_code != 200:
@@ -172,6 +208,68 @@ def file(link: str, name: str):
 
 
 # ------------------------------------------------------------------ policy PDFs (Policies, Compliance & SOPs), view only — 21 Dec 2026
+async def _pc_stream(user, place, path):
+    from . import winctl
+    try:
+        tg = await _pc_target(user, place)
+    except HTTPException:
+        raise HTTPException(404, "File not found.")
+    rel = winctl._clean_rel(path)
+    conn = winctl.HUB.get(tg.dev.device_id)
+    st = await conn.request("fs.stat", tg.args(path=rel))
+    size = int((st or {}).get("size") or 0)
+    if not st or st.get("dir") or size > winctl.MAX_FILE:
+        raise HTTPException(404, "File not found.")
+
+    async def body():
+        off = 0
+        while off < size:
+            d = await conn.request("fs.read", tg.args(path=rel, offset=off, length=min(winctl.CHUNK, size - off)))
+            chunk = base64.b64decode((d or {}).get("b64", ""))
+            if not chunk:
+                break
+            off += len(chunk)
+            yield chunk
+    return StreamingResponse(body(), media_type="application/octet-stream", headers={"Cache-Control": "no-store", "Content-Length": str(size)})
+
+
+async def _pc_save(user, place, path, data: bytes):
+    from . import winctl
+    tg = await _pc_target(user, place)
+    rel = winctl._clean_rel(path)
+    if len(data) > winctl.MAX_FILE:
+        raise HTTPException(413, "Too big")
+    conn = winctl.HUB.get(tg.dev.device_id)
+    up = await conn.request("fs.write_begin", tg.args(path=rel, replace=True, size=len(data)))
+    token = (up or {}).get("token", "")
+    try:
+        for i in range(0, len(data), winctl.CHUNK):
+            await conn.request("fs.write_chunk", {"token": token, "b64": base64.b64encode(data[i:i + winctl.CHUNK]).decode()})
+        await conn.request("fs.write_end", {"token": token, "commit": True})
+    except BaseException:
+        try:
+            await conn.request("fs.write_end", {"token": token, "commit": False}, timeout=5)
+        except Exception:
+            pass
+        raise
+    with SessionLocal() as db:
+        audit(db, user, "winctl.file.office_save", tg.dev.device_id, {"host": tg.dev.hostname, "profile": tg.profile, "root": tg.root,
+                                                                       "path": rel, "size": len(data), "it": not tg.as_user})
+        db.commit()
+
+
+async def _pc_new(p, place, folder, name, data):
+    from . import winctl
+    t = await run_in_threadpool(winctl._resolve, p, place, True)
+    rel = (winctl._clean_rel(folder) + "/" + winctl._clean_name(name)).strip("/")
+    conn = winctl.HUB.get(t.dev.device_id)
+    up = await conn.request("fs.write_begin", t.args(path=rel, replace=False, size=len(data)))
+    if (up or {}).get("exists"):
+        raise HTTPException(409, f"“{name}” already exists there.")
+    await conn.request("fs.write_chunk", {"token": up["token"], "b64": base64.b64encode(data).decode()})
+    await conn.request("fs.write_end", {"token": up["token"], "commit": True})
+
+
 def _pol_link(pid, version, ttl=4 * 3600):
     sec = _sec("FILES_OFFICE_SECRET")
     if not sec:
@@ -255,6 +353,12 @@ async def callback(link: str, req: Request):
         got = await run_in_threadpool(_http.get, url, headers={"Authorization": "Bearer " + jwt_sign({"payload": {"url": url}})})
         if got.status_code != 200 or len(got.content) < 100:
             return {"error": 1}
+        if _is_pc(place):
+            try:
+                await _pc_save(user, place, path, got.content)
+            except Exception:
+                return {"error": 1}
+            return {"error": 0}
         folder, name = posixpath.split(path.strip("/"))
         up = await run_in_threadpool(_http.post, FILES + "/upload", params={"place": place, "path": folder, "name": name, "replace": "1"}, content=got.content, headers={**_files_hdr(user, role), "Content-Type": "application/octet-stream"})
         if up.status_code != 200:
@@ -263,7 +367,7 @@ async def callback(link: str, req: Request):
 
 
 class New(BaseModel):
-    place: str = Field(min_length=1, max_length=40)
+    place: str = Field(min_length=1, max_length=140)
     path: str = Field(default="", max_length=600)         # folder
     name: str = Field(min_length=1, max_length=120)
     kind: str = Field(pattern="^(word|excel|powerpoint)$")
@@ -280,6 +384,10 @@ def new_doc(b: New, p=Depends(current), db: DB = Depends(get_db)):
     if not name.lower().endswith("." + ext):
         name += "." + ext
     data = open(f"{TEMPLATES}/new.{ext}", "rb").read()
+    if _is_pc(b.place):
+        anyio.from_thread.run(_pc_new, p, b.place, b.path, name, data)
+        audit(db, p.username, "office.new", f"{b.place}:{b.path}/{name}"); db.commit()
+        return {"place": b.place, "path": (b.path.strip("/") + "/" + name).strip("/"), "name": name}
     r = _http.post(FILES + "/upload", params={"place": b.place, "path": b.path.strip("/"), "name": name}, content=data, headers={**_files_hdr(p.username, role), "Content-Type": "application/octet-stream"})
     if r.status_code == 409:
         raise HTTPException(409, f"“{name}” already exists there.")

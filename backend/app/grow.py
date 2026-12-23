@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Date, DateTime, Float, Integer, String, Text, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, config
+from . import authz, config, divs
 from .auth import audit, current
 from .db import Base, get_db
 from .models import Kudos, User
@@ -136,6 +136,11 @@ class KudosFeature(Base):
     kudos_id: Mapped[int] = mapped_column(Integer, unique=True)
     by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
+divs.guard(Idea, who=Idea.username, company=True)
+divs.guard(Goal, who=Goal.created_by, own=(Goal.owner,), company=True)
+divs.guard(Redemption, who=Redemption.username)
 
 
 SEED_REWARDS = [("🍽️", "Lunch with management", "A lunch with a member of management, your choice of place (within reason).", 300),

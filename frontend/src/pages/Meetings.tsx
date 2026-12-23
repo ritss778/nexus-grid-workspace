@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { EmptyState, Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Confirm, Drawer, KpiStrip, PageHeader, Skeleton } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import "../next/requests.css";
@@ -653,15 +654,7 @@ export default function Meetings() {
       {tab === "meetings" && (
         <div className="fl-page">
           <div className="wf-toolbar">
-            <div className="wf-search">
-              <Icon name="search" size={15} />
-              <input
-                type="search"
-                placeholder="Search meetings, minutes or attendees…"
-                value={mQuery}
-                onChange={e => setMQuery(e.target.value)}
-              />
-            </div>
+            <SearchBar value={mQuery} onChange={setMQuery} placeholder="Search meetings, minutes or attendees…" />
 
             <select
               className="input"
@@ -1222,6 +1215,8 @@ export default function Meetings() {
                 </div>
               )}
 
+              <MeetingChat m={mDetail} />
+
               {mDetail.guests && (
                 <div className="wf-field">
                   <span className="wf-field-lbl">External guests</span>
@@ -1294,6 +1289,41 @@ export default function Meetings() {
           onYes={deleteDraftMeeting}
         />
       )}
+    </div>
+  );
+}
+
+
+/** "Meeting chat" / "Start video meeting": one chat group per meeting (its attendees), remembered on this device. */
+function MeetingChat({ m }: { m: MeetingDetail }) {
+  const { toast, me } = useApp();
+  const nav = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const key = `nexus-mtg-room:${m.id}`;
+  const open = async (video: boolean) => {
+    setBusy(true);
+    try {
+      let rid = "";
+      try { rid = localStorage.getItem(key) || ""; } catch { /* private mode */ }
+      if (!rid) {
+        const mine = (me?.user?.username || "").toLowerCase();
+        const members = m.attendees.map(u => u.toLowerCase()).filter(u => u && u !== mine);
+        const r = await api.post<{ room: string }>("/api/im/group", { name: m.title.slice(0, 80), members });
+        rid = r.room;
+        try { localStorage.setItem(key, rid); } catch { /* */ }
+      }
+      nav(`/chat?room=${encodeURIComponent(rid)}${video ? "&start=video" : ""}`);
+    } catch (e) { toast((e as Error).message || "Could not open the meeting chat."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="wf-field">
+      <span className="wf-field-lbl">Chat &amp; video</span>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn" disabled={busy} onClick={() => open(false)}><Icon name="message" size={14} /><span>Meeting chat</span></button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => open(true)}><Icon name="video" size={14} /><span>Start video meeting</span></button>
+      </div>
+      <small className="faint">Makes a chat group with the attendees (people from another division can't be added).</small>
     </div>
   );
 }

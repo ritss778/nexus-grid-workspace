@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { PageHeader, useDialogFocus } from "../components/ui";
+import DocsArchive from "./docs-archive";
 import "./office.css";
 
 type Place = { key: string; label: string; writable: boolean };
@@ -22,7 +23,29 @@ export default function Documents() {
   const [places, setPlaces] = useState<Place[]>([]), [recent, setRecent] = useState<Rec[]>([]), [dlg, setDlg] = useState<(typeof APPS)[number] | null>(null);
   const [name, setName] = useState(""), [place, setPlace] = useState(""), [folder, setFolder] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const dlgRef = useRef<HTMLFormElement>(null);
-  const close = useCallback(() => { setDlg(null); if (sp.get("new")) setSp({}); }, [sp, setSp]);
+  const newParam = sp.get("new");
+  const docParam = sp.get("doc");
+  const tabParam = sp.get("tab");
+  const tab: "archive" | "office" = newParam ? "office" : docParam ? "archive" : tabParam === "office" ? "office" : "archive";
+  const setTab = (next: "archive" | "office") => {
+    setSp(prev => {
+      const p = new URLSearchParams(prev);
+      p.set("tab", next);
+      if (next === "archive") p.delete("new");
+      if (next === "office") p.delete("doc");
+      return p;
+    });
+  };
+  const close = useCallback(() => {
+    setDlg(null);
+    if (sp.get("new")) {
+      setSp(prev => {
+        const p = new URLSearchParams(prev);
+        p.delete("new");
+        return p;
+      });
+    }
+  }, [sp, setSp]);
   useDialogFocus(dlgRef, close, !!dlg);
   useEffect(() => {
     let alive = true;
@@ -49,12 +72,18 @@ export default function Documents() {
   };
   return (
     <div className="page od">
-      <PageHeader title="Documents" sub="Word, Excel and PowerPoint files — made and opened right here, saved in your folders." icon="file-text" color={["#2b7cd3", "#21a366"]} actions={<button className="btn" onClick={() => nav("/explorer")}>Open My files</button>} />
+      <PageHeader title="Documents" sub={tab === "archive" ? "Search, read and upload company documents." : "Word, Excel and PowerPoint files — made and opened right here, saved in your folders."} icon="file-text" color={["#2b7cd3", "#21a366"]} actions={<button className="btn" onClick={() => nav("/explorer")}>Open My files</button>} />
+      <div className="da-tabs" role="tablist" aria-label="Documents sections">
+        <button type="button" role="tab" aria-selected={tab === "archive"} className={`da-tab${tab === "archive" ? " active" : ""}`} onClick={() => setTab("archive")}>Archive</button>
+        <button type="button" role="tab" aria-selected={tab === "office"} className={`da-tab${tab === "office" ? " active" : ""}`} onClick={() => setTab("office")}>Word, Excel &amp; PowerPoint</button>
+      </div>
+      {tab === "archive" ? <DocsArchive /> : <>
       <div className="od-tiles">{APPS.map(a => <button key={a.id} className="od-tile" style={{ ["--c" as string]: a.c }} onClick={() => { setDlg(a); setName(""); setErr(""); }}><i><Icon name={a.icon} size={34} /></i><b>New {a.name} file</b><small>{a.sub}</small></button>)}</div>
       <section className="panel glass"><header><h2>Recent</h2><small>opened on this device</small></header>
         {recent.length ? <div className="od-list">{recent.map(r => { const a = appOf(r.name); return <button key={r.place + r.path} className="od-row" style={{ ["--c" as string]: a.c }} onClick={() => nav(`/doc?place=${encodeURIComponent(r.place)}&path=${encodeURIComponent(r.path)}&mode=view`)}>
           <i><Icon name={a.icon} size={18} /></i><span><b>{r.name}</b><small>{r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/")) : "top folder"}</small></span><em>{a.name}</em></button>; })}</div>
           : <p className="faint">Nothing yet. Open a Word, Excel or PowerPoint file from My files — or start a new one above.</p>}</section>
+      </>}
       {dlg && <div className="ql-bg" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><form ref={dlgRef} tabIndex={-1} className="ql-dlg" role="dialog" aria-modal="true" aria-label={`New ${dlg.name} file`} onSubmit={e => { e.preventDefault(); void create(); }}>
         <h3>New {dlg.name} file</h3>
         <label>Name<input autoFocus value={name} maxLength={100} placeholder={`e.g. Monthly report.${dlg.ext}`} onChange={e => setName(e.target.value)} /></label>

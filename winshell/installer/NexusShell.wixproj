@@ -1,0 +1,17 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- WiX v5 (MS-RL, free). v6/v7 carry the Open Source Maintenance Fee for revenue-earning organisations; the authoring
+       below is the same v4+ schema, so moving up later is a version change only. -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">1.1.5</Version>
+    <LicenseDir Condition="'$(LicenseDir)' == ''">$(MSBuildThisFileDirectory)..\licenses</LicenseDir>
+    <HasSignIn Condition="'$(HasSignIn)' == ''">0</HasSignIn>
+    <OutputName>NexusShell-$(Version)</OutputName>
+    <!-- ICE03: some native resource DLLs carry a language id Windows Installer does not list; it only affects file-replacement order. -->
+    <SuppressIces>ICE03</SuppressIces>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>Version=$(Version);ShellDir=$(ShellDir);AgentDir=$(AgentDir);LicenseDir=$(LicenseDir);SignInDir=$(SignInDir);HasSignIn=$(HasSignIn);RepoDir=$(MSBuildThisFileDirectory)..</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

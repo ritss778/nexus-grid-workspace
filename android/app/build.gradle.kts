@@ -15,8 +15,8 @@ android {
         applicationId = "com.nexusgrid.workspace"
         minSdk = 26
         targetSdk = 36
-        versionCode = 55
-        versionName = "2.33.0"
+        versionCode = 57
+        versionName = "2.34.1"
     }
 
     // two builds: "standard" (NEXUS-GRID is the launcher and, on managed devices, the Device Owner)

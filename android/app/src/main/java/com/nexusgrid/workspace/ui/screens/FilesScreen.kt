@@ -86,6 +86,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.nexusgrid.workspace.data.ApiError
 import com.nexusgrid.workspace.data.Net
 import com.nexusgrid.workspace.data.objs
 import com.nexusgrid.workspace.policy.Policy
@@ -120,12 +121,13 @@ private const val API = "/files/api"
 private const val PHONE = "@phone"
 private const val TAGS = "@tags"
 private const val TRASH = "@trash"
+private const val CACHE = "@cache"      // a copy taken out of an archive, in the app's own cache
 private val HDR = mapOf("X-GA-Files" to "1")
 private fun e(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 private fun join(a: String, b: String) = if (a.isBlank()) b else if (b.isBlank()) a else "$a/$b"
 private fun size(n: Long): String { if (n <= 0) return "0 B"; var v = n.toDouble(); var i = 0; val u = listOf("B", "KB", "MB", "GB", "TB"); while (v >= 1024 && i < 4) { v /= 1024; i++ }; return String.format(java.util.Locale.UK, if (i == 0) "%.0f %s" else "%.1f %s", v, u[i]) }
 private val OFFICE = Regex("\\.(docx?|dotx|docm|odt|rtf|xlsx?|xlsm|ods|csv|pptx?|ppsx|pptm|odp)$", RegexOption.IGNORE_CASE)
-private val ARCHIVE = Regex("\\.(zip|7z|rar|tar|tgz|gz|bz2|xz|tar\\.gz)$", RegexOption.IGNORE_CASE)
+private val ARCHIVE = ARCHIVES
 private fun officeApp(n: String) = when { Regex("\\.(xls|xlsx|xlsm|ods|csv)$", RegexOption.IGNORE_CASE).containsMatchIn(n) -> "Excel"; Regex("\\.(ppt|pptx|ppsx|pptm|odp)$", RegexOption.IGNORE_CASE).containsMatchIn(n) -> "PowerPoint"; else -> "Word" }
 private fun mimeOf(name: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 private val WHEN = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
@@ -247,7 +249,10 @@ fun FilesScreen(path: String, nav: NativeNav) {
     val tab = tabs[active.coerceIn(0, tabs.lastIndex)]
     LaunchedEffect(places.value) { tabs.forEach { t -> if (t.place.isBlank()) t.place = places.value?.firstOrNull()?.optString("key") ?: PHONE } }
     val place = tab.place; val dir = tab.dir
-    val phone = place == PHONE; val special = place == TAGS || place == TRASH
+    val phone = place == PHONE; val arc = inside(dir); val tool = remember(place) { FileTool(phone, place) }
+    var tooling by remember { mutableStateOf<Pair<String, List<String>>?>(null) }      // compress | bulk | usage | dups | compare, and what for
+    var mark by remember { mutableStateOf<Pair<String, String>?>(null) }               // the folder to compare with
+    val special = place == TAGS || place == TRASH
     var allowed by remember { mutableStateOf(phoneAllowed(ctx)) }
     LifecycleResumeEffect(Unit) { allowed = phoneAllowed(ctx); onPauseOrDispose { } }
 
@@ -259,11 +264,13 @@ fun FilesScreen(path: String, nav: NativeNav) {
     val list = rememberLoad(key = "$place|$dir|$allowed|$tick") {
         when {
             place.isBlank() -> null
-            phone -> if (allowed) withContext(Dispatchers.IO) { phoneList(dir) } else null
+            phone && arc == null -> if (allowed) withContext(Dispatchers.IO) { phoneList(dir) } else null
             place == TRASH -> Net.getObj("$API/trash").let { r -> JSONObject().put("writable", true).put("items", JSONArray(r.optJSONArray("items")?.objs().orEmpty().map { t ->
                 JSONObject().put("name", t.optString("name")).put("dir", false).put("size", t.optLong("bytes")).put("mtime", t.optLong("deleted")).put("type", "")
                     .put("_trash", t.optString("id")).put("_from", "${t.optString("place")}/${t.optString("path")}") })).put("days", r.optInt("days", 30)) }
             place == TAGS -> null
+            arc != null -> try { withContext(Dispatchers.IO) { tool.listInside(arc.first, arc.second) } } catch (_: Locked) { JSONObject().put("writable", false).put("items", JSONArray()).put("_locked", true) }
+                catch (x: filecore.FileCore.Failed) { throw ApiError(400, x.message ?: "Couldn't open the archive.") }
             else -> Net.getObj("$API/list?place=${e(place)}&path=${e(dir)}")
         } }
     var view by remember { mutableStateOf("details") }
@@ -276,12 +283,15 @@ fun FilesScreen(path: String, nav: NativeNav) {
     var dlg by remember { mutableStateOf<Pair<String, JSONObject?>?>(null) }; var text by remember { mutableStateOf("") }
     var look by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }; var props by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }
     var askDel by remember { mutableStateOf<List<String>?>(null) }
+    var unlock by remember { mutableStateOf<String?>(null) }; var usageOf by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { FileTool.sweep(ctx) } }
     LaunchedEffect(place, dir) { picked = emptySet(); filter = ""; search = ""; results = null; selecting = false }
 
     fun go(p: String, d: String = "") { tab.go(p, d); side = false; tagFilter = null }
     fun goBack() { tab.back.removeLastOrNull()?.let { (p, d) -> tab.fwd.add(tab.place to tab.dir); tab.place = p; tab.dir = d } }
     fun goFwd() { tab.fwd.removeLastOrNull()?.let { (p, d) -> tab.back.add(tab.place to tab.dir); tab.place = p; tab.dir = d } }
-    fun up() { if (dir.isNotBlank()) tab.go(place, dir.substringBeforeLast('/', "")) }
+    fun up() { if (dir.isBlank()) return
+        if (arc != null) { if (arc.second.isBlank()) tab.go(place, arc.first.substringBeforeLast('/', "")) else tab.go(place, insideOf(arc.first, arc.second.substringBeforeLast('/', ""))) } else tab.go(place, dir.substringBeforeLast('/', "")) }
     BackHandler(enabled = true) {
         when {
             menu != null -> menu = null; side -> side = false; settings -> settings = false
@@ -291,7 +301,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
     }
     val writable = list.value?.optBoolean("writable") == true && !special
     val transfersOk = Policy.state.collectAsState().value.canChange("files_save")
-    fun refresh() { tick++; if (!phone) list.reload() }
+    fun refresh() { FileTool.forget(); tick++; if (!phone) list.reload() }
     fun act(f: suspend () -> Unit, ok: String) = scope.launch { runCatching { withContext(Dispatchers.IO) { f() } }.onSuccess { GToast.show(ok) }.onFailure { GToast.show(it.message ?: "Failed") }; refresh() }
     fun pf(rel: String) = File(phoneRoot(), rel)
     fun placeObj(k: String) = places.value?.firstOrNull { it.optString("key") == k }
@@ -316,6 +326,11 @@ fun FilesScreen(path: String, nav: NativeNav) {
             selecting -> picked = if (full in picked) picked - full else picked + full
             place == TRASH -> props = x to full
             x.optBoolean("dir") -> { go(pl, full); results = null }
+            inside(full) != null -> { if (pl != PHONE && !transfersOk && kindOf(x) !in setOf("image", "text")) { GToast.show("Saving files is turned off on this device."); return }
+                val (a, en) = inside(full)!!; busy = "Opening…"
+                scope.launch { runCatching { FileTool(pl == PHONE, pl).take(ctx, a, en) }.onSuccess { f -> if (kindOf(x) == "image" || (kindOf(x) == "text" && f.length() < 512 * 1024)) look = JSONObject(x.toString()).put("_place", CACHE) to f.path else openPhone(f) }
+                    .onFailure { GToast.show(it.message ?: "Couldn't open ${x.optString("name")}") }; busy = null } }
+            ARCHIVE.containsMatchIn(x.optString("name")) -> { go(pl, insideOf(full, "")); results = null }
             kindOf(x) == "image" || (kindOf(x) == "text" && x.optLong("size") < 512 * 1024) -> look = x to full     // DirectLook first, as the web
             pl == PHONE -> openPhone(pf(full))
             OFFICE.containsMatchIn(x.optString("name")) -> nav.open("/doc?place=${e(pl)}&path=${e(full)}&mode=view")
@@ -400,7 +415,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
             "date" -> compareBy<JSONObject> { it.optLong("mtime") }; "size" -> compareBy { it.optLong("size") }; "type" -> compareBy { kindLabel(it) }
             else -> compareBy { it.optString("name").lowercase() } }.let { if (asc) it else it.reversed() }))
     fun sortBy(k: String) { if (sort == k) asc = !asc else { sort = k; asc = k == "name" || k == "type" } }
-    fun startSearch() { val q = search.trim(); if (q.isBlank() || special) return
+    fun startSearch() { val q = search.trim(); if (q.isBlank() || special) return; if (arc != null) { filter = q; return }
         scope.launch { busy = "Searching…"
             runCatching { if (phone) withContext(Dispatchers.IO) { phoneSearch(dir, q) } else Net.getObj("$API/search?place=${e(place)}&path=${e(dir)}&q=${e(q)}").optJSONArray("items")?.objs().orEmpty() }
                 .onSuccess { results = it.filter { x -> !x.optString("name").startsWith(".") } }.onFailure { GToast.show(it.message ?: "Search failed") }; busy = null } }
@@ -410,11 +425,13 @@ fun FilesScreen(path: String, nav: NativeNav) {
         menu = Menu(at.x.toInt(), at.y.toInt(), x, full)
     }
 
+    // a phone held sideways: one tool row, and the bars at the foot only while they are needed, so the files keep the height
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
     // ================= the explorer window
     Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)) {
         Column(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(T.surface).border(1.dp, T.border, RoundedCornerShape(8.dp))) {
             // 1. tab strip
-            Row(Modifier.fillMaxWidth().height(38.dp).background(T.bg).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).background(T.bg).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
                 RfIcon(T, Icons.Outlined.ViewSidebar, "Places", on = side, modifier = Modifier.align(Alignment.CenterVertically)) { side = !side }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
                     tabs.forEachIndexed { i, t ->
@@ -425,7 +442,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
                             .clickable { active = i }.padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (t.place == PHONE) Icons.Outlined.Smartphone else if (t.place == TRASH) Icons.Outlined.Delete else Icons.Outlined.Folder, null, Modifier.size(13.dp), tint = if (on) T.text else T.muted)
                             Spacer(Modifier.width(7.dp))
-                            Text(t.dir.substringAfterLast('/').ifBlank { placeLabel(t.place) }, style = rf(12.5f, FontWeight.Medium, if (on) T.text else T.muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text((inside(t.dir)?.takeIf { it.second.isBlank() }?.first ?: t.dir).substringAfterLast('/').ifBlank { placeLabel(t.place) }, style = rf(12.5f, FontWeight.Medium, if (on) T.text else T.muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             Box(Modifier.padding(start = 4.dp).size(20.dp).clip(RoundedCornerShape(4.dp)).clickable {
                                 if (tabs.size > 1) { tabs.removeAt(i); if (active >= tabs.size) active = tabs.lastIndex else if (active > i) active-- } }, Alignment.Center) {
                                 Icon(Icons.Outlined.Close, "Close tab", Modifier.size(11.dp), tint = T.faint) }
@@ -441,6 +458,12 @@ fun FilesScreen(path: String, nav: NativeNav) {
                 }
             }
             // 2. global bar: views, filter · upload, new folder, select, refresh
+            val tools: @Composable () -> Unit = {
+                    if (writable && !phone) RfButton(T, "Upload", Icons.Outlined.Upload, primary = true) { pick.launch("*/*") }
+                    if (writable) RfButton(T, "New folder", Icons.Outlined.CreateNewFolder) { text = "New folder"; dlg = "mkdir" to null }
+                    RfButton(T, if (selecting) "Done" else "Select", Icons.Outlined.Checklist, on = selecting) { selecting = !selecting; picked = emptySet() }
+                    RfIcon(T, Icons.Outlined.Refresh, "Refresh") { refresh() }
+            }
             Column(Modifier.fillMaxWidth().background(T.surface).padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.clip(RoundedCornerShape(6.dp)).background(T.surface2).border(1.dp, T.border, RoundedCornerShape(6.dp)).padding(2.dp)) {
@@ -448,22 +471,18 @@ fun FilesScreen(path: String, nav: NativeNav) {
                             Box(Modifier.size(30.dp, 26.dp).clip(RoundedCornerShape(5.dp)).background(if (view == k) T.accentSoft else Color.Transparent).clickable { view = k }, Alignment.Center) {
                                 Icon(ic, k, Modifier.size(15.dp), tint = if (view == k) T.accent else T.muted) } }
                     }
-                    RfField(T, filter, { filter = it }, "Filter", Icons.Outlined.FilterAlt, Modifier.weight(1f))
+                    RfField(T, filter, { filter = it }, "Filter", Icons.Outlined.FilterAlt, Modifier.weight(1f)); if (short) tools()
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (writable && !phone) RfButton(T, "Upload", Icons.Outlined.Upload, primary = true) { pick.launch("*/*") }
-                    if (writable) RfButton(T, "New folder", Icons.Outlined.CreateNewFolder) { text = "New folder"; dlg = "mkdir" to null }
-                    RfButton(T, if (selecting) "Done" else "Select", Icons.Outlined.Checklist, on = selecting) { selecting = !selecting; picked = emptySet() }
-                    RfIcon(T, Icons.Outlined.Refresh, "Refresh") { refresh() }
-                }
+                if (!short) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { tools() }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(T.border))
             // 3. pane bar: back, forward, up, path, search
+            val crumbs = rememberScrollState(); LaunchedEffect(dir, crumbs.maxValue) { crumbs.scrollTo(crumbs.maxValue) }      // the folder you are in stays in view
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 RfIcon(T, Icons.AutoMirrored.Outlined.ArrowBack, "Back", enabled = tab.back.isNotEmpty()) { goBack() }
                 RfIcon(T, Icons.AutoMirrored.Outlined.ArrowForward, "Forward", enabled = tab.fwd.isNotEmpty()) { goFwd() }
                 RfIcon(T, Icons.Outlined.ArrowUpward, "Up", enabled = dir.isNotBlank()) { up() }
-                Row(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(T.surface2).border(1.dp, T.border, RoundedCornerShape(6.dp)).horizontalScroll(rememberScrollState())
+                Row(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(T.surface2).border(1.dp, T.border, RoundedCornerShape(6.dp)).horizontalScroll(crumbs)
                     .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.clickable { go(place, "") }, verticalAlignment = Alignment.CenterVertically) {
                         Icon(when (place) { PHONE -> Icons.Outlined.Smartphone; TAGS -> Icons.Outlined.Sell; TRASH -> Icons.Outlined.Delete; else -> Icons.Outlined.Home }, null, Modifier.size(13.dp), tint = T.text)
@@ -472,7 +491,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
                     val parts = dir.split('/').filter { it.isNotBlank() }
                     parts.forEachIndexed { i, s ->
                         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(14.dp), tint = T.faint)
-                        Text(s, style = rf(12.5f, FontWeight.Medium, if (i == parts.lastIndex) T.text else T.muted), maxLines = 1, modifier = Modifier.clickable { go(place, parts.take(i + 1).joinToString("/")) })
+                        Text(if (s.endsWith("!") && ARCHIVE.containsMatchIn(s.dropLast(1))) s.dropLast(1) else s, style = rf(12.5f, FontWeight.Medium, if (i == parts.lastIndex) T.text else T.muted), maxLines = 1, modifier = Modifier.clickable { parts.take(i + 1).joinToString("/").let { to -> go(place, if (s.endsWith("!") && ARCHIVE.containsMatchIn(s.dropLast(1))) "$to/" else to) } })
                     }
                 }
                 Spacer(Modifier.width(6.dp))
@@ -485,20 +504,20 @@ fun FilesScreen(path: String, nav: NativeNav) {
                     .pointerInput(place, dir, writable) { detectTapGestures(onLongPress = { o -> if (!special) showMenu(null, null, rootPos + o) }) }
                 when {
                     place.isBlank() || (places.value == null && !phone) -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = T.accent, strokeWidth = 2.dp) }
-                    phone && !allowed -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Outlined.Smartphone, null, Modifier.size(40.dp), tint = T.accent); Spacer(Modifier.height(10.dp))
+                    phone && !allowed -> Box(Modifier.fillMaxSize(), Alignment.Center) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Outlined.Smartphone, null, Modifier.size(32.dp), tint = T.accent); Spacer(Modifier.height(8.dp))
                         Text("See this phone's files", style = rf(16f, FontWeight.SemiBold, T.text)); Spacer(Modifier.height(6.dp))
                         Text(if (Build.VERSION.SDK_INT >= 30) "Android asks you once: turn on “Allow access to manage all files” for NEXUS-GRID, then come back." else "Android asks you once to let NEXUS-GRID read and save files.",
                             style = rf(13f, color = T.muted), textAlign = TextAlign.Center)
                         Spacer(Modifier.height(14.dp)); RfButton(T, "Allow access", Icons.Outlined.LockOpen, primary = true) { askPhone() }
-                    }
+                    } }
                     list.value == null && list.error != null && results == null && tagItems == null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(list.error!!, style = rf(13f, color = T.muted), textAlign = TextAlign.Center); Spacer(Modifier.height(10.dp)); RfButton(T, "Retry", Icons.Outlined.Refresh) { refresh() } }
                     items == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = T.accent, strokeWidth = 2.dp) }
                     items.isEmpty() -> Box(Modifier.fillMaxSize().then(bgMenu), Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(if (place == TRASH) Icons.Outlined.DeleteOutline else Icons.Outlined.FolderOpen, null, Modifier.size(38.dp), tint = T.faint); Spacer(Modifier.height(8.dp))
-                            Text(when { results != null || filter.isNotBlank() -> "Nothing matches."; place == TRASH -> "The Recycle bin is empty."; place == TAGS -> "Nothing tagged yet. Long-press a file → Tag."; else -> "This folder is empty." },
+                            Text(when { results != null || filter.isNotBlank() -> "Nothing matches."; place == TRASH -> "The Recycle bin is empty."; place == TAGS -> "Nothing tagged yet. Long-press a file → Tag."; list.value?.optBoolean("_locked") == true -> "This archive has a password."; arc != null -> "Nothing in here."; else -> "This folder is empty." },
                                 style = rf(13f, color = T.muted))
                         } }
                     view == "grid" || view == "photos" -> LazyVerticalGrid(GridCells.Adaptive(if (view == "photos") 104.dp else 96.dp), Modifier.fillMaxSize().then(bgMenu),
@@ -530,20 +549,20 @@ fun FilesScreen(path: String, nav: NativeNav) {
                     RfIcon(T, Icons.Outlined.Close, "Clear") { clip = null }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(T.bg).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!short) Row(Modifier.fillMaxWidth().background(T.bg).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val n = items?.size ?: 0
                 Text(buildString { append("$n item${if (n == 1) "" else "s"}"); if (picked.isNotEmpty()) append(" · ${picked.size} selected")
                     if (results != null) append(" · found below"); list.value?.optLong("free")?.takeIf { it > 0 && !special }?.let { append(" · ${size(it)} free") }
-                    if (place == TRASH) append(" · kept ${list.value?.optInt("days", 30) ?: 30} days"); if (!writable && !special && list.value != null) append(" · read-only") },
+                    if (place == TRASH) append(" · kept ${list.value?.optInt("days", 30) ?: 30} days"); if (!writable && !special && list.value != null) append(if (arc != null) " · inside an archive" else " · read-only") },
                     style = rf(11f, color = T.faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(Modifier.fillMaxWidth().height(48.dp).background(T.surface).drawBehind { drawRect(T.border, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }.padding(horizontal = 4.dp),
+            if (!short || selecting || picked.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(T.surface).drawBehind { drawRect(T.border, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }.padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 val one = picked.singleOrNull()?.let { k -> items?.firstOrNull { fullOf(it) == k } }
                 MobAct(T, Icons.AutoMirrored.Outlined.ArrowBack, "Back", tab.back.isNotEmpty()) { goBack() }
                 MobAct(T, Icons.Outlined.ArrowUpward, "Up", dir.isNotBlank()) { up() }
-                MobAct(T, Icons.Outlined.Visibility, "Look", one != null && one.optBoolean("dir").not()) { one?.let { look = it to fullOf(it) } }
-                MobAct(T, Icons.Outlined.ContentCopy, "Copy", picked.isNotEmpty() && !special) { clip = Triple("copy", place, picked.toList()); GToast.show("Copied ${picked.size} — open a folder and Paste"); selecting = false; picked = emptySet() }
+                MobAct(T, Icons.Outlined.Visibility, "Look", one != null && one.optBoolean("dir").not()) { one?.let { if (arc != null) { selecting = false; open(it, fullOf(it)) } else look = it to fullOf(it) } }
+                MobAct(T, Icons.Outlined.ContentCopy, "Copy", picked.isNotEmpty() && !special && arc == null) { clip = Triple("copy", place, picked.toList()); GToast.show("Copied ${picked.size} — open a folder and Paste"); selecting = false; picked = emptySet() }
                 MobAct(T, Icons.Outlined.Delete, "Delete", picked.isNotEmpty() && (writable || place == TRASH)) { askDel = picked.toList() }
             }
         }
@@ -553,7 +572,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)).background(Color.Black.copy(alpha = .45f)).clickable(remember { MutableInteractionSource() }, null) { side = false })
         }
         AnimatedVisibility(side, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }, modifier = Modifier.padding(top = 38.dp, bottom = 48.dp)) {
-            Column(Modifier.width(240.dp).fillMaxHeight().clip(RoundedCornerShape(bottomStart = 8.dp)).background(T.surface).border(1.dp, T.border).verticalScroll(rememberScrollState()).padding(8.dp)) {
+            Column(Modifier.fillMaxWidth(0.78f).widthIn(max = 280.dp).fillMaxHeight().clip(RoundedCornerShape(bottomStart = 8.dp)).background(T.surface).border(1.dp, T.border).verticalScroll(rememberScrollState()).padding(8.dp)) {
                 SideHead(T, "Places")
                 places.value.orEmpty().forEach { pl -> SideItem(T, if (pl.optString("key").contains("share", true)) Icons.Outlined.FolderShared else Icons.Outlined.Group, pl.optString("label"),
                     on = place == pl.optString("key")) { go(pl.optString("key")) } }
@@ -606,6 +625,13 @@ fun FilesScreen(path: String, nav: NativeNav) {
                             MItem(T, Icons.Outlined.DeleteForever, "Delete permanently", danger = true) { close(); askDel = sel }
                             return@Column
                         }
+                        inside(full)?.let { (a, _) ->
+                            MItem(T, if (dirE) Icons.Outlined.FolderOpen else Icons.Outlined.Visibility, "Open") { close(); selecting = false; open(x, full) }
+                            MItem(T, Icons.Outlined.Unarchive, if (many) "Extract ${sel.size} items" else "Extract next to the archive") { close(); selecting = false
+                                busy = "Extracting…"; act({ tool.extract(a, sel.mapNotNull { inside(it)?.second }) }, "Extracted").invokeOnCompletion { busy = null } }
+                            MItem(T, Icons.Outlined.Info, "Properties") { close(); props = x to full }
+                            return@Column
+                        }
                         MItem(T, if (dirE) Icons.Outlined.FolderOpen else Icons.Outlined.Visibility, when { dirE -> "Open"; OFFICE.containsMatchIn(name) && pl != PHONE -> "Open in ${officeApp(name)}"; else -> "Open" }, "Enter") { close(); selecting = false; open(x, full) }
                         if (dirE) MItem(T, Icons.Outlined.Add, "Open in new tab") { close(); tabs.add(FxTab(pl, full)); active = tabs.lastIndex }
                         if (!dirE) MItem(T, Icons.Outlined.RemoveRedEye, "DirectLook", "Space") { close(); look = x to full }
@@ -632,13 +658,15 @@ fun FilesScreen(path: String, nav: NativeNav) {
                                 Text("None", style = rf(11.5f, color = T.muted), modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { close(); setTag(x, full, null) }.padding(4.dp))
                             }
                         }
-                        if (writable && pl != PHONE && place != TAGS) {
-                            MItem(T, Icons.Outlined.Archive, "Compress to .zip") { close(); act({ Net.post("$API/compress", JSONObject().put("place", place).put("path", dir).put("names", JSONArray(sel.map { it.substringAfterLast('/') })).put("format", "zip"), HDR) }, "Compressed") }
-                            if (!dirE && ARCHIVE.containsMatchIn(name)) MItem(T, Icons.Outlined.Unarchive, "Extract here") { close(); act({ Net.post("$API/extract", JSONObject().put("place", place).put("path", full), HDR) }, "Extracted") }
+                        if (writable && place != TAGS && results == null) {
+                            MItem(T, Icons.Outlined.Archive, "Compress…") { close(); tooling = "compress" to sel.map { it.substringAfterLast('/') } }
+                            if (many) MItem(T, Icons.Outlined.DriveFileRenameOutline, "Rename ${sel.size} items…") { close(); tooling = "bulk" to sel.map { it.substringAfterLast('/') } }
+                            if (!dirE && ARCHIVE.containsMatchIn(name)) MItem(T, Icons.Outlined.Unarchive, "Extract here") { close(); busy = "Extracting…"
+                                scope.launch { runCatching { tool.extract(full, emptyList()) }.onSuccess { GToast.show("Extracted") }.onFailure { if (it is Locked) unlock = full else GToast.show(it.message ?: "Couldn't extract") }; busy = null; refresh() } }
                         }
-                        if (dirE && pl != PHONE) MItem(T, Icons.Outlined.PieChart, "Disk usage") { close(); scope.launch {
-                            runCatching { Net.getObj("$API/size?place=${e(pl)}&path=${e(full)}") }.onSuccess { r -> GToast.show("$name: ${size(r.optLong("bytes"))} · ${r.optInt("files")} files · ${r.optInt("folders")} folders") }
-                                .onFailure { GToast.show(it.message ?: "Couldn't measure this folder.") } } }
+                        if (dirE) MItem(T, Icons.Outlined.PieChart, "Disk usage") { close(); usageOf = pl to full }
+                        if (dirE && !many) mark.let { mk -> if (mk != null && mk.first == pl && mk.second != full) MItem(T, Icons.Outlined.Compare, "Compare with ${mk.second.substringAfterLast('/').ifBlank { placeLabel(pl) }}") { close(); tooling = "compare" to listOf(mk.second, full) }
+                            else MItem(T, Icons.Outlined.Compare, "Compare this folder…") { close(); mark = pl to full; GToast.show("Now long-press the other folder → Compare") } }
                         if (dirE) MItem(T, Icons.Outlined.StarBorder, "Add to favourites") { close(); saveFavs(favs.filterNot { it.optString("place") == pl && it.optString("path") == full } + JSONObject().put("place", pl).put("path", full).put("label", name)); GToast.show("Added to favourites") }
                         MSep(T)
                         MItem(T, Icons.Outlined.Info, "Properties") { close(); props = x to full }
@@ -652,9 +680,9 @@ fun FilesScreen(path: String, nav: NativeNav) {
                         MItem(T, Icons.Outlined.Refresh, "Refresh") { close(); refresh() }
                         if (!phone) MItem(T, Icons.Outlined.Link, "Copy UNC path") { close(); copyText(uncOf(place, dir), "UNC path") }
                         MItem(T, Icons.Outlined.StarBorder, "Add to favourites") { close(); saveFavs(favs + JSONObject().put("place", place).put("path", dir).put("label", dir.substringAfterLast('/').ifBlank { placeLabel(place) })); GToast.show("Added to favourites") }
-                        if (!phone) MItem(T, Icons.Outlined.PieChart, "Disk usage") { close(); scope.launch {
-                            runCatching { Net.getObj("$API/size?place=${e(place)}&path=${e(dir)}") }.onSuccess { r -> GToast.show("${size(r.optLong("bytes"))} · ${r.optInt("files")} files · ${r.optInt("folders")} folders") }
-                                .onFailure { GToast.show(it.message ?: "Couldn't measure this folder.") } } }
+                        if (arc == null) MItem(T, Icons.Outlined.PieChart, "Disk usage") { close(); usageOf = place to dir }
+                        if (arc == null) MItem(T, Icons.Outlined.FileCopy, "Find duplicates") { close(); tooling = "dups" to listOf(dir) }
+                        if (arc != null) MItem(T, Icons.Outlined.Unarchive, "Extract everything") { close(); busy = "Extracting…"; act({ tool.extract(arc.first, emptyList()) }, "Extracted").invokeOnCompletion { busy = null } }
                     }
                 }
             }
@@ -662,6 +690,16 @@ fun FilesScreen(path: String, nav: NativeNav) {
     }
 
     // ---- dialogs
+    if (arc != null && list.value?.optBoolean("_locked") == true) UnlockDialog(tool, arc.first, { goBack() }) { refresh() }
+    unlock?.let { a -> UnlockDialog(tool, a, { unlock = null }) { unlock = null; busy = "Extracting…"; act({ tool.extract(a, emptyList()) }, "Extracted").invokeOnCompletion { busy = null } } }
+    usageOf?.let { (p, d) -> UsageDialog(remember(p) { FileTool(p == PHONE, p) }, d, placeLabel(p), { usageOf = null }) { to -> usageOf = null; go(p, to) } }
+    tooling?.let { (kind, ps) -> val done = { tooling = null; picked = emptySet(); selecting = false; refresh() }
+        when (kind) {
+            "compress" -> CompressDialog(tool, dir, ps, { tooling = null }) { GToast.show("Created $it"); done() }
+            "bulk" -> { val all = list.value?.optJSONArray("items")?.objs().orEmpty(); BulkRenameDialog(tool, dir, remember(ps) { all.filter { it.optString("name") in ps } }, remember(ps) { all.map { it.optString("name") }.filter { it !in ps } }, { tooling = null }) { GToast.show("Renamed"); done() } }
+            "dups" -> DuplicatesDialog(tool, ps[0], writable, { tooling = null }) { gone -> tooling = null; delete(gone) }
+            "compare" -> CompareDialog(tool, ps[0], ps[1], placeLabel(place)) { tooling = null; mark = null }
+        } }
     askDel?.let { ps ->
         val perm = place == TRASH || phone
         GConfirm(if (ps.size == 1) "Delete ${ps.first().substringAfterLast('/')}?" else "Delete ${ps.size} items?",
@@ -699,9 +737,11 @@ fun FilesScreen(path: String, nav: NativeNav) {
         }
     }
     look?.let { (x, full) -> DirectLook(T, x, srcPlace(x), full, onClose = { look = null }, onOpen = { look = null
-        if (srcPlace(x) == PHONE) openPhone(pf(full)) else download(x, full) }) }
+        when { srcPlace(x) == CACHE -> if (transfersOk) openPhone(File(full)) else GToast.show("Saving files is turned off on this device."); srcPlace(x) == PHONE -> openPhone(pf(full)); else -> download(x, full) } }) }
     if (help) GDialog("Files — tips", { help = false }, footer = { GButton("Got it", primary = true) { help = false } }) {
-        listOf("Long-press a file or folder for its menu: open, copy, rename, tag, compress, properties, delete.",
+        listOf("Long-press a file or folder for its menu: open, copy, rename, tag, compress, compare, properties, delete.",
+            "Archives (ZIP, 7z, RAR, tar) open like folders, also with a password. Long-press inside to extract one file or everything.",
+            "Select several items, then long-press one of them to rename them all at once.",
             "Long-press empty space for the folder menu: new folder, upload, paste, select all.",
             "Open the sidebar (top left) for your places, this phone's own storage, tags, the Recycle bin and favourites.",
             "Copy on the phone and Paste in a server folder to upload — or the other way round to save to the phone.",
@@ -714,14 +754,14 @@ private fun rf(size: Float, weight: FontWeight = FontWeight.Normal, color: Color
 
 @Composable
 private fun RfIcon(T: RfTheme, icon: ImageVector, desc: String, on: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(32.dp).clip(RoundedCornerShape(6.dp)).background(if (on) T.accentSoft else Color.Transparent).clickable(enabled = enabled, onClick = onClick), Alignment.Center) {
+    Box(modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).clip(RoundedCornerShape(6.dp)).background(if (on) T.accentSoft else Color.Transparent).clickable(enabled = enabled, onClick = onClick), Alignment.Center) {
         Icon(icon, desc, Modifier.size(16.dp), tint = when { !enabled -> T.faint.copy(alpha = .5f); on -> T.accent; else -> T.muted }) }
 }
 
 @Composable
 private fun RfButton(T: RfTheme, label: String, icon: ImageVector?, primary: Boolean = false, on: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.height(28.dp).clip(RoundedCornerShape(6.dp)).background(when { primary -> T.accent; on -> T.accentSoft; else -> T.surface2 })
-        .border(1.dp, if (primary) T.accent else if (on) T.accent.copy(alpha = .5f) else T.border, RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp),
+    Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp)).background(when { primary -> T.accent; on -> T.accentSoft; else -> T.surface2 })
+        .border(1.dp, if (primary) T.accent else if (on) T.accent.copy(alpha = .5f) else T.border, RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val fg = when { primary -> T.onAccent; on -> T.accent; else -> T.text }
         if (icon != null) { Icon(icon, null, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
@@ -731,7 +771,7 @@ private fun RfButton(T: RfTheme, label: String, icon: ImageVector?, primary: Boo
 
 @Composable
 private fun RfField(T: RfTheme, value: String, onChange: (String) -> Unit, placeholder: String, icon: ImageVector, modifier: Modifier = Modifier, onGo: (() -> Unit)? = null) {
-    Row(modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(T.surface2).border(1.dp, T.border, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp)).background(T.surface2).border(1.dp, T.border, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(13.dp), tint = T.faint); Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(placeholder, style = rf(12.5f, color = T.faint), maxLines = 1)
@@ -766,7 +806,7 @@ private fun FxRow(T: RfTheme, x: JSONObject, full: String, compact: Boolean, inR
     val (ic, c) = kindIcon(kindOf(x))
     Row(Modifier.fillMaxWidth().background(when { sel -> T.sel; pressed.value -> T.hover; else -> Color.Transparent }).press(full, onTap, onLong, pressed)
         .drawBehind { drawRect(T.border.copy(alpha = T.border.alpha * .45f), topLeft = Offset(0f, size.height - 1f), size = androidx.compose.ui.geometry.Size(size.width, 1f)) }
-        .padding(start = 14.dp, end = 4.dp).heightIn(min = if (compact) 38.dp else 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(start = 14.dp, end = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (selecting) Icon(if (sel) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null, Modifier.size(18.dp), tint = if (sel) T.accent else T.faint).also { Spacer(Modifier.width(8.dp)) }
         Icon(ic, null, Modifier.size(if (compact) 16.dp else 18.dp), tint = c)
         Spacer(Modifier.width(10.dp))
@@ -777,8 +817,8 @@ private fun FxRow(T: RfTheme, x: JSONObject, full: String, compact: Boolean, inR
             if (sub != null) Text(sub, style = rf(11f, color = T.faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (trash) whenOf(x.optLong("mtime")).substringBefore(',') else if (x.optBoolean("dir")) "—" else size(x.optLong("size")), style = rf(12f, color = T.muted), textAlign = TextAlign.End, modifier = Modifier.width(78.dp))
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)).press("$full-more", { onLong(Offset.Zero) }, onLong, remember { mutableStateOf(false) }), Alignment.Center) {
-            Icon(Icons.Outlined.MoreHoriz, "More", Modifier.size(16.dp), tint = T.faint) }
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).press("$full-more", { onLong(Offset.Zero) }, onLong, remember { mutableStateOf(false) }), Alignment.Center) {
+            Icon(Icons.Outlined.MoreHoriz, "More", Modifier.size(18.dp), tint = T.faint) }
     }
 }
 
@@ -789,7 +829,7 @@ private fun FxTile(T: RfTheme, x: JSONObject, pl: String, full: String, photos: 
     Column(Modifier.clip(RoundedCornerShape(8.dp)).background(when { sel -> T.sel; pressed.value -> T.hover; else -> T.surface2 }).border(1.dp, if (sel) T.accent.copy(alpha = .5f) else T.border, RoundedCornerShape(8.dp))
         .press(full, onTap, onLong, pressed).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (photos) 1f else 1.25f).clip(RoundedCornerShape(6.dp)).background(if (photos && k == "image") T.bg else Color.Transparent), Alignment.Center) {
-            if (photos && k == "image") coil3.compose.AsyncImage(if (pl == PHONE) "file://" + File(phoneRoot(), full).absolutePath else "${Net.BASE}$API/get?place=${e(pl)}&path=${e(full)}&inline=1",
+            if (photos && k == "image" && inside(full) == null) coil3.compose.AsyncImage(if (pl == PHONE || pl == CACHE) "file://" + lookFile(pl, full).absolutePath else "${Net.BASE}$API/get?place=${e(pl)}&path=${e(full)}&inline=1",
                 x.optString("name"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Icon(ic, null, Modifier.size(38.dp), tint = c)
             if (tag != null) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(9.dp).clip(CircleShape).background(tag))
@@ -831,7 +871,7 @@ private fun MItem(T: RfTheme, icon: ImageVector, label: String, kbd: String? = n
 
 @Composable
 private fun MobAct(T: RfTheme, icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 52.dp).height(40.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp),
+    Column(Modifier.widthIn(min = 52.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         val fg = if (enabled) T.text else T.text.copy(alpha = .35f)
         Icon(icon, label, Modifier.size(17.dp), tint = fg); Spacer(Modifier.height(2.dp)); Text(label, style = rf(10f, color = fg))
@@ -839,11 +879,11 @@ private fun MobAct(T: RfTheme, icon: ImageVector, label: String, enabled: Boolea
 }
 
 /** DirectLook: a quick look at a file without leaving the folder (images, text, others with an Open button). */
-@Composable
-private fun DirectLook(T: RfTheme, x: JSONObject, pl: String, full: String, onClose: () -> Unit, onOpen: () -> Unit) {
+private fun lookFile(pl: String, full: String) = if (pl == CACHE) File(full) else File(phoneRoot(), full)
+@Composable private fun DirectLook(T: RfTheme, x: JSONObject, pl: String, full: String, onClose: () -> Unit, onOpen: () -> Unit) {
     val k = kindOf(x)
     val txt = if (k == "text" && x.optLong("size") < 512 * 1024) rememberLoad(full) {
-        if (pl == PHONE) withContext(Dispatchers.IO) { File(phoneRoot(), full).readText().take(60_000) } else Net.get("$API/get?place=${e(pl)}&path=${e(full)}&inline=1").take(60_000) }.value else null
+        if (pl == PHONE || pl == CACHE) withContext(Dispatchers.IO) { lookFile(pl, full).readText().take(60_000) } else Net.get("$API/get?place=${e(pl)}&path=${e(full)}&inline=1").take(60_000) }.value else null
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxWidth(.94f).fillMaxHeight(.86f).clip(RoundedCornerShape(10.dp)).background(T.surface).border(1.dp, T.borderStrong, RoundedCornerShape(10.dp))) {
             Row(Modifier.fillMaxWidth().background(T.bg).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -855,7 +895,7 @@ private fun DirectLook(T: RfTheme, x: JSONObject, pl: String, full: String, onCl
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 when {
-                    k == "image" -> coil3.compose.AsyncImage(if (pl == PHONE) "file://" + File(phoneRoot(), full).absolutePath else "${Net.BASE}$API/get?place=${e(pl)}&path=${e(full)}&inline=1",
+                    k == "image" -> coil3.compose.AsyncImage(if (pl == PHONE || pl == CACHE) "file://" + lookFile(pl, full).absolutePath else "${Net.BASE}$API/get?place=${e(pl)}&path=${e(full)}&inline=1",
                         x.optString("name"), Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit)
                     txt != null -> Text(txt, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = T.text), modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp))
                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {

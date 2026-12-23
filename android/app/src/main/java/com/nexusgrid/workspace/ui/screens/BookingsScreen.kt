@@ -155,7 +155,7 @@ private fun ResourceRow(r: JSONObject, bookings: List<JSONObject>, manage: Boole
     val p = G.p
     val c = hex(r.optString("color"))
     Column(Modifier.padding(vertical = 6.dp)) {
-        Row(Modifier.clip(RoundedCornerShape(8.dp)).then(if (manage) Modifier.clickable(onClick = onEdit) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).then(if (manage) Modifier.defaultMinSize(minHeight = 48.dp).clickable(onClick = onEdit) else Modifier), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(8.dp))
             Text(r.optString("name"), style = G.text(14, FontWeight.SemiBold, if (r.optBoolean("active", true)) p.text else p.muted))
             Spacer(Modifier.width(6.dp))
@@ -241,7 +241,14 @@ private fun ResForm(r: JSONObject, onDone: () -> Unit, onDismiss: () -> Unit) {
         GChoice("Type", KINDS, kind) { kind = it }
         GField("Seats", cap, { v -> cap = v.filter(Char::isDigit).take(4) })
         Column { Text("Colour", style = G.text(12, FontWeight.SemiBold, G.p.muted)); Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SWATCH.forEach { s -> Box(Modifier.size(26.dp).clip(CircleShape).background(hex(s)).border(if (s.equals(color, true)) 3.dp else 0.dp, G.p.text, CircleShape).clickable { color = s }) } } }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SWATCH.forEach { s ->
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable { color = s }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(hex(s)).border(if (s.equals(color, true)) 3.dp else 0.dp, G.p.text, CircleShape))
+                    }
+                }
+            } }
         GField("Site", site, { site = it })
         GField("Has", features, { features = it }, "TV, whiteboard, video call")
         GSwitch("Bookings need IT approval", approval) { approval = it }

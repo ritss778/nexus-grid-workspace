@@ -1,6 +1,8 @@
 package com.nexusgrid.workspace.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,7 +21,7 @@ fun ExitLauncherDialog(onDismiss: () -> Unit) {
     val needPin = (pol.kioskMode && Policy.isDeviceOwner()) || pol.level("exit_launcher") == "hide"
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Exit NEXUS-GRID launcher") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (com.nexusgrid.workspace.BuildConfig.HMDM) "NEXUS-GRID runs inside Headwind MDM. Open the Headwind launcher below, or ask IT to change the kiosk app."
                      else "This only switches launchers - nothing is deleted. To make the change permanent, use \"Change default home app\".")
                 if (needPin) OutlinedTextField(pin, { pin = it; bad = false }, singleLine = true, label = { Text("Admin PIN") }, isError = bad)

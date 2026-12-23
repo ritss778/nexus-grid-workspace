@@ -8,12 +8,13 @@ Each service answers on its own; one being down marks only its section unavailab
 import re, time
 from concurrent.futures import ThreadPoolExecutor, wait
 
+from datetime import datetime
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
-from . import authz, config
+from . import authz, config, teams
 from .auth import current
 from .db import get_db
 from .models import User
@@ -34,6 +35,12 @@ def _eng(area, route, params=None):
             msg = None
         raise RuntimeError(msg or f"HTTP {r.status_code}")
     return r.json()
+
+
+def _forget(key):
+    """Read this source again next time (after a change made here)."""
+    from . import people
+    people._cache.pop(key, None)
 
 
 def _host(s):
@@ -62,6 +69,49 @@ def _load():
         except Exception as e:
             out[k], errs[k] = ([] if k != "inv" else {"assets": [], "unregistered": []}), str(e)[:160]
     return out, errs
+
+
+# Sign-in domains and server names that tell which division a computer belongs to when it isn't linked in Snipe-IT yet
+_DOMAIN_DIV = teams.LiveMap(lambda: {str(x).lower(): k for k, v in teams.division_opt("signin_domains").items() for x in v})
+_NAME_DIV = teams.LiveMap(lambda: {str(x).lower(): k for k, v in teams.division_opt("server_names").items() for x in v})
+
+
+def _scoped(d, p, unplaced_ok=False):
+    """Only the devices of the person's divisions / companies (admins: all; 22 Dec 2026).
+    A device belongs where its Snipe-IT record's company is; without a record, where its sign-in domain or server name says.
+    What can't be placed is never guessed: admins only, until someone links it in Assets. Returns (data, number not placed)."""
+    if p.superadmin or p.role == "admin" or not teams.divisions():        # no divisions set up: nothing to split
+        return d, 0
+    from . import assets as A
+    try:
+        ids = A.scope(p)[0]
+    except HTTPException:
+        ids = set()
+    names = {c["id"]: A._fold(c["name"]) for c in A._companies()}
+    divs = {k for k, pre in A.DIV_PREFIX.items() if any(names.get(i, "").startswith(pre) for i in ids or ())}
+    ok = {a["id"] for a in A._mine(ids, A._rows("hardware"))} if ids is None or ids else set()
+    allinv = (d["inv"] or {}).get("assets") or []
+    linked = {((a.get("device") or {}).get("kind"), str((a.get("device") or {}).get("key"))): a["id"] for a in allinv if a.get("device")}
+    unplaced = 0
+
+    def mine(kind, key, name="", users=()):
+        nonlocal unplaced
+        aid = linked.get((kind, str(key)))
+        if aid is not None:
+            return aid in ok
+        div = _NAME_DIV.get(_host(name).replace("-", "")) or next((v for u in users for v in [_DOMAIN_DIV.get(str(u).split("\\")[0].lower())] if v), None)
+        if div is None:
+            unplaced += 1
+            return unplaced_ok
+        return div in divs
+
+    win = [w for w in d["win"] if mine("windows", w["key"], w.get("name"), (w.get("mesh") or {}).get("users") or [])]
+    tabs = [t for t in d["and"] if mine("android", t.get("number"))]
+    hosts = {_host(x) for w in win for x in (w.get("name"), (w.get("fleet") or {}).get("name")) if x}
+    ips = {(w.get("fleet") or {}).get("ip") for w in win} - {None, ""}
+    vpn = [n for n in d["vpn"] if _host(n.get("name")) in hosts or (n.get("host") and _host(n["host"]) in hosts)]
+    return {**d, "win": win, "and": tabs, "vpn": vpn, "net": [h for h in d["net"] if h.get("ip") in ips],
+            "inv": {**(d["inv"] or {}), "assets": [a for a in allinv if a.get("id") in ok], "unregistered": []}}, unplaced
 
 
 def _index(d):
@@ -120,8 +170,9 @@ def _summary(d):
 def devices(p: authz.Principal = Depends(_staff)):
     t0 = time.time()
     d, errs = _load()
+    d, unplaced = _scoped(d, p)
     items = _summary(d)
-    return {"devices": items, "errors": errs, "ms": int((time.time() - t0) * 1000)}
+    return {"devices": items, "unplaced": unplaced, "errors": errs, "ms": int((time.time() - t0) * 1000)}
 
 
 def _owner(db: DB, names):
@@ -138,6 +189,35 @@ def _owner(db: DB, names):
     return out
 
 
+@router.get("/devices/stale")
+def stale(p: authz.Principal = Depends(_staff)):
+    """Windows MDM entries that look left over, for an admin to review. Nothing is removed here: removing one uses the MDM console's
+    own action, which needs the exact name typed."""
+    if not (p.superadmin or p.role == "admin"):
+        raise HTTPException(403, "Only the dashboard admins review old entries.")
+    from .live import prom
+    d, errs = _load()
+    guests = {_host(r["metric"].get("name")) for r in (prom("pve_guest_info") or [])}
+    out = []
+    for w in d["win"]:
+        f = w.get("fleet") or {}
+        if not f or w.get("online"):
+            continue
+        try:
+            days = (time.time() - datetime.fromisoformat(str(f.get("seen")).replace("Z", "+00:00")).timestamp()) / 86400
+        except ValueError:
+            days = None
+        if guests and re.search(r"qemu", f.get("model") or "", re.I) and _host(w.get("name")) not in guests:
+            why = "The Proxmox server has no virtual machine with this name any more."
+        elif days is not None and days >= 30:
+            why = f"Not seen for {days:.0f} days."
+        else:
+            continue
+        out.append({"key": str(w["key"]), "name": w.get("name"), "fleet_id": f.get("id"), "confirm": f.get("name"), "seen": f.get("seen"),
+                    "days": round(days, 1) if days is not None else None, "model": f.get("model") or "", "why": why})
+    return {"items": sorted(out, key=lambda x: -(x["days"] or 0)), "errors": errs}
+
+
 @router.get("/devices/{did}")
 def device(did: str, p: authz.Principal = Depends(_staff), db: DB = Depends(get_db)):
     kind, _, key = did.partition(":")
@@ -145,6 +225,7 @@ def device(did: str, p: authz.Principal = Depends(_staff), db: DB = Depends(get_
         raise HTTPException(404, "Unknown device.")
     t0 = time.time()
     d, errs = _load()
+    d, _ = _scoped(d, p)
     inv, by_dev, vpn_by_host, net_by_ip, net_by_mac = _index(d)
     base, asset, vpn, names = {}, None, None, []
     win = and_ = None

@@ -186,7 +186,7 @@ def off(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
 # ---------------------------------------------------------------- sending
 def _send(topic, title, message, priority="default", tags=None, click=""):
     _, public, _ = _cfg()
-    home = "https://home.example.com"
+    home = S.home_url
     body = {"topic": topic, "title": title[:200], "message": (message or " ")[:1500], "priority": {"critical": 5, "warning": 4, "info": 3}.get(priority, 3) if priority in SEV_RANK else 3,
             "tags": tags or []}
     if click:
@@ -276,6 +276,8 @@ def tick():
         _state["keys"] = keys
         if not fresh:
             return
+        from . import flows
+        flows.on_alerts(fresh)                      # alert routing of the workflow studio (n8n)
         cats = d.get("cats") or {}
         for u, push in alert_subs:
             if not authz.can(authz.principal(db, u), "feature:alerts"):

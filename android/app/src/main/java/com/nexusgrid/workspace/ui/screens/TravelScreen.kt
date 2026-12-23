@@ -75,6 +75,7 @@ fun TravelScreen(nav: NativeNav) {
 
 private fun airports(m: JSONObject) = m.optJSONArray("airports")?.objs().orEmpty().map { it.optString("code") to "${it.optString("code")} · ${it.optString("city")}" }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Trips(m: JSONObject) {
     val desk = m.optBoolean("desk")
@@ -82,15 +83,29 @@ private fun Trips(m: JSONObject) {
     val d = rememberLoad(scope, every = 60_000) { Net.getObj("/app/api/travel/trips?scope=$scope") }
     var open by remember { mutableStateOf<JSONObject?>(null) }
     var create by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                GSegmented(listOfNotNull("mine" to "Mine", "upcoming" to "Upcoming", if (desk) "all" to "All" else null), scope) { scope = it }
-            }
-            Spacer(Modifier.width(8.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val seg = @Composable {
+            GSegmented(listOfNotNull("mine" to "Mine", "upcoming" to "Upcoming", if (desk) "all" to "All" else null), scope) { scope = it }
+        }
+        val btn = @Composable {
             GButton("New trip", small = true, primary = true, icon = Icons.Outlined.Add) { create = true }
         }
-        Spacer(Modifier.height(8.dp))
+        if (maxWidth < 380.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                seg()
+                btn()
+                Spacer(Modifier.height(0.dp))
+            }
+        } else {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { seg() }
+                    Spacer(Modifier.width(8.dp))
+                    btn()
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
     val v = d.value
     when {
@@ -252,6 +267,8 @@ private fun BookDialog(t: JSONObject, m: JSONObject, onClose: () -> Unit, onDone
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     GField("From", lg.optString("from"), { legs[i] = JSONObject(lg.toString()).put("from", it.uppercase().take(3)) }, modifier = Modifier.weight(1f))
                     GField("To", lg.optString("to"), { legs[i] = JSONObject(lg.toString()).put("to", it.uppercase().take(3)) }, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     GField("Dep", lg.optString("dep"), { legs[i] = JSONObject(lg.toString()).put("dep", it.take(5)) }, modifier = Modifier.weight(1f))
                     GField("Arr", lg.optString("arr"), { legs[i] = JSONObject(lg.toString()).put("arr", it.take(5)) }, modifier = Modifier.weight(1f))
                 }
@@ -353,6 +370,7 @@ private fun latToY(lat: Double, z: Double): Double { val s = sin(Math.toRadians(
 private fun xToLon(x: Double, z: Double) = x / (TILE * 2.0.pow(z)) * 360.0 - 180.0
 private fun yToLat(y: Double, z: Double): Double { val n = PI - 2.0 * PI * y / (TILE * 2.0.pow(z)); return Math.toDegrees(atan(sinh(n))) }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LiveMap(m: JSONObject) {
     val home = m.optJSONObject("home") ?: JSONObject().put("lat", 25.25).put("lon", 55.36)
@@ -426,7 +444,7 @@ private fun LiveMap(m: JSONObject) {
                 modifier = Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             GButton("Home", small = true, icon = Icons.Outlined.Home) { cLat = home.optDouble("lat"); cLon = home.optDouble("lon"); zoom = 7.0 }
             GButton("+", small = true) { zoom = (zoom + 1).coerceAtMost(12.0) }; GButton("−", small = true) { zoom = (zoom - 1).coerceAtLeast(2.0) }
             GFaint("${planes.size} aircraft · ${booked.size} booked in the air")

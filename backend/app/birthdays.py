@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
 from nexus_settings import S
-from . import authz, config
+from . import authz, config, divs, hr, teams
 from .auth import audit, client_ip, current
 from .db import get_db, session_scope
 from .models import Birthday, Setting, User, Wish
@@ -20,15 +20,18 @@ from .personal import notify
 log = logging.getLogger("birthdays")
 router = APIRouter(prefix="/api")
 TZ = ZoneInfo(S.data["org"].get("timezone") or "UTC")
-HR_GROUPS = re.compile(r"^(sg-dept-hr|sg-hr-.*)$", re.I)
+
 
 
 def _today():
     return datetime.now(TZ).date()
 
 
+divs.guard(Birthday, who=Birthday.username, company=True)
+
+
 def _can_edit(p: authz.Principal, username: str):
-    return p.superadmin or p.role == "admin" or p.username.lower() == username.lower() or any(HR_GROUPS.match(g) for g in p.groups)
+    return p.superadmin or p.role == "admin" or p.username.lower() == username.lower() or (teams.in_hr(p.groups) and hr.hr_covers(p, username))
 
 
 def _first(u: User | None, username: str):
@@ -66,7 +69,7 @@ def birthdays(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
                     "department": (u.department.name if u and u.department else ""), "month": r.month, "day": r.day,
                     "photo": _pv.get(r.username), "age": (nx.year - r.year) if r.year and r.show_age else None, "today": nx == today, "in_days": (nx - today).days, "wished": r.username in sent})
     out.sort(key=lambda x: x["in_days"])
-    can_all = p.superadmin or p.role == "admin" or any(HR_GROUPS.match(g) for g in p.groups)
+    can_all = p.superadmin or p.role == "admin" or teams.in_hr(p.groups)
     return {"people": out, "today": today.isoformat(), "can_edit_all": can_all,
             "me": {"set": bool(mine), "month": mine.month if mine else None, "day": mine.day if mine else None, "year": mine.year if mine else None,
                    "show_age": mine.show_age if mine else False, "hidden": mine.hidden if mine else False}}
@@ -174,7 +177,8 @@ def celebrate(db: DB, today: date):
         first = _first(u, b.username)
         age = f" — {today.year - b.year} today" if b.year and b.show_age else ""
         notify(db, [b.username], "birthday-me", f"Happy birthday, {first}! 🎂", f"Everyone at NEXUS-GRID wishes you a wonderful day and a great year ahead{age}.", "/birthdays?mine=1", {"username": b.username})
-        notify(db, [x.username for x in everyone if x.username != b.username], "birthday", f"🎂 It's {u.display_name or first}'s birthday today!",
+        mates = [x.username for x in everyone if x.username != b.username and (not u.division or not x.division or x.division == u.division)]      # not the other divisions
+        notify(db, mates, "birthday", f"🎂 It's {u.display_name or first}'s birthday today!",
                f"Wish {first} a happy birthday.", f"/birthdays?wish={b.username}", {"username": b.username})
         db.add(Setting(key=f"bday-sent:{today.isoformat()}:{b.username}", value={"at": time.time()}))
         n += 1

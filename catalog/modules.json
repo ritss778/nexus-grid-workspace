@@ -1436,6 +1436,15 @@
        "default": "",
        "help": "",
        "placeholder": ""
+      },
+      {
+       "key": "SHELL_SHARE",
+       "label": "Folder with the Windows shell installer",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "Shown to administrators next to the installer download. For Group Policy deployment.",
+       "placeholder": "\\\\server\\share\\NexusShell"
       }
      ],
      "test": {
@@ -1748,6 +1757,15 @@
        "default": "",
        "help": "Snipe-IT → your name → Manage API keys.",
        "placeholder": ""
+      },
+      {
+       "key": "SNIPE_HOST",
+       "label": "Host name Snipe-IT expects",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "Only when the address above is an internal one.",
+       "placeholder": "inventory.example.com"
       }
      ],
      "test": {
@@ -5496,6 +5514,33 @@
        "default": "",
        "help": "",
        "placeholder": ""
+      },
+      {
+       "key": "PBX_WS",
+       "label": "Browser calling: PBX WebSocket",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "Only for calls from the dashboard (service nexus-phone).",
+       "placeholder": "wss://pbx.example.com:8089/ws"
+      },
+      {
+       "key": "SIP_DOMAIN",
+       "label": "Browser calling: SIP domain",
+       "type": "text",
+       "required": false,
+       "default": "",
+       "help": "",
+       "placeholder": "pbx.example.com"
+      },
+      {
+       "key": "SIP_REALM",
+       "label": "Browser calling: SIP realm",
+       "type": "text",
+       "required": false,
+       "default": "grandstream",
+       "help": "",
+       "placeholder": ""
       }
      ],
      "test": {
@@ -5572,7 +5617,9 @@
    "engine": [
     "pbx"
    ],
-   "services": [],
+   "services": [
+    "nexus-phone"
+   ],
    "status": "ready",
    "needs": [],
    "builtin": false

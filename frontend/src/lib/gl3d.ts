@@ -12,6 +12,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 export type PNode = { id: string; label: string; group: string; kind: string; status: string; cpu: number | null };
 type PEdge = { a: string; b: string; kind: string };
@@ -244,7 +245,7 @@ function buildScene(kind: SceneKind, d: SceneData): Sc { return kind === "vortex
 // ------------------------------------------------------------------------------------------------ stage: renderer, camera, adaptive quality, input
 export class GLStage {
   readonly renderer: THREE.WebGLRenderer; readonly camera = new THREE.PerspectiveCamera(45, 1, 0.05, 60); readonly three = new THREE.Scene();
-  private css = new CSS2DRenderer(); private composer: EffectComposer | null = null; private controls: OrbitControls; private ray = new THREE.Raycaster(); private ptr = new THREE.Vector2(); private movedPtr = false; private down: { x: number; y: number } | null = null;
+  private css = new CSS2DRenderer(); private composer: EffectComposer | null = null; private envRT: THREE.WebGLRenderTarget | null = null; private controls: OrbitControls; private ray = new THREE.Raycaster(); private ptr = new THREE.Vector2(); private movedPtr = false; private down: { x: number; y: number } | null = null;
   private cur: Sc | null = null; private data: SceneData | null = null; private raf = 0; private last = 0; private lastRender = 0; private t = 0; private ro: ResizeObserver; private io: IntersectionObserver; private visible = true; private off: (() => void)[] = []; private tag: CSS2DObject;
   private fk = ""; private exApplied = -1; private hoverObj: THREE.Object3D | null = null; private selObj: { id: string; obj: THREE.Object3D } | null = null; private tagHost: THREE.Object3D | null = null; private tagId: string | null = null; private cssFlip = 0;
   private tier: 0 | 1 | 2 = 1; private cap: 0 | 1 | 2 = 2; private mode: Quality = "auto"; private frames = 0; private acc = 0; private cool = 0; private fast = 0; private glName = "";
@@ -256,6 +257,10 @@ export class GLStage {
     host.appendChild(this.renderer.domElement); this.renderer.domElement.className = "e3-gl"; this.css.domElement.className = "e3-css"; host.appendChild(this.css.domElement);
     const gl = this.renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info"), name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ""; this.glName = name; const de = document.documentElement.dataset; if (/swiftshader|llvmpipe|software|basic render/i.test(name) || de.perf === "lite" || de.effects === "light") { this.tier = 0; this.cap = 0; }   // weak GPU or the user chose Lite / Light effects
     this.three.fog = new THREE.FogExp2("#030914", 0.03);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.three.environment = this.envRT.texture;
+    pmrem.dispose();
     const bd = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: "varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
       fragmentShader: "varying vec3 vP; void main(){ vec3 d=normalize(vP); float g=smoothstep(-.2,.9,d.y); vec3 c=mix(vec3(.004,.016,.04),vec3(.02,.09,.15),g*.8+.1*pow(1.-abs(d.y),3.)); gl_FragColor=vec4(c,1.); }" })); bd.renderOrder = -10; this.three.add(bd);
     const R = rng(3), N = 700, sp = new Float32Array(N * 3), ss = new Float32Array(N), sc = new Float32Array(N * 3), sa = new Float32Array(N); for (let i = 0; i < N; i++) { const v = new V3(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(14 + R() * 12); sp.set([v.x, v.y, v.z], i * 3); ss[i] = 0.05 + R() * 0.07; sc.set([0.6, 0.8, 1], i * 3); sa[i] = 0.2 + R() * 0.5; }
@@ -326,5 +331,5 @@ export class GLStage {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  stop() { cancelAnimationFrame(this.raf); this.ro.disconnect(); this.io.disconnect(); this.off.forEach(f => f()); this.cur?.free(); this.controls.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); this.css.domElement.remove(); }
+  stop() { cancelAnimationFrame(this.raf); this.ro.disconnect(); this.io.disconnect(); this.off.forEach(f => f()); this.cur?.free(); this.envRT?.dispose(); this.envRT = null; this.three.environment = null; this.controls.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); this.css.domElement.remove(); }
 }

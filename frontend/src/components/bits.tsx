@@ -5,16 +5,17 @@ import {
   Search, Send, Server, Settings, Shield, ShieldCheck, Smartphone, Sparkles, SquareTerminal, Ticket, Users, Wifi, X, Circle,
   ArrowLeft, RefreshCw, ExternalLink, Maximize2, Minimize2, Plus, Filter, MoreHorizontal, Check, Unlock, Video, Globe, Router, Building2, Wrench, LayoutDashboard, MessageSquare, Paperclip, Star, ListChecks, ChevronDown, Play, Power, Trash2, Pencil, Eye, Download, Upload, Clock,
   SkipBack, SkipForward, Rewind, FastForward, Pause, Square, Calendar, QrCode, Copy, FileText, FolderPlus, FolderOpen, File, FileImage, FileVideo, FileArchive, FileCode, Music, ArrowUp, ArrowRight, Grid3x3, List, Columns3, Scissors, ClipboardPaste, Share2, Info, Tag, MapPin, Route, UserPlus, Key, ToggleRight, SlidersHorizontal, ArrowUpDown, Layers, Zap, Printer, PhoneCall, PhoneOff, History, CheckSquare, CircleCheck, CircleAlert,
-  Cake, Link2, Bug, User, Factory, TriangleAlert, UserMinus, ArrowLeftRight, Mail, CreditCard, Receipt, Wallet, ChartColumn, ChartPie, TrendingUp, TrendingDown, ClipboardCheck, ClipboardList, FileUp, Package, Barcode, Wrench as WrenchIc, CalendarClock, SmartphoneNfc, Signal, BadgeCheck, Inbox, Undo2, Archive, ChevronLeft,
+  Cake, Link2, Bug, User, Factory, TriangleAlert, Briefcase, UserMinus, ArrowLeftRight, Mail, CreditCard, Receipt, Wallet, ChartColumn, ChartPie, TrendingUp, TrendingDown, ClipboardCheck, ClipboardList, FileUp, Package, Barcode, Wrench as WrenchIc, CalendarClock, SmartphoneNfc, Signal, BadgeCheck, Inbox, Undo2, Archive, ChevronLeft,
   ShoppingCart, Coins, Handshake, Calculator, Ship, Stamp, Landmark, Truck, Warehouse, Forklift, FlaskConical, Pill, HardHat, HeartPulse, Car, Utensils, Gavel, Scale, GraduationCap, Pickaxe, Fuel, Megaphone,
   MailOpen, Reply, ReplyAll, Forward, PenSquare, Flag, Mails, AtSign, CornerUpLeft, Sun, Moon, Volume2, VolumeX,
   Bluetooth, Flashlight, RotateCw, BatteryCharging, Plane, Cast, Radio, GripVertical, ArrowDown,
   type LucideIcon,
 } from "lucide-react";
 import { Mic, MicOff, VideoOff, Smile, CheckCheck, UserMinus as UserMinusI, SwitchCamera, Hand, Settings2, Fullscreen } from "lucide-react";
+import { ChartBar, Languages, Bookmark, BookmarkCheck, Pin as PinI, PinOff, Vote, PictureInPicture2, Keyboard, Bold, MessageCircle, MessagesSquare, Hash, Timer, CalendarPlus, Rocket, Type as TypeI } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
-  mic: Mic, "mic-off": MicOff, "video-off": VideoOff, smile: Smile, "check-check": CheckCheck, "user-minus": UserMinusI, "switch-camera": SwitchCamera, hand: Hand, "settings-2": Settings2, fullscreen: Fullscreen,
+  mic: Mic, "mic-off": MicOff, "video-off": VideoOff, smile: Smile, "check-check": CheckCheck, "user-minus": UserMinusI, "switch-camera": SwitchCamera, hand: Hand, "settings-2": Settings2, "bar-chart": ChartBar, languages: Languages, bookmark: Bookmark, "bookmark-check": BookmarkCheck, pushpin: PinI, "pin-off": PinOff, vote: Vote, pip: PictureInPicture2, keyboard: Keyboard, bold: Bold, "message-circle": MessageCircle, "message-square": MessagesSquare, hash: Hash, timer: Timer, "calendar-plus": CalendarPlus, type: TypeI, fullscreen: Fullscreen,
   home: Home, "layout-grid": LayoutGrid, ticket: Ticket, activity: Activity, shield: Shield, "book-open": BookOpen, monitor: Monitor,
   folder: Folder, "life-buoy": LifeBuoy, users: Users, laptop: Laptop, server: Server, wifi: Wifi, database: Database, box: Box,
   "activity-square": ActivitySquare, sparkles: Sparkles, bell: Bell, "bell-off": BellOff, search: Search, settings: Settings, cpu: Cpu, gauge: Gauge,
@@ -31,9 +32,9 @@ const ICONS: Record<string, LucideIcon> = {
   grid: Grid3x3, list: List, columns: Columns3, cut: Scissors, paste: ClipboardPaste, share: Share2, info: Info, tag: Tag, pin: MapPin,
   route: Route, "user-plus": UserPlus, keyring: Key, toggle: ToggleRight, sliders: SlidersHorizontal, sort: ArrowUpDown, layers: Layers,
   zap: Zap, printer: Printer, "phone-call": PhoneCall, "phone-off": PhoneOff, history: History, "check-square": CheckSquare,
-  "circle-check": CircleCheck, "circle-alert": CircleAlert,
+  rocket: Rocket, "circle-check": CircleCheck, "circle-alert": CircleAlert,
   bluetooth: Bluetooth, flashlight: Flashlight, rotate: RotateCw, battery: BatteryCharging, plane: Plane, cast: Cast, hotspot: Radio,
-  cake: Cake, link: Link2, bug: Bug, user: User, me: User, plant: Factory, factory: Factory, danger: TriangleAlert, alert: TriangleAlert, join: UserPlus, leave: UserMinus,
+  cake: Cake, link: Link2, bug: Bug, user: User, me: User, plant: Factory, factory: Factory, danger: TriangleAlert, alert: TriangleAlert, "alert-triangle": TriangleAlert, briefcase: Briefcase, join: UserPlus, leave: UserMinus,
   swap: ArrowLeftRight, chat: MessageSquare, mail: Mail, card: CreditCard, receipt: Receipt, wallet: Wallet, chart: ChartColumn, pie: ChartPie,
   "trend-up": TrendingUp, "trend-down": TrendingDown, "clipboard-check": ClipboardCheck, clipboard: ClipboardList, "clipboard-list": ClipboardList, "file-up": FileUp,
   package: Package, barcode: Barcode, maintenance: WrenchIc, "calendar-clock": CalendarClock, sim: SmartphoneNfc, signal: Signal, badge: BadgeCheck,

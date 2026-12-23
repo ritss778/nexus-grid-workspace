@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- NEXUS Shell for Windows: the Godot shell, NEXUS Agent (Windows service, LocalSystem), licences, Group Policy templates,
+     and the optional NEXUS-GRID sign-in screen.
+     msiexec /i NexusShell-1.1.0.msi ENROLLTOKEN=<token from the dashboard> /qn
+     Optional: SERVERURL=https://home.example.com  SERVERSPKI=<base64 SHA-256 of the server's public key>  SIGNIN=1 -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="NEXUS Shell" Manufacturer="NEXUS-GRIDS" Version="$(var.Version)" UpgradeCode="05385FA5-42DC-5F23-9982-C532B836A9DC"
+           Scope="perMachine" Compressed="yes" InstallerVersion="500">
+    <SummaryInformation Description="NEXUS Shell and NEXUS Agent" />
+    <!-- Clean major upgrade from 1.0.x (including 1.0.6): removes old files before installing the new shell. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of NEXUS Shell is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Launch Condition="Installed OR VersionNT64" Message="NEXUS Shell needs 64-bit Windows 10 or 11." />
+
+    <Property Id="SERVERURL" Value="https://home.example.com" Secure="yes" />
+    <Property Id="SERVERSPKI" Secure="yes" />
+    <!-- Where the shell finds the dashboard. LANSERVER and LANPIN are optional (direct office connection with a pinned key). -->
+    <Property Id="DASHBOARDURL" Value="https://home.example.com" Secure="yes" />
+    <Property Id="SSOURL" Secure="yes" />
+    <Property Id="LANSERVER" Secure="yes" />
+    <Property Id="LANPIN" Secure="yes" />
+    <Property Id="ENROLLTOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="SIGNIN" Secure="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPCONTACT" Value="NEXUS-GRIDS" />
+    <Icon Id="nexus.ico" SourceFile="$(var.RepoDir)\src\NexusShell\Assets\nexus.ico" />
+    <Property Id="ARPPRODUCTICON" Value="nexus.ico" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="NEXUSDIR" Name="NEXUS-GRID">
+        <Directory Id="SHELLDIR" Name="Shell" />
+        <Directory Id="AGENTDIR" Name="Agent" />
+        <Directory Id="LICENSEDIR" Name="Licenses" />
+        <Directory Id="SIGNINDIR" Name="SignIn" />
+        <Directory Id="POLICYDIR" Name="Policies">
+          <Directory Id="POLICYLANG" Name="en-US" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="NEXUS Shell" Level="1">
+      <Files Directory="SHELLDIR" Include="$(var.ShellDir)\**">
+        <Exclude Files="$(var.ShellDir)\**\*.pdb" />
+      </Files>
+      <Files Directory="LICENSEDIR" Include="$(var.LicenseDir)\**" />
+      <ComponentRef Id="AgentService" />
+      <ComponentRef Id="AgentSettings" />
+      <ComponentRef Id="PolicyAdmx" />
+      <ComponentRef Id="PolicyAdml" />
+    </Feature>
+
+    <!-- Optional NEXUS-GRID sign-in screen (OFF by default; enable with SIGNIN=1). -->
+    <Feature Id="SignIn" Title="NEXUS-GRID sign-in screen" Description="Shows the KILO sign-in screen alongside Windows sign-in." Level="1">
+      <Level Value="0" Condition="NOT Installed AND SIGNIN &lt;&gt; &quot;1&quot;" />
+      <?if $(var.HasSignIn) = "1" ?>
+      <ComponentRef Id="SignInDll" />
+      <ComponentRef Id="SignInPak" />
+      <ComponentRef Id="SignInRegistry" />
+      <?endif?>
+    </Feature>
+
+    <Component Id="AgentService" Directory="AGENTDIR" Guid="F687D19B-B3BA-508D-B6E6-47EE33E07B47">
+      <File Id="NexusAgentExe" Source="$(var.AgentDir)\NexusAgent.exe" KeyPath="yes" />
+      <ServiceInstall Id="NexusAgentSvc" Name="NexusAgent" DisplayName="NEXUS Agent"
+                      Description="Connects this PC to the NEXUS-GRID dashboard: device policy, NEXUS Shell, IT support."
+                      Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
+        <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
+                            RestartServiceDelayInSeconds="10" ResetPeriodInDays="1" />
+      </ServiceInstall>
+      <ServiceControl Id="NexusAgentCtl" Name="NexusAgent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+
+    <!-- Settings key: SYSTEM and Administrators only (the agent keeps its device secret and the emergency PIN hash here). -->
+    <Component Id="AgentSettings" Directory="AGENTDIR" Guid="5D04D7F7-D03F-5079-A41B-C6AC749E2590">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\NexusGrid\Agent" ForceCreateOnInstall="yes">
+        <PermissionEx Sddl="D:PAI(A;OICI;KA;;;SY)(A;OICI;KA;;;BA)" />
+        <RegistryValue Name="ServerUrl" Type="string" Value="[SERVERURL]" KeyPath="yes" />
+        <RegistryValue Name="Spki" Type="string" Value="[SERVERSPKI]" />
+        <RegistryValue Name="EnrollToken" Type="string" Value="[ENROLLTOKEN]" />
+      </RegistryKey>
+    </Component>
+
+    <Component Id="ShellSettings" Directory="SHELLDIR" Guid="6E1B7C04-93A5-4D28-8F6E-51C0A7D2B9E3">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\NexusGrid\Shell">
+        <RegistryValue Name="DashboardUrl" Type="string" Value="[DASHBOARDURL]" KeyPath="yes" />
+        <RegistryValue Name="SsoUrl" Type="string" Value="[SSOURL]" />
+        <RegistryValue Name="LanServer" Type="string" Value="[LANSERVER]" />
+        <RegistryValue Name="LanPin" Type="string" Value="[LANPIN]" />
+      </RegistryKey>
+    </Component>
+
+    <Component Id="PolicyAdmx" Directory="POLICYDIR" Guid="4FA61354-CE24-5A88-8F15-CAF1CE108023">
+      <File Id="NexusShellAdmx" Source="$(var.RepoDir)\admx\NexusShell.admx" KeyPath="yes" />
+    </Component>
+    <Component Id="PolicyAdml" Directory="POLICYLANG" Guid="421E8079-E545-5655-A207-464D25CDA1CD">
+      <File Id="NexusShellAdml" Source="$(var.RepoDir)\admx\en-US\NexusShell.adml" KeyPath="yes" />
+    </Component>
+
+    <?if $(var.HasSignIn) = "1" ?>
+    <!-- Sign-in files: SYSTEM and Administrators have full control; normal users may read and run. -->
+    <Component Id="SignInDll" Directory="SIGNINDIR" Guid="53221173-0A9F-50A4-AC3A-7538592BCB9B">
+      <CreateFolder>
+        <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" />
+      </CreateFolder>
+      <File Id="NexusSignInDll" Source="$(var.SignInDir)\NexusSignIn.dll" KeyPath="yes" />
+    </Component>
+    <Component Id="SignInPak" Directory="SIGNINDIR" Guid="3AEF2F2F-631C-55EC-BAA5-BEB36A3D196B">
+      <File Id="NexusSignInPak" Source="$(var.SignInDir)\kilo.pak" KeyPath="yes" />
+    </Component>
+    <!-- Credential Provider V2 registration (matches signin/Register-NexusSignIn.ps1). Never registers a credential provider filter. -->
+    <Component Id="SignInRegistry" Directory="SIGNINDIR" Guid="189056D9-6EAC-5EED-8CA1-C306867F0B10">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{CE1E8581-B9B5-5A6C-9708-FA76213D443E}">
+        <RegistryValue Type="string" Value="NEXUS-GRID sign-in" KeyPath="yes" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{CE1E8581-B9B5-5A6C-9708-FA76213D443E}">
+        <RegistryValue Type="string" Value="NEXUS-GRID sign-in" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{CE1E8581-B9B5-5A6C-9708-FA76213D443E}\InprocServer32">
+        <RegistryValue Type="string" Value="[SIGNINDIR]NexusSignIn.dll" />
+        <RegistryValue Name="ThreadingModel" Type="string" Value="Apartment" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\NexusGrid\SignIn" ForceCreateOnInstall="yes">
+        <RegistryValue Name="Fails" Type="integer" Value="0" />
+      </RegistryKey>
+    </Component>
+    <?endif?>
+  </Package>
+</Wix>

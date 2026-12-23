@@ -1,0 +1,21 @@
+[package]
+name = "nexus-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "nexus_files"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rf-core.workspace = true
+rf-archive.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"

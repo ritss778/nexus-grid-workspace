@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Badge, Confirm, Modal, PageHeader, Skeleton, useWide } from "../components/ui";
 import { useApp } from "../store";
 import "./taskmanager.css";
@@ -276,9 +277,7 @@ export default function TaskManager() {
             <button type="button" className="btn sm" onClick={() => loadSnap(true)} disabled={loadingSnap}>
               <Icon name="refresh" size={14} /> Refresh
             </button>
-            <a className="btn sm" href="/taskmgr/" target="_blank" rel="noopener noreferrer" title="Open standalone Task Manager">
-              <Icon name="external" size={14} /> Standalone
-            </a>
+            
           </div>
         }
       />
@@ -470,7 +469,7 @@ export default function TaskManager() {
             !snap ? <Skeleton cards={4} /> : (
               <section className="panel glass">
                 <div className="toolbar flat" style={{ padding: "0 0 12px" }}>
-                  <div className="search2"><Icon name="search" size={15} /><input placeholder="Search user, IP, or client…" value={q} onChange={e => setQ(e.target.value)} /></div>
+                  <SearchBar className="grow" value={q} onChange={setQ} placeholder="Search user, IP, or client…" debounce={0} />
                   <div className="seg">
                     {[["all", "All"], ["Connected", "Connected"], ["Idle", "Idle"], ["Disconnected", "Disconnected"]].map(([k, l]) => (
                       <button key={k} type="button" className={userFilter === k ? "on" : ""} onClick={() => setUserFilter(k)}>{l}</button>
@@ -519,7 +518,7 @@ export default function TaskManager() {
             !snap ? <Skeleton cards={4} /> : (
               <section className="panel glass">
                 <div className="toolbar flat" style={{ padding: "0 0 12px" }}>
-                  <div className="search2"><Icon name="search" size={15} /><input placeholder="Filter by name, PID, user…" value={q} onChange={e => setQ(e.target.value)} /></div>
+                  <SearchBar className="grow" value={q} onChange={setQ} placeholder="Filter by name, PID, user…" debounce={0} />
                   <label className="chk"><input type="checkbox" checked={hideSys} onChange={e => setHideSys(e.target.checked)} /> Hide system</label>
                   <div className="seg">
                     {([["cpu", "CPU"], ["mem", "RAM"], ["name", "Name"]] as const).map(([k, l]) => (
@@ -559,7 +558,7 @@ export default function TaskManager() {
             !snap ? <Skeleton cards={4} /> : (
               <section className="panel glass">
                 <div className="toolbar flat" style={{ padding: "0 0 12px" }}>
-                  <div className="search2"><Icon name="search" size={15} /><input placeholder="Search service…" value={q} onChange={e => setQ(e.target.value)} /></div>
+                  <SearchBar className="grow" value={q} onChange={setQ} placeholder="Search service…" debounce={0} />
                   <div className="seg">
                     {([["running", "Running"], ["stopped", "Stopped"], ["failed", "Failed"], ["all", "All"]] as const).map(([k, l]) => (
                       <button key={k} type="button" className={svcFilter === k ? "on" : ""} onClick={() => setSvcFilter(k)}>{l}</button>
@@ -606,7 +605,7 @@ export default function TaskManager() {
             !snap ? <Skeleton cards={4} /> : (
               <section className="panel glass">
                 <div className="toolbar flat" style={{ padding: "0 0 12px" }}>
-                  <div className="search2"><Icon name="search" size={15} /><input placeholder="Filter process, IP, or port…" value={q} onChange={e => setQ(e.target.value)} /></div>
+                  <SearchBar className="grow" value={q} onChange={setQ} placeholder="Filter process, IP, or port…" debounce={0} />
                   <div className="seg">
                     <button type="button" className={netFilter === "est" ? "on" : ""} onClick={() => setNetFilter("est")}>Established</button>
                     <button type="button" className={netFilter === "lis" ? "on" : ""} onClick={() => setNetFilter("lis")}>Listening</button>
@@ -640,7 +639,7 @@ export default function TaskManager() {
             !snap ? <Skeleton cards={4} /> : (
               <section className="panel glass">
                 <div className="toolbar flat" style={{ padding: "0 0 12px" }}>
-                  <div className="search2"><Icon name="search" size={15} /><input placeholder="Find a user or IP…" value={q} onChange={e => setQ(e.target.value)} /></div>
+                  <SearchBar className="grow" value={q} onChange={setQ} placeholder="Find a user or IP…" debounce={0} />
                   <small className="faint">{isWin ? "Last 48 hours · Remote Desktop events" : "Last 30 sign-ins (wtmp)"}</small>
                 </div>
                 {!(snap.history || []).filter(h => matchQ(h.user, h.from, h.event, h.status, h.tty)).length ? <div className="empty">No matching sign-in events.</div> : (

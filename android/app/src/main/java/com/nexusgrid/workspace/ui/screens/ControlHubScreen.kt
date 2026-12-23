@@ -136,22 +136,28 @@ private fun GroupTitle(title: String, count: Int, desc: String? = null, shut: Bo
 @Composable
 private fun Pill(text: String, color: Color, onClick: () -> Unit) {
     val p = G.p
-    Text(text, style = G.text(12, FontWeight.SemiBold, color), modifier = Modifier.clip(CircleShape).background(color.copy(alpha = if (p.dark) .14f else .10f))
-        .border(1.dp, color.copy(alpha = .35f), CircleShape).clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 5.dp))
+    Box(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).background(color.copy(alpha = if (p.dark) .14f else .10f))
+        .border(1.dp, color.copy(alpha = .35f), CircleShape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = G.text(12, FontWeight.SemiBold, color))
+    }
 }
 
 @Composable
 private fun HubChip(text: String, onClick: () -> Unit) {
     val p = G.p
-    Text(text, style = G.text(12, FontWeight.Medium, p.text), modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(lerp(p.card, p.line, .45f))
-        .border(1.dp, p.line, RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp))
+    Box(Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).background(lerp(p.card, p.line, .45f))
+        .border(1.dp, p.line, RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = G.text(12, FontWeight.Medium, p.text))
+    }
 }
 
 @Composable
 private fun MiniButton(text: String, onClick: () -> Unit) {
     val p = G.p
-    Text(text, style = G.text(12, FontWeight.Medium, p.text), modifier = Modifier.clip(CircleShape).background(p.card).border(1.dp, p.line, CircleShape)
-        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp))
+    Box(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).background(p.card).border(1.dp, p.line, CircleShape)
+        .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = G.text(12, FontWeight.Medium, p.text))
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -199,7 +205,7 @@ fun ControlHubScreen(nav: NativeNav, initialGroup: String = "all") {
                 item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     (listOf("all" to "All") + groups).forEach { (g, label) ->
                         val n = if (g == "all") consoles.size else consoles.count { specs[it]?.optString("group") == g }
-                        if (n > 0) Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable { grp = g }.padding(vertical = 6.dp)) {
+                        if (n > 0) Column(Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { grp = g }.padding(vertical = 6.dp), verticalArrangement = Arrangement.Center) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(label, style = G.text(14, if (grp == g) FontWeight.SemiBold else FontWeight.Medium, if (grp == g) p.text else p.muted))
                                 Spacer(Modifier.width(5.dp)); Text("$n", style = G.text(11, FontWeight.Medium, p.muted))
@@ -245,8 +251,8 @@ fun ControlHubScreen(nav: NativeNav, initialGroup: String = "all") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.clip(RoundedCornerShape(12.dp)).background(p.card).border(1.dp, p.line, RoundedCornerShape(12.dp)).padding(3.dp)) {
                             listOf("grid" to Icons.Outlined.GridOn, "list" to Icons.AutoMirrored.Outlined.List, "big" to Icons.Outlined.GridView).forEach { (m, ic) ->
-                                Box(Modifier.size(36.dp, 30.dp).clip(RoundedCornerShape(9.dp)).background(if (P.mode == m) p.accent.copy(alpha = .22f) else Color.Transparent)
-                                    .clickable { P.setModeTo(m) }, contentAlignment = Alignment.Center) { Icon(ic, when (m) { "grid" -> "Cards view"; "list" -> "Compact list"; else -> "Large cards" }, Modifier.size(17.dp), tint = if (P.mode == m) p.accent else p.muted) }
+                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)).background(if (P.mode == m) p.accent.copy(alpha = .22f) else Color.Transparent)
+                                    .clickable { P.setModeTo(m) }, contentAlignment = Alignment.Center) { Icon(ic, when (m) { "grid" -> "Cards view"; "list" -> "Compact list"; else -> "Large cards" }, Modifier.size(18.dp), tint = if (P.mode == m) p.accent else p.muted) }
                             }
                         }
                         var menu by remember { mutableStateOf(false) }
@@ -302,7 +308,7 @@ fun ControlHubScreen(nav: NativeNav, initialGroup: String = "all") {
                                     Column(horizontalAlignment = Alignment.End) {
                                         val pinned = k in P.pins
                                         Icon(if (pinned) Icons.Filled.Star else Icons.Outlined.StarBorder, if (pinned) "Unpin ${s.optString("title")}" else "Pin ${s.optString("title")} to the top",
-                                            Modifier.size(28.dp).clip(CircleShape).clickable { P.togglePin(k) }.padding(5.dp), tint = if (pinned) Color(0xFFFFB800) else p.muted)
+                                            Modifier.size(48.dp).clip(CircleShape).clickable { P.togglePin(k) }.padding(12.dp), tint = if (pinned) Color(0xFFFFB800) else p.muted)
                                         if (level != "full") GBadge(level)
                                     }
                                 }
@@ -340,7 +346,7 @@ fun ControlHubScreen(nav: NativeNav, initialGroup: String = "all") {
 @Composable
 private fun RecentPill(k: String, s: JSONObject, hue: Color?, onClick: () -> Unit) {
     val p = G.p
-    Row(Modifier.clip(CircleShape).background(p.card).border(1.dp, p.line, CircleShape).clickable(onClick = onClick).padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+    Row(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).background(p.card).border(1.dp, p.line, CircleShape).clickable(onClick = onClick).padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         AppIcon("/consoles/$k", s.optString("title"), s.optString("icon"), hue, size = 24); Spacer(Modifier.width(8.dp))
         Text(s.optString("title"), style = G.text(13, FontWeight.Medium, p.text))

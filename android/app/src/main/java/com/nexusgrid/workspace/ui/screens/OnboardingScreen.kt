@@ -82,7 +82,8 @@ fun OnboardingScreen(nav: NativeNav) {
                     GSection("Waiting for ${r.optJSONObject("invite")?.optString("name") ?: "the joiner"}") {
                         GFaint("Send them this private link (valid until ${day(r.optLong("expires"))}). It asks only for their own details.")
                         Text(r.optString("link"), style = G.text(12, color = G.p.text))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             GButton("Copy link", small = true) { clip.setText(AnnotatedString(r.optString("link"))); GToast.show("Link copied") }
                             GButton("Share", small = true, primary = true) { share(r.optString("link"), nameOf(r)) }
                             GButton("Extend 7 days", small = true) { post("extend", JSONObject().put("id", r.optString("id")), "Link extended by 7 days") }

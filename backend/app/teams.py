@@ -9,6 +9,7 @@ permission areas. Defaults match on job titles only; an organisation sets its ow
 and, optionally, "roles": {"manager_group_prefix": "Managers-"} — groups named <prefix><Division>… mark a division's
 managers (used when a person has no line manager on record).
 """
+from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
 from nexus_settings import S
@@ -93,3 +94,49 @@ def tz() -> ZoneInfo:
         return ZoneInfo((S.data.get("org") or {}).get("timezone") or "UTC")
     except Exception:
         return ZoneInfo("UTC")
+
+
+# ------------------------------------------------------------------ divisions, read live from settings.json structure.divisions
+class LiveMap(Mapping):
+    """A dictionary that is worked out again on every use, so a change on the settings page applies without a restart."""
+
+    def __init__(self, fn):
+        self._fn = fn
+
+    def __getitem__(self, k):
+        return self._fn()[k]
+
+    def __iter__(self):
+        return iter(self._fn())
+
+    def __len__(self):
+        return len(self._fn())
+
+
+def divisions() -> list[dict]:
+    return [d for d in S.structure.get("divisions", []) if d.get("key")]
+
+
+def division_keys() -> tuple:
+    """"" (head office, the whole organisation) first, then every division."""
+    return ("", *(str(d["key"]).lower() for d in divisions()))
+
+
+def division_opt(option: str) -> dict:
+    """division key -> an optional setting of it, for divisions that have it. Options: company_prefix (asset register company names start
+    with it), phone_first (first extension), erp {id, name, address, host, probe}, signin_domains, server_names, owner_groups."""
+    return {str(d["key"]).lower(): d[option] for d in divisions() if d.get(option)}
+
+
+def in_it(groups: set) -> bool:
+    """In the IT team (settings.json teams.IT.groups)."""
+    return bool(groups & {g.lower() for g in team("IT").get("groups") or []})
+
+
+def in_hr(groups: set) -> bool:
+    return hr_all(groups) or bool(hr_divisions(groups))
+
+
+def owner_of(groups: set) -> set:
+    """Division keys this person owns (structure.divisions[].owner_groups)."""
+    return {k for k, gs in division_opt("owner_groups").items() if groups & {g.lower() for g in gs}}

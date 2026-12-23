@@ -1,0 +1,4 @@
+LIBRARY NexusSignIn
+EXPORTS
+    DllCanUnloadNow PRIVATE
+    DllGetClassObject PRIVATE

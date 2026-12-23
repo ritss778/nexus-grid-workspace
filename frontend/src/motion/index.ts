@@ -1,6 +1,7 @@
 import { installMagnetic } from "./useMagnetic";
 import { installPillGlide } from "./PillGlide";
 import { installSkeletonHandoff } from "./skeletonHandoff";
+import { installTileTilt } from "../core/motion";
 
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
 export { LiquidHeart, type LiquidHeartProps, type LiquidVariant } from "./LiquidHeart";
@@ -11,6 +12,7 @@ export { SearchExpand, type SearchExpandProps } from "./SearchExpand";
 export { Slider, type SliderProps } from "./Slider";
 export { installSkeletonHandoff } from "./skeletonHandoff";
 export { installMagnetic, prefersReducedMotion } from "./useMagnetic";
+export { DUR, EASE, SPRING, isReducedMotion, supportsPointerTilt, staggerStyle, staggerDelayMs, useCardTilt, installTileTilt } from "../core/motion";
 
 let installedCleanup: (() => void) | null = null;
 
@@ -22,10 +24,12 @@ export function installMotion(): () => void {
   const offMag = installMagnetic();
   const offPill = installPillGlide();
   const offSkel = installSkeletonHandoff();
+  const offTilt = installTileTilt();
   installedCleanup = () => {
     offMag();
     offPill();
     offSkel();
+    offTilt();
     installedCleanup = null;
   };
   return installedCleanup;

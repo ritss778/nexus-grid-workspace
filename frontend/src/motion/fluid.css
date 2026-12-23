@@ -1,0 +1,83 @@
+/* Fluid layer (21 Dec 2026) — Apple HIG + WWDC "Designing Fluid Interfaces", loaded last.
+   Panels are moved by motion/fluid.ts (springs, drag, momentum); this file only lays them out and sets materials. */
+
+/* ---- 1. Panels driven by fluid.ts: no CSS keyframes fighting the spring ---- */
+html .drawer.fl, html .modal.fl { animation: none !important; transition: none !important; will-change: transform; }
+html .drawer.fl-side { transform-origin: right center; }
+html .modal.fl-pop { transform-origin: center; }
+
+/* the dim behind a panel follows the panel (opacity = how far it is open) */
+html .scrim.fl-s { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation: none !important; }
+html .scrim.fl-s::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none;
+  background: rgba(15, 23, 34, .38); opacity: var(--fl-p, 1);
+}
+html.st-dark .scrim.fl-s::before, html[data-appearance="dark"] .scrim.fl-s::before { background: rgba(0, 0, 0, .58); }
+html:not(.ga-noblur) .scrim.fl-s::before { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+
+/* ---- 2. Phones: drawers and dialogs become bottom sheets you can pull down ---- */
+html .fl-grab { display: none; }
+@media (max-width: 640px) {
+  html .drawer.fl-sheet, html .modal.fl-sheet {
+    position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+    width: auto !important; max-width: none !important;
+    border-radius: 24px 24px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html .drawer.fl-sheet { top: max(56px, calc(env(safe-area-inset-top, 0px) + 16px)) !important; }
+  html .modal.fl-sheet { top: auto !important; max-height: calc(var(--vh1, 100vh) - 56px) !important; }
+  html .fl-sheet > .fl-grab {
+    display: block; flex: none; width: 38px; height: 5px; margin: 8px auto 0; border-radius: 99px;
+    background: color-mix(in srgb, var(--st-text, #64748b) 28%, transparent); touch-action: none; cursor: grab;
+  }
+  html .fl-sheet > .drawer-h { touch-action: none; padding-top: 6px; }
+  /* a bigger hit area around the handle without moving the layout */
+  html .fl-sheet > .fl-grab { position: relative; }
+  html .fl-sheet > .fl-grab::after { content: ""; position: absolute; inset: -12px -60px; }
+}
+
+/* ---- 3. Typography: tracking and leading change with size (WWDC "Details of UI Typography") ---- */
+html :is(.page-h h1, .st-ph h1, .nx-ph h1, h1) { letter-spacing: -0.022em; line-height: 1.12; }
+html :is(h2) { letter-spacing: -0.012em; line-height: 1.22; }
+html :is(.drawer-h h2) { letter-spacing: -0.01em; }
+html :is(small, .faint.small, .badge2, .chip) { letter-spacing: 0.005em; }
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-optical-sizing: auto; }
+
+/* ---- 4. Theme changes ease instead of flashing (only during the switch) ---- */
+html.fl-theme-shift, html.fl-theme-shift body, html.fl-theme-shift :is(.glass, .card, .drawer, .modal, .nx-nav, .st-rail, header, main, aside) {
+  transition: background-color .32s ease, color .32s ease, border-color .32s ease !important;
+}
+
+/* ---- 5. Accessibility preferences ---- */
+@media (prefers-reduced-transparency: reduce) {
+  html :is(.glass, .drawer, .modal, .notif, .npop, .st-popover, .nx-menu, .fx-menu) {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    background: var(--st-card, #fff) !important;
+  }
+  html .scrim.fl-s::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  html :is(.glass, .card, .drawer, .modal, .input, .btn) { border: 1px solid color-mix(in srgb, var(--st-text, #000) 55%, transparent) !important; }
+  html :is(.glass, .drawer, .modal) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--st-card, #fff) !important; }
+  html :is(.faint, small) { opacity: 1 !important; color: var(--st-text, inherit) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.fl-theme-shift * { transition: none !important; }
+}
+
+/* ---- 6. Layering: an open dialog or sheet is always on top of floating cards (What's new, KILO) ---- */
+body:has(> .scrim) :is(.news, .npop-stack) { z-index: 70 !important; }
+
+/* Small phones (23 Dec 2026 display pass): button rows wrap and nothing may be wider than the screen */
+@media (max-width: 480px) {
+  .phead-a, .phead-a > div { flex-wrap: wrap !important; max-width: 100%; }
+  .page, .page > .wf-page, .st-page > div, .page > .h2, .page > .h2 > div:not(.h2-tiles) { grid-template-columns: minmax(0, 1fr); }
+  .bill-bar .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .h2-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .bill-bar .ga-search.grow { max-width: 100% !important; min-width: 0 !important; width: 100%; }
+  .er-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .row-flex { max-width: 100%; min-width: 0; }
+  .wf-tabs { max-width: 100%; overflow-x: auto; }
+  .h2-card, .h2-card > * { min-width: 0; max-width: 100%; } .h2-card > header { flex-wrap: wrap; }
+  .h2-card a:has(> .badge2) { flex-wrap: wrap; white-space: normal; max-width: 100%; }
+}

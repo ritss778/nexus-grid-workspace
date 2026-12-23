@@ -5,6 +5,7 @@ import { api, publicUrl } from "../api";
 import { isCompany, openApp } from "./appwin";
 import { safeHref } from "../lib/safe";
 import { HoldButton } from "../motion/HoldButton";
+import { useFluidPanel } from "../motion/fluid";
 import { Icon } from "./bits";
 
 // ---------------------------------------------------------------- page header: back + close on every page
@@ -117,14 +118,16 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () =
 
 export function Drawer({ title, sub, onClose, onBack, children, footer, wide }: { title: ReactNode; sub?: ReactNode; onClose: () => void; onBack?: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLElement>(null);
-  useDialogFocus(ref, onClose);
+  const fl = useFluidPanel("drawer", ref, onClose);
+  useDialogFocus(ref, () => fl.close());
   return createPortal(
-    <div className="scrim" onClick={onClose}>
+    <div className="scrim" onClick={() => fl.close()}>
       <aside ref={ref} tabIndex={-1} className={"drawer glass" + (wide ? " wide" : "")} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
-        <header className="drawer-h">
+        <i className="fl-grab" aria-hidden="true" onPointerDown={fl.onPointerDown} />
+        <header className="drawer-h" onPointerDown={fl.onPointerDown}>
           {onBack && <button className="ib" onClick={onBack} title="Back" aria-label="Back"><Icon name="arrow-left" /></button>}
           <div style={{ minWidth: 0, flex: 1 }}><h2>{title}</h2>{sub && <small>{sub}</small>}</div>
-          <button className="ib" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="x" /></button>
+          <button className="ib" onClick={() => fl.close()} title="Close (Esc)" aria-label="Close"><Icon name="x" /></button>
         </header>
         <div className="drawer-b">{children}</div>
         {footer && <footer className="drawer-f">{footer}</footer>}
@@ -134,11 +137,13 @@ export function Drawer({ title, sub, onClose, onBack, children, footer, wide }: 
 
 export function Modal({ title, onClose, children, footer, width = 560 }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
   const ref = useRef<HTMLDivElement>(null);
-  useDialogFocus(ref, onClose);
+  const fl = useFluidPanel("modal", ref, onClose);
+  useDialogFocus(ref, () => fl.close());
   return createPortal(
-    <div className="scrim center" onClick={onClose}>
+    <div className="scrim center" onClick={() => fl.close()}>
       <div ref={ref} tabIndex={-1} className="modal glass" style={{ width: `min(${width}px, calc(var(--vw1, 100vw) * 0.94))` }} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
-        <header className="drawer-h"><h2 style={{ flex: 1 }}>{title}</h2><button className="ib" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="x" /></button></header>
+        <i className="fl-grab" aria-hidden="true" onPointerDown={fl.onPointerDown} />
+        <header className="drawer-h" onPointerDown={fl.onPointerDown}><h2 style={{ flex: 1 }}>{title}</h2><button className="ib" onClick={() => fl.close()} title="Close (Esc)" aria-label="Close"><Icon name="x" /></button></header>
         <div className="modal-b">{children}</div>
         {footer && <footer className="drawer-f">{footer}</footer>}
       </div>

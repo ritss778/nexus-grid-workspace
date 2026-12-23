@@ -171,12 +171,24 @@ def _sync_people():
     _sync_rooms(ppl)
 
 
+def _site_rooms(ppl, have=()) -> dict:
+    """One room per division AND country, e.g. "Sales · France". Never one room per building: two divisions can share a building."""
+    out, names = {}, _rooms()
+    with SessionLocal() as db:
+        for u in db.scalars(select(User).where(User.enabled.is_(True))):
+            n, parts = u.username.lower(), [x.strip() for x in (u.ou_path or "").split(" / ")]
+            if n in ppl and ppl[n][1] in names and len(parts) > 2 and parts[0] == "Staff" and parts[2] in (S.structure.get("chat_folders") or []):
+                out.setdefault((f"site:{ppl[n][1]}:{parts[2].lower()}", f"{names[ppl[n][1]]} · {parts[2]}"), set()).add(n)
+    return {k: v for k, v in out.items() if len(v) >= 3 or k[0] in have}          # a room that exists keeps being cleaned
+
+
 def _sync_rooms(ppl):
     rooms = _acct("nexus.rooms")
     changed = False
     admins = _admins()
-    for key, name in _rooms().items():
-        want = {mxid(u) for u, (_, d) in ppl.items() if key in ("everyone", "it-help") or d == key}
+    sites = _site_rooms(ppl, rooms)
+    for key, name in [*_rooms().items(), *sites]:
+        want = {mxid(u) for u in sites[(key, name)]} if (key, name) in sites else {mxid(u) for u, (_, d) in ppl.items() if key in ("everyone", "it-help") or d == key}
         if key not in ("everyone", "it-help"):
             want |= {mxid(u) for u in admins if u in ppl}                         # administrators sit in every team room
         rid = rooms.get(key)
@@ -221,7 +233,7 @@ def _ticket(sender, name, text, room):
     w = _acct("nexus.tickets")
     w[str(t["id"])] = {"room": room, "user": sender, "number": t.get("number"), "state": "new"}
     _acct("nexus.tickets", w)
-    return f"🎫 Ticket #{t.get('number') or t['id']} created for you. Follow it under Tickets in the dashboard: https://home.example.com/tickets — I'll post here when its status changes."
+    return f"🎫 Ticket #{t.get('number') or t['id']} created for you. Follow it under Tickets in the dashboard: {S.home_url}/tickets — I'll post here when its status changes."
 
 
 def _task(sender, text):

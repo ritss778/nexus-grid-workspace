@@ -82,10 +82,13 @@ fun KudosScreen(nav: NativeNav) {
                             Text("${k.optString("from")} → ${k.optString("to")}", style = G.text(13, FontWeight.SemiBold, G.p.accent))
                             Spacer(Modifier.height(4.dp))
                             Text(k.optString("message"), style = G.text(14, color = G.p.text))
-                            if (d.optBoolean("manager") || k.optString("from_user") == me) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                if (d.optBoolean("manager")) GButton(if (k.optBoolean("featured")) "★ Unfeature" else "☆ Shout-out of the week", small = true) {
-                                    scope.launch { runCatching { Net.post("/app/api/kudos/${k.optInt("id")}/feature") }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() } }
-                                if (k.optString("from_user") == me) GButton("Remove", small = true) { remove = k }
+                            if (d.optBoolean("manager") || k.optString("from_user") == me) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                    if (d.optBoolean("manager")) GButton(if (k.optBoolean("featured")) "★ Unfeature" else "☆ Shout-out of the week", small = true) {
+                                        scope.launch { runCatching { Net.post("/app/api/kudos/${k.optInt("id")}/feature") }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() } }
+                                    if (k.optString("from_user") == me) GButton("Remove", small = true) { remove = k }
+                                }
                             }
                         }
                     }

@@ -120,13 +120,33 @@ def _index():
         return _cache["docs"], _cache["idx"]
 
 
+def _hidden_wiki(p, docs) -> set:
+    if not any(d["kind"] == "wiki" for d in docs):
+        return set()
+    try:
+        from . import wiki
+        return wiki.hidden_names(p)
+    except Exception:                                    # who may read which book is unknown: KILO leaves the wiki out
+        return {d["cat"] for d in docs if d["kind"] == "wiki"}
+
+
+def readable(p: authz.Principal) -> list[dict]:
+    """The passages this person may read."""
+    docs, _ = _index()
+    hide = _hidden_wiki(p, docs)
+    return [d for d in docs if not (d["kind"] == "wiki" and d["cat"] in hide) and not (d["kind"] == "guide" and not _guide_allowed(d, p))]
+
+
 def search(q: str, p: authz.Principal, k: int = 5):
     docs, (toks, df, avg) = _index()
     qs = _tok(q)
     if not qs:
         return []
     n, scored = len(docs), []
+    hide = _hidden_wiki(p, docs)
     for d, t in zip(docs, toks):
+        if d["kind"] == "wiki" and d["cat"] in hide:
+            continue
         if d["kind"] == "guide" and not _guide_allowed(d, p):
             continue
         tf = Counter(t)
@@ -178,7 +198,7 @@ class AskIn(BaseModel):
 def status(p: authz.Principal = Depends(current)):
     docs, _ = _index()
     mine = [d for d in docs if d["kind"] != "guide" or _guide_allowed(d, p)]
-    return {"ready": _llm_up(), "model": LLM_MODEL, "documents": len(mine), "wiki": len([d for d in mine if d["kind"] == "wiki"]), "paperless": authz.can(p, "console:paperless", "read")}
+    return {"ready": _llm_up(), "model": LLM_MODEL, "documents": len(mine), "wiki": len([d for d in mine if d["kind"] == "wiki"]), "paperless": p.role != "none"}
 
 
 @router.post("/ask")
@@ -213,25 +233,8 @@ def ask(body: AskIn, p: authz.Principal = Depends(current), db: DB = Depends(get
 
 
 # ================================================================ ask your documents (Paperless)
-# Only for people who may open the Documents console. Paperless full-text search finds the documents, their OCR text around the
-# matched words is the evidence, and the same private model answers from it. Nothing leaves the office.
-PAPERLESS_ENV = os.environ.get("NEXUS_PAPERLESS_ENV", os.path.join(os.environ.get("CREDENTIALS_DIRECTORY", "/etc/nexus-grid/credentials"), "paperless.env"))
-
-
-def _paperless():
-    e = {}
-    try:
-        for ln in open(PAPERLESS_ENV):
-            if "=" in ln and not ln.lstrip().startswith("#"):
-                k, v = ln.rstrip("\n").split("=", 1)
-                e[k.strip()] = v.strip().strip("\"'")
-    except OSError:
-        pass
-    if not e.get("PAPERLESS_URL") or not e.get("PAPERLESS_TOKEN"):
-        raise HTTPException(503, "The Documents system isn't connected.")
-    return e["PAPERLESS_URL"].rstrip("/"), {"Authorization": "Token " + e["PAPERLESS_TOKEN"], "Accept": "application/json; version=9"}
-
-
+# documents_hub finds the documents this person may read (their division's), the text around the matched words is the evidence,
+# and the same private model answers from it. Nothing leaves the office.
 def _window(text: str, terms: list[str], n: int = 1500) -> str:
     """The part of a document's text around the first place any search word appears."""
     low = text.lower()
@@ -242,8 +245,6 @@ def _window(text: str, terms: list[str], n: int = 1500) -> str:
 
 @router.post("/ask-docs")
 def ask_docs(body: AskIn, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
-    if not authz.can(p, "console:paperless", "read"):
-        raise HTTPException(403, "Asking the documents is for people who can open the Documents console.")
     now = time.time()
     hist = [t for t in _rate[p.username.lower()] if now - t < 60]
     if len(hist) >= 12:
@@ -254,20 +255,11 @@ def ask_docs(body: AskIn, p: authz.Principal = Depends(current), db: DB = Depend
     terms = sorted({w for w in _tok(en + " " + q)})[:12]
     if not terms:
         return {"answer": "Please ask with a few more words.", "sources": [], "model": None}
-    url, hdr = _paperless()
-    try:
-        r = _http.get(f"{url}/api/documents/", headers=hdr, params={"query": " OR ".join(terms), "page_size": 5}, timeout=20)
-        r.raise_for_status()
-        found = r.json().get("results", [])
-        docs = []
-        for d in found[:4]:
-            full = _http.get(f"{url}/api/documents/{d['id']}/", headers=hdr, timeout=20).json()
-            docs.append({"id": d["id"], "title": full.get("title") or f"Document {d['id']}", "created": (full.get("created") or "")[:10], "text": _window(full.get("content", ""), terms)})
-    except (httpx.HTTPError, ValueError):
-        raise HTTPException(503, "The Documents system didn't answer.")
+    from . import documents_hub                      # only documents this person may read ever reach the model
+    docs = [{**d, "text": _window(d.pop("content"), terms)} for d in documents_hub.evidence(p, db, terms)]
     docs = [d for d in docs if d["text"]]
     if not docs:
-        return {"answer": "I couldn't find a document about that. Try other words, or search in the Documents console.", "sources": [], "model": None}
+        return {"answer": "I couldn't find a document about that. Try other words, or search in Documents.", "sources": [], "model": None}
     ctx = "\n\n".join(f"[{i + 1}] {d['title']} ({d['created']})\n{d['text']}" for i, d in enumerate(docs))
     sysmsg = ("You are the NEXUS-GRID company assistant. Answer the question using ONLY the numbered excerpts below, which are scanned company documents (OCR text, may contain errors). "
               "Quote exact figures, dates and names as written and say which document [number] they come from. Reply in the same language as the question. "
@@ -283,4 +275,4 @@ def ask_docs(body: AskIn, p: authz.Principal = Depends(current), db: DB = Depend
     audit(db, p.username, "knowledge.ask_docs", q[:80], {"documents": [d["id"] for d in docs]})
     db.commit()
     return {"answer": answer or "I couldn't put an answer together. Please try rephrasing.", "model": LLM_MODEL,
-            "sources": [{"title": f"{d['title']} ({d['created']})", "kind": "document", "url": f"/app/api/console/paperless/file?id={d['id']}&kind=preview", "cat": ""} for d in docs]}
+            "sources": [{"title": f"{d['title']} ({d['created']})", "kind": "document", "url": f"/documents?doc={d['id']}", "cat": ""} for d in docs]}

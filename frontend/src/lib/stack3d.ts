@@ -11,8 +11,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
-export type INode = { id: string; label: string; kind: string; group: string; status: string; desc?: string; ip?: string; vmid?: string; metrics?: Record<string, number | null | undefined> };
+export type INode = { id: string; label: string; kind: string; group: string; status: string; desc?: string; ip?: string; vmid?: string; last_seen?: number | null; metrics?: Record<string, number | null | undefined>; meta?: Record<string, string> };
 type IEdge = { a: string; b: string; kind: string };
 export type IData = { groups: { key: string; name: string; color: string }[]; nodes: INode[]; edges: IEdge[] };
 export type LinkMode = "traffic" | "lan" | "auth" | "sites";
@@ -101,6 +102,12 @@ function model(n: INode, P: Pal, svcCount: number): Model {
       for (let i = 0; i < ports; i++) add(box(1.2, 1, 0.5, -w / 2 + 2 + i * ((w - 4) / ports), 0.9, d / 2 + 0.2), D);
       return { parts, w, d, h, led: new THREE.Vector3(w / 2 - 1.4, h + 0.3, d / 2 - 1.4) };
     }
+    case "ap": {
+      add(cyl(4.2, 1.3, 0, 0, 0, 24), B, true);
+      add(cyl(2.4, 0.25, 0, 1.3, 0, 20), mix(B, gc, 0.28));
+      add(cyl(0.6, 0.35, 0, 1.45, 0, 12), D);
+      return { parts, w: 9, d: 9, h: 1.8, led: new THREE.Vector3(2.8, 1.4, 2.8) };
+    }
     case "printer": {
       const w = 10, d = 9, h = 6;
       add(box(w, h, d, 0, 0, 0), B, true); add(box(7, 0.3, 3, 0, h, -1.8), D); add(box(8, 0.6, 3, 0, 2, d / 2 + 1.5), B, true);
@@ -180,7 +187,7 @@ export class StackMap {
   onPick: (id: string | null) => void = () => undefined;
   onHover: (id: string | null) => void = () => undefined;
   private host: HTMLElement; private reduced: boolean;
-  private renderer: THREE.WebGLRenderer; private css: CSS2DRenderer; private scene = new THREE.Scene();
+  private renderer: THREE.WebGLRenderer; private css: CSS2DRenderer; private scene = new THREE.Scene(); private envRT: THREE.WebGLRenderTarget | null = null;
   private cam: THREE.OrthographicCamera; private controls: OrbitControls;
   private root = new THREE.Group(); private tiers: TierBuilt[] = []; private byId = new Map<string, Placed & { tier: TierKey }>();
   private pickables: THREE.Object3D[] = []; private leds: { mesh: THREE.InstancedMesh; ids: (string | null)[]; svc: (string | null)[] }[] = [];
@@ -217,6 +224,10 @@ export class StackMap {
     this.scene.add(this.root);
     const hemi = new THREE.HemisphereLight(0xffffff, 0xb8bcc6, 1.9); const dir = new THREE.DirectionalLight(0xffffff, 1.5); dir.position.set(-0.6, 1, 0.45);
     this.scene.add(hemi, dir);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRT.texture;
+    pmrem.dispose();
     const ringMat = () => new THREE.LineBasicMaterial({ transparent: true, depthTest: false });
     this.hoverRing = new THREE.LineLoop(new THREE.BufferGeometry(), ringMat()); this.selRing = new THREE.LineLoop(new THREE.BufferGeometry(), ringMat());
     this.hoverRing.renderOrder = this.selRing.renderOrder = 10; this.hoverRing.visible = this.selRing.visible = false; this.scene.add(this.hoverRing, this.selRing);
@@ -279,6 +290,7 @@ export class StackMap {
   start() { const loop = (t: number) => { this.raf = requestAnimationFrame(loop); this.frame(t); }; this.raf = requestAnimationFrame(loop); }
   dispose() {
     cancelAnimationFrame(this.raf); this.ro.disconnect(); this.io.disconnect(); this.controls.dispose(); this.clear();
+    this.envRT?.dispose(); this.envRT = null; this.scene.environment = null;
     this.renderer.dispose(); this.renderer.domElement.remove(); this.css.domElement.remove(); this.leaders.remove(); this.col.remove();
   }
   reveal() {
@@ -385,12 +397,15 @@ export class StackMap {
   // ── status lights and labels ──
   private paintStatus() {
     const st = new Map((this.data?.nodes || []).map(n => [n.id, n]));
-    const col = (n?: INode) => !n ? this.P.unknown : n.status === "down" ? this.P.crit : n.status === "up" ? (n.kind === "site" && /^NOT behind Access/.test(n.desc || "") ? this.P.warn : this.P.ok) : this.P.unknown;
+    const col = (n?: INode) => !n ? this.P.unknown : n.status === "down" ? this.P.crit : n.status === "off" ? this.P.unknown : n.status === "up" ? (n.kind === "site" && /^NOT behind Access/.test(n.desc || "") ? this.P.warn : this.P.ok) : this.P.unknown;
     for (const L of this.leds) { L.ids.forEach((id, i) => L.mesh.setColorAt(i, col(st.get((id || L.svc[i])!)))); if (L.mesh.instanceColor) L.mesh.instanceColor.needsUpdate = true; }
     for (const t of this.tiers) {
       const el = this.tierEls.get(t.key); if (!el) continue;
-      const down = t.placed.filter(p => st.get(p.n.id)?.status === "down").length, cnt = t.placed.length;
-      el.classList.toggle("bad", !!down); (el.children[2] as HTMLElement).textContent = `${cnt} system${cnt === 1 ? "" : "s"}${down ? ` · ${down} down` : ""}`;
+      const down = t.placed.filter(p => st.get(p.n.id)?.status === "down").length;
+      const off = t.placed.filter(p => st.get(p.n.id)?.status === "off").length;
+      const cnt = t.placed.length;
+      el.classList.toggle("bad", !!down);
+      (el.children[2] as HTMLElement).textContent = `${cnt} system${cnt === 1 ? "" : "s"}${down ? ` · ${down} not responding` : ""}${off ? ` · ${off} off` : ""}`;
     }
     this.paintLabels(); this.dirty = true;
   }
@@ -399,9 +414,11 @@ export class StackMap {
     const KEY = /^(Cloudflare|Zero Trust Access|Tunnel|ISP next hop|OPNsense firewall|Core web switch|NAS)/;
     for (const t of this.tiers) for (const p of t.placed) {
       const lo = this.labels.get(p.n.id); if (!lo) continue; const n = st.get(p.n.id) || p.n;
-      const down = n.status === "down", key = p.n.kind === "host" || KEY.test(p.n.label);
+      const down = n.status === "down", off = n.status === "off", key = p.n.kind === "host" || KEY.test(p.n.label);
       this.want.set(lo, down || key || p.n.id === this.sel || p.n.id === this.hov);
-      lo.element.classList.toggle("bad", down); lo.element.classList.toggle("on", p.n.id === this.sel);
+      lo.element.classList.toggle("bad", down);
+      lo.element.classList.toggle("off", off);
+      lo.element.classList.toggle("on", p.n.id === this.sel);
     }
   }
   private ring(r: THREE.LineLoop, id: string | null, pad: number) {
@@ -531,20 +548,36 @@ export class StackMap {
   private occlude() {
     const dir = new THREE.Vector3(); this.cam.getWorldDirection(dir).negate(); const ray = new THREE.Raycaster(); const p = new THREE.Vector3();
     const w = this.host.clientWidth, h = this.host.clientHeight, colX = w - this.colW();
-    const prio = (o: CSS2DObject) => { const id = o.userData.id as string | undefined; if (!id) return 5; if (id === this.sel) return 0; const n = this.data?.nodes.find(x => x.id === id);
-      return n?.status === "down" ? 1 : id === this.hov ? 2 : n?.kind === "host" ? 3 : 4; };
+    const st = new Map((this.data?.nodes || []).map(n => [n.id, n]));
+    // Priority: down first (0), then selected (1), then hovered (2), then host (3), then key nodes (4), then zone labels (5)
+    const prio = (o: CSS2DObject) => {
+      const id = o.userData.id as string | undefined;
+      if (!id) return 5;
+      const n = st.get(id);
+      if (n?.status === "down") return 0;
+      if (id === this.sel) return 1;
+      if (id === this.hov) return 2;
+      if (n?.kind === "host") return 3;
+      return 4;
+    };
     const list = [...this.want].filter(([o, want]) => { if (!want) o.visible = false; return want; }).map(([o]) => o).sort((a, b) => prio(a) - prio(b));
-    const taken: [number, number, number, number][] = w < 640                                       // stage controls, spread slider, status pill
+    const uiTaken: [number, number, number, number][] = w < 640                                       // stage controls, spread slider, status pill
       ? [[w - 4 * 46 - 16, h - 60, w, h], [0, h - 60, 190, h], [w - 230, 0, w, 52]]
       : [[0, h - 64 - 4 * 46, 60, h], [0, h - 60, 300, h], [w - 230, 0, w, 52]];
+    const placed: [number, number, number, number][] = [];
     for (const o of list) {
       o.getWorldPosition(p); ray.set(p.clone().addScaledVector(dir, 0.6), dir);
       if (ray.intersectObjects(this.occluders, false).length) { o.visible = false; continue; }
       const v = p.project(this.cam), sx = (v.x + 1) / 2 * w, sy = (1 - v.y) / 2 * h;
-      const el = o.element as HTMLElement & { _wh?: [number, number] }; if (!el._wh || !el._wh[0]) { const prev = el.style.display; el.style.display = ""; el._wh = [el.offsetWidth, el.offsetHeight]; el.style.display = prev; }
-      const [ew, eh] = el._wh, x0 = sx - ew * o.center.x, y0 = sy - eh * o.center.y, r: [number, number, number, number] = [x0 - 2, y0 - 2, x0 + ew + 2, y0 + eh + 2];
-      const hit = r[2] > colX - 4 || taken.some(t => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]);
-      o.visible = !hit || prio(o) === 0; if (o.visible) taken.push(r);
+      const el = o.element as HTMLElement & { _wh?: [number, number] };
+      if (!el._wh || !el._wh[0]) { const prev = el.style.display; el.style.display = ""; el._wh = [el.offsetWidth, el.offsetHeight]; el.style.display = prev; }
+      const [ew, eh] = el._wh, x0 = sx - ew * o.center.x, y0 = sy - eh * o.center.y, r: [number, number, number, number] = [x0 - 3, y0 - 3, x0 + ew + 3, y0 + eh + 3];
+      const overlapsLabel = placed.some(t => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]);
+      const overlapsUi = r[2] > colX - 4 || uiTaken.some(t => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]);
+      const pr = prio(o);
+      // Never allow two node/zone labels to overlap each other; hide lower-priority labels.
+      o.visible = !overlapsLabel && (!overlapsUi || pr <= 1);
+      if (o.visible) placed.push(r);
     }
   }
 

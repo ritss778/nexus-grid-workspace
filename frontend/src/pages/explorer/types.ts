@@ -1,6 +1,16 @@
 import type { CSSProperties } from "react";
+import { csrfToken } from "../../api";
 
 export const API = "/files/api";
+/** Folders on Windows PCs (NEXUS-GRID agent), same request/response shapes as the NAS file service; place keys start with "pc:". */
+export const PC_API = "/app/api/winctl/files";
+export const isPc = (place: string | undefined | null) => !!place && place.startsWith("pc:");
+export const apiFor = (place: string | undefined | null) => (isPc(place) ? PC_API : API);
+/** Headers for a write request (upload, POST) to the back end that owns `place`. */
+export const writeHeaders = (place: string | undefined | null): Record<string, string> =>
+  isPc(place) ? { "X-CSRF-Token": csrfToken() } : { "X-GA-Files": "1" };
+/** The device id inside a pc: place key ("pc:<device>:<profile>:<folder>"). */
+export const pcDevice = (place: string | undefined | null) => (isPc(place) ? place!.split(":")[1] || "" : "");
 
 export interface Place {
   key: string;
@@ -8,6 +18,23 @@ export interface Place {
   writable: boolean;
   unc?: string;
   smb?: string;
+  /** Windows PC folder (NEXUS-GRID agent) */
+  pc?: boolean;
+  online?: boolean;
+  host?: string;
+  folder?: string;
+  device?: string;
+  profile?: string;
+  mine?: boolean;
+}
+
+export interface PcInfo {
+  device: string;
+  host: string;
+  user: string;
+  online: boolean;
+  mine: boolean;
+  division: string;
 }
 
 export interface NetLoc {
@@ -204,7 +231,7 @@ export const formatWhen = (t: number): string => {
   });
 };
 
-export const ARCHIVE_EXT_RE = /\.(zip|rar|7z|tar|tar\.gz|tgz|tar\.bz2|tbz2|tar\.xz|txz|iso|gz)$/i;
+export const ARCHIVE_EXT_RE = /\.((zip|7z)\.001|zip|rar|7z|tar|tar\.gz|tgz|tar\.bz2|tbz2|tar\.xz|txz|iso|gz)$/i;
 export const isArchiveName = (name: string) => ARCHIVE_EXT_RE.test(name);
 
 export const OFFICE_RE = /\.(docx?|dotx|docm|odt|rtf|xlsx?|xlsm|ods|csv|pptx?|ppsx|pptm|odp)$/i;
@@ -249,10 +276,10 @@ export const ICON_META: Record<string, [string, string]> = {
 export const extOf = (n: string) => (n.includes(".") && !n.startsWith(".") ? n.split(".").pop()!.toUpperCase() : "");
 
 export const fileUrl = (place: string, path: string, inline = false) =>
-  `${API}/get?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}${inline ? "&inline=1" : ""}`;
+  `${apiFor(place)}/get?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}${inline ? "&inline=1" : ""}`;
 
 export const archiveFileUrl = (place: string, archivePath: string, entry: string, inline = false) =>
-  `${API}/archive/get?place=${encodeURIComponent(place)}&path=${encodeURIComponent(archivePath)}&entry=${encodeURIComponent(entry)}${inline ? "&inline=1" : ""}`;
+  `${apiFor(place)}/archive/get?place=${encodeURIComponent(place)}&path=${encodeURIComponent(archivePath)}&entry=${encodeURIComponent(entry)}${inline ? "&inline=1" : ""}`;
 
 export const buildUncPath = (placeObj: Place | undefined, relPath: string): string => {
   const unc = placeObj?.unc?.replace(/[\\/]+$/, "");
@@ -281,22 +308,58 @@ export const newPane = (place = "", path = ""): Pane => ({
   special: null,
 });
 
-export async function jget<T>(path: string): Promise<T> {
-  const r = await fetch(API + path, { credentials: "same-origin" });
+/** The back end for a request: the PC bridge when it names a pc: place (query `place=` or body.place), else the NAS service. */
+function baseFor(path: string, body?: unknown): string {
+  if (body && typeof body === "object" && isPc((body as { place?: string }).place)) return PC_API;
+  const q = path.indexOf("?");
+  if (q >= 0) {
+    const pl = new URLSearchParams(path.slice(q + 1)).get("place");
+    if (isPc(pl)) return PC_API;
+  }
+  return API;
+}
+
+/** Error text from either back end: the NAS service sends {error}, the dashboard API sends {detail}. */
+function errText(j: unknown, fallback: string): string {
+  const o = (j || {}) as { error?: unknown; detail?: unknown };
+  if (typeof o.error === "string" && o.error) return o.error;
+  if (typeof o.detail === "string" && o.detail) return o.detail;
+  if (Array.isArray(o.detail) && o.detail.length) return "That request wasn't accepted.";
+  return fallback;
+}
+
+/** An error from the file service; `password` says that an archive needs one ("required") or got the wrong one ("wrong"). */
+export class FileError extends Error {
+  password?: string;
+}
+function fail(j: unknown, fallback: string): FileError {
+  const e = new FileError(errText(j, fallback));
+  e.password = (j as { password?: string } | null)?.password;
+  return e;
+}
+
+export function jget<T>(path: string): Promise<T> {
+  return jgetFrom<T>(baseFor(path), path);
+}
+
+/** GET from a named back end (API = NAS file service, PC_API = Windows PCs). */
+export async function jgetFrom<T>(base: string, path: string): Promise<T> {
+  const r = await fetch(base + path, { credentials: "same-origin" });
   if (r.status === 401 && !location.pathname.startsWith("/signin")) {
     location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`;
     throw new Error("Not signed in");
   }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j as { error?: string }).error || r.statusText);
+  if (!r.ok) throw fail(j, r.statusText);
   return j as T;
 }
 
 export async function jpost<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(API + path, {
+  const base = baseFor(path, body);
+  const r = await fetch(base + path, {
     method: "POST",
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-GA-Files": "1" },
+    headers: { "Content-Type": "application/json", ...(base === PC_API ? { "X-CSRF-Token": csrfToken() } : { "X-GA-Files": "1" }) },
     body: JSON.stringify(body),
   });
   if (r.status === 401 && !location.pathname.startsWith("/signin")) {
@@ -304,6 +367,6 @@ export async function jpost<T>(path: string, body: unknown): Promise<T> {
     throw new Error("Not signed in");
   }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j as { error?: string }).error || r.statusText);
+  if (!r.ok) throw fail(j, r.statusText);
   return j as T;
 }

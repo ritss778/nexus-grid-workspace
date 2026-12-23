@@ -180,6 +180,13 @@ def _div_title(d):
     return teams.division_title(d)
 
 
+def covers(p, div: str) -> bool:
+    """A job title or a department only counts inside the person's own divisions (one division's CFO is not another's). Head office staff,
+    who have no division, count everywhere; so does anybody a step names explicitly."""
+    from . import divs
+    return not div or not p.division or divs.sees(p, div)
+
+
 def matches(p: authz.Principal, who: dict | None, req: WfRequest | None = None, requester_div: str = "") -> bool:
     """Does this person fit the assignee spec (for this request)?"""
     if not who:
@@ -187,7 +194,7 @@ def matches(p: authz.Principal, who: dict | None, req: WfRequest | None = None, 
     u = p.username.lower()
     div = (req.division if req else requester_div) or ""
     if who.get("all"):
-        return True
+        return req is None or covers(p, req.division)
     if who.get("managers") and req is not None:          # the requester's line manager (HR record → AD manager) when known
         from .hr import line_managers
         lm = line_managers().get(req.requester, "")
@@ -199,9 +206,10 @@ def matches(p: authz.Principal, who: dict | None, req: WfRequest | None = None, 
         return True
     if u in {x.lower() for x in who.get("users") or []}:
         return True
-    if p.groups & {g.lower() for g in who.get("groups") or []}:
+    inside = req is None or covers(p, req.division)
+    if inside and p.groups & {g.lower() for g in who.get("groups") or []}:
         return True
-    if any(t.lower() in (p.title or "").lower() for t in who.get("titles") or [] if t):
+    if inside and any(t.lower() in (p.title or "").lower() for t in who.get("titles") or [] if t):
         return True
     for t in who.get("group_templates") or []:
         if "{division}" in t and not div:
@@ -210,7 +218,7 @@ def matches(p: authz.Principal, who: dict | None, req: WfRequest | None = None, 
             return True
     if who.get("managers") and div and teams.is_division_manager(p.groups, div):
         return True
-    if any(authz.can(p, a, "read") for a in who.get("areas") or []):
+    if any(authz.can(p, a, "read") for a in who.get("areas") or [] if inside or a in GROUP_WIDE):
         return True
     return False
 
@@ -243,11 +251,20 @@ def resolve(db: DB, who: dict | None, req: WfRequest | None) -> list[str]:
         if names or titles or who.get("managers") or who.get("areas"):
             for usr in db.scalars(select(User).where(User.enabled.is_(True))):
                 gs = {g.name.lower() for g in usr.groups}
+                pr = None
+                if div and usr.division and usr.division.lower() != div:
+                    pr = authz.principal(db, usr)
+                    if not covers(pr, div):
+                        own = {t.replace("{division}", _div_title(req.division)).lower() for t in who.get("group_templates") or [] if "{division}" in t}
+                        if (own & gs) or (who.get("managers") and teams.is_division_manager(gs, div)) \
+                                or (not pr.superadmin and any(authz.can(pr, a, "read") for a in who.get("areas") or [] if a in GROUP_WIDE)):
+                            out.add(usr.username.lower())
+                        continue
                 if (names & gs) or (titles and any(t in (usr.title or "").lower() for t in titles)) \
                         or (who.get("managers") and div and teams.is_division_manager(gs, div)):
                     out.add(usr.username.lower())
                 elif who.get("areas"):
-                    pr = authz.principal(db, usr)
+                    pr = pr or authz.principal(db, usr)
                     if not pr.superadmin and any(authz.can(pr, a, "read") for a in who["areas"]):
                         out.add(usr.username.lower())
     if not out:
@@ -453,6 +470,7 @@ def _webhook(db: DB, event: str, r: WfRequest, extra=None):
     threading.Thread(target=lambda: _post(url, body), daemon=True).start()
 
 
+GROUP_WIDE = {"feature:fleet_admin"}          # the owner's decision: one transport desk for all divisions
 SENSITIVE = re.compile(r"(iban|account|password|passport|salary|pin)", re.I)
 
 
@@ -717,6 +735,8 @@ def create(b: NewReq, req: Request, p=Depends(current), db: DB = Depends(get_db)
     if not matches(p, spec.get("start") or {"all": True}, None, p.division):
         raise HTTPException(403, "You can't raise this request.")
     who = p
+    from . import divs
+    divs.check_people(db, p, [b.on_behalf_of, *b.watchers])
     if b.on_behalf_of.strip():
         if not (_is_admin(p) or authz.is_manager(p) or teams.hr_all(p.groups) or bool(teams.hr_divisions(p.groups)) or teams.is_any_manager(p.groups)):
             raise HTTPException(403, "Only managers and HR can raise requests for someone else.")
@@ -938,6 +958,8 @@ def put_delegate(b: dict, req: Request, p=Depends(current), db: DB = Depends(get
     else:
         if not _principal_for(db, to) or to == p.username.lower():
             raise HTTPException(400, "Choose another person.")
+        from . import divs
+        divs.check_people(db, p, [to])
         try:
             u = datetime.fromisoformat(until).replace(hour=23, minute=59, tzinfo=timezone.utc)
         except ValueError:

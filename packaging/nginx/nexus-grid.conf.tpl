@@ -88,6 +88,32 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $nx_conn;
     }
+    # calls from the browser: backend/app/phone.py decides who may open the line, nexus-phone.service checks every call
+    location = /_phone_gate {
+        internal;
+        proxy_pass http://127.0.0.1:8200/api/phone/gate;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Upgrade "";
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+    location = /app/pbx/ws {
+        auth_request /_phone_gate;
+        auth_request_set $phone_line $upstream_http_x_phone_line;
+        auth_request_set $phone_may $upstream_http_x_phone_may;
+        proxy_pass http://127.0.0.1:8210/ws;
+        proxy_set_header X-Phone-Line $phone_line;
+        proxy_set_header X-Phone-May $phone_may;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header Cookie "";
+        proxy_set_header Origin "";
+        proxy_read_timeout 1h;
+    }
     # public forms (joiners and leavers links): rate limited, no sign-in
     location ^~ /portal/join/ {
         limit_req zone=nx_public burst=10 nodelay;

@@ -4,7 +4,7 @@ import { api, BASE } from "../../api";
 import { ago, Icon } from "../../components/bits";
 import { Badge, PageHeader, Skeleton, uiConfirm } from "../../components/ui";
 import { useApp } from "../../store";
-import { DeviceRemote } from "./LauncherMdm";
+import { DeviceRemote, divisionLabel, divisionList, PersonPicker } from "./LauncherMdm";
 import { DeviceMdmExtras } from "./NexusMdm";
 import { AppRules, ControlsMatrix, LocationMap, RequiredApps, type ControlSpec, type InvApp, type Loc, type ReqApp } from "./LauncherExtras";
 
@@ -63,6 +63,8 @@ interface LauncherDevice {
   remote_control?: boolean;
   serial?: string;
   enrolled_by?: string;
+  username?: string;
+  division?: string;
   inventory?: InvApp[];
   controls?: Record<string, string>;
   mdm?: string;
@@ -80,6 +82,7 @@ export default function LauncherDevices() {
   useEffect(() => { api.get<{ controls: ControlSpec[] }>("/api/launcher/catalog").then(d => setCatalog(Array.isArray(d.controls) ? d.controls : [])).catch(() => undefined); }, []);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
+  const [divFilter, setDivFilter] = useState("all");
 
   const load = useCallback(() => {
     api.get<{ devices: LauncherDevice[]; defaults: Policy; apk_ready: boolean; apk_hmdm_ready?: boolean }>("/api/launcher/devices")
@@ -233,8 +236,22 @@ export default function LauncherDevices() {
       )}
 
       {devices && devices.length > 0 && (
+        <section className="panel glass" style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <span className="faint">Division</span>
+            <select className="input" aria-label="Filter by division" value={divFilter} onChange={e => setDivFilter(e.target.value)}>
+              <option value="all">All divisions</option>
+              <option value="none">Not assigned</option>
+              {divisionList().map(dv => <option key={dv.key} value={dv.key}>{dv.label}</option>)}
+            </select>
+          </label>
+          <small className="faint">A phone with a division is only visible to that division's IT.</small>
+        </section>
+      )}
+
+      {devices && devices.length > 0 && (
         <div style={{ display: "grid", gap: 12 }}>
-          {devices.map(dev => (
+          {devices.filter(dev => divFilter === "all" ? true : divFilter === "none" ? !dev.division : dev.division === divFilter).map(dev => (
             <section key={dev.device_id} className="panel glass">
               <header style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
                 <div style={{ flex: "1 1 240px" }}>
@@ -251,6 +268,12 @@ export default function LauncherDevices() {
                     {dev.manufacturer} {dev.model} · {dev.os_version || "Android"} · ID: <code>{dev.device_id}</code>
                     {dev.last_seen ? ` · seen ${ago(dev.last_seen)}` : ""}
                   </div>
+                  {(dev.username || dev.division) && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                      {dev.username && <Badge>{dev.username}</Badge>}
+                      {dev.division && <Badge tone="info">{divisionLabel(dev.division)}</Badge>}
+                    </div>
+                  )}
                 </div>
                 <div className="chips sm">
                   {dev.battery != null && dev.battery >= 0 && <Badge>{dev.battery}% battery</Badge>}
@@ -265,6 +288,24 @@ export default function LauncherDevices() {
                 </div>
               </header>
 
+              <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", marginTop: 10 }}>
+                <PersonPicker
+                  value={dev.username || ""}
+                  disabled={busy === dev.device_id}
+                  placeholder="Assigned person…"
+                  onChange={u => updateDevice(dev, { username: u })}
+                />
+                <select
+                  className="input"
+                  aria-label={`Division for ${dev.label || dev.device_id}`}
+                  value={dev.division || ""}
+                  disabled={busy === dev.device_id}
+                  onChange={e => updateDevice(dev, { division: e.target.value })}
+                >
+                  <option value="">No division</option>
+                  {divisionList().map(dv => <option key={dv.key} value={dv.key}>{dv.label}</option>)}
+                </select>
+              </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                 <button
                   type="button"

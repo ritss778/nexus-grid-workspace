@@ -1,5 +1,5 @@
 /* Data Explorer (Graphic Walker) — the chart builder keeps its own styles inside a shadow root; this only frames it in the dashboard look */
-.dx-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.dx-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; margin-bottom: 14px; }
 .dx-src { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 16px; min-height: 64px; border-radius: var(--st-radius, 18px);
   border: 1px solid var(--st-line); background: var(--st-card); color: var(--st-text); cursor: pointer; font: inherit;
   transition: border-color var(--dur-1, .12s), transform var(--dur-1, .12s), box-shadow var(--dur-1, .12s); }

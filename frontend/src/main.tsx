@@ -23,6 +23,7 @@ import "./next/next.css";          // the redesigned dashboard; inert unless <ht
 import "./polish3.css";           // motion/UX polish (Claude + Antigravity, 15 Dec 2026) — last so it wins
 import "./polish4.css";           // 20 Dec 2026 visual layer: colour tokens, readable glass, motion — after polish3 so it wins
 import "./motion/motion.css";     // 10 high-craft interactions (shared library)
+import "./motion/fluid.css";      // 21 Dec 2026 Apple fluid layer: sheets, materials, type, accessibility — last
 import { installMotion } from "./motion";
 installMotion();
 import "./lib/uimode";            // sets <html data-ui> before the first paint
@@ -58,6 +59,7 @@ const Admin = lazy(retry(() => import("./pages/admin/Admin")));
 const Console = lazy(retry(() => import("./consoles/Console")));
 const HrUpdate = lazy(retry(() => import("./pages/HrUpdate")));
 const UnifiedMdm = lazy(retry(() => import("./pages/UnifiedMdm")));
+const WinUpdates = lazy(retry(() => import("./pages/WinUpdates")));
 
 /** Redirect that keeps the old link's query (?v=history&device=…) and adds the new tab parameters. */
 function KeepQuery({ to, add }: { to: string; add: string }) {
@@ -85,6 +87,7 @@ const Birthdays = lazy(retry(() => import("./pages/Birthdays")));
 const Bugs = lazy(retry(() => import("./pages/Bugs")));
 const Reliability = lazy(retry(() => import("./pages/Reliability")));
 const Push = lazy(retry(() => import("./pages/Push")));
+const Settings = lazy(retry(() => import("./pages/Settings")));
 const Speed = lazy(retry(() => import("./pages/Speed")));
 const Translate = lazy(retry(() => import("./pages/Translate")));
 const Chat = lazy(retry(() => import("./pages/Chat")));
@@ -127,10 +130,25 @@ const CalendarPage = lazy(retry(() => import("./pages/Calendar")));
 const Today = lazy(retry(() => import("./pages/Today")));
 const Polls = lazy(retry(() => import("./pages/Polls")));
 const Kudos = lazy(retry(() => import("./pages/Kudos")));
+const Canteen = lazy(retry(() => import("./pages/Canteen")));
+const Emergency = lazy(retry(() => import("./pages/Emergency")));
+const Market = lazy(retry(() => import("./pages/Market")));
+const Jobs = lazy(retry(() => import("./pages/Jobs")));
+const Reviews = lazy(retry(() => import("./pages/Reviews")));
+const OneOnOnes = lazy(retry(() => import("./pages/OneOnOnes")));
+const Skills = lazy(retry(() => import("./pages/Skills")));
+const Governance = lazy(retry(() => import("./pages/Governance")));
+const ItOps = lazy(retry(() => import("./pages/ItOps")));
 const Ideas = lazy(retry(() => import("./pages/Ideas")));
 const Pulse = lazy(retry(() => import("./pages/Pulse")));
 const Progress = lazy(retry(() => import("./pages/Progress")));
 const Rewards = lazy(retry(() => import("./pages/Rewards")));
+const Soc = lazy(retry(() => import("./pages/Soc")));
+const Daily = lazy(retry(() => import("./pages/Daily")));
+const WarRoom = lazy(retry(() => import("./pages/WarRoom")));
+const Wallboard = lazy(retry(() => import("./pages/Wallboard")));
+const Workspaces = lazy(retry(() => import("./pages/Workspaces")));
+const Lockout = lazy(retry(() => import("./pages/Lockout")));
 const Offboarding = lazy(retry(() => import("./pages/Offboarding")));
 const Announcements = lazy(retry(() => import("./pages/Announcements")));
 const Links = lazy(retry(() => import("./pages/Links")));
@@ -152,6 +170,7 @@ const Fleet = lazy(retry(() => import("./pages/Fleet")));
 const Travel = lazy(retry(() => import("./pages/Travel")));
 const Shift = lazy(retry(() => import("./pages/Shift")));
 const Stores = lazy(retry(() => import("./pages/Stores")));
+const ItAssets = lazy(retry(() => import("./pages/ItAssets")));
 const Workflows = lazy(retry(() => import("./pages/admin/Workflows")));
 
 type GuardRule = { area?: string | string[]; staff?: boolean; su?: boolean; hr?: boolean };  // su = superadmins only (no other rule matches)
@@ -195,6 +214,8 @@ function Signed() {
             <Route path="consoles/mdm" element={<Wait><UnifiedMdm /></Wait>} />
             <Route path="consoles/nexusmdm" element={<KeepQuery to="/consoles/mdm" add="os=android&src=nexus" />} />
             <Route path="consoles/android" element={<KeepQuery to="/consoles/mdm" add="os=android&src=headwind" />} />
+            <Route path="consoles/assets" element={<Wait><ItAssets /></Wait>} />
+            <Route path="consoles/winupdates" element={<Wait><WinUpdates /></Wait>} />
             <Route path="consoles/:area" element={<Wait><Console /></Wait>} />
             <Route path="tickets" element={<Guard area="tab:tickets"><Wait><Tickets /></Wait></Guard>} />
             <Route path="erp" element={<Wait><Erp /></Wait>} />
@@ -217,6 +238,8 @@ function Signed() {
             <Route path="bugs" element={<Wait><Bugs /></Wait>} />
             <Route path="reliability" element={<Guard staff><Wait><Reliability /></Wait></Guard>} />
             <Route path="push" element={<Wait><Push /></Wait>} />
+            <Route path="settings" element={<Wait><Settings /></Wait>} />
+            <Route path="preferences" element={<KeepQuery to="/settings" add="" />} />
             <Route path="speed" element={<Guard staff><Wait><Speed /></Wait></Guard>} />
             <Route path="translate" element={<Wait><Translate /></Wait>} />
             <Route path="chat" element={<Wait><Chat /></Wait>} />
@@ -235,6 +258,7 @@ function Signed() {
             <Route path="travel" element={<Wait><Travel /></Wait>} />
             <Route path="shift" element={<Wait><Shift /></Wait>} />
             <Route path="stores" element={<Wait><Stores /></Wait>} />
+            <Route path="it-assets" element={<KeepQuery to="/consoles/assets" add="" />} />
             <Route path="ask" element={<AskRedirect />} />
             <Route path="status" element={<Wait><Status /></Wait>} />
             <Route path="automations" element={<Guard su><Wait><Automations /></Wait></Guard>} />
@@ -267,10 +291,25 @@ function Signed() {
             <Route path="today" element={<Wait><Today /></Wait>} />
             <Route path="polls" element={<Wait><Polls /></Wait>} />
             <Route path="kudos" element={<Wait><Kudos /></Wait>} />
+            <Route path="canteen" element={<Wait><Canteen /></Wait>} />
+            <Route path="emergency" element={<Wait><Emergency /></Wait>} />
+            <Route path="market" element={<Wait><Market /></Wait>} />
+            <Route path="jobs" element={<Wait><Jobs /></Wait>} />
+            <Route path="reviews" element={<Wait><Reviews /></Wait>} />
+            <Route path="one-on-ones" element={<Wait><OneOnOnes /></Wait>} />
+            <Route path="skills" element={<Wait><Skills /></Wait>} />
+            <Route path="governance" element={<Wait><Governance /></Wait>} />
+            <Route path="itops" element={<Wait><ItOps /></Wait>} />
             <Route path="ideas" element={<Wait><Ideas /></Wait>} />
             <Route path="pulse" element={<Wait><Pulse /></Wait>} />
             <Route path="progress" element={<Wait><Progress /></Wait>} />
             <Route path="rewards" element={<Wait><Rewards /></Wait>} />
+            <Route path="operations/war-room" element={<Wait><WarRoom /></Wait>} />
+            <Route path="soc" element={<Wait><Soc /></Wait>} />
+            <Route path="operations" element={<Wait><Daily /></Wait>} />
+            <Route path="wallboard" element={<Wait><Wallboard /></Wait>} />
+            <Route path="workspaces" element={<Wait><Workspaces /></Wait>} />
+            <Route path="lockout" element={<Wait><Lockout /></Wait>} />
             <Route path="offboarding" element={<Guard hr area="feature:offboard"><Wait><Offboarding /></Wait></Guard>} />
             <Route path="announcements" element={<Wait><Announcements /></Wait>} />
             <Route path="links" element={<Wait><Links /></Wait>} />

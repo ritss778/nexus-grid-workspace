@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Icon } from "../components/bits";
 import { Badge, PageHeader, Skeleton } from "../components/ui";
+import { SearchBar } from "../components/ViewMode";
 import { usePoll } from "../store";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -99,10 +100,10 @@ export default function Reliability() {
       <section className="panel glass" id="uptime">
         <header><h2>Uptime</h2><small>from the monitoring probes · worst first</small></header>
         <div className="row-flex" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-          <div className="search2" style={{ flex: 1, minWidth: 180 }}><Icon name="search" size={15} /><input placeholder="Find a service" value={q} onChange={e => setQ(e.target.value)} /></div>
+          <SearchBar className="grow" value={q} onChange={setQ} placeholder="Find a service" debounce={0} />
           <label className="row-flex" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={onlyBad} onChange={e => setOnlyBad(e.target.checked)} />Only problems</label>
         </div>
-        <div className="ctable-wrap"><table className="ctable rel-table"><thead><tr><th>Service</th><th>Now</th><th>7 days</th><th>30 days</th><th>Down (30 d)</th></tr></thead>
+        <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Table, scrollable"><table className="ctable rel-table"><thead><tr><th>Service</th><th>Now</th><th>7 days</th><th>30 days</th><th>Down (30 d)</th></tr></thead>
           <tbody>{svc.map((s: Item) => <tr key={s.name}><td><b>{s.name}</b> <small className="faint">{s.kind}</small></td><td><Badge tone={s.up ? "ok" : "crit"}>{s.up ? "Up" : "Down"}</Badge></td>
             <td>{s.d7 != null ? `${s.d7}%` : "—"}</td><td><span className="rel-pct" style={{ ["--v" as string]: `${s.d30 ?? 0}%` }}>{s.d30 != null ? `${s.d30}%` : "—"}</span></td>
             <td>{s.down_min_30d != null ? (s.down_min_30d < 60 ? `${s.down_min_30d} min` : s.down_min_30d < 2880 ? `${(s.down_min_30d / 60).toFixed(1)} h` : `${(s.down_min_30d / 1440).toFixed(1)} d`) : "—"}</td></tr>)}</tbody></table></div>

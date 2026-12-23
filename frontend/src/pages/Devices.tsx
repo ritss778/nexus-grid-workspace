@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Orbit } from "../components/fx";
 import { CountUp } from "../next/motion";
 import { Badge, PageHeader, Skeleton } from "../components/ui";
@@ -24,9 +25,9 @@ export default function Devices() {
 }
 
 function Directory() {
-  const [d, setD] = useState<{ devices: Item[]; errors: Record<string, string> } | null>(null), [err, setErr] = useState("");
+  const [d, setD] = useState<{ devices: Item[]; unplaced?: number; errors: Record<string, string> } | null>(null), [err, setErr] = useState("");
   const [q, setQ] = useState(""), [k, setK] = useState("all"), [f, setF] = useState("all"), [rev, setRev] = useState(0);
-  useEffect(() => { setErr(""); api.get<{ devices: Item[]; errors: Record<string, string> }>("/api/devices").then(setD).catch(e => setErr((e as Error).message)); }, [rev]);
+  useEffect(() => { setErr(""); api.get<{ devices: Item[]; unplaced?: number; errors: Record<string, string> }>("/api/devices").then(setD).catch(e => setErr((e as Error).message)); }, [rev]);
   const n = (kind: string) => (d?.devices || []).filter(x => kind === "all" || x.kind === kind).length;
   const shown = useMemo(() => (d?.devices || []).filter(x => (k === "all" || x.kind === k)
     && (f === "all" || (f === "online" ? x.online : f === "offline" ? x.online === false : f === "nosnipe" ? x.kind !== "asset" && x.kind !== "vpn" && !x.links.asset : f === "issues" ? (x.issues || 0) > 0 || (x.disk_free_pct != null && x.disk_free_pct < 15) || (x.battery != null && x.battery < 20) : true))
@@ -42,9 +43,10 @@ function Directory() {
             <em>{x === "asset" ? "not managed by MDM" : `${((d.devices || []).filter(y => y.kind === x && y.online).length)} online`}</em></button>)}
           <div className="kpi-tile glass"><small><Icon name="link" size={13} />Linked to Snipe-IT</small><b><CountUp value={(d.devices || []).filter(x => x.kind !== "asset" && x.links?.asset).length} /></b><em>of {(d.devices || []).filter(x => x.kind === "windows" || x.kind === "android").length} managed devices</em></div>
         </section>
+        {!!d.unplaced && <p className="faint small" style={{ margin: "0 0 10px" }}>You see your own companies' devices. {d.unplaced} more aren't linked to a company yet; an admin can link them in Assets.</p>}
         {Object.keys(d.errors || {}).length > 0 && <div className="p360-na" style={{ marginBottom: 10 }}><Icon name="circle-alert" size={14} />Some services didn't answer: {Object.entries(d.errors || {}).map(([a, b]) => `${a} (${b})`).join(" · ")}</div>}
         <section className="glass bill-bar">
-          <div className="search2" style={{ flex: 1, minWidth: 200 }}><Icon name="search" size={15} /><input autoFocus placeholder="Search name, serial, tag, user, IP, model…" value={q} onChange={e => setQ(e.target.value)} /></div>
+          <SearchBar className="grow" value={q} onChange={setQ} placeholder="Search name, serial, tag, user, IP, model…" autoFocus debounce={0} />
           <div className="seg">{[["all", "All"], ["online", "Online"], ["offline", "Offline"], ["issues", "Needs attention"], ["nosnipe", "Not in Snipe-IT"]].map(([a, b]) => <button key={a} className={f === a ? "on" : ""} onClick={() => setF(a)}>{b}</button>)}</div>
           <span className="faint small">{shown.length} shown</span>
         </section>
@@ -171,7 +173,7 @@ function Device({ id }: { id: string }) {
           {fl.vulns?.length > 0 && <small className="faint">CVEs: {fl.vulns.slice(0, 12).join(", ")}{fl.vuln_count > 12 ? ` +${fl.vuln_count - 12}` : ""}</small>}
         </DCard>}
         {v.kind === "windows" && <DCard k="soft" title="Software" icon="layers" color="#b45ae8" focus={focus} src={s.fleet}>
-          <div className="search2 sm"><Icon name="search" size={13} /><input placeholder={`Search ${fl.software_count || 0} programs…`} value={swq} onChange={e => setSwq(e.target.value)} /></div>
+          <SearchBar value={swq} onChange={setSwq} placeholder={`Search ${fl.software_count || 0} programs…`} hint="" debounce={0} />
           {sw.slice(0, 40).map((x, i) => <div key={i} className="p360-row"><span className="grow"><b>{x.name}</b><small>{x.version}</small></span>{x.vulns > 0 && <Badge tone="crit">{x.vulns} CVE</Badge>}</div>)}
         </DCard>}
         {v.kind === "android" && <DCard k="mdm" title="Tablet" icon="smartphone" color="#30d158" focus={focus} go="/consoles/android">

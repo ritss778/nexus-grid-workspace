@@ -139,7 +139,7 @@ html[data-appearance="dark"] .att-page {
 }
 .att-punch-btn.in {
   background: var(--st-ok, #16a34a);
-  color: #fff;
+  color: var(--st-on-ok, #fff);
 }
 .att-punch-btn.out {
   background: var(--st-warn, #d97706);
@@ -408,7 +408,7 @@ html[data-appearance="dark"] .att-page {
 /* Hours & holidays footer info */
 .att-meta-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 .att-info-card {
@@ -758,7 +758,7 @@ html[data-appearance="dark"] .att-page {
   cursor: pointer;
   touch-action: manipulation;
 }
-.att-home-btn.in { background: var(--st-ok, #16a34a); color: #fff; }
+.att-home-btn.in { background: var(--st-ok, #16a34a); color: var(--st-on-ok, #fff); }
 .att-home-btn.out { background: var(--st-warn, #d97706); color: #111; }
 .att-home-btn:disabled { opacity: .6; cursor: wait; }
 

@@ -54,6 +54,12 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.12.0
+
+- New source folders: `winshell/`, `filecore/`, `phonecore/` (see [WINDOWS.md](WINDOWS.md)) and `phone/` (call relay, service `nexus-phone`, off by default). The Debian package holds the server side only; Windows installers are built and signed by each organisation.
+- Divisions, sites and currencies come from `settings.json`; `tests/test_divisions.py` checks the separation rules.
+- Automation studio and document library need the API gateway and answer "not configured" until it is set up.
+
 ## Status of release 0.11.1
 
 - The `chat` module is in the catalogue source (`catalog/catalog.py`), so the setup wizard offers it; chat menus and profile buttons follow `tab:chat` (module off ⇒ hidden).

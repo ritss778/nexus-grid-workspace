@@ -51,7 +51,7 @@ footer { text-align: center; color: rgba(235,235,245,.4); font-size: .75rem; mar
         ${F("last_day", "Last working day", { req: 1, type: "date" })}
         <label><span>Reason <em>*</em></span><select name="reason">${Object.entries(d.reasons || {}).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></label></div>
         <h2>Hand-over</h2><div class="grid">${F("takeover", "Who takes over their work?", { ph: "name of a colleague" })}${F("equipment", "Equipment they hold (optional)", { ph: "laptop, phone, ID card, keys…" })}
-        ${F("notes", "Anything HR and IT should know (optional)", { wide: 1, area: 1, ph: "e.g. needs the mailbox forwarded to the manager for 30 days; handles the Steel ERP month-end" })}</div>
+        ${F("notes", "Anything HR and IT should know (optional)", { wide: 1, area: 1, ph: "e.g. needs the mailbox forwarded to the manager for 30 days; handles the month-end closing" })}</div>
         <h2>Who is asking</h2><div class="grid">${F("by_name", "Your name", { req: 1, ac: "name" })}${F("by_contact", "Your e-mail or phone", { req: 1, ac: "email", ph: "so HR can reach you" })}</div>
         <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0;width:0">
         <div class="err" id="err"></div><button class="send" type="submit">Send to HR</button>

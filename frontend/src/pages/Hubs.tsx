@@ -540,7 +540,7 @@ export function Downloads() {
   return (
     <div className="page">
       <PageHeader title="Downloads" sub="Files IT shared with you — installers, forms, VPN profiles and your ERP apps" icon="download" color={["#ffe066", "#ff9f0a"]} />
-      <div className="toolbar glass"><div className="search2"><Icon name="search" size={15} /><input placeholder="Search downloads…" value={q} onChange={e => setQ(e.target.value)} /></div></div>
+      <div className="toolbar glass"><SearchBar className="grow" value={q} onChange={setQ} placeholder="Search downloads…" debounce={0} /></div>
       {err && <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div>}
       {!d && !err && <Skeleton cards={6} />}
       {d && d.length === 0 && <div className="glass empty">Nothing has been shared with you yet.</div>}

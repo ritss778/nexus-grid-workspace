@@ -1,0 +1,22 @@
+#include <windows.h>
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION VER
+PRODUCTVERSION VER
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "NEXUS-GRID Group"
+      VALUE "FileDescription", "NEXUS-GRID sign-in"
+      VALUE "ProductName", "NEXUS Shell"
+      VALUE "OriginalFilename", "NexusSignIn.dll"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

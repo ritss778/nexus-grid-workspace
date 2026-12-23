@@ -85,7 +85,8 @@ fun ErpScreen(nav: NativeNav) {
                             apps.forEach { a ->
                                 val site = s.optString("key"); val app = a.optString("key")
                                 Text(a.optString("label"), style = G.text(14, FontWeight.SemiBold, G.p.text)); GFaint(a.optString("alias"))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     GButton("Open", small = true, primary = true, icon = Icons.Outlined.PlayArrow) {
                                         session = a.optString("label") to "${Net.BASE}/app/api/erp/web?site=$site" + if (app.isNotBlank()) "&app=$app" else "" }
                                     if (app.isNotBlank()) {

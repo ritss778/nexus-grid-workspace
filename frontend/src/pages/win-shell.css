@@ -1,0 +1,54 @@
+/* Windows Shell & Device Control tab (Unified MDM). Class prefix ws- */
+.ws { display: grid; gap: 14px; }
+.ws-views { justify-self: start; flex-wrap: wrap; }
+.ws-views button { display: inline-flex; align-items: center; gap: 6px; }
+.ws-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.ws-card { padding: 16px 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.ws-card h4, .ws-drawer h4 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.005em; }
+.ws-note { display: flex; gap: 8px; align-items: center; padding: 10px 14px; font-size: 13px; }
+.ws-empty { padding: 36px 20px; display: grid; justify-items: center; gap: 8px; text-align: center; }
+.ws-empty h3 { margin: 4px 0 0; font-size: 17px; }
+.ws-empty p { max-width: 460px; margin: 0; }
+.ws-row-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ws-row-head .input { flex: 1 1 220px; min-width: 0; }
+.ws-table { width: 100%; }
+.ws-table tbody tr { cursor: pointer; }
+.ws-table tbody tr:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
+.ws-sub { font-size: 12px; margin: 0; line-height: 1.45; }
+.ws-lead { margin: 0; font-size: 13px; }
+.ws-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; vertical-align: middle; }
+.ws-dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+.ws-drawer { display: grid; gap: 18px; }
+.ws-drawer section { display: grid; gap: 8px; }
+.ws-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.ws-dl dt { color: var(--muted, #94a3b8); }
+.ws-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: var(--chip, rgba(148, 163, 184, 0.14)); }
+.ws-chip b { font-weight: 600; text-transform: capitalize; }
+.ws-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-scroll { max-height: 340px; overflow: auto; border-radius: 10px; }
+.ws-log { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.ws-danger { display: flex; gap: 10px; align-items: end; justify-content: space-between; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line, rgba(148, 163, 184, 0.2)); }
+.ws-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.ws-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
+.ws-pol { display: grid; gap: 14px; }
+.ws-field { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted, #94a3b8); }
+.ws-field .input { color: inherit; }
+.ws-app { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(130px, 0.8fr) minmax(160px, 2fr) auto auto; gap: 8px; align-items: center; }
+.ws-save { display: flex; justify-content: flex-end; gap: 10px; position: sticky; bottom: 12px; }
+.ws-dead td { opacity: 0.55; }
+.ws-secret { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--chip, rgba(148, 163, 184, 0.14)); }
+.ws-secret code { flex: 1; overflow-wrap: anywhere; font-size: 13px; }
+.ws-hash { font-size: 11px; overflow-wrap: anywhere; }
+.ws-warn { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 12.5px; color: #f59e0b; }
+.ws kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line, rgba(148, 163, 184, 0.35)); font-size: 11.5px; }
+@media (max-width: 720px) {
+  .ws-app { grid-template-columns: 1fr 1fr; }
+  .ws-table th:nth-child(5), .ws-table td:nth-child(5) { display: none; }
+}
+
+/* "Browse files" on one PC (embedded file manager) */
+.ws-files-note { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 12.5px; color: var(--muted, #9aa4b2); }
+.ws-files { height: min(72vh, 760px); }
+.ws-files .rf-root { height: 100%; min-height: 0; }

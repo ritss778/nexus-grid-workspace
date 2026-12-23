@@ -68,10 +68,20 @@ fun VisitorsScreen(nav: NativeNav) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         val c = d.optJSONObject("counts")
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GTile("In the building", "${c?.optInt("inside") ?: 0}", modifier = Modifier.weight(1f), tone = if ((c?.optInt("inside") ?: 0) > 0) Tone.Info else Tone.Neutral)
-                            GTile("Visited today", "${c?.optInt("today") ?: 0}", modifier = Modifier.weight(1f))
-                            GTile("Expected", "${expected.size}", modifier = Modifier.weight(1f))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth < 340.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GTile("In the building", "${c?.optInt("inside") ?: 0}", modifier = Modifier.fillMaxWidth(), tone = if ((c?.optInt("inside") ?: 0) > 0) Tone.Info else Tone.Neutral)
+                                    GTile("Visited today", "${c?.optInt("today") ?: 0}", modifier = Modifier.fillMaxWidth())
+                                    GTile("Expected", "${expected.size}", modifier = Modifier.fillMaxWidth())
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    GTile("In the building", "${c?.optInt("inside") ?: 0}", modifier = Modifier.weight(1f), tone = if ((c?.optInt("inside") ?: 0) > 0) Tone.Info else Tone.Neutral)
+                                    GTile("Visited today", "${c?.optInt("today") ?: 0}", modifier = Modifier.weight(1f))
+                                    GTile("Expected", "${expected.size}", modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                     item { GSection("In the building now") { if (inside.isEmpty()) GEmptyInline("Nobody."); inside.forEach { row(it, "inside") } } }

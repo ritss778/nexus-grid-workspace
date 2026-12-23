@@ -1,5 +1,5 @@
 import { usePoll } from "../store";
-import { playTone } from "./safe";
+import { playSound } from "../core/sound";
 import type { Alert, Alerts } from "../types";
 
 export interface Notice {
@@ -122,7 +122,7 @@ export function getVisibleAlerts(alerts: Alerts | null | undefined, s = readNoti
 }
 
 export function playChime() {
-  playTone(880, 440, 0.5, 0.12);
+  playSound("alert", { allowCritThrough: true });
 }
 
 export async function showDesktopNotification(title: string, body: string, tag: string, url = "/app/"): Promise<{ ok: boolean; why?: string }> {

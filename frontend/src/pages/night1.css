@@ -1,0 +1,29 @@
+/* Shared styles for the overnight pages (Payslips, Canteen, Emergency, Market, Jobs). Colours only through --st-* variables. */
+.n1-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.n1-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
+.n1-bar .grow { flex: 1 1 200px; min-width: 0; }
+.n1-card { padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.n1-card h3 { margin: 0; font-size: 1.02rem; }
+.n1-muted { color: var(--st-muted); font-size: .9rem; }
+.n1-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: .78rem; background: var(--st-card-soft); border: 1px solid var(--st-line); color: var(--st-text-2); }
+.n1-chip.on { background: var(--st-accent); color: var(--st-on-accent); border-color: transparent; }
+.n1-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.n1-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; min-width: 0; }
+.n1-row > * { min-width: 0; }
+.n1-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.n1-list li { padding: 2px 0; }
+.n1-err { color: var(--st-crit); }
+.n1-big { font-size: 2.4rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.n1-select { min-width: 0; max-width: 100%; }
+/* Emergency: big tap targets, red only on the call buttons */
+.n1-sos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.n1-sos a { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 14px; text-decoration: none; background: var(--st-crit); color: var(--st-on-crit, #fff); min-height: 64px; justify-content: center; }
+.n1-sos a b { font-size: 1.6rem; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.n1-sos a span { font-size: .9rem; font-weight: 600; }
+.n1-sos a:focus-visible { outline: 3px solid var(--st-text); outline-offset: 2px; }
+/* Canteen meal toggle */
+.n1-eat { min-height: 44px; }
+.n1-eat.on { background: var(--st-ok); color: var(--st-on-ok, #fff); border-color: transparent; }
+.n1-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.n1-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .n1-card { transition: none; } }

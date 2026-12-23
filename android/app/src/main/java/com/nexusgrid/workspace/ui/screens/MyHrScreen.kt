@@ -312,7 +312,7 @@ fun MyHrScreen(n: NativeNav) {
                                     tone = if (expiringSoon > 0) Tone.Warn else Tone.Neutral,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 GButton("Request leave", small = true, primary = true, icon = Icons.Outlined.Add) { n.open("/leave") }
                                 GButton("Requests", small = true) { n.open("/requests?box=mine") }
                                 GButton("Expiry register", small = true) { n.open("/expiry") }
@@ -453,10 +453,9 @@ fun MyHrScreen(n: NativeNav) {
                         item {
                             val byKind = leave.optJSONObject("by_kind") ?: JSONObject()
                             GSection("Leave balance (${LocalDate.now().year})") {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Entitlement and days taken this year", style = G.text(12, color = G.p.muted), modifier = Modifier.weight(1f))
-                                    GButton("Request leave", small = true, primary = true, icon = Icons.Outlined.Add) { n.open("/leave") }
-                                }
+                                Text("Entitlement and days taken this year", style = G.text(12, color = G.p.muted))
+                                Spacer(Modifier.height(6.dp))
+                                GButton("Request leave", small = true, primary = true, icon = Icons.Outlined.Add) { n.open("/leave") }
                                 Spacer(Modifier.height(8.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     GBadge("Entitled ${myHrNum(leave.optDouble("entitled", 0.0))} d")
@@ -590,11 +589,9 @@ fun MyHrScreen(n: NativeNav) {
                         }
                         item {
                             GSection("HR letters", letters.size) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Salary certificates, NOCs and employment letters", style = G.text(12, color = G.p.muted), modifier = Modifier.weight(1f))
-                                    Spacer(Modifier.width(8.dp))
-                                    GButton("Request a letter", small = true, primary = true, icon = Icons.Outlined.Add) { n.open("/requests?new=hr_letter") }
-                                }
+                                Text("Salary certificates, NOCs and employment letters", style = G.text(12, color = G.p.muted))
+                                Spacer(Modifier.height(6.dp))
+                                GButton("Request a letter", small = true, primary = true, icon = Icons.Outlined.Add) { n.open("/requests?new=hr_letter") }
                                 Spacer(Modifier.height(6.dp))
                                 if (letters.isEmpty()) {
                                     GFaint("No HR letters requested yet.")

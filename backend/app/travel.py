@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Date, DateTime, Float, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, hr
+from . import authz, divs, hr
 from .auth import audit, client_ip, current
 from .db import Base, get_db
 from .models import Setting, User, now
@@ -75,8 +75,15 @@ IATA = re.compile(r"^[A-Z]{3}$")
 FLIGHT = re.compile(r"^([A-Z0-9]{2})\s?(\d{1,4}[A-Z]?)$")
 
 
+divs.guard(Trip, division=Trip.division, own=(Trip.username, Trip.created_by))
+
+
 def _desk(p) -> bool:
     return p.superadmin or authz.can(p, AREA, "full") or hr.is_hr(p)
+
+
+def _tells(p, division) -> bool:
+    return _desk(p) and divs.sees(p, division)
 
 
 def _can_view(db: DB, p, t: Trip) -> bool:
@@ -289,6 +296,7 @@ def create(body: TripIn, request: Request, p=Depends(current), db: DB = Depends(
     u = db.scalar(select(User).where(func.lower(User.username) == who, User.enabled.is_(True)))
     if not u:
         raise HTTPException(404, "No such employee.")
+    divs.check_people(db, p, [who])
     if body.ret and body.ret < body.depart:
         raise HTTPException(400, "The return date is before the departure.")
     if body.depart < date.today() - timedelta(days=1):
@@ -300,7 +308,7 @@ def create(body: TripIn, request: Request, p=Depends(current), db: DB = Depends(
     db.flush()
     t.ref = f"TR-{t.id:05d}"
     audit(db, me, "travel.request", t.ref, {"for": who, "route": f"{t.origin}-{t.dest}"}, client_ip(request))
-    desk_users = [x.username.lower() for x in db.scalars(select(User).where(User.enabled.is_(True))) if _desk(authz.principal(db, x))] if who == me else []
+    desk_users = [x.username.lower() for x in db.scalars(select(User).where(User.enabled.is_(True))) if _tells(authz.principal(db, x), t.division)] if who == me else []
     if desk_users:
         notify(db, desk_users[:40], "info", f"Trip request {t.ref}: {t.name}", f"{t.origin} → {t.dest} on {t.depart.isoformat()}", "/travel")
     db.commit()

@@ -55,8 +55,12 @@ private val TS = DateTimeFormatter.ofPattern("d MMM HH:mm:ss")
 private fun Drop(label: String, options: List<String>, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Text("$label: ${value.ifBlank { "all" }} ▾", style = G.text(13, FontWeight.Medium, G.p.text), maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (value.isBlank()) G.p.card else G.p.accent.copy(alpha = .2f)).clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp))
+        Box(
+            Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(50)).background(if (value.isBlank()) G.p.card else G.p.accent.copy(alpha = .2f)).clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            Text("$label: ${value.ifBlank { "all" }} ▾", style = G.text(13, FontWeight.Medium, G.p.text), maxLines = 1)
+        }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text("All") }, { onChange(""); open = false })
             options.forEach { o -> DropdownMenuItem({ Text(o) }, { onChange(o); open = false }) }
@@ -98,7 +102,8 @@ fun LogsScreen(nav: NativeNav) {
                     Spacer(Modifier.height(8.dp))
                     GSegmented(RANGES, minutes) { minutes = it }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         GButton(if (busy) "Searching…" else "Search", primary = true) { scope.launch { run() } }
                         GButton(if (live) "Live ●" else "Live", small = true) { live = !live }
                         GButton("Download", small = true, icon = Icons.Outlined.Download) {

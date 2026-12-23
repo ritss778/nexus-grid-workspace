@@ -31,7 +31,7 @@ import java.util.Locale
 private fun tone(s: String) = when (s) { "up" -> Tone.Ok; "down" -> Tone.Crit; "pending" -> Tone.Warn; "maintenance" -> Tone.Info; else -> Tone.Neutral }
 private fun label(s: String) = when (s) { "up" -> "Working"; "down" -> "Down"; "pending" -> "Checking"; "maintenance" -> "Maintenance"; else -> "No data" }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StatusScreen(nav: NativeNav) {
     val data = rememberLoad(every = 30_000) { Net.getObj("/app/api/status") }
@@ -55,10 +55,20 @@ fun StatusScreen(nav: NativeNav) {
                 val groups = d.optJSONArray("groups")?.objs().orEmpty()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GTile("Working", d.optInt("up").toString(), modifier = Modifier.weight(1f), tone = Tone.Ok)
-                            GTile("Down", down.toString(), modifier = Modifier.weight(1f), tone = if (down > 0) Tone.Crit else Tone.Neutral)
-                            GTile("Overall", if (down > 0) "Problems" else "All good", modifier = Modifier.weight(1f), tone = if (down > 0) Tone.Crit else Tone.Ok)
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth < 340.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GTile("Working", d.optInt("up").toString(), modifier = Modifier.fillMaxWidth(), tone = Tone.Ok)
+                                    GTile("Down", down.toString(), modifier = Modifier.fillMaxWidth(), tone = if (down > 0) Tone.Crit else Tone.Neutral)
+                                    GTile("Overall", if (down > 0) "Problems" else "All good", modifier = Modifier.fillMaxWidth(), tone = if (down > 0) Tone.Crit else Tone.Ok)
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    GTile("Working", d.optInt("up").toString(), modifier = Modifier.weight(1f), tone = Tone.Ok)
+                                    GTile("Down", down.toString(), modifier = Modifier.weight(1f), tone = if (down > 0) Tone.Crit else Tone.Neutral)
+                                    GTile("Overall", if (down > 0) "Problems" else "All good", modifier = Modifier.weight(1f), tone = if (down > 0) Tone.Crit else Tone.Ok)
+                                }
+                            }
                         }
                     }
                     d.optJSONObject("incident")?.let { inc -> item { GCard(Modifier.fillMaxWidth()) { Text(inc.optString("title"), style = G.text(15, FontWeight.SemiBold, G.p.text)); Text(inc.optString("content"), style = G.text(13, color = G.p.text)) } } }
@@ -93,7 +103,7 @@ fun StatusScreen(nav: NativeNav) {
                     }
                     if (groups.all { (it.optJSONArray("monitors")?.length() ?: 0) == 0 }) item { GEmpty("The status page has no monitors yet — add some in Uptime Kuma.") }
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             GButton("Public status page", small = true, icon = Icons.Outlined.OpenInNew) { web("https://status.example.com/status/${d.optString("slug")}") }
                             GButton("Manage monitors", small = true, icon = Icons.Outlined.OpenInNew) { web("https://status.example.com/dashboard") }
                         }

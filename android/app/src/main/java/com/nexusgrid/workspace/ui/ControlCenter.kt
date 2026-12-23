@@ -104,6 +104,7 @@ fun ControlCenter(onDismiss: () -> Unit, onExit: () -> Unit) {
     var sys by remember { mutableStateOf(read(ctx)) }
     var torch by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
     val canWrite = Settings.System.canWrite(ctx)
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val cam = remember { ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager }
@@ -127,15 +128,17 @@ fun ControlCenter(onDismiss: () -> Unit, onExit: () -> Unit) {
                 Modifier.fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -40) close() } },
                 shape = RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp), color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 6.dp,
             ) {
-                Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // header: time, date, battery, settings, exit
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // header: time, date, battery, about, settings, exit
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), fontSize = 40.sp, fontWeight = FontWeight.Medium)
                             Text("${LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM"))}  ·  ${sys.battery}%${if (sys.charging) " charging" else ""}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (pol.allows("allow_settings")) FilledTonalIconButton(onClick = { open(Settings.ACTION_SETTINGS) }) { Icon(Icons.Outlined.Settings, "Settings") }
-                        FilledTonalIconButton(onClick = { close(); onExit() }) { Icon(Icons.AutoMirrored.Outlined.ExitToApp, "Exit launcher") }
+                        FilledTonalIconButton(onClick = { about = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Info, "About and licences") }
+                        if (pol.allows("allow_settings")) FilledTonalIconButton(onClick = { open(Settings.ACTION_SETTINGS) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, "Settings") }
+                        FilledTonalIconButton(onClick = { close(); onExit() }, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.ExitToApp, "Exit launcher") }
                     }
                     // brightness
                     if (pol.allows("allow_brightness")) BigSlider(Icons.Outlined.LightMode, sys.brightness) { v ->
@@ -197,8 +200,10 @@ fun ControlCenter(onDismiss: () -> Unit, onExit: () -> Unit) {
                     // grab handle
                     Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.size(width = 40.dp, height = 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) }
                 }
+                }
             }
         }
+        if (about) AboutLicencesDialog { about = false }
     }
 }
 
@@ -219,10 +224,10 @@ private fun BigTile(icon: ImageVector, label: String, status: String, on: Boolea
     val radius by animateDpAsState(if (on) 22.dp else 36.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "tile")
     val bg = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
     val fg = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Row(modifier.height(76.dp).clip(RoundedCornerShape(radius)).background(bg).combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 16.dp),
+    Row(modifier.heightIn(min = 76.dp).clip(RoundedCornerShape(radius)).background(bg).combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = fg); Spacer(Modifier.width(12.dp))
-        Column { Text(label, color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(status, color = fg.copy(alpha = .8f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column { Text(label, color = fg, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(status, color = fg.copy(alpha = .8f), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -232,10 +237,10 @@ private fun RoundTile(icon: ImageVector, label: String, on: Boolean, onLong: (()
     val radius by animateDpAsState(if (on) 20.dp else 32.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "round")
     val bg = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
     val fg = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.width(78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(min = 78.dp, max = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(radius)).background(bg).combinedClickable(onClick = onClick, onLongClick = onLong), Alignment.Center) { Icon(icon, label, tint = fg) }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -274,7 +279,7 @@ private fun PhoneNotesSection(ctx: Context) {
                             if (n.title.isNotBlank()) Text(n.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (n.text.isNotBlank()) Text(n.text, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
-                        if (n.clearable) IconButton(onClick = { com.nexusgrid.workspace.remote.PhoneNotifications.dismiss(n.key) }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, "Dismiss", Modifier.size(18.dp)) }
+                        if (n.clearable) IconButton(onClick = { com.nexusgrid.workspace.remote.PhoneNotifications.dismiss(n.key) }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, "Dismiss", Modifier.size(18.dp)) }
                     }
                 }
             }

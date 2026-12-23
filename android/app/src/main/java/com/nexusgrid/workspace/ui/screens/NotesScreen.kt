@@ -109,16 +109,17 @@ private fun NoteCard(n: JSONObject, onOpen: () -> Unit, onPin: () -> Unit, onTic
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(n.optString("title").ifBlank { n.optString("body").lineSequence().firstOrNull()?.take(60).orEmpty().ifBlank { "Note" } },
-                    style = G.text(14, FontWeight.Bold, p.text), modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("📌", modifier = Modifier.clip(CircleShape).clickable(onClick = onPin).padding(4.dp).then(if (n.optBoolean("pinned")) Modifier else Modifier.background(Color.Transparent)),
-                    style = G.text(13, color = if (n.optBoolean("pinned")) p.text else p.muted.copy(alpha = .4f)))
+                    style = G.text(14, FontWeight.Bold, p.text), modifier = Modifier.weight(1f).padding(top = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onPin), contentAlignment = Alignment.Center) {
+                    Text("📌", style = G.text(14, color = if (n.optBoolean("pinned")) p.text else p.muted.copy(alpha = .4f)))
+                }
             }
             Spacer(Modifier.height(6.dp))
             n.optString("body").split("\n").take(14).forEachIndexed { i, l ->
                 val m = CHECK.find(l)
                 if (m != null) {
                     val on = m.groupValues[1] != " "
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onTick(i) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onTick(i) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (on) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null, Modifier.size(18.dp), tint = if (on) p.accent else p.muted)
                         Spacer(Modifier.width(6.dp))
                         Text(m.groupValues[2], style = G.text(13, color = if (on) p.muted else p.text).copy(textDecoration = if (on) TextDecoration.LineThrough else null))
@@ -145,10 +146,13 @@ private fun NoteEditor(note: JSONObject, onSave: (JSONObject) -> Unit, onDelete:
         GField("Title", title, { title = it }, "Optional")
         GField("Note", body, { body = it }, lines = 8)
         GButton("+ checklist item", small = true) { body = (if (body.isEmpty() || body.endsWith("\n")) body else body + "\n") + "[ ] " }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             COLORS.forEach { (k, c) ->
-                Box(Modifier.size(28.dp).clip(CircleShape).background(if (k.isBlank()) G.p.bg else c)
-                    .border(if (color == k) 3.dp else 1.dp, if (color == k) G.p.accent else G.p.line, CircleShape).clickable { color = k })
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable { color = k }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(if (k.isBlank()) G.p.bg else c)
+                        .border(if (color == k) 3.dp else 1.dp, if (color == k) G.p.accent else G.p.line, CircleShape))
+                }
             }
         }
     }

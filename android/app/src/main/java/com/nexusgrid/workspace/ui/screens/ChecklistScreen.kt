@@ -63,7 +63,7 @@ fun ChecklistScreen(nav: NativeNav) {
                             GSection("$label · ${l.count { it.optBoolean("done") }}/${l.size} done") {
                                 l.forEach { t ->
                                     val done = t.optBoolean("done")
-                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { act { Net.post("/app/api/checklist/${t.optString("id")}/done", JSONObject().put("done", !done)) } }
+                                    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { act { Net.post("/app/api/checklist/${t.optString("id")}/done", JSONObject().put("done", !done)) } }
                                         .padding(vertical = 9.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         // the web's round tick (.ck-dot): an outlined circle, filled green with a tick when done
                                         Box(Modifier.size(26.dp).clip(CircleShape).background(if (done) toneColor(Tone.Ok) else G.p.card).border(1.5.dp, if (done) toneColor(Tone.Ok) else G.p.line.copy(alpha = 1f), CircleShape), Alignment.Center) {

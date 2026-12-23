@@ -133,11 +133,27 @@ async def call(area: str, route: str, req: Request, p: authz.Principal = Depends
     norm_route = _re.sub(r"/+", "/", unq_route.replace("\\", "/")).strip("/")
     if ".." in norm_route.split("/") or ".." in unquote(area).split("/"):
         raise HTTPException(403, "Invalid console path.")
+    if any(x.startswith("_") for x in norm_route.split("/")):               # engine functions for the dashboard itself, never for a browser
+        raise HTTPException(404, "Unknown action.")
     lv = authz.level(p, f"console:{area}")
     if area not in authz.CONSOLES or area == "cctv" or lv == "none":
         raise HTTPException(403, "Your account doesn't have access to this console.")
+    if area == "assets" and not (p.superadmin or p.role == "admin"):        # unscoped (every company): the scoped console is /api/assets
+        raise HTTPException(403, "Open Consoles → Assets: it shows only your companies.")
+    if area == "paperless" and not (p.superadmin or p.role == "admin"):     # the whole archive, every division: staff use /documents
+        raise HTTPException(403, "Open Documents: it shows the documents of your own division.")
     if (area, norm_route) in SUPERADMIN_ROUTES and not p.superadmin:
         raise HTTPException(403, "Only superadmins can do that.")
+    mscope = None
+    if area in ("mdm", "android", "netscan"):                              # by division: own devices only (mdm_scope.py)
+        import anyio
+        from . import mdm_scope
+        mscope = await anyio.to_thread.run_sync(lambda: mdm_scope.for_area(area, p, db))
+        try:
+            sent = json.loads(await req.body() or b"{}") if req.method == "POST" else {}
+        except ValueError:
+            raise HTTPException(400, "Invalid request.")
+        mscope.check(req.method, norm_route, req.query_params, sent if isinstance(sent, dict) else {})
     acc = ACCESS[lv]
     if acc == "ro" and (area, norm_route) in READ_ONLY_DENY:
         raise HTTPException(403, "That detail is only available to administrators.")
@@ -185,6 +201,8 @@ async def call(area: str, route: str, req: Request, p: authz.Principal = Depends
         return Response(base64.b64decode(j["__raw__"]), media_type=ct.split(";")[0] if view else "application/octet-stream", headers={
             "Content-Disposition": f'{"inline" if view else "attachment"}; filename="{safe}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
             "Content-Security-Policy": "frame-ancestors 'self'" if ct.startswith("application/pdf") else "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"})
+    if mscope and r.status_code == 200:
+        body = await anyio.to_thread.run_sync(lambda: mscope.trim(norm_route, body))
     if b"://10." in body or b"://127.0.0.1:" in body:            # links to internal addresses → their published names
         from .live import public
         body = public(body.decode("utf-8", "replace")).encode()

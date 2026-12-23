@@ -450,7 +450,9 @@ def list_corrections(days: int = Query(31, ge=1, le=366), p=Depends(current), db
 @router.get("/editors")
 def get_editors(p=Depends(current), db: DB = Depends(get_db)):
     us = hr._users(db)
-    return {"editors": [{"username": u, "name": us[u].display_name if u in us else u} for u in editors(db)], "is_editor": is_editor(db, p)}
+    from . import divs
+    ed = is_editor(db, p)
+    return {"editors": [{"username": u, "name": us[u].display_name if u in us else u} for u in editors(db) if ed or u not in us or divs.sees(p, us[u].division, names=True)], "is_editor": ed}
 
 
 @router.put("/editors")

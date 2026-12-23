@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { EmptyState, fmt, Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Confirm, Drawer, KpiStrip, Modal, PageHeader, Skeleton } from "../components/ui";
 import { WfFileInput, WfPersonPicker, type WfFileUpload } from "../components/WfForm";
 import { localDateIso, safeHref } from "../lib/safe";
@@ -951,15 +952,7 @@ export default function Training() {
                   ))}
                 </select>
 
-                <div className="wf-search">
-                  <Icon name="search" size={15} />
-                  <input
-                    type="search"
-                    placeholder="Search person or course…"
-                    value={recQ}
-                    onChange={e => setRecQ(e.target.value)}
-                  />
-                </div>
+                <SearchBar value={recQ} onChange={setRecQ} placeholder="Search person or course…" />
 
                 <button type="button" className="btn sm" onClick={() => void loadRecords()} title="Refresh" aria-label="Refresh training records">
                   <Icon name="refresh" size={14} />

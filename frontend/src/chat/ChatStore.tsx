@@ -33,6 +33,7 @@ type Ctx = {
   hangUp: (missed?: boolean) => Promise<void>; setActive: (a: ActiveCall | null) => void;
   onCallEvent: (cb: (room: string, e: Ev) => void) => () => void;
   myStatus: MyStatus; setMyStatus: (s: MyStatus) => Promise<void>;
+  lastIncoming: { room: string; e: Ev; at: number } | null; clearIncoming: () => void;
 };
 const C = createContext<Ctx | null>(null);
 export const useChat = () => useContext(C);
@@ -64,6 +65,22 @@ function merge(old: Ev[], add: Ev[]): Ev[] {
 
 let dndOn = false;                                    // Do Not Disturb: no pop-ups or ring sound (calls still show a card)
 export const isDnd = () => dndOn;
+export const soundOn = () => { try { return localStorage.getItem("nexus-im-sound") !== "0"; } catch { return true; } };
+let blipCtx: AudioContext | null = null;
+function blip() {                                     // soft two-note "new message" sound
+  try {
+    if (dndOn || !soundOn()) return;
+    blipCtx = blipCtx || new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    const c = blipCtx;
+    [660, 990].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      const t = c.currentTime + i * 0.09;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.18);
+    });
+  } catch { /* audio not allowed yet */ }
+}
 function notifyDesktop(title: string, body: string) {
   try {
     if (dndOn) return;
@@ -80,6 +97,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<ActiveCall | null>(null);
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [presence, setPresence] = useState<Presence>({});
+  const [lastIncoming, setLastIncoming] = useState<{ room: string; e: Ev; at: number } | null>(null);
+  const clearIncoming = useCallback(() => setLastIncoming(null), []);
   const [myStatus, setStatusState] = useState<MyStatus>({ state: "available", text: "" });
   useEffect(() => { api.get<MyStatus>("/api/im/status").then(s => { dndOn = s.state === "dnd"; setStatusState(s); }).catch(() => undefined); }, []);
   const setMyStatus = useCallback(async (s: MyStatus) => { await api.post("/api/im/status", s); dndOn = s.state === "dnd"; setStatusState(s); }, []);
@@ -129,7 +148,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
       if (isMsg(e) && e.sender !== s.me && (document.hidden || cur.current !== room)) {
         const r = roomsRef.current[room];
-        if (r?.muted) continue;
+        if (r?.muted || r?.archived) continue;
+        blip();
+        if (!dndOn) setLastIncoming({ room, e, at: now });
         notifyDesktop(r?.dm ? e.name : `${e.name} · ${r?.name || "Chat"}`, e.msgtype === "m.text" ? e.body || "" : `sent ${e.body || "a file"}`);
       }
     }
@@ -211,7 +232,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [incoming]);
 
   const unread = useMemo(() => Object.values(rooms).reduce((n, r) => n + (r.muted || r.archived ? 0 : r.unread || 0), 0), [rooms]);
-  const v = useMemo<Ctx>(() => ({ ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, setCurrent, active, incoming, startCall, accept, decline, hangUp, setActive, onCallEvent, myStatus, setMyStatus }),
-    [ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, active, incoming, startCall, accept, decline, hangUp, onCallEvent, myStatus, setMyStatus]);
+  const v = useMemo<Ctx>(() => ({ ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, setCurrent, active, incoming, startCall, accept, decline, hangUp, setActive, onCallEvent, myStatus, setMyStatus, lastIncoming, clearIncoming }),
+    [ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, active, incoming, startCall, accept, decline, hangUp, onCallEvent, myStatus, setMyStatus, lastIncoming, clearIncoming]);
   return <C.Provider value={v}>{children}</C.Provider>;
 }

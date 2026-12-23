@@ -2,17 +2,17 @@
 import copy, hashlib, hmac, os, re, secrets, time
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
 from sqlalchemy.orm.attributes import flag_modified
 
 from . import authz
 from .auth import audit, current
 from .db import get_db
-from .models import Setting
+from .models import Setting, User
 
 router = APIRouter(prefix="/api/launcher")
 KEY = "launcher_devices"
@@ -78,17 +78,36 @@ DEFAULT_POLICY = {
 }
 
 
-def _viewer(p: authz.Principal = Depends(current)):
+def mine(p, dev: dict | None) -> bool:
+    """A phone that has a division belongs to that division's IT only (22 Dec 2026). One without a division: every IT admin."""
+    from . import divs
+    d, s = str((dev or {}).get("division") or ""), divs.scope(p)
+    return s is None or not d or d in s
+
+
+def visible(p, devices: dict) -> dict:
+    return {k: v for k, v in devices.items() if mine(p, v)}
+
+
+def gate(req: Request, p, db: DB):
+    """Every page about one phone (settings, location, files, commands) passes here through its role check."""
+    i = req.path_params.get("device_id") or req.query_params.get("number") or req.query_params.get("device")
+    if i and not mine(p, _get(db)["devices"].get(i)):
+        raise HTTPException(404, "Device not found")
+    return p
+
+
+def _viewer(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     """Read-only look (owners are view-only everywhere); changing things stays with IT admins."""
     if not (p.superadmin or p.role in ("admin", "siteadmin", "viewer")):
         raise HTTPException(403, "Launcher management is for IT admins.")
-    return p
+    return gate(req, p, db)
 
 
-def _staff(p: authz.Principal = Depends(current)):
+def _staff(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not (p.superadmin or p.role in ("admin", "siteadmin")):
         raise HTTPException(403, "Launcher management is for IT admins.")
-    return p
+    return gate(req, p, db)
 
 
 def _get(db: DB, lock: bool = False) -> dict[str, Any]:
@@ -223,6 +242,8 @@ class RequiredApp(BaseModel):
 
 
 class DeviceUpdate(BaseModel):
+    division: str | None = Field(default=None, max_length=24)       # whose phone it is ("" = not assigned)
+    username: str | None = Field(default=None, max_length=128)
     label: str | None = None
     kiosk_mode: bool | None = None
     admin_pin: str | None = None
@@ -413,7 +434,7 @@ def list_devices(p: authz.Principal = Depends(_viewer), db: DB = Depends(get_db)
     data = _get(db)
     from . import launcher_track as T
     lastp = T.last_points(db)
-    devs = sorted(({**d, "last_location": lastp.get(d.get("device_id"), d.get("last_location"))} for d in data["devices"].values()),
+    devs = sorted(({**d, "last_location": lastp.get(d.get("device_id"), d.get("last_location"))} for d in visible(p, data["devices"]).values()),
                   key=lambda d: d.get("last_seen", 0), reverse=True)
     defaults = data["defaults"]
     devs = [{k: v for k, v in d.items() if k != "token_hash"} for d in devs]
@@ -437,11 +458,30 @@ def update_device(device_id: str, body: DeviceUpdate, p: authz.Principal = Depen
     dev = data["devices"].get(device_id)
     if not dev:
         raise HTTPException(404, "Device not found")
+    _assign(db, p, dev, body)
     _apply_update(dev, body)
     data["devices"][device_id] = dev
     _save(db, data)
     audit(db, p.username, "launcher.device.update", device_id, {"label": dev.get("label"), "kiosk_mode": dev.get("kiosk_mode")})
     return {k: v for k, v in dev.items() if k != "token_hash"}
+
+
+def _assign(db, p, dev, body):
+    """Give the phone to a division and, if wanted, a person. The person's division wins, so the two can't disagree."""
+    from . import divs, inventory
+    if body.username is not None:
+        u = db.scalar(select(User).where(func.lower(User.username) == body.username.strip().lower())) if body.username.strip() else None
+        if body.username.strip() and (not u or not divs.sees(p, u.division, names=True)):
+            raise HTTPException(400, "Choose a person from the list.")
+        dev["username"] = u.username.lower() if u else ""
+        if u and u.division:
+            dev["division"] = u.division
+            return
+    if body.division is not None:
+        d = body.division.strip().lower()
+        if d and (d not in inventory.DIVISIONS or not divs.sees(p, d)):
+            raise HTTPException(400, "Choose one of your own divisions.")
+        dev["division"] = d
 
 
 def _apply_update(dev: dict, body: "DeviceUpdate") -> dict:

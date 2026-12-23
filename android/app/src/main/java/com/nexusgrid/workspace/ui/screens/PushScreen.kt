@@ -32,7 +32,7 @@ private val SEVS = listOf("critical" to "Critical only", "warning" to "+ warning
 private fun agoS(t: Long) = if (t <= 0) "never" else ago(java.time.Instant.ofEpochSecond(t).toString())
 
 @Suppress("DEPRECATION")
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PushScreen(nav: NativeNav) {
     val ctx = LocalContext.current
@@ -82,7 +82,7 @@ fun PushScreen(nav: NativeNav) {
                                 if (pw.isNotBlank()) { GRow("Password (tap to copy)", pw, onClick = { copy(pw) }); Text("Shown only now — copy it into the app.", style = G.text(12, FontWeight.Medium, toneColor(Tone.Warn))) }
                                 else GButton("New password", small = true, onClick = setup)
                                 Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     GButton("Send a test", small = true, icon = Icons.AutoMirrored.Outlined.Send) { run("test", "Test sent — check your phone") { Net.post("/app/api/push/test") } }
                                     GButton("Turn off", small = true, icon = Icons.Outlined.Delete) { ask = true }
                                 }

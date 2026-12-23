@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DB
 
-from . import ad, authz, config, switches as _sw
+from . import ad, authz, config, switches as _sw, teams
 from .auth import audit, client_ip, current, manager, manager_read
 from .db import get_db
 from .models import Audit, Card, Department, Group, Layout, PermissionRule, ProfilePhoto, Session, Setting, User, UserPrefs
@@ -16,9 +16,11 @@ router = APIRouter(prefix="/api")
 # old-style role names the helper services (tickets, task manager, CCTV…) understand
 OLD_ROLE = {"admin": "admin", "siteadmin": "siteadmin", "viewer": "viewer", "staff": "general", "general": "general"}
 OLD_PATHS = {"tickets": "tickets", "taskmgr": "taskmgr", "files": "files", "howto": "howto", "media": "media", "access": "access",
-             "cctv": "cctv", "guacamole": "guac", "tiles": "media", "prom": "estate", "mesh": "mesh", "ipam": "ipam", "wiki": "wiki", "n8n": "n8n", "convert": "convert", "cockpit": "cockpit", "certwarden": "certs", "office": "office"}
+             "cctv": "cctv", "guacamole": "guac", "tiles": "media", "prom": "estate", "mesh": "mesh", "ipam": "ipam", "wiki": "wiki", "n8n": "n8n", "convert": "convert", "cockpit": "cockpit", "certwarden": "certs", "office": "office",
+             "tools": "tools"}   # /tools/* = CT 145 (draw.io, whiteboard for everyone; /tools/it/ for IT)
 GATES = {"estate": "feature:estate", "howto": "tab:howto", "guac": "tab:home", "terminal": "console:terminal", "tickets": "tab:tickets", "taskmgr": "tab:taskmgr", "cctv": "feature:cctv", "files": "tab:files",
-         "media": "tab:home", "access": "tab:home", "ipam": "console:ipam", "wiki": "tab:home", "n8n": "console:automation", "convert": "tab:home", "cockpit": "console:servers", "certs": "console:certs", "office": "tab:home"}
+         "media": "tab:home", "access": "tab:home", "ipam": "console:ipam", "wiki": "tab:home", "n8n": "console:automation", "convert": "tab:home", "cockpit": "console:servers", "certs": "console:certs", "office": "tab:home",
+         "tools": "tab:home", "tools-it": "feature:estate"}
 
 
 def _filter_layout(p, lay, cards):
@@ -51,6 +53,16 @@ def consoles_for(p):
     return out
 
 
+def _gov(p) -> bool:
+    """Management register access, asked through the module registry so /api/me never depends on that module loading."""
+    from . import modules
+    g = modules.get("govern")
+    try:
+        return bool(g) and g.reach(p) != set()
+    except Exception:                            # noqa: BLE001
+        return False
+
+
 @router.get("/me")
 def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     lay, src = authz.resolve_layout(db, p)
@@ -63,9 +75,12 @@ def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get
                  "role": p.role, "role_label": authz.role_label(p), "division": p.division,
                  "division_label": ad.division_labels().get(p.division, p.division), "department": p.department,
                  "department_name": p.department_name, "superadmin": p.superadmin, "manager": authz.is_manager(p),
-                 "hr": p.superadmin or p.role == "admin" or "sg-dept-hr" in p.groups or any(g.startswith("sg-hr-") for g in p.groups),
+                 "ops": p.superadmin or p.role in ("admin", "siteadmin", "viewer") or bool(teams.owner_of(p.groups)),      # war room, wallboard
+                 "hr": p.superadmin or p.role == "admin" or teams.in_hr(p.groups),
+                 "gov": _gov(p),                                                                                                     # management register
                  "photo": (lambda r: r.sha[:8] if r else None)(db.get(ProfilePhoto, p.username.lower()))},
         "csrf": s.csrf,
+        "divisions": [{"key": str(d["key"]).lower(), "name": d.get("label") or d.get("name") or d["key"]} for d in teams.divisions()],
         "perms": authz.effective(p),
         "consoles": consoles_for(p),
         "layout": lay,
@@ -101,16 +116,19 @@ def put_prefs(body: PrefsIn, p: authz.Principal = Depends(current), db: DB = Dep
 class HomeLayoutIn(BaseModel):
     left: list[str] = Field(default_factory=list)
     right: list[str] = Field(default_factory=list)
+    top: list[str] = Field(default_factory=list)            # full width, above the two columns
+    hidden: list[str] = Field(default_factory=list)
+    compact: list[str] = Field(default_factory=list)        # shown at a fixed small height
 
 
 @router.put("/admin/home-layout-default")
 def put_home_layout_default(body: HomeLayoutIn, req: Request, p=Depends(manager), db: DB = Depends(get_db)):
     """Managers: the Home card arrangement everyone starts from (people who moved cards themselves keep theirs)."""
-    ids = [*body.left, *body.right]
-    if len(ids) > 60 or any(not isinstance(i, str) or len(i) > 40 for i in ids):
+    ids = [*body.left, *body.right, *body.top, *body.hidden, *body.compact]
+    if len(ids) > 180 or any(not isinstance(i, str) or len(i) > 40 for i in ids):
         raise HTTPException(413, "Too large")
     row = db.get(Setting, "home_layout_default") or Setting(key="home_layout_default")
-    row.value = {"left": body.left, "right": body.right}
+    row.value = body.model_dump()
     db.add(row)
     audit(db, p.username, "home_layout.default", "home", row.value, client_ip(req))
     db.commit()
@@ -146,6 +164,8 @@ def gate(req: Request, p: authz.Principal = Depends(current)):
         else:                                       # the helper pages at their own paths (/files/, /howto/, /guacamole/…)
             parts = norm.split("/")
             svc = OLD_PATHS.get(parts[1] if len(parts) >= 2 else "", "")
+            if svc == "tools" and len(parts) >= 3 and parts[2] != "drawio":
+                svc = "tools-it"                    # anything else under /tools/ (IT-Tools, future tools) is for IT only
     if svc == "mesh":          # MeshCentral through home: anyone who may open a remote session somewhere
         if not any(authz.can(p, a) for a in ("console:mdm", "console:servers", "console:terminal")):
             raise HTTPException(403)
@@ -319,12 +339,6 @@ def del_layout(kind: str, scope: str, req: Request, p=Depends(manager), db: DB =
     return {"ok": True}
 
 
-@router.get("/admin/cards")
-def all_cards(p=Depends(manager_read), db: DB = Depends(get_db)):
-    return [{"key": c.key, "name": c.name, "icon": c.icon, "description": c.description, "href": c.href, "area": c.area,
-             "live": (c.widget or {}).get("type") == "prometheusmetric"} for c in db.scalars(select(Card).order_by(Card.name))]
-
-
 @router.get("/admin/preview/{username}")
 def preview(username: str, p=Depends(manager_read), db: DB = Depends(get_db)):
     """Exactly what this person would see (layout after permissions) — 'view as' for checking department designs."""
@@ -339,9 +353,8 @@ def preview(username: str, p=Depends(manager_read), db: DB = Depends(get_db)):
 
 @router.get("/admin/audit")
 def audit_log(limit: int = 200, p=Depends(manager_read), db: DB = Depends(get_db)):
-    from . import door
     return [{"at": a.at.isoformat(), "actor": a.actor, "action": a.action, "target": a.target, "detail": a.detail, "ip": a.ip}
-            for a in db.scalars(select(Audit).where(*( [~Audit.action.like("door.%")] if door.hidden_from(p) else [] )).order_by(Audit.id.desc()).limit(min(limit, 1000)))]
+            for a in db.scalars(select(Audit).order_by(Audit.id.desc()).limit(min(limit, 1000)))]
 
 
 @router.get("/admin/sessions")
@@ -496,7 +509,8 @@ def directory_search(q: str = "", kind: str = "all", limit: int = 12, p: authz.P
         if ql:
             like = f"%{ql}%"
             stmt = stmt.where(func.lower(User.username).like(like) | func.lower(User.display_name).like(like) | func.lower(User.email).like(like) | func.lower(User.ou_path).like(like))
-        for u in db.scalars(stmt.order_by(User.display_name).limit(limit)):
+        from . import divs
+        for u in db.scalars(divs.pick(p, stmt).order_by(User.display_name).limit(limit)):
             out.append({"kind": "user", "key": u.username, "label": u.display_name or u.username, "sub": " · ".join(x for x in (u.username, u.title, u.ou_path) if x)})
     if kind in ("all", "group", "department") and (p.superadmin or authz.is_manager(p) or p.role in ("admin", "viewer")):
         if kind in ("all", "group"):

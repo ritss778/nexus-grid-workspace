@@ -10,7 +10,7 @@ Request:  GET|POST /<area>/<route>?query     body: JSON
 Headers:  X-Engine-Key, X-Nexus-User, X-Nexus-IP, X-Nexus-Scope (JSON list of OU DNs, AD delegates only),
           X-Nexus-Tenants (JSON list, Entra only, absent = all), X-Nexus-Pw (base64, AD console only)
 """
-import base64, hmac, importlib.util, json, os, sys, threading, time, traceback
+import base64, hmac, importlib.util, json, os, pty, re, select, shutil, signal, sys, threading, time, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -254,8 +254,16 @@ class H(BaseHTTPRequestHandler):
                 if not f:
                     return self.out(404, {"error": "File not found."})
                 dl.note_download(f["id"])
-                data = open(path, "rb").read()
-                return self.send(200, data, "application/octet-stream", [("X-Filename", f["filename"])])
+                with open(path, "rb") as fh:              # in pieces: installers are over 100 MB
+                    self.send_response(200)
+                    for k, v in (("Content-Type", "application/octet-stream"), ("Content-Length", str(os.fstat(fh.fileno()).st_size)), ("X-Filename", f["filename"])):
+                        self.send_header(k, v)
+                    self.end_headers()
+                    try:
+                        shutil.copyfileobj(fh, self.wfile, 1 << 18)
+                    except (BrokenPipeError, ConnectionResetError):      # the person cancelled the download
+                        self.close_connection = True
+                return None
             return self.out(404, {"error": "Unknown action."})
         if area == "legacy":                      # the old portal's saved settings, for a one-time copy into the new app
             import re as _re

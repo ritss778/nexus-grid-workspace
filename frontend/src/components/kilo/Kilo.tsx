@@ -8,11 +8,16 @@ import { KiloRobot, type Mood } from "./robot";
 import { KiloPanel } from "./KiloPanel";
 import { greeting, MOTIVATION, statusLine } from "./lines";
 import type { KiloTab } from "./bus";
+import type { BriefingInfo } from "./types";
 import "./kilo.css";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SKITS: Mood[] = ["nerd", "tap", "juggle", "hat", "hum", "dance", "spin", "peek", "antenna", "point"];
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+const localDay = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 export default function Kilo() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -21,6 +26,8 @@ export default function Kilo() {
   const reduced = useRef(typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches).current;
   const [open, setOpen] = useState(false), [tab, setTab] = useState<KiloTab>("chat"), [quiet, setQuietS] = useState(ls.get("kilo-quiet") === "1");
   const [bubble, setBubble] = useState<string | null>(null), [pendingQ, setPendingQ] = useState<string | null>(null), [fresh, setFresh] = useState(0);
+  const [bubbleBrief, setBubbleBrief] = useState<BriefingInfo | null>(null);
+  const [pendingBriefing, setPendingBriefing] = useState<BriefingInfo | null>(null);
   const { data: me } = usePoll<Item>("/api/kilo/me", 120000);
   const st = useRef({ hover: false, open: false, quiet, lastActive: Date.now(), until: 0, clicks: [] as number[], lock: 0, tab: "chat" as KiloTab });
   st.current.open = open; st.current.quiet = quiet; st.current.tab = tab;
@@ -41,8 +48,8 @@ export default function Kilo() {
     try { r = new KiloRobot(canvas.current, { reduced }); } catch { return; }   // no WebGL: KILO still works through the panel button
     robot.current = r;
     if (ls.get("kilo-debug") === "1") (window as unknown as { __kilo?: KiloRobot }).__kilo = r;   // visual QA hook (off by default)
-    const size = () => { const c = canvas.current!; r.resize(c.clientWidth, c.clientHeight); };
-    size(); r.start();
+    const size = () => { const c = canvas.current; if (c) r.resize(c.clientWidth, c.clientHeight); };
+    size(); if (!document.hidden) r.start();
     const vis = () => (document.hidden ? r.stop() : r.start());
     const ro = new ResizeObserver(size); ro.observe(canvas.current);
     document.addEventListener("visibilitychange", vis);
@@ -74,11 +81,40 @@ export default function Kilo() {
     return () => clearInterval(id);
   }, [play, rest]);
 
-  // greeting once per session, motivation every 15–25 minutes (cooldown shared across tabs)
+  // greeting once per session (morning briefing once per day 5:00–12:00 when not quiet)
   useEffect(() => {
     if (!me || sessionStorage.getItem("kilo-greeted")) return;
     sessionStorage.setItem("kilo-greeted", "1");
-    const t = setTimeout(() => { say(`${greeting(me.first, me.hour)} ${statusLine(me)}`); play("hover", 2500); }, 2500);
+    const hr = typeof me.hour === "number" ? me.hour : new Date().getHours();
+    const day = localDay();
+    const shouldBrief = !st.current.quiet && hr >= 5 && hr < 12 && ls.get("kilo-brief-day") !== day;
+    const t = setTimeout(() => {
+      if (shouldBrief) {
+        api.get<BriefingInfo>("/api/kilo/briefing")
+          .then(b => {
+            if (st.current.quiet || st.current.open) return;
+            ls.set("kilo-brief-day", day);
+            const first = b.first || me.first || "there";
+            const n = Array.isArray(b.items) ? b.items.length : 0;
+            setBubbleBrief(b);
+            setBubble(
+              n > 0
+                ? `Good morning ${first}! ${n} ${n === 1 ? "thing needs" : "things need"} you today.`
+                : `Good morning ${first}! Nothing urgent today.`,
+            );
+            play("hover", 2500);
+          })
+          .catch(() => {
+            setBubbleBrief(null);
+            say(`${greeting(me.first, me.hour)} ${statusLine(me)}`);
+            play("hover", 2500);
+          });
+      } else {
+        setBubbleBrief(null);
+        say(`${greeting(me.first, me.hour)} ${statusLine(me)}`);
+        play("hover", 2500);
+      }
+    }, 2500);
     return () => clearTimeout(t);
   }, [me, say, play]);
   useEffect(() => {
@@ -113,6 +149,21 @@ export default function Kilo() {
     window.addEventListener("kilo-open", h); return () => window.removeEventListener("kilo-open", h);
   }, []);
 
+  // show briefing card from slash command (/briefing) or external event
+  useEffect(() => {
+    const h = () => {
+      setTab("chat");
+      setOpen(true);
+      setBubble(null);
+      robot.current?.setMood("attentive");
+      api.get<BriefingInfo>("/api/kilo/briefing")
+        .then(b => setPendingBriefing(b))
+        .catch(() => undefined);
+    };
+    window.addEventListener("kilo-briefing", h);
+    return () => window.removeEventListener("kilo-briefing", h);
+  }, []);
+
   // Explorer achievement: remember which pages were visited (once per page per session)
   useEffect(() => {
     const k = "kilo-v:" + loc.pathname; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1");
@@ -129,12 +180,37 @@ export default function Kilo() {
     robot.current?.poke(); setOpen(o => { const n = !o; robot.current?.setMood(n ? "attentive" : "hover"); return n; }); setBubble(null);
   };
   const onMood = useCallback((m: "think" | "attentive" | "dance" | "juggle" | "celebrate") => { if (m === "think" || m === "attentive") { st.current.until = 0; robot.current?.setMood(m); } else play(m, 4500); }, [play]);
+  const clearQ = useCallback(() => setPendingQ(null), []);
+  const clearBriefing = useCallback(() => setPendingBriefing(null), []);
+  const onClosePanel = useCallback(() => { setOpen(false); robot.current?.setMood("idle"); }, []);
+  const onBubbleClick = () => {
+    if (bubbleBrief) {
+      setPendingBriefing(bubbleBrief);
+      setBubbleBrief(null);
+      setTab("chat");
+    }
+    setBubble(null);
+    setOpen(true);
+  };
   const badge = (me ? (me.tasks_late || 0) + (me.tasks_today || 0) + (me.tickets_open || 0) : 0) + fresh;
 
   return (
     <div className={`kl-root${open ? " open" : ""}`}>
-      {open && <KiloPanel tab={tab} setTab={setTab} quiet={quiet} setQuiet={setQuiet} onClose={() => { setOpen(false); robot.current?.setMood("idle"); }} onMood={onMood} pendingQ={pendingQ} clearQ={() => setPendingQ(null)} />}
-      {bubble && !open && <button className="kl-bubble" onClick={() => { setBubble(null); setOpen(true); }}>{bubble}</button>}
+      {open && (
+        <KiloPanel
+          tab={tab}
+          setTab={setTab}
+          quiet={quiet}
+          setQuiet={setQuiet}
+          onClose={onClosePanel}
+          onMood={onMood}
+          pendingQ={pendingQ}
+          clearQ={clearQ}
+          pendingBriefing={pendingBriefing}
+          clearBriefing={clearBriefing}
+        />
+      )}
+      {bubble && !open && <button type="button" className="kl-bubble" onClick={onBubbleClick}>{bubble}</button>}
       <div className="kl-bot">
         <canvas ref={canvas} className="kl-canvas" aria-hidden />
         <button className="kl-hit" aria-label={open ? "Close KILO" : `Open KILO assistant${badge ? ` (${badge} things need you)` : ""}`} aria-expanded={open}

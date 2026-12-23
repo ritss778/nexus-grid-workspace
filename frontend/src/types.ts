@@ -13,6 +13,7 @@ export interface Me {
     division: string; division_label: string; department: string; department_name: string; superadmin: boolean; manager: boolean; hr?: boolean; photo?: string | null;
   };
   csrf: string;
+  divisions?: { key: string; name: string }[];
   notice?: string;
   perms: Record<string, Level>;
   consoles: Record<string, { label: string; level: Level }>;
@@ -23,7 +24,7 @@ export interface Me {
   home_layout_default?: HomeLayout | null;   // company-wide Home arrangement set by a manager
 }
 
-export interface HomeLayout { left: string[]; right: string[] }
+export interface HomeLayout { left: string[]; right: string[]; top?: string[]; hidden?: string[]; compact?: string[] }   // top = full width; compact = fixed small height
 export interface Prefs {
   home_layout?: HomeLayout | null;            // the person's own arrangement of the Home cards
   theme?: Theme;

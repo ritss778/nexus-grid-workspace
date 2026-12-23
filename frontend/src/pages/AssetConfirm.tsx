@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { localDateOffsetIso } from "../lib/safe";
 import { ago, Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { HBars, SERIES } from "../components/charts";
 import { type Hit, MultiPicker } from "../components/pickers";
 import { Badge, Modal, PageHeader, Skeleton } from "../components/ui";
@@ -112,7 +113,7 @@ export default function AssetConfirm() {
         </section>}
         <section className="glass bill-table">
           <div className="toolbar flat">
-            <div className="search2"><Icon name="search" size={15} /><input placeholder="Search people…" value={q} onChange={e => setQ(e.target.value)} /></div>
+            <SearchBar className="grow" value={q} onChange={setQ} placeholder="Search people…" debounce={0} />
             <div className="seg">{[["submitted", "To review"], ["sent", "Waiting"], ["reviewed", "Done"], ["all", "All"]].map(([k, l]) => <button key={k} className={st === k ? "on" : ""} onClick={() => setSt(k)}>{l}</button>)}</div>
           </div>
           {rs.length === 0 ? <div className="empty">Nothing here.</div> : (

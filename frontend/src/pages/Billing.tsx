@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, BASE } from "../api";
 import { downloadCsv, readFileUpload } from "../lib/safe";
 import { Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { HBars, SERIES, StackedColumns, Trend } from "../components/charts";
 import { PersonPicker } from "../components/pickers";
 import { Badge, Confirm, Modal, PageHeader, Skeleton } from "../components/ui";
@@ -15,7 +16,7 @@ type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 interface Line { id: number; number: string; operator: string; label: string; username: string; person: string; plan: string; price: number; price_vat: number; data_pack: string; local_mins: string; intl_mins: string; active: boolean; notes: string }
 interface Entry { amount: number | null; usage: string; remark: string }
 interface Month { month: string; status: string; published_at: string | null; published_by: string; notes: string; files: Item; entries: Record<string, Entry> }
-interface Summary { lines: Line[]; months: Month[]; can_edit: boolean; vat: number }
+interface Summary { lines: Line[]; months: Month[]; can_edit: boolean; whole_bill?: boolean; vat: number }
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const mlabel = (m: string, long = false) => { const [y, mm] = m.split("-"); const n = MON[+mm - 1]; return long ? `${new Date(+y, +mm - 1).toLocaleString(undefined, { month: "long" })} ${y}` : `${n} ${y.slice(2)}`; };
@@ -102,10 +103,10 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
         <div className="bill-acts">
           <button className="btn sm" onClick={csv}><Icon name="download" size={14} />CSV</button>
           {d.can_edit && <>
-            <button className="btn sm" onClick={() => setUpload(true)}><Icon name="file-up" size={14} />Upload bill</button>
+            {d.whole_bill !== false && <button className="btn sm" onClick={() => setUpload(true)}><Icon name="file-up" size={14} />Upload bill</button>}
             {!edit ? <button className="btn sm" onClick={() => setEdit(true)}><Icon name="pencil" size={14} />Enter amounts</button>
               : <><button className="btn sm" onClick={() => { setEdit(false); setDraft(JSON.parse(JSON.stringify(cur.entries))); }}>Cancel</button><button className="btn sm primary" disabled={busy} onClick={save}><Icon name="check" size={14} />Save</button></>}
-            <button className="btn sm primary" disabled={edit || !Object.values(cur.entries).some(e => e.amount != null)} onClick={() => setPub(true)}><Icon name="send" size={14} />{cur.status === "published" ? "Send again" : "Publish & notify"}</button>
+            {d.whole_bill !== false && <button className="btn sm primary" disabled={edit || !Object.values(cur.entries).some(e => e.amount != null)} onClick={() => setPub(true)}><Icon name="send" size={14} />{cur.status === "published" ? "Send again" : "Publish & notify"}</button>}
           </>}
           {!d.can_edit && <Badge>read-only</Badge>}
         </div>
@@ -131,7 +132,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
 
       <section className="glass bill-table">
         <div className="toolbar flat">
-          <div className="search2"><Icon name="search" size={15} /><input placeholder="Search number, person, plan…" value={q} onChange={e => setQ(e.target.value)} /></div>
+          <SearchBar className="grow" value={q} onChange={setQ} placeholder="Search number, person, plan…" debounce={0} />
           <div className="seg">{[["all", "All"], ...OPS.map(o => [o, o])].map(([k, l]) => <button key={k} className={op === k ? "on" : ""} onClick={() => setOp(k)}>{l}</button>)}</div>
           <div className="seg">{[["all", "Every line"], ["extra", "Over plan"], ["missing", "No amount"], ["unassigned", "Unassigned"], ["off", "Inactive"]].map(([k, l]) => <button key={k} className={only === k ? "on" : ""} onClick={() => setOnly(k)}>{l}</button>)}</div>
           {d.can_edit && edit && <><button className="btn sm" onClick={fillPlans} title="Fill empty lines with the plan price">Fill plan prices</button>{prev && <button className="btn sm" onClick={copyPrev}>Copy {mlabel(prev.month)}</button>}</>}
@@ -165,7 +166,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
           </table>
         </div>
       </section>
-      <Files month={month} canEdit={d.can_edit} />
+      {d.whole_bill === false ? <p className="faint">You see the lines of your own division. The complete bill is with the administrators.</p> : <Files month={month} canEdit={d.can_edit} />}
 
       {lineEd && <LineEditor line={lineEd === "new" ? null : lineEd} onClose={() => setLineEd(null)} onDone={() => { setLineEd(null); reload(); }} />}
       {upload && <Upload month={month} lines={linesList} onClose={() => setUpload(false)} onApply={(found) => { setUpload(false); setEdit(true); setDraft(x => { const n = { ...x }; for (const [id, v] of Object.entries(found)) n[id] = { ...(n[id] || { usage: "", remark: "" }), amount: v }; return n; }); toast("Amounts from the PDF are filled in — check them and press Save"); }} onImported={() => { setUpload(false); reload(); }} />}

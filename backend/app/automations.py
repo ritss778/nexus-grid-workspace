@@ -79,7 +79,7 @@ def worklog(db, day=None):
     from .models import Audit
     start = datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0) if day is None else day
     rows = db.execute(select(Audit).where(Audit.at >= start).order_by(Audit.at)).scalars().all()
-    rows = [r for r in rows if (r.actor or "").lower() in config.SUPERADMINS and not r.action.startswith(("door.", "login", "logout", "auth", "session", "signin", "office.open"))]
+    rows = [r for r in rows if (r.actor or "").lower() in config.SUPERADMINS and not r.action.startswith(("login", "logout", "auth", "session", "signin", "office.open"))]
     groups = {}
     for r in rows:
         k = r.action.split(".")[0]
@@ -275,7 +275,7 @@ def _run(db, rid, force=False):
                 if eq:
                     once(f"eq:{c.id}", f"{c.name}: equipment return still not ticked, {(today - ld).days} d after the last day")
         if hits:
-            sent = _notify(db, f"Offboarding: {len(hits)} thing(s) to look at", "\n".join(hits[:6]), "warning", ["door"])
+            sent = _notify(db, f"Offboarding: {len(hits)} thing(s) to look at", "\n".join(hits[:6]), "warning", [])
         mem["done"] = {k: v for k, v in done.items() if now - v < 45 * 86400}
         msg = "; ".join(hits) or f"{len(reqs)} request(s) on file, nothing needs a nudge"
     elif rid == "onboarding-watch":

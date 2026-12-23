@@ -30,7 +30,7 @@ const P: Record<string, string> = { bug: "M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V7a3 3
 };
 const Ic = ({ n }: { n?: string }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{n && P[n] ? <path d={P[n]} /> : null}</svg>;
 
-const NATIVE = "iframe, #oo-editor, .xterm, canvas, .leaflet-container, video, [data-native-menu], [data-hold-btn], .ga-ctx, .gt-term, #ga-term, .fx-pane, .fx-menu";
+const NATIVE = "iframe, #oo-editor, .xterm, canvas, .leaflet-container, video, [data-native-menu], [data-hold-btn], .ga-ctx, .gt-term, #ga-term, .rf-pane, .rf-menu";
 const okUrl = (u: string) => /^(https?:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*)$/i.test(u);
 
 export default function ContextMenu() {
@@ -133,6 +133,7 @@ export default function ContextMenu() {
       { label: compact ? "Comfortable layout" : "Compact layout", icon: "sel", run: () => { const on = !compact; document.documentElement.classList.toggle("ga-compact", on); try { localStorage.setItem("ga-compact", on ? "1" : ""); } catch { /* private mode */ } } },
       { label: hapticsOn() ? "Haptics: on (tap to turn off)" : "Haptics: off (tap to turn on)", icon: "bell", run: () => setHaptics(!hapticsOn()) },
       { label: isLite() ? `Smoothness: Lite (${getHz()} Hz) — switch to Full` : `Smoothness: Full (${getHz()} Hz display) — switch to Lite`, icon: "sel", run: () => setPerf(isLite() ? "" : "lite") },
+      { label: "All settings…", icon: "cog", run: () => nav("/settings") },
       { label: "Style, wallpaper & display…", icon: "cog", kbd: "Ctrl+Shift+C", run: () => (w.GA_CC?.toggle ? w.GA_CC.toggle() : dispatchEvent(new KeyboardEvent("keydown", { key: "C", ctrlKey: true, shiftKey: true }))) },
       { label: document.fullscreenElement ? "Leave full screen" : "Full screen", icon: "full", kbd: "F11", run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()) },
       { label: "Keyboard shortcuts", icon: "sel", kbd: "?", run: () => dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) }, { label: "Phone alerts", icon: "bell", run: () => nav("/push") }, { label: "How to guides", icon: "file", run: () => nav("/guides") }, { label: "Scroll to top", icon: "up", run: () => scrollTo({ top: 0, behavior: "smooth" }) }] });

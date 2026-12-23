@@ -65,10 +65,10 @@ export const THEME_PRESETS: ThemePreset[] = [
     line: "rgba(15, 23, 42, 0.085)",
     accent: "#2563eb",
     accent2: "#4f46e5",
-    ok: "#059669",
-    warn: "#d97706",
-    crit: "#dc2626",
-    info: "#0284c7",
+    ok: "#04694b",
+    warn: "#8f3f05",
+    crit: "#c81e1e",
+    info: "#0369a1",
   },
   {
     id: "dark",
@@ -209,7 +209,7 @@ export function onAccent(a1: string, a2: string): string {
   const x = rgbOf(a1), y = rgbOf(a2); if (!x) return "#ffffff";
   const W: [number, number, number] = [255, 255, 255], D: [number, number, number] = [11, 18, 32];
   const w = Math.min(contrast(W, x), y ? contrast(W, y) : 99), d = Math.min(contrast(D, x), y ? contrast(D, y) : 99);
-  return w >= 3 || w >= d ? "#ffffff" : "#0b1220";
+  return w >= 4.5 || w >= d ? "#ffffff" : "#0b1220";
 }
 
 let lastAccent: { accent?: string; accent2?: string } = {};
@@ -220,6 +220,10 @@ export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { acce
   const html = document.documentElement;
 
   html.dataset.themePreset = p.id;
+  if (html.dataset.appearance && html.dataset.appearance !== p.mode) {      // ease dark <-> light instead of a flash (Apple HIG)
+    html.classList.add("fl-theme-shift");
+    window.setTimeout(() => html.classList.remove("fl-theme-shift"), 420);
+  }
   html.dataset.appearance = p.mode;
   html.classList.toggle("st-dark", p.mode === "dark");
   html.classList.toggle("st-light", p.mode === "light");
@@ -229,8 +233,8 @@ export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { acce
 
   // any accent (department default, preset or custom pick) is nudged until it stays readable on this theme's background
   const dk = p.mode === "dark";
-  const a1 = accentInk(accentOverride?.accent || p.accent, p.bg, dk, 3);
-  const a2 = accentInk(accentOverride?.accent2 || accentOverride?.accent || p.accent2, p.bg, dk, 3);
+  const a1 = accentInk(accentOverride?.accent || p.accent, p.bg, dk, dk ? 3 : 5.6);        // light: also readable as text and behind white text
+  const a2 = accentInk(accentOverride?.accent2 || accentOverride?.accent || p.accent2, p.bg, dk, dk ? 3 : 5.6);
   const lineHi = withAlpha(a1, 0.36);
 
   const s = html.style;
@@ -243,6 +247,7 @@ export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { acce
   s.setProperty("--st-text", p.text);
   s.setProperty("--st-text-2", p.text2);
   s.setProperty("--st-muted", p.muted);
+  s.setProperty("--faint", p.muted);                // the old "fainter than muted" grey was too pale to read
   s.setProperty("--st-line", p.line);
   s.setProperty("--st-line-hi", lineHi);
   s.setProperty("--st-accent", a1);
@@ -257,6 +262,9 @@ export function applyThemeTokens(vis?: LocalVisualPrefs, accentOverride?: { acce
   s.setProperty("--accent2", a2);
   s.setProperty("--st-accent-ink", accentInk(a1, p.bg, p.mode === "dark"));
   s.setProperty("--st-on-accent", onAccent(a1, a2));
+  for (const [k, c] of [["ok", p.ok], ["warn", p.warn], ["crit", p.crit], ["info", p.info]] as const) {
+    s.setProperty(`--st-on-${k}`, onAccent(c, c));                                         // text on a filled status colour
+  }
   s.setProperty("--st-glass-a", String(v.glass));
   s.setProperty("--st-wall-dim", String(Math.max(0, Math.min(0.85, v.dim))));
 

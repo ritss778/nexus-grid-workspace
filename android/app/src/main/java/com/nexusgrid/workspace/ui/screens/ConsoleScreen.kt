@@ -189,9 +189,13 @@ internal fun PillRow(items: List<Pair<String, String>>, selected: String, onPick
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { (k, l) ->
             val on = k == selected
-            Text(l, style = G.text(13, FontWeight.SemiBold, if (on) p.onAccent else p.text), maxLines = 1,
-                modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(CircleShape).background(if (on) Brush.linearGradient(listOf(p.accent, p.accent2)) else SolidColor(p.cardOnWall))
-                    .border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = 10.dp))
+            Box(
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).background(if (on) Brush.linearGradient(listOf(p.accent, p.accent2)) else SolidColor(p.cardOnWall))
+                    .border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(l, style = G.text(13, FontWeight.SemiBold, if (on) p.onAccent else p.text), maxLines = 1)
+            }
         }
     }
 }
@@ -468,7 +472,7 @@ private fun ListPane(area: String, m: JSONObject, view: JSONObject, nav: NativeN
 
 @Composable
 private fun GSwitchChip(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.clip(CircleShape).clickable { onChange(!on) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).clickable { onChange(!on) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = G.p.accent)); Spacer(Modifier.width(6.dp)); Text(label, style = G.text(13, FontWeight.Medium, G.p.text))
     }
 }

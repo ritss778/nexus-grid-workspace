@@ -148,7 +148,7 @@ interface NearbyResp {
   source: string;
 }
 
-const CURRENCIES = ["AED", "USD", "EUR", "GBP", "GNF", "XOF", "INR"];
+const CURRENCIES = ["AED", "INR", "USD", "EUR", "GNF", "SLE", "XOF"];
 
 const CABIN_LABEL: Record<CabinClass, string> = {
   economy: "Economy",
@@ -260,6 +260,7 @@ function TripCard({
   trip,
   desk,
   airportMap,
+  rates,
   busyId,
   onCancel,
   onApprove,
@@ -271,6 +272,7 @@ function TripCard({
   trip: TravelTrip;
   desk: boolean;
   airportMap: Map<string, string>;
+  rates: Record<string, number>;
   busyId: number | null;
   onCancel: (t: TravelTrip) => void;
   onApprove: (t: TravelTrip) => void;
@@ -337,14 +339,24 @@ function TripCard({
             PNR: <b className="mono">{trip.pnr}</b>
           </span>
         )}
-        {desk && trip.cost != null && (
-          <span>
-            <Icon name="coins" size={14} />
-            <b className="mono">
-              {fmt(trip.cost, 2)} {trip.currency || ""}
-            </b>
-          </span>
-        )}
+        {desk && trip.cost != null && (() => {
+          const cur = (trip.currency || "").toUpperCase();
+          const r = cur && cur !== "AED" ? rates[cur] : undefined;
+          const aed = r != null && Number.isFinite(r) && r > 0 ? Math.round(trip.cost * r) : null;
+          return (
+            <span>
+              <Icon name="coins" size={14} />
+              <b className="mono">
+                {fmt(trip.cost, 2)} {trip.currency || ""}
+              </b>
+              {aed != null && (
+                <small style={{ color: "var(--st-muted)", marginLeft: 6 }}>
+                  about {aed.toLocaleString()} AED
+                </small>
+              )}
+            </span>
+          );
+        })()}
         {trip.booked_via && (
           <span>
             <Icon name="globe" size={14} />
@@ -889,6 +901,24 @@ export default function Travel() {
   const [meta, setMeta] = useState<TravelMeta | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
   const [metaErr, setMetaErr] = useState("");
+  const [rates, setRates] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let alive = true;
+    api.get<{ currencies?: { code: string; rate: number | null }[] }>("/api/daily/rates")
+      .then(d => {
+        if (!alive) return;
+        const map: Record<string, number> = {};
+        for (const c of d?.currencies || []) {
+          if (c.code && typeof c.rate === "number" && Number.isFinite(c.rate) && c.rate > 0) {
+            map[c.code.toUpperCase()] = c.rate;
+          }
+        }
+        setRates(map);
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   // Trips lists
   const [myTrips, setMyTrips] = useState<TravelTrip[]>([]);
@@ -1524,6 +1554,7 @@ export default function Travel() {
                   trip={t}
                   desk={isDesk}
                   airportMap={airportMap}
+                  rates={rates}
                   busyId={actionBusyId}
                   onCancel={handleCancel}
                   onApprove={handleApprove}
@@ -1559,6 +1590,7 @@ export default function Travel() {
                   trip={t}
                   desk={isDesk}
                   airportMap={airportMap}
+                  rates={rates}
                   busyId={actionBusyId}
                   onCancel={handleCancel}
                   onApprove={handleApprove}
@@ -1639,6 +1671,7 @@ export default function Travel() {
                   trip={t}
                   desk={isDesk}
                   airportMap={airportMap}
+                  rates={rates}
                   busyId={actionBusyId}
                   onCancel={handleCancel}
                   onApprove={handleApprove}
@@ -2251,15 +2284,19 @@ export default function Travel() {
               </div>
               <div className="fl-field">
                 <label className="fl-field-lbl" htmlFor="tr-bk-cur">Currency</label>
-                <input
+                <select
                   id="tr-bk-cur"
-                  list="travel-currencies"
                   className="input tr-iata-input"
-                  maxLength={8}
-                  placeholder="AED"
                   value={bookModal.currency}
-                  onChange={e => setBookModal({ ...bookModal, currency: e.target.value.toUpperCase().slice(0, 8) })}
-                />
+                  onChange={e => setBookModal({ ...bookModal, currency: e.target.value })}
+                >
+                  {CURRENCIES.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                  {bookModal.currency && !CURRENCIES.includes(bookModal.currency) && (
+                    <option value={bookModal.currency}>{bookModal.currency}</option>
+                  )}
+                </select>
               </div>
             </div>
 

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api } from "../api";
 import { isSafeImageMime } from "../lib/safe";
 import { Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Confirm, Modal } from "../components/ui";
 import { ProgressButton, SearchExpand } from "../motion";
 import { useApp } from "../store";
@@ -273,7 +274,7 @@ export default function LocalFiles({ onWhere }: { onWhere?: (w: { label: string 
       })()}
       {del && <Confirm danger title={`Delete ${del.length} item(s) from this computer?`} text={<>This removes them from <b>{root?.name}</b> on this device (not from the NAS). It can't be undone here — check your Recycle Bin is not involved: the browser deletes directly.</>} onYes={() => remove(del)} onClose={() => setDel(null)} />}
       {pcPick && <Modal title="Choose your PC" onClose={() => setPcPick(false)} width={560}>
-        <div className="search2"><Icon name="search" size={14} /><input autoFocus placeholder="PC name or user…" value={pcQ} onChange={e => setPcQ(e.target.value)} /></div>
+        <SearchBar value={pcQ} onChange={setPcQ} placeholder="PC name or user…" autoFocus hint="" debounce={0} />
         <div className="lf-pcs">{(pcs || []).filter(x => !pcQ || `${x.name} ${x.users.join(" ")}`.toLowerCase().includes(pcQ.toLowerCase())).map(x => (
           <button key={x.key} className={"lf-pc" + (x.mine ? " on" : "")} onClick={() => choosePc(x)}><Icon name="monitor" size={16} /><span className="grow"><b>{x.name}</b><small>{[x.users.join(", "), x.os].filter(Boolean).join(" · ")}</small></span>
             {x.match && <span className="chip sm">yours</span>}<i className={"live-dot" + (x.online ? " on" : "")} /></button>))}</div>

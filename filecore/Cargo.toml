@@ -1,0 +1,44 @@
+# nexus-files: the file engine shared by the dashboard, the Windows shell and the Android apps.
+# crates/rf-core and crates/rf-archive are a fork of rustyfiles (https://github.com/gelenmedya/rustyfiles, MIT, commit 02346be);
+# its licence is in crates/LICENSE-rustyfiles and has to be shipped with every product that contains this library.
+[workspace]
+resolver = "3"
+members = ["crates/rf-core", "crates/rf-archive", "crates/nexus-files"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+rf-core = { path = "crates/rf-core" }
+rf-archive = { path = "crates/rf-archive" }
+sha2 = "0.10"
+anyhow = "1"
+chrono = "0.4"
+crc32fast = "1"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+hadris-fs = "3.0.0-rc.3"
+hadris-io = "3.0.0-rc.3"
+hadris-iso = { version = "3.0.0-rc.3", default-features = false, features = ["std", "sync"] }
+hadris-storage = "3.0.0-rc.3"
+hadris-udf = { version = "3.0.0-rc.3", default-features = false, features = ["std", "sync"] }
+log = "0.4"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz", "encoder"] }
+parking_lot = "0.12"
+proptest = { version = "1", default-features = false, features = ["std"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sevenz-rust2 = { version = "0.24", default-features = false, features = ["compress", "aes256"] }
+tar = { version = "0.4", default-features = false }
+thiserror = "2"
+windows = { version = "0.62" }
+zip = { version = "9.3", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "aes-crypto"] }
+zstd = { version = "0.14", default-features = false, features = ["zstdmt"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { matchCommands, type FileCommand } from "./Tools";
 import { Icon } from "../../components/bits";
 import {
   ICON_META,
@@ -68,15 +69,17 @@ interface QuickHit {
   id: string;
   label: string;
   sub: string;
-  kind: "place" | "fav" | "recent" | "item";
+  kind: "place" | "fav" | "recent" | "item" | "command";
   icon: string;
   color?: string;
   place: string;
   path: string;
   entry?: Entry;
+  run?: () => void;
 }
 
 export function QuickSearchPalette({
+  commands,
   curPlace,
   curPath,
   places,
@@ -88,6 +91,7 @@ export function QuickSearchPalette({
   onClose,
   themeStyle,
 }: {
+  commands: FileCommand[];
   curPlace: string;
   curPath: string;
   places: Place[];
@@ -111,7 +115,7 @@ export function QuickSearchPalette({
 
   useEffect(() => {
     const s = q.trim();
-    if (s.length < 2 || !curPlace) {
+    if (s.length < 2 || !curPlace || s.startsWith(">")) {
       setRemote(null);
       setBusy(false);
       return;
@@ -150,6 +154,10 @@ export function QuickSearchPalette({
       seen.add(h.id);
       out.push(h);
     };
+
+    for (const c of matchCommands(commands, q))
+      push({ id: `cmd:${c.name}`, label: c.name, sub: c.keys || "Command", kind: "command", icon: c.icon, place: "", path: "", run: c.run });
+    if (s.startsWith(">")) return out;
 
     for (const f of favs) {
       if (!s || f.label.toLowerCase().includes(s) || f.path.toLowerCase().includes(s)) {
@@ -235,7 +243,7 @@ export function QuickSearchPalette({
     }
 
     return out.slice(0, 80);
-  }, [q, favs, recent, places, curItems, remote, curPlace, curPath]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, favs, recent, places, curItems, remote, curPlace, curPath, commands]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setHi(0);
@@ -243,7 +251,8 @@ export function QuickSearchPalette({
 
   const choose = (h: QuickHit) => {
     onClose();
-    if (h.entry && !h.entry.dir) {
+    if (h.run) h.run();
+    else if (h.entry && !h.entry.dir) {
       onPickEntry(h.place, h.path, h.entry);
     } else {
       onPickFolder(h.place, h.path);
@@ -263,7 +272,7 @@ export function QuickSearchPalette({
           <Icon name="search" size={16} />
           <input
             ref={inputRef}
-            placeholder={`Jump to favourite, recent folder, or search in ${curPath || placeLabel(curPlace)}…`}
+            placeholder={`Search in ${curPath || placeLabel(curPlace)}, jump to a folder, or type > for commands`}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {

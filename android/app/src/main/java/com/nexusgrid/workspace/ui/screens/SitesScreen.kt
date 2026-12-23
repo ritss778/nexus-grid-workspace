@@ -71,7 +71,7 @@ private fun openNow(s: JSONObject, now: ZonedDateTime): Boolean {
 private fun JSONObject?.num(k: String): Double? = this?.takeIf { it.has(k) && !it.isNull(k) }?.optDouble(k)?.takeIf { !it.isNaN() }
 private fun JSONArray?.num(i: Int): Double? = this?.takeIf { i < it.length() && !it.isNull(i) }?.optDouble(i)?.takeIf { !it.isNaN() }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SitesScreen(nav: NativeNav) {
     val data = rememberLoad(every = 600_000) { Net.getObj("/app/api/live/sites") }   // weather every 10 min, like the web page
@@ -146,7 +146,7 @@ fun SitesScreen(nav: NativeNav) {
                                     Text("Rain ${c.num("precipitation") ?: 0.0} mm", style = G.text(12, color = G.p.muted))
                                 }
                             }
-                            if (hot || storm) { Spacer(Modifier.height(8.dp)); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (hot || storm) { Spacer(Modifier.height(8.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (hot) GBadge("Heat — check staff breaks & cooling", Tone.Warn); if (storm) GBadge("Storm — power and network may drop", Tone.Crit) } }
                             val days = dl?.optJSONArray("time")
                             if (days != null && days.length() > 0) {
@@ -167,7 +167,7 @@ fun SitesScreen(nav: NativeNav) {
                             val rise = dl?.optJSONArray("sunrise")?.optString(0)?.drop(11)?.ifBlank { null } ?: "—"; val set = dl?.optJSONArray("sunset")?.optString(0)?.drop(11)?.ifBlank { null } ?: "—"
                             GFaint("Local time ${t.format(hm)} (${s.optString("tz").substringAfter("/").replace("_", " ")}) · ${s.optString("days")} ${s.optString("hours")} · sunrise $rise · sunset $set")
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 GButton("Show", small = true, icon = Icons.Outlined.Place) { focus = s.optDouble("lat") to s.optDouble("lon") }
                                 near(s).takeIf { it > 0 }?.let { n -> GButton("$n tablets", small = true, icon = Icons.Outlined.TabletAndroid) { nav.open("/consoles/android?v=locations") } }
                                 GButton("Maps app", small = true, icon = Icons.Outlined.Map) {

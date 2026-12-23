@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Icon } from "../../components/bits";
+import { SearchBar } from "../../components/ViewMode";
 import { Badge, Modal, PageHeader, Skeleton, uiConfirm, useWide } from "../../components/ui";
 import { useApp } from "../../store";
 
@@ -100,7 +101,7 @@ export default function Permissions() {
           {subj && <section className="panel glass">
             <header><h2><span className="pb-n">2</span>What {subj.label} can use</h2><small>{subj.kind === "user" ? "“Now” shows what they get today and why." : "Default = this rule doesn't exist; the person's own role, department and groups decide."}</small></header>
             <div className="toolbar flat" style={{ padding: "0 0 10px" }}>
-              <div className="search2" style={{ flex: "1 1 200px" }}><Icon name="search" size={15} /><input placeholder="Find a tab, console or feature…" value={aq} onChange={e => setAq(e.target.value)} /></div>
+              <SearchBar className="grow" value={aq} onChange={setAq} placeholder="Find a tab, console or feature…" hint="" debounce={0} />
             </div>
             <nav className="ctabs2" style={{ margin: "0 0 12px" }}>{sections.map(s => <button key={s} className={sec === s ? "on" : ""} onClick={() => setSec(s)}>{s}</button>)}</nav>
             {Object.entries(bySec).map(([s, list]) => (
@@ -126,7 +127,7 @@ export default function Permissions() {
         </div>
         <aside className="panel glass pm-rules">
           <header><h2>All rules</h2><small>{rules.length}</small></header>
-          <div className="search2" style={{ marginBottom: 10 }}><Icon name="search" size={15} /><input placeholder="Search rules…" value={rq} onChange={e => setRq(e.target.value)} /></div>
+          <div style={{ marginBottom: 10 }}><SearchBar value={rq} onChange={setRq} placeholder="Search rules…" hint="" debounce={0} /></div>
           <div className="pm-list">{Object.entries(grouped).map(([key, rs]) => { const [kind, s] = key.split("\n"); return (
             <div key={key} className="pm-g">
               <button className="pm-gh" onClick={() => setSubj({ kind: kind as Subject["kind"], key: s, label: subjLabel(rs[0]) })}><Icon name={KIND[kind]?.[1] || "users"} size={14} /><b>{subjLabel(rs[0])}</b><small>{KIND[kind]?.[0]}</small><Icon name="chevron" size={14} /></button>

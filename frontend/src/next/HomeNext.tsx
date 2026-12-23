@@ -22,7 +22,7 @@ import { useApp, usePoll } from "../store";
 import { Avatar } from "../components/Avatar";
 import { CountUp, PulseTile, UnderlineTabs, useTilt } from "./motion";
 import HeroStack from "./HeroStack";
-import { ArrangeGrid, builtin, normalise, sameLayout, type Slot } from "./HomeArrange";
+import { applyPreset, ArrangeGrid, builtin, normalise, PRESETS, sameLayout, showCard, type Slot } from "./HomeArrange";
 import type { HomeLayout } from "../types";
 
 const EstatePanelLazy = lazy(() => import("../components/EstatePanel"));
@@ -43,7 +43,8 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const actsRef = useRef<HTMLElement>(null), kpiRef = useRef<HTMLElement>(null);
   useTilt(actsRef); useTilt(kpiRef);
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<HomeLayout | null>(null);
-  useEsc(() => { if (editing) { setDraft(null); setEditing(false); } }, editing);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  useEsc(() => { if (hiddenOpen) { setHiddenOpen(false); return; } if (editing) { setDraft(null); setEditing(false); } }, editing);
   const [view, setView] = useState<View>("all"), [q, setQ] = useState(""), [nSync, setNSync] = useState(0);
   useEffect(() => { const f = () => setNSync(v => v + 1); addEventListener("ga-notify-sync", f); return () => removeEventListener("ga-notify-sync", f); }, []);
 
@@ -144,14 +145,17 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const companyDefault = normalise(me.home_layout_default || builtin(slots), slots);
   const saved = normalise(prefs.home_layout || me.home_layout_default || builtin(slots), slots);
   const shown = editing && draft ? normalise(draft, slots) : saved;
-  function beginEdit() { setDraft(saved); setEditing(true); }
-  function cancelEdit() { setDraft(null); setEditing(false); }
+  const bySlotId = new Map(slots.map(s => [s.id, s]));
+  const hiddenSlots = (shown.hidden || []).map(id => bySlotId.get(id)).filter((s): s is Slot => !!s && s.show);
+  const visiblePresets = PRESETS.filter(p => !p.staffOnly || staff);
+  function beginEdit() { setDraft(saved); setHiddenOpen(false); setEditing(true); }
+  function cancelEdit() { setDraft(null); setHiddenOpen(false); setEditing(false); }
   function saveMine() {
     if (draft) savePrefs({ home_layout: sameLayout(normalise(draft, slots), companyDefault) ? null : normalise(draft, slots) });
-    setDraft(null); setEditing(false); toast("Home layout saved");
+    setDraft(null); setHiddenOpen(false); setEditing(false); toast("Home layout saved");
   }
   function resetMine() {
-    savePrefs({ home_layout: null }); setDraft(null); setEditing(false);
+    savePrefs({ home_layout: null }); setDraft(null); setHiddenOpen(false); setEditing(false);
     toast(me.home_layout_default ? "Back to the company layout" : "Back to the standard layout");
   }
   async function saveForAll() {
@@ -159,7 +163,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     if (!(await uiConfirm({ title: "Save Home layout for everyone?", text: "People who arranged their own Home keep theirs until they press Reset.", confirmLabel: "Save for everyone" }))) return;
     try {
       await api.put("/api/admin/home-layout-default", normalise(draft, slots));
-      savePrefs({ home_layout: null }); setDraft(null); setEditing(false);
+      savePrefs({ home_layout: null }); setDraft(null); setHiddenOpen(false); setEditing(false);
       await reload(); toast("Saved as everyone's Home layout");
     } catch (e) { toast((e as Error).message); }
   }
@@ -216,13 +220,58 @@ export default function HomeNext({ staff }: { staff: boolean }) {
 
       {editing && view !== "estate" && (
         <div className="nxa-toolbar" role="toolbar" aria-label="Arrange Home cards">
-          <span className="nxa-hint"><Icon name="grip" size={14} />Drag a card by its bar, or use the arrows</span>
-          <span className="nxa-acts">
-            <button type="button" className="nx-btn ghost" onClick={cancelEdit}>Cancel</button>
-            <button type="button" className="nx-btn ghost" onClick={resetMine}>Reset</button>
-            {me.user.manager && <button type="button" className="nx-btn ghost" onClick={saveForAll}>Save for everyone</button>}
-            <button type="button" className="nx-btn primary" onClick={saveMine}><Icon name="check" size={14} />Done</button>
-          </span>
+          <div className="nxa-toolbar-top">
+            <span className="nxa-hint"><Icon name="grip" size={14} />Drag a card by its bar, or use the arrows</span>
+            <span className="nxa-acts">
+              <button
+                type="button"
+                className={`nx-btn ghost nxa-hidden-btn${hiddenOpen ? " on" : ""}`}
+                aria-expanded={hiddenOpen}
+                onClick={() => setHiddenOpen(v => !v)}
+              >
+                <Icon name="eye" size={14} />Hidden cards ({hiddenSlots.length})
+              </button>
+              <button type="button" className="nx-btn ghost" onClick={cancelEdit}>Cancel</button>
+              <button type="button" className="nx-btn ghost" onClick={resetMine}>Reset</button>
+              {me.user.manager && <button type="button" className="nx-btn ghost" onClick={saveForAll}>Save for everyone</button>}
+              <button type="button" className="nx-btn primary" onClick={saveMine}><Icon name="check" size={14} />Done</button>
+            </span>
+          </div>
+          <div className="nxa-presets" role="group" aria-label="Layout presets">
+            <span className="nxa-presets-lbl">Start from:</span>
+            {visiblePresets.map(p => (
+              <button
+                key={p.key}
+                type="button"
+                className="nx-btn ghost nxa-preset-btn"
+                onClick={() => { setDraft(applyPreset(p.key, slots)); setHiddenOpen(false); }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {hiddenOpen && (
+            <div className="nxa-hidden-list" role="region" aria-label="Hidden cards">
+              {hiddenSlots.length === 0 ? (
+                <p className="nxa-hidden-empty">No hidden cards.</p>
+              ) : (
+                <ul>
+                  {hiddenSlots.map(s => (
+                    <li key={s.id}>
+                      <span>{s.label}</span>
+                      <button
+                        type="button"
+                        className="nx-btn ghost"
+                        onClick={() => setDraft(showCard(shown, s.id, s.col))}
+                      >
+                        Show
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -50,10 +50,11 @@ internal fun GoalLine(g: JSONObject) {
 private fun num(d: Double) = if (d == Math.floor(d)) d.toLong().toString() else "%.1f".format(d)
 
 /** One-tap anonymous weekly pulse (used on Today and on the Pulse page). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PulseAsk(onDone: () -> Unit) {
     val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(3 to "😀 Good", 2 to "😐 OK", 1 to "🙁 Not great").forEach { (s, l) ->
             GButton(l, small = true) {
                 if (busy) return@GButton; busy = true
@@ -106,8 +107,11 @@ fun IdeasScreen(nav: NativeNav) {
                                     scope.launch { runCatching { Net.delete("/app/api/ideas/${i.optInt("id")}") }.onFailure(::fail); data.reload() }
                                 }
                             }
-                            if (mgr) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                listOf("planned", "done", "declined").filter { it != st }.forEach { s -> GButton(label[s] ?: s, small = true) { reply = i.optString("reply"); decide = i to s } }
+                            if (mgr) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                    listOf("planned", "done", "declined").filter { it != st }.forEach { s -> GButton(label[s] ?: s, small = true) { reply = i.optString("reply"); decide = i to s } }
+                                }
                             }
                         }
                     }
@@ -333,7 +337,8 @@ fun RewardsScreen(nav: NativeNav) {
                             val q = d.optJSONArray("queue")?.objs().orEmpty(); if (q.isEmpty()) GFaint("Nothing waiting.")
                             q.forEach { x ->
                                 GRow("${x.optString("name")}: ${x.optString("title")}", "${x.optInt("cost")} pts · ${x.optString("status")}")
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (x.optString("status") == "pending") GButton("Approve", small = true, primary = true) { note = ""; decide = x to "approved" }
                                     GButton("Delivered", small = true) { note = ""; decide = x to "delivered" }; GButton("Decline", small = true) { note = ""; decide = x to "rejected" }
                                 }

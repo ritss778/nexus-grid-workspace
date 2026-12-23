@@ -58,6 +58,7 @@ private fun WikiHtml(html: String, modifier: Modifier) {
     }, update = { it.loadDataWithBaseURL(Net.BASE + "/", "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>$css</style>$html", "text/html", "utf-8", null) })
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WikiScreen(path: String, nav: NativeNav) {
     val ctx = LocalContext.current
@@ -89,7 +90,7 @@ fun WikiScreen(path: String, nav: NativeNav) {
                     if (pg == null) GSkeleton(2) else {
                         Text(pg.optString("name"), style = G.text(19, FontWeight.Bold, G.p.text))
                         GFaint("${pg.optJSONObject("book")?.optString("name") ?: ""} · updated ${day(pg.optString("updated"))}" + (pg.optString("updated_by").takeIf { it.isNotBlank() && it != "null" }?.let { " by $it" } ?: ""))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             GButton("‹ ${book.value?.optString("name") ?: "Book"}", small = true) { pid = 0; bid = bookId }
                             GButton("Edit in the wiki", small = true) { openLink(ctx, nav, pg.optString("url")) }
                         }

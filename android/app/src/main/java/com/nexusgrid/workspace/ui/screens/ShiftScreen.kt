@@ -343,15 +343,17 @@ fun ShiftScreen(n: NativeNav) {
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         areas.forEach { a ->
                                             val on = area == a
-                                            Text(
-                                                a,
-                                                style = G.text(11, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.muted),
-                                                modifier = Modifier.clip(CircleShape)
+                                            Box(
+                                                Modifier.defaultMinSize(minHeight = 48.dp)
+                                                    .clip(CircleShape)
                                                     .background(if (on) G.p.accent else G.p.bg)
                                                     .border(1.dp, if (on) G.p.accent else G.p.line, CircleShape)
                                                     .clickable { area = a }
-                                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                                            )
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(a, style = G.text(11, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.muted))
+                                            }
                                         }
                                     }
                                 }
@@ -586,15 +588,17 @@ private fun ShiftFilterRow(options: List<Pair<String, String>>, selected: String
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (k, label) ->
             val on = k == selected
-            Text(
-                label,
-                style = G.text(12, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.text),
-                modifier = Modifier.clip(CircleShape)
+            Box(
+                Modifier.defaultMinSize(minHeight = 48.dp)
+                    .clip(CircleShape)
                     .background(if (on) G.p.accent else G.p.bg)
                     .border(1.dp, if (on) G.p.accent else G.p.line, CircleShape)
                     .clickable { onSelect(k) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = G.text(12, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.text))
+            }
         }
     }
 }

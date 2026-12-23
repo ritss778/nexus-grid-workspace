@@ -16,7 +16,7 @@
 .cc-qbtn:hover { transform: translateY(-2px); background: rgba(255, 255, 255, .09); border-color: hsl(var(--m3-h, 235) 80% 70% / .5); box-shadow: 0 12px 26px -16px hsl(var(--m3-h, 235) 90% 55% / .7); }
 .cc-qbtn:active { transform: scale(.97); }
 .cc-qbtn > span { flex: 0 0 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, hsl(var(--m3-h, 235) 85% 60%), hsl(calc(var(--m3-h, 235) + 45) 85% 56%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
-.cc-qbtn b { display: block; font-size: 13px; } .cc-qbtn small { display: block; font-size: 11px; opacity: .65; line-height: 1.25; }
+.cc-qbtn b { display: block; font-size: 13px; } .cc-qbtn small { display: block; font-size: 11px; line-height: 1.25; color: var(--st-muted, var(--muted)); }
 .cc-mini { margin-left: 10px; font-size: 11.5px; font-weight: 600; padding: 3px 11px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14); background: transparent; color: inherit; cursor: pointer; }
 .cc-mini:hover { background: rgba(255, 255, 255, .1); }
 
@@ -26,7 +26,7 @@
 .cc-seg button.on { opacity: 1; background: linear-gradient(135deg, hsl(var(--m3-h, 235) 85% 60%), hsl(calc(var(--m3-h, 235) + 40) 85% 56%)); color: #fff; }
 .cc-sort { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; opacity: .85; }
 .cc-sort select { border-radius: 10px; padding: 5px 8px; }
-.cc-hint { margin-left: auto; font-size: 11.5px; opacity: .55; }
+.cc-hint { margin-left: auto; font-size: 11.5px; color: var(--st-muted, var(--muted)); }
 .cc-hint kbd { padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .25); font-size: 11px; }
 
 /* cards: pin star, usage, layouts, collapsible titles */
@@ -43,7 +43,7 @@
 .cards.cc-list { grid-template-columns: 1fr !important; gap: 6px; }
 .cards.cc-list .card.hub { padding: 8px 14px; } .cards.cc-list .card.hub .metrics, .cards.cc-list .card.hub .chips { display: none; }
 .cards.cc-list .card.hub small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.cards.cc-big { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)) !important; }
+.cards.cc-big { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)) !important; }
 .cards.cc-big .card.hub { padding: 20px; } .cards.cc-big .card.hub .mdi { width: 52px; height: 52px; }
 .cc-pinned { display: grid; gap: 8px; }
 html[data-perf="lite"] .cc-qbtn:hover, html[data-perf="lite"] .cc-sp:hover { transform: none; }

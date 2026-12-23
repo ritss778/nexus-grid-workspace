@@ -38,7 +38,7 @@ export default function CalendarPage() {
       <section className="panel glass cl-grid" aria-label="Month">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => <div key={w} className="cl-w">{w}</div>)}
         {days.map(day => { const k = iso(day), ev = on(k); return (
-          <button key={k} className={"cl-d" + (day.getMonth() !== month.getMonth() ? " out" : "") + (k === todayStr ? " today" : "") + (k === sel ? " sel" : "")} onClick={() => setSel(k === sel ? null : k)} aria-label={`${day.toDateString()}${ev.length ? ", " + ev.length + " event(s)" : ""}`}>
+          <button key={k} className={"cl-d" + (day.getMonth() !== month.getMonth() ? " out" : "") + (k === todayStr ? " today" : "") + (k === sel ? " sel" : "")} onClick={() => setSel(k === sel ? null : k)} aria-label={`${day.getDate()}, ${day.toDateString()}${ev.length ? ", " + ev.length + " event(s)" : ""}`}>
             <span>{day.getDate()}</span><div>{ev.slice(0, 3).map(e => <i key={e.id} style={{ background: KIND[e.kind]?.[0] }} title={e.title} />)}{ev.length > 3 && <small>+{ev.length - 3}</small>}</div></button>); })}
       </section>
       <section className="panel glass"><header><h2>{sel ? new Date(sel + "T12:00").toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) : "Coming up"}</h2><small>{shown.length}</small></header>

@@ -64,20 +64,21 @@ fun IncidentsScreen(nav: NativeNav) {
                     itemsIndexed(inc) { i, x ->
                         val k = x.optString("id") + i; val up = !x.isNull("end"); val start = x.optDouble("start"); val end = if (up) x.optDouble("end") else null
                         GCard(Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(toneColor(if (up) Tone.Ok else Tone.Crit)))
+                            Row(verticalAlignment = Alignment.Top) {
+                                Box(Modifier.padding(top = 6.dp).size(10.dp).clip(CircleShape).background(toneColor(if (up) Tone.Ok else Tone.Crit)))
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(x.optString("name"), style = G.text(14, FontWeight.SemiBold, G.p.text))
                                     GFaint((x.optString("ip").takeIf { it.isNotBlank() }?.let { "$it · " } ?: "") + "down ${whenS(start)}" + (end?.let { " → back ${whenS(it)}" } ?: " — still down"))
                                     GFaint(if (end != null) "lasted " + dur(end - start) else "for " + dur(now - start))
                                 }
-                                GButton(made[k] ?: "Make a task", small = true) {
-                                    if (made[k] != null) return@GButton
-                                    val desc = "Down since ${whenS(start)}" + (end?.let { ", back ${whenS(it)}" } ?: " and still down") + ".\nAddress: ${x.optString("ip").ifBlank { "—" }}\nFrom the Incidents page."
-                                    scope.launch { runCatching { Net.post("/app/api/tasks/quick", JSONObject().put("title", "Follow up: ${x.optString("name")} was down").put("desc", desc)) }
-                                        .onSuccess { made[k] = "Task made"; GToast.show("Task made") }.onFailure { GToast.show(it.message ?: "Failed") } }
-                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            GButton(made[k] ?: "Make a task", small = true) {
+                                if (made[k] != null) return@GButton
+                                val desc = "Down since ${whenS(start)}" + (end?.let { ", back ${whenS(it)}" } ?: " and still down") + ".\nAddress: ${x.optString("ip").ifBlank { "—" }}\nFrom the Incidents page."
+                                scope.launch { runCatching { Net.post("/app/api/tasks/quick", JSONObject().put("title", "Follow up: ${x.optString("name")} was down").put("desc", desc)) }
+                                    .onSuccess { made[k] = "Task made"; GToast.show("Task made") }.onFailure { GToast.show(it.message ?: "Failed") } }
                             }
                         }
                     }

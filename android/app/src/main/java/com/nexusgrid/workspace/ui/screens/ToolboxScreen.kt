@@ -37,6 +37,7 @@ private val rng = SecureRandom()
 private fun ip2n(s: String): Long? { val p = s.trim().split("."); if (p.size != 4 || p.any { it.toIntOrNull()?.let { x -> x !in 0..255 } ?: true }) return null; return p.fold(0L) { a, x -> a * 256 + x.toLong() } }
 private fun n2ip(n: Long) = listOf(24, 16, 8, 0).joinToString(".") { ((n shr it) and 255).toString() }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Suppress("DEPRECATION")
 @Composable
 fun ToolboxScreen(nav: NativeNav) {
@@ -72,7 +73,7 @@ fun ToolboxScreen(nav: NativeNav) {
                     GField("Port", port, { port = it.filter(Char::isDigit).take(5) }, modifier = Modifier.width(90.dp))
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GButton(if (busy) "…" else "Ping", small = true) { check("ping") }
                     GButton("Test port", small = true) { check("port") }
                     GButton("DNS lookup", small = true) { check("dns") }

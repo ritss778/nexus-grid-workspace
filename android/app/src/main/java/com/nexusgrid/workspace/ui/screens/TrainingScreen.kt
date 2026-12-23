@@ -455,7 +455,7 @@ fun TrainingScreen(n: NativeNav) {
                                     GSearch(recQ, { recQ = it }, "Search person or course…", Modifier.weight(1f))
                                     GButton("Refresh", small = true, icon = Icons.Outlined.Refresh) { recordsData.reload() }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                     GButton("Course: $selectedCourseName", small = true) { coursePickDlg = true }
                                     if (recCourseFilter.isNotBlank() || recStateFilter.isNotBlank()) {
                                         GButton("Clear", small = true) { recCourseFilter = ""; recStateFilter = "" }

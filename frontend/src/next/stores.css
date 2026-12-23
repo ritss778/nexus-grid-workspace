@@ -64,7 +64,7 @@
   color: var(--st-on-accent, #fff);
 }
 .st-tab-badge.warn { background: var(--st-warn); color: #111; }
-.st-tab-badge.crit { background: var(--st-crit); color: #fff; }
+.st-tab-badge.crit { background: var(--st-crit); color: var(--st-on-crit, #fff); }
 
 /* KPI strip */
 .st-kpis {
@@ -115,7 +115,7 @@
 /* Store overview cards */
 .st-stores-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
   gap: 12px;
 }
 .st-store-card {
@@ -159,7 +159,7 @@
 
 .st-overview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 16px;
   align-items: start;
 }

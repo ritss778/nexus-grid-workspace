@@ -15,7 +15,7 @@ export function Avatar({ name, username, photo, size = 48, dot, round, eager, on
   useEffect(() => setBad(false), [photo, username]);
   const h = hue(name || "?"), has = !!(photo && username && !bad);
   return (
-    <span className={"av2" + (round ? " round" : "") + (has ? " has" : "")} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ["--h" as string]: h }} aria-label={name}>
+    <span className={"av2" + (round ? " round" : "") + (has ? " has" : "")} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ["--h" as string]: h }} role={onEdit ? "group" : "img"} aria-label={name}>
       {has ? <img src={`${BASE}/api/people/${encodeURIComponent(username!)}/photo?v=${photo}`} alt="" width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setBad(true)} /> : <b aria-hidden>{initials(name)}</b>}
       {dot && <i className="av2-dot" title="Uses NEXUS-GRID" />}
       {onEdit && <button className="av2-edit" onClick={e => { e.preventDefault(); e.stopPropagation(); onEdit(); }} title="Change photo" aria-label="Change photo"><Icon name="camera" size={14} /></button>}

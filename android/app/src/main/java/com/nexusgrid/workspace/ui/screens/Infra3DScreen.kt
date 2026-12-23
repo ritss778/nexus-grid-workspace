@@ -115,8 +115,8 @@ fun Infra3DScreen(nav: NativeNav) {
                     item {
                         Row(Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, p.line, RoundedCornerShape(10.dp)).background(p.card.copy(alpha = 1f))) {
                             listOf("iso" to "3D", "top" to "Top", "front" to "Front").forEachIndexed { i, (k, l) ->
-                                if (i > 0) Box(Modifier.width(1.dp).height(40.dp).background(p.line))
-                                Box(Modifier.height(40.dp).clickable { ctl.view(k) }.padding(horizontal = 16.dp), Alignment.Center) { Text(l, style = G.text(13, color = p.text)) }
+                                if (i > 0) Box(Modifier.width(1.dp).heightIn(min = 48.dp).background(p.line))
+                                Box(Modifier.heightIn(min = 48.dp).clickable { ctl.view(k) }.padding(horizontal = 16.dp, vertical = 10.dp), Alignment.Center) { Text(l, style = G.text(13, color = p.text)) }
                             }
                         }
                     }
@@ -327,8 +327,8 @@ private class LeaderHolder { var rows: List<FloatArray> = emptyList() }
 @Composable
 private fun CtlBtn(icon: ImageVector, desc: String, onClick: () -> Unit) {
     val p = G.p
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(p.card.copy(alpha = 1f)).border(1.dp, p.line, RoundedCornerShape(8.dp)).clickable(onClick = onClick), Alignment.Center) {
-        Icon(icon, desc, tint = p.text, modifier = Modifier.size(17.dp)) }
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(p.card.copy(alpha = 1f)).border(1.dp, p.line, RoundedCornerShape(8.dp)).clickable(onClick = onClick), Alignment.Center) {
+        Icon(icon, desc, tint = p.text, modifier = Modifier.size(18.dp)) }
 }
 
 private fun over(fg: Color, bg: Color): Color { val a = fg.alpha; return Color(fg.red * a + bg.red * (1 - a), fg.green * a + bg.green * (1 - a), fg.blue * a + bg.blue * (1 - a), 1f) }
@@ -336,8 +336,8 @@ private fun over(fg: Color, bg: Color): Color { val a = fg.alpha; return Color(f
 @Composable
 private fun LinkChip(k: String, name: String, on: Boolean, onClick: () -> Unit) {
     val p = G.p; val shape = RoundedCornerShape(10.dp); val card = p.card.copy(alpha = 1f)
-    Row(Modifier.heightIn(min = 36.dp).clip(shape).background(if (on) over(p.text.copy(alpha = .06f), card) else card)
-        .border(1.dp, if (on) p.text.copy(alpha = .45f) else p.line, shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 48.dp).clip(shape).background(if (on) over(p.text.copy(alpha = .06f), card) else card)
+        .border(1.dp, if (on) p.text.copy(alpha = .45f) else p.line, shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         val lc = if (k == "traffic") p.accent else p.muted
         Box(Modifier.width(18.dp).height(if (k == "traffic") 3.dp else 2.dp).background(if (on) lc else lc.copy(alpha = .45f))); Spacer(Modifier.width(8.dp))
         Text(name, style = G.text(13, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) p.text else p.muted))

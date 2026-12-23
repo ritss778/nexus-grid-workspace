@@ -103,7 +103,8 @@ private fun DeviceDirectory(nav: NativeNav) {
                                 Column(Modifier.weight(1f)) {
                                     Text(x.optString("name"), style = G.text(14, FontWeight.SemiBold, G.p.text))
                                     GFaint(listOf(x.optString("model"), x.optString("os")).filter { it.isNotBlank() && it != "null" }.joinToString(" · ").ifBlank { kindOf(x).label })
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         x.optString("user").takeIf { it.isNotBlank() && it != "null" }?.let { GBadge(it) }
                                         x.optString("asset_tag").takeIf { it.isNotBlank() && it != "null" }?.let { GBadge(it, Tone.Info) }
                                         x.n("disk_free_pct")?.takeIf { it < 15 }?.let { GBadge("disk ${it.toInt()}% free", Tone.Crit) }
@@ -147,7 +148,8 @@ private fun DeviceDetail(id: String, nav: NativeNav) {
                                 DevIcon(v, 56); Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(v.optString("name"), style = G.text(18, FontWeight.Bold, G.p.text))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if (v.has("online") && !v.isNull("online")) GBadge(if (v.optBoolean("online")) "online" else "offline" + (agoAny(v.opt("seen")).takeIf { it.isNotBlank() }?.let { " · seen $it" } ?: ""), if (v.optBoolean("online")) Tone.Ok else Tone.Neutral)
                                         a?.let { GBadge("${it.optString("tag")} · ${it.optString("status")}", Tone.Info) }
                                         if (failing.isNotEmpty()) GBadge("${failing.size} failing", Tone.Warn)

@@ -12,7 +12,7 @@ Tracking only runs when IT turns it on for the device, and the phone always show
 import logging, math, time
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DB
@@ -28,10 +28,11 @@ KEEP_DAYS = 180
 STOP_RADIUS_M, STOP_MIN_S, TRIP_MIN_M = 60.0, 300, 300.0
 
 
-def _it(p: authz.Principal = Depends(current)):
+def _it(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not (p.superadmin or p.role in ("admin", "siteadmin")):
         raise HTTPException(403, "Device locations are for IT admins.")
-    return p
+    from .launcher import gate
+    return gate(req, p, db)
 
 
 def hav(a_lat, a_lon, b_lat, b_lon) -> float:
@@ -151,7 +152,8 @@ def _devices(db: DB) -> dict:
 @router.get("/geo/locations")
 def locations(p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
     """Every NEXUS-GRID device with its newest fix (same row shape as the old Android MDM live map, so the same screens draw it)."""
-    devs, lastp, now = _devices(db), last_points(db), time.time()
+    from .launcher import visible
+    devs, lastp, now = visible(p, _devices(db)), last_points(db), time.time()
     rows = []
     for did, d in devs.items():
         lp = lastp.get(did)
@@ -271,7 +273,8 @@ def track(number: str, hours: int = 24, start: str | None = Query(None, alias="f
 
 @router.get("/geo/devices")
 def geo_devices(p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
-    return {"devices": [{"id": k, "name": v.get("label") or k} for k, v in _devices(db).items()]}
+    from .launcher import visible
+    return {"devices": [{"id": k, "name": v.get("label") or k} for k, v in visible(p, _devices(db)).items()]}
 
 
 # ------------------------------------------------------------------------------------------------ geofences
@@ -299,8 +302,9 @@ def fences(p: authz.Principal = Depends(_it), db: DB = Depends(get_db)):
     inside = {}
     for s in db.scalars(select(GeoState).where(GeoState.inside.is_(True))).all():
         inside.setdefault(s.fence_id, []).append(s.device_id)
-    names = {k: v.get("label") or k for k, v in _devices(db).items()}
-    return {"items": [{**_fence(f), "inside": [{"id": d, "name": names.get(d, d)} for d in inside.get(f.id, [])]} for f in rows]}
+    from .launcher import visible
+    names = {k: v.get("label") or k for k, v in visible(p, _devices(db)).items()}
+    return {"items": [{**_fence(f), "inside": [{"id": d, "name": names.get(d, d)} for d in inside.get(f.id, []) if d in names]} for f in rows]}
 
 
 @router.post("/geo/fences")
@@ -346,10 +350,12 @@ def events(hours: int = 168, device: str | None = None, p: authz.Principal = Dep
     q = select(GeoEvent).where(GeoEvent.t >= since)
     if device:
         q = q.where(GeoEvent.device_id == device)
-    names = {k: v.get("label") or k for k, v in _devices(db).items()}
+    from .launcher import visible
+    devs = _devices(db)
+    names, hidden = {k: v.get("label") or k for k, v in devs.items()}, set(devs) - set(visible(p, devs))
     rows = db.scalars(q.order_by(GeoEvent.t.desc()).limit(1000)).all()
     return {"items": [{"id": e.id, "device_id": e.device_id, "device": names.get(e.device_id, e.device_id), "fence_id": e.fence_id, "fence": e.fence_name,
-                       "kind": e.kind, "t": e.t, "lat": e.lat, "lon": e.lon} for e in rows]}
+                       "kind": e.kind, "t": e.t, "lat": e.lat, "lon": e.lon} for e in rows if e.device_id not in hidden]}
 
 
 def check_fences(db: DB, device_id: str, label: str, fixes: list[tuple[int, float, float, float]]):

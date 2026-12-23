@@ -10,6 +10,7 @@ import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp } from "../store";
+import { DIVS } from "../core/divisions";
 import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -214,9 +215,14 @@ export default function Sites() {
               <input className="input" placeholder="Business" value={s.business || ""} onChange={e => upd(i, { business: e.target.value })} />
               <input className="input" placeholder="Products" value={s.products || ""} onChange={e => upd(i, { products: e.target.value })} />
             </div>
+            {DIVS.length > 1 && <div className="site-edit-g">
+              <label className="field"><span>Division</span><select className="input" value={s.division || ""} onChange={e => upd(i, { division: e.target.value })}>{DIVS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+              <label className="field"><span>Directory folders of the people here</span><input className="input" placeholder="division / folder, separated by commas" defaultValue={(s.folders || []).join(", ")} onBlur={e => upd(i, { folders: e.target.value.split(",").map(x => x.trim()).filter(Boolean) })} /></label>
+            </div>}
             <div className="site-edit-foot">
               <textarea className="input" rows={2} placeholder="Note" value={s.note || ""} onChange={e => upd(i, { note: e.target.value })} />
               <label className="site-edit-chk"><input type="checkbox" checked={!!s.approx} onChange={e => upd(i, { approx: e.target.checked })} />Approximate location</label>
+              <label className="site-edit-chk"><input type="checkbox" checked={!!s.main} onChange={e => setEdit(edit.map((x, j) => ({ ...x, main: j === i && e.target.checked })))} />Head office</label>
             </div>
           </div>)}
           <button className="btn sm" onClick={() => setEdit([...edit, { key: `site${Date.now()}`, name: "", company: "", country: "", kind: "office", business: "", products: "", note: "", approx: false, lat: 0, lon: 0, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, hours: "07:00-17:00", days: "Mon-Sat" }])}><Icon name="plus" size={14} />Add a site</button>

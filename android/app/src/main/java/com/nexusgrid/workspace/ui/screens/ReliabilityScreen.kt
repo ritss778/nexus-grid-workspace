@@ -54,8 +54,8 @@ fun ReliabilityScreen(nav: NativeNav) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         GCard(Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val track = G.p.line
+                            val track = G.p.line
+                            val ring = @Composable {
                                 Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
                                     Canvas(Modifier.fillMaxSize()) {
                                         drawArc(track, -90f, 360f, false, style = Stroke(10.dp.toPx()))
@@ -63,13 +63,28 @@ fun ReliabilityScreen(nav: NativeNav) {
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("$score", style = G.text(26, FontWeight.Bold, G.p.text)); Text("SAFETY", style = G.text(9, FontWeight.SemiBold, G.p.muted)) }
                                 }
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    val kv = @Composable { k: String, v: String, bad: Boolean -> Row { Text(k, style = G.text(13, color = G.p.muted), modifier = Modifier.weight(1f)); Text(v, style = G.text(13, FontWeight.Bold, if (bad) toneColor(Tone.Crit) else G.p.text)) } }
+                            }
+                            val kv = @Composable { k: String, v: String, bad: Boolean -> Row { Text(k, style = G.text(13, color = G.p.muted), modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); Text(v, style = G.text(13, FontWeight.Bold, if (bad) toneColor(Tone.Crit) else G.p.text)) } }
+                            val stats = @Composable { mod: Modifier ->
+                                Column(mod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     kv("Machines backed up", "${b.optInt("covered")}/${b.optInt("total")}", b.optInt("covered") < b.optInt("total"))
                                     kv("Services up now", "${sum.optInt("services") - sum.optInt("down")}/${sum.optInt("services")}", sum.optInt("down") > 0)
                                     kv("Avg uptime 30 days", "${sum.opt("avg30") ?: "—"}%", false)
                                     kv("Certificates < 30 days", "${sum.optInt("certs_soon")}", sum.optInt("certs_soon") > 0)
+                                }
+                            }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (maxWidth < 340.dp) {
+                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        ring()
+                                        stats(Modifier.fillMaxWidth())
+                                    }
+                                } else {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        ring()
+                                        Spacer(Modifier.width(14.dp))
+                                        stats(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }

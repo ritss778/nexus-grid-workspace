@@ -1,6 +1,7 @@
 // Android apps on this phone/tablet (only inside the NEXUS-GRID app): the installed apps the device policy allows, in the dashboard's own look.
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { PageHeader, Skeleton } from "../components/ui";
 import { inLauncher, launcher, levelOf, type DeviceApp, type LauncherInfo, type RequiredApp } from "../lib/launcher";
 import { useApp } from "../store";
@@ -59,7 +60,7 @@ export default function AndroidApps() {
           </div>
         </section>
       )}
-      <div className="search2" style={{ marginBottom: 14 }}><Icon name="search" size={15} /><input placeholder="Search apps…" value={q} onChange={e => setQ(e.target.value)} /></div>
+      <div style={{ marginBottom: 14 }}><SearchBar value={q} onChange={setQ} placeholder="Search apps…" debounce={0} /></div>
       {err && <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={load}>Retry</button></div>}
       {!apps && !err ? <Skeleton cards={8} /> : (
         <div className="aa-grid">

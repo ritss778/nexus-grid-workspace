@@ -88,7 +88,7 @@ function Directory() {
 }
 
 const SVC: { key: string; label: string; icon: string; color: string; count: (s: Src) => number; go?: (u: Item) => string }[] = [
-  { key: "assets", label: "Equipment", icon: "box", color: "#ffd60a", count: s => s.items?.length || 0, go: () => "/consoles/assets?v=people" },
+  { key: "assets", label: "Equipment", icon: "box", color: "#ffd60a", count: s => s.items?.length || 0, go: () => "/consoles/assets?tab=people" },
   { key: "pcs", label: "Computers", icon: "laptop", color: "#64d2ff", count: s => s.items?.length || 0, go: () => "/consoles/mdm" },
   { key: "tablets", label: "Tablets", icon: "smartphone", color: "#30d158", count: s => s.items?.length || 0, go: () => "/consoles/android" },
   { key: "vpn", label: "VPN", icon: "shield", color: "#5e5ce6", count: s => s.items?.length || 0, go: () => "/consoles/vpn" },
@@ -156,7 +156,9 @@ function Person({ username }: { username: string }) {
               {can("console:ad") && <Link className="btn sm" to={`/consoles/ad?q=${encodeURIComponent(u.username)}`}><Icon name="key" size={14} />AD account</Link>}
               {can("feature:asset_confirm", "full") && <Link className="btn sm" to={`/asset-confirm?to=${u.username}`}><Icon name="clipboard-check" size={14} />Ask to confirm equipment</Link>}
               {(d.is_me || can("feature:asset_confirm", "full")) && <button className="btn sm" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} />Add / report item</button>}
-              {s.assets?.ok && s.assets.web && s.assets.snipe_id && safeHref(`${s.assets.web}/users/${s.assets.snipe_id}`) ? <a className="btn sm" href={safeHref(`${s.assets.web}/users/${s.assets.snipe_id}`)} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />Snipe-IT</a> : null}
+              {s.assets?.ok && s.assets.snipe_id && can("console:assets") ? <Link className="btn sm" to={`/consoles/assets?person=${s.assets.snipe_id}`}><Icon name="box" size={14} />Assets console</Link> : null}
+              {s.assets?.ok && s.assets.snipe_id && s.assets.can_edit ? <Link className="btn sm" to={`/consoles/assets?give=${s.assets.snipe_id}`}><Icon name="plus" size={14} />Give equipment</Link> : null}
+              {me.user.superadmin && !d.is_me && <Link className="btn sm ghost" to={`/lockout?user=${encodeURIComponent(u.username)}`}><Icon name="lock" size={14} />Lock out…</Link>}
             </div>
           </div>
         </div>
@@ -211,11 +213,11 @@ function Person({ username }: { username: string }) {
       )}
 
       <div className="p360-grid">
-        <Card k="assets" title="Equipment" icon="box" color="#ffd60a" s={s.assets} focus={focus} go={SVC[0].go!(u)}
-          extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or report equipment" aria-label="Add or report equipment" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} /></button>}>
+        <Card k="assets" title="Equipment" icon="box" color="#ffd60a" s={s.assets} focus={focus} go={s.assets?.snipe_id && can("console:assets") ? `/consoles/assets?person=${s.assets.snipe_id}` : SVC[0].go!(u)}
+          extra={s.assets?.can_edit && s.assets?.snipe_id ? <Link className="ib sm" title="Give equipment from the Assets console" aria-label="Give equipment" to={`/consoles/assets?give=${s.assets.snipe_id}`}><Icon name="plus" size={14} /></Link> : (d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or report equipment" aria-label="Add or report equipment" onClick={() => setEditItem({ action: "add", category: "equipment" })}><Icon name="plus" size={14} /></button>}>
           {(s.assets?.items || []).map((x, i) => (
             <div key={i} className="row-flex" style={{ gap: 6, alignItems: "center" }}>
-              <div style={{ flex: 1, minWidth: 0 }}><Row icon={itemIcon(x)} title={x.name} sub={[x.tag, x.serial && `S/N ${x.serial}`, x.category].filter(Boolean).join(" · ")} {...(x.kind === "asset" ? { to: `/devices/${encodeURIComponent("s:" + x.id)}` } : { href: x.url })} /></div>
+              <div style={{ flex: 1, minWidth: 0 }}><Row icon={itemIcon(x)} title={x.name} sub={[x.tag, x.model !== x.name && x.model, x.serial && `S/N ${x.serial}`, x.category, x.status, x.since && `since ${String(x.since).slice(0, 10)}`].filter(Boolean).join(" · ")} {...(x.url && can("console:assets") ? { to: x.url } : x.kind === "asset" ? { to: `/devices/${encodeURIComponent("s:" + x.id)}` } : {})} /></div>
               {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request modification" aria-label={`Request modification for ${x.name}`} onClick={() => setEditItem({ action: "modify", category: "equipment", item_id: String(x.id || ""), snipe_id: x.kind === "asset" ? Number(x.id) : undefined, title: x.name || "", make_model: [x.manufacturer, x.model].filter(Boolean).join(" ") || x.name || "", serial: x.serial || "", tag: x.tag || "", original: `${x.name} (${x.tag || x.serial || ""})` })}><Icon name="pencil" size={13} /></button>}
             </div>
           ))}
@@ -224,12 +226,12 @@ function Person({ username }: { username: string }) {
           {(s.pcs?.items || []).map((x, i) => <Row key={i} icon={x.kind === "server" ? "server" : "monitor"} title={x.name} sub={[x.kind === "server" ? "shared server" : x.model, x.os, x.ip, x.as].filter(Boolean).join(" · ")} live={x.online}
             meter={x.disk_free_pct != null ? 100 - x.disk_free_pct : undefined} to={`/devices/${encodeURIComponent("w:" + x.key)}`} />)}
         </Card>
-        <Card k="sim" title="Company SIM" icon="sim" color="#1797c8" s={s.sim} focus={focus} go="/billing"
+        <Card k="sim" title="Company SIM" icon="sim" color="#1797c8" s={s.sim} focus={focus} go={can("console:assets") ? "/consoles/assets?tab=sims" : "/billing"}
           extra={(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Add or update SIM" aria-label="Add or update SIM" onClick={() => setEditItem({ action: "add", category: "sim" })}><Icon name="plus" size={14} /></button>}>
           {(s.sim?.items || []).map((l, i) => (
             <div key={i} className="p360-sim">
               <Row icon="sim" title={fmtNum(l.number)} sub={`${l.operator} · ${l.plan} · plan AED ${money(l.price_vat)}`} to="/billing" />
-              <span className="minibars lg" aria-label="Monthly bills">{(l.bills as Item[]).map((b, j) => { const mx = Math.max(...(l.bills as Item[]).map(z => z.amount || 0), 1); return <i key={j} title={`${b.month}: AED ${money(b.amount)}`} style={{ height: `${Math.max(8, ((b.amount || 0) / mx) * 100)}%`, background: (b.amount || 0) > l.price_vat + 0.01 ? SERIES[1] : SERIES[0] }} />; })}</span>
+              <span className="minibars lg" role="img" aria-label="Monthly bills">{(l.bills as Item[]).map((b, j) => { const mx = Math.max(...(l.bills as Item[]).map(z => z.amount || 0), 1); return <i key={j} title={`${b.month}: AED ${money(b.amount)}`} style={{ height: `${Math.max(8, ((b.amount || 0) / mx) * 100)}%`, background: (b.amount || 0) > l.price_vat + 0.01 ? SERIES[1] : SERIES[0] }} />; })}</span>
               {(d.is_me || can("feature:asset_confirm", "full")) && <button className="ib sm" title="Request SIM change" aria-label={`Request change for SIM ${l.number}`} onClick={() => setEditItem({ action: "modify", category: "sim", item_id: String(l.number || ""), number: String(l.number || ""), title: `${l.operator || ""} ${l.plan || ""}`.trim(), original: String(l.number || "") })}><Icon name="pencil" size={13} /></button>}
             </div>))}
         </Card>

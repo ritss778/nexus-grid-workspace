@@ -63,7 +63,8 @@ fun DownloadsScreen(nav: NativeNav) {
                                         Text(f.optString("title"), style = G.text(15, FontWeight.SemiBold, G.p.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         f.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, style = G.text(13, color = G.p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis) }
                                         Spacer(Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             listOf(f.optString("filename"), size(f.optLong("size"))).filter { it.isNotBlank() }.forEach { GBadge(it) }
                                             if (f.optBoolean("builtin")) GBadge("● made for you")
                                         }

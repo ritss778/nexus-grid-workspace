@@ -9,13 +9,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
 
-from . import authz, config
+from . import authz, config, divs
 from .auth import audit, current
 from .db import get_db
 from .models import Policy, PolicyAck, Suggestion, User
 from .personal import notify
 
 router = APIRouter(prefix="/api")
+divs.guard(Suggestion, who=Suggestion.username)
 
 
 def _poster(p):
@@ -191,6 +192,7 @@ class SuggIn(BaseModel):
 @router.get("/suggestions")
 def suggestions(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     poster = _poster(p)
+    # (rows are limited to the reader's divisions by divs.guard)
     q = select(Suggestion).order_by(Suggestion.id.desc()).limit(200)
     if not poster:
         q = q.where(Suggestion.username == p.username)

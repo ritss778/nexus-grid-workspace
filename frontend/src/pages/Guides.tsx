@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { PageHeader } from "../components/ui";
 import { sanitizeRichHtml } from "../core/sanitize";
 import { useApp } from "../store";
@@ -28,7 +29,7 @@ export default function Guides() {
     <div className="page">
       <PageHeader title="How to" sub={`Step-by-step guides for what your account can use · ${mine.length} guides`} icon="book-open" color={["#ffe066", "#ff6ad5"]} />
       <div className="toolbar glass">
-        <div className="search2" style={{ flex: "1 1 260px" }}><Icon name="search" size={15} /><input autoFocus placeholder="Search the guides — e.g. password, VPN, ERP, screenshot…" value={sp.get("q") || ""} onChange={e => set("q", e.target.value)} /></div>
+        <SearchBar className="grow" value={sp.get("q") || ""} onChange={v => set("q", v)} placeholder="Search the guides — e.g. password, VPN, ERP, screenshot…" autoFocus debounce={0} />
       </div>
       <nav className="ctabs" aria-label="Guide categories">{cats.map(([c, n]) => <button key={c} className={c === cat ? "on" : ""} onClick={() => set("cat", c === "All" ? "" : c)}><span>{c}</span><small>{n}</small></button>)}</nav>
       {list.length === 0 ? <div className="glass empty">No guide matches. Ask IT with <b>Need help</b> (top right).</div> : (

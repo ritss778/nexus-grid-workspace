@@ -1,23 +1,44 @@
 // Phone alerts — push notifications to the ntfy app (our own server, push.example.com). Backend: backend/app/push.py.
 // Everyone can turn it on for their personal notices; people who see the bell also get estate alerts, filtered their way.
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
+import { AlertRecipients } from "./alert-recipients";
+import "./alert-recipients.css";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SEVS: [string, string][] = [["critical", "Critical only"], ["warning", "Critical + warnings"], ["info", "Everything"]];
 const ago = (t?: number) => (!t ? "never" : (() => { const s = Date.now() / 1000 - t; return s < 90 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })());
 
 export default function Push() {
-  const { toast } = useApp();
-  const { data: d, error: err, refresh } = usePoll<Item>("/api/push", 60000);
-  const { data: al } = usePoll<Item>(d?.can_alerts ? "/api/live/alerts" : null, 300000);
+  const { me, toast } = useApp();
+  const [sp, setSp] = useSearchParams();
+  const isAdmin = !!(me.user.superadmin || me.user.role === "admin");
+  const tab = isAdmin && sp.get("tab") === "recipients" ? "recipients" : "mine";
+  const { data: d, error: err, refresh } = usePoll<Item>(tab === "mine" ? "/api/push" : null, 60000);
+  const { data: al } = usePoll<Item>(tab === "mine" && d?.can_alerts ? "/api/live/alerts" : null, 300000);
   const [pw, setPw] = useState(""), [busy, setBusy] = useState(""), [st, setSt] = useState<Item | null>(null), [dirty, setDirty] = useState(false);
   useEffect(() => { if (d?.settings && !dirty) setSt(d.settings); }, [d, dirty]);
-  if (err && !d) return <div className="page push"><PageHeader title="Phone alerts" icon="smartphone" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
-  if (!d) return <div className="page"><Skeleton cards={3} /></div>;
+  const tabsBar = isAdmin ? (
+    <div className="ar-tabs" role="tablist" aria-label="Phone alerts sections">
+      <button type="button" role="tab" aria-selected={tab === "mine"} className={`ar-tab${tab === "mine" ? " on" : ""}`} onClick={() => setSp({})}>My phone</button>
+      <button type="button" role="tab" aria-selected={tab === "recipients"} className={`ar-tab${tab === "recipients" ? " on" : ""}`} onClick={() => setSp({ tab: "recipients" })}>Who gets alerts</button>
+    </div>
+  ) : null;
+  if (tab === "recipients") {
+    return (
+      <div className="page push">
+        <PageHeader title="Phone alerts" sub="Who hears about it when a system has a problem." icon="smartphone" color={["#ff9f0a", "#ff453a"]} />
+        {tabsBar}
+        <AlertRecipients />
+      </div>
+    );
+  }
+  if (err && !d) return <div className="page push"><PageHeader title="Phone alerts" icon="smartphone" />{tabsBar}<div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
+  if (!d) return <div className="page">{tabsBar}<Skeleton cards={3} /></div>;
   const run = async (k: string, f: () => Promise<unknown>, ok?: string) => { setBusy(k); try { await f(); if (ok) toast(ok); } catch (e) { toast((e as Error).message); } finally { setBusy(""); } };
   const setup = () => run("setup", async () => { const r = await api.post<Item>("/api/push/setup"); setPw(r.password); refresh(); });
   const save = () => run("save", async () => { await api.put("/api/push/settings", st); setDirty(false); refresh(); }, "Saved");
@@ -29,6 +50,7 @@ export default function Push() {
   return (
     <div className="page push">
       <PageHeader title="Phone alerts" sub="Get the bell and your personal notices as push notifications on your phone — through our own server, nothing goes to a third party." icon="smartphone" color={["#ff9f0a", "#ff453a"]} />
+      {tabsBar}
       {!d.on ? (
         <section className="panel glass push-hero">
           <div className="push-art"><Icon name="smartphone" size={46} /><span className="b1" /><span className="b2" /></div>

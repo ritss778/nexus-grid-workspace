@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { ago, EmptyState, fmt, Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import {
   DelegateCard,
@@ -130,6 +131,7 @@ export default function Requests() {
 
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [formFiles, setFormFiles] = useState<WfFileUpload[]>([]);
+  const [kiloPrefilled, setKiloPrefilled] = useState(false);
   const [onBehalfOf, setOnBehalfOf] = useState("");
   const [repeatOn, setRepeatOn] = useState(false);
   const [repeatFreq, setRepeatFreq] = useState<"daily" | "weekdays" | "weekly" | "monthly">("monthly");
@@ -209,6 +211,7 @@ export default function Requests() {
   useEffect(() => {
     setFormData({});
     setFormFiles([]);
+    setKiloPrefilled(false);
     setOnBehalfOf("");
     setRepeatOn(false);
   }, [newKey]);
@@ -296,6 +299,30 @@ export default function Requests() {
     () => (newKey ? catalog.find(c => c.key === newKey) || null : null),
     [catalog, newKey],
   );
+
+  // Apply KILO prefill once when the matching request form opens.
+  useEffect(() => {
+    if (!activeDef || !newKey) return;
+    let raw: string | null = null;
+    try { raw = sessionStorage.getItem("wf-prefill"); } catch { return; }
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as { key?: string; data?: Record<string, unknown> };
+      if (!parsed || parsed.key !== newKey || !parsed.data || typeof parsed.data !== "object") return;
+      const validKeys = new Set((activeDef.fields || []).map(f => f.key).filter(Boolean));
+      const merged: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(parsed.data)) {
+        if (validKeys.has(k)) merged[k] = v;
+      }
+      sessionStorage.removeItem("wf-prefill");
+      if (Object.keys(merged).length > 0) {
+        setFormData(prev => ({ ...prev, ...merged }));
+        setKiloPrefilled(true);
+      }
+    } catch {
+      /* ignore malformed prefill */
+    }
+  }, [activeDef, newKey]);
 
   const groupedCatalog = useMemo(() => {
     const q = catQ.trim().toLowerCase();
@@ -560,6 +587,12 @@ export default function Requests() {
                 </div>
               )}
 
+              {kiloPrefilled && (
+                <p className="wf-note" role="status">
+                  KILO filled in what you told it. Check it before you submit.
+                </p>
+              )}
+
               <WfForm
                 fields={activeDef.fields || []}
                 value={formData}
@@ -683,20 +716,7 @@ export default function Requests() {
               </div>
             )}
             <div className="wf-toolbar">
-              <label className="wf-search">
-                <Icon name="search" size={16} />
-                <input
-                  value={catQ}
-                  onChange={e => setCatQ(e.target.value)}
-                  placeholder="Search request types (cash, expense, vehicle, HR letter…)"
-                  aria-label="Search request types"
-                />
-                {catQ && (
-                  <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setCatQ("")}>
-                    <Icon name="x" size={14} />
-                  </button>
-                )}
-              </label>
+              <SearchBar value={catQ} onChange={setCatQ} placeholder="Search request types (cash, expense, vehicle, HR letter…)" debounce={0} />
             </div>
 
             {catLoading ? (
@@ -795,20 +815,7 @@ export default function Requests() {
       {tab === "all" && (
         <div className="wf-page">
           <div className="wf-toolbar">
-            <label className="wf-search">
-              <Icon name="search" size={16} />
-              <input
-                value={fQ}
-                onChange={e => setFQ(e.target.value)}
-                placeholder="Search by ref, title or requester…"
-                aria-label="Search requests"
-              />
-              {fQ && (
-                <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setFQ("")}>
-                  <Icon name="x" size={14} />
-                </button>
-              )}
-            </label>
+            <SearchBar value={fQ} onChange={setFQ} placeholder="Search by ref, title or requester…" debounce={0} />
             <select
               className="input"
               aria-label="Filter by status"

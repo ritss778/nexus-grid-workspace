@@ -34,9 +34,7 @@
   font-weight: 600;
 }
 .tm-m-pill small {
-  font-size: 11px;
-  opacity: .75;
-}
+  font-size: 11px; color: var(--st-muted, var(--muted)); }
 
 .tm-dot {
   width: 7px;
@@ -139,12 +137,11 @@
 }
 .tm-tabs button small {
   font-size: 11px;
-  opacity: .85;
 }
 
 .tm-grid2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 

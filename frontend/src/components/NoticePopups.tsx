@@ -30,7 +30,7 @@ export function NoticePopups() {
     if (!fresh.length) return;
     fresh.forEach(n => popped.current.add(n.id));
     try { sessionStorage.setItem(SEEN, JSON.stringify([...popped.current].slice(-200))); } catch { /* private */ }
-    const rv = fresh.find(n => n.kind === "review" && n.data?.popup && can("feature:asset_confirm", "full"));
+    const rv = fresh.find(n => n.kind === "review" && n.data?.popup && Number(n.data?.request) > 0 && can("feature:asset_confirm", "full"));   // only request approvals have a request id (employee-data notices go to their page)
     if (rv && review == null) setReview(Number(rv.data.request));
     setStack(s => [...fresh.filter(n => n !== rv).slice(0, 3), ...s].slice(0, 4));
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,7 +50,7 @@ export function NoticePopups() {
                   <b>{n.title}</b>
                   {n.body && <p>{n.body}</p>}
                   <div className="row-flex">
-                    {n.link && <button className="btn xs primary" onClick={() => { read([n.id]); close(n); if (n.kind === "review" && n.data?.request && can("feature:asset_confirm", "full")) setReview(Number(n.data.request)); else nav(safeInternalPath(n.link)); }}>{n.kind === "birthday" ? "🎉 Wish them" : n.kind === "birthday-me" ? "See your wishes" : "Open"}</button>}
+                    {n.link && <button className="btn xs primary" onClick={() => { read([n.id]); close(n); if (n.kind === "review" && Number(n.data?.request) > 0 && can("feature:asset_confirm", "full")) setReview(Number(n.data.request)); else nav(safeInternalPath(n.link)); }}>{n.kind === "birthday" ? "🎉 Wish them" : n.kind === "birthday-me" ? "See your wishes" : "Open"}</button>}
                     <button className="btn xs" onClick={() => { read([n.id]); close(n); }}>Dismiss</button>
                   </div>
                 </div>

@@ -89,7 +89,7 @@ fun CctvScreen(nav: NativeNav) {
                     Column(Modifier.clip(RoundedCornerShape(14.dp)).background(G.p.card).clickable { big = c }) {
                         AsyncImage("${Net.BASE}/app/api/live/cctv/snap/${c.optInt("ch")}?t=$nonce", c.optString("name"), Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentScale = ContentScale.Crop)
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                            Text(c.optString("name"), style = G.text(13, FontWeight.SemiBold, G.p.text), maxLines = 1)
+                            Text(c.optString("name"), style = G.text(13, FontWeight.SemiBold, G.p.text), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             GFaint("snapshot · ch ${c.optInt("ch")}")
                         }
                     }

@@ -1,18 +1,13 @@
 """NEXUS-GRID web app — FastAPI entry point. Serves the API under /app/api and the built React app under /app/."""
-import contextlib, logging, os, threading
+import contextlib, logging, os
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import access_groups, appauth, office, gatewayapi, tasks, ecosystem, wiki, sso, logs, checklist, runbooks, maintenance, toolbox, automations, infra, ad, api, auth, birthdays, compat, consoles, devices, erp, live, mypc, onboarding, reliability, people, personal, seed, switches, push, extras, knowledge, notes, board, lifecycle, leavelinks, engage, cal, photos, culture, launcher, workflows, fleet, shift, wf_seed, registers, hr, inventory, attendance, training, meetings, travel
+# Core: without these nothing works, so they stay normal imports (a fault here should stop the start, loudly).
+from . import ad, api, auth, authz, cal, divs, hr, inventory, live, modules, personal, seed, wf_seed  # noqa: F401
 from .db import Base, SessionLocal, engine
-from . import empdata  # noqa: E402  employee data updates (HR link + approval)
-from . import bugs  # noqa: E402  bug reports
-from . import chat  # noqa: E402  chat bot + people/teams sync
-from . import chatapp  # noqa: E402  the dashboard's own chat / calls app (Synapse + LiveKit)
-from . import mecards  # noqa: E402  personal Home cards (settings.json personal_cards)
-from . import grow, kilo, launcher_enrol, launcher_link, launcher_mdm, launcher_track  # noqa: E402  engagement, KILO assistant, own MDM
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 STATIC = os.environ.get("NEXUS_STATIC", "/opt/nexus-grid/frontend/dist")
@@ -24,67 +19,29 @@ async def _lifespan(_app):
 
 
 app = FastAPI(title="NEXUS-GRID", docs_url=None, redoc_url=None, openapi_url=None, root_path="", lifespan=_lifespan)
-app.include_router(auth.router)
-app.include_router(leavelinks.router)
-app.include_router(api.router)
-app.include_router(live.router)
-app.include_router(consoles.router)
-app.include_router(erp.router)
-app.include_router(switches.router)
-app.include_router(compat.router)
-app.include_router(onboarding.router)
-app.include_router(personal.router)
-app.include_router(people.router)
-app.include_router(devices.router)
-app.include_router(birthdays.router)
-app.include_router(mypc.router)
-app.include_router(reliability.router)
-app.include_router(infra.router)
-app.include_router(automations.router)
-app.include_router(toolbox.router)
-app.include_router(logs.router)
-app.include_router(sso.router)
-app.include_router(wiki.router)
-app.include_router(ecosystem.router)
-app.include_router(tasks.router)
-app.include_router(gatewayapi.router)
-app.include_router(office.router)
-app.include_router(maintenance.router)
-app.include_router(runbooks.router)
-app.include_router(checklist.router)
-app.include_router(push.router)
-app.include_router(extras.router)
-app.include_router(bugs.router)
-app.include_router(chatapp.router)
-app.include_router(notes.router)
-app.include_router(board.router)
-app.include_router(lifecycle.router)
-app.include_router(engage.router)
-app.include_router(grow.router)
-app.include_router(kilo.router)
-app.include_router(cal.router)
-app.include_router(photos.router)
-app.include_router(access_groups.router)
-app.include_router(culture.router)
-app.include_router(knowledge.router)
-app.include_router(launcher.router)
-app.include_router(launcher_track.router)
-app.include_router(launcher_link.router)
-app.include_router(launcher_mdm.router)
-app.include_router(launcher_enrol.router)
-app.include_router(appauth.router)
-app.include_router(workflows.router)
-app.include_router(fleet.router)
-app.include_router(travel.router)
-app.include_router(shift.router)
-app.include_router(registers.router)
-app.include_router(empdata.router)
-app.include_router(hr.router)
-app.include_router(inventory.router)
-app.include_router(attendance.router)
-app.include_router(training.router)
-app.include_router(meetings.router)
-app.include_router(mecards.router)
+# Core routers are included directly; every feature module goes through
+# modules.load(), so one that fails to import is skipped (and shown at /api/modules) while the rest of the dashboard keeps running.
+CORE = {"auth": auth, "api": api, "live": live, "personal": personal, "cal": cal, "hr": hr, "inventory": inventory}
+ROUTE_ORDER = [
+    "auth", "leavelinks", "api", "live", "consoles", "erp", "switches", "compat", "onboarding", "personal", "people",
+    "devices", "birthdays", "mypc", "reliability", "infra", "automations", "toolbox", "logs", "sso", "wiki", "ecosystem", "tasks",
+    "gatewayapi", "office", "maintenance", "runbooks", "checklist", "push", "extras", "bugs",
+    "chatapp", "notes", "board", "lifecycle", "engage", "grow", "kilo", "cal", "photos", "access_groups", "culture",
+    "knowledge", "launcher", "launcher_track", "launcher_link", "launcher_mdm", "launcher_enrol", "mecards", "appauth", "workflows", "fleet",
+    "travel", "shift", "registers", "empdata", "hr", "inventory", "attendance", "training", "meetings", "assets", "assets_io",
+    "assets_link", "documents_hub", "lockout", "flows", "joiners", "hub", "ops", "auditchain", "soc", "daily", "phone", "kiloact",
+    "canteen", "emergency", "market", "jobs", "reviews", "oneonone", "skills", "govern", "itops", "pwexpiry", "winctl", "winupdates",
+]
+for _name in ROUTE_ORDER:
+    if _name in CORE:
+        app.include_router(CORE[_name].router)
+    else:
+        modules.load(app, _name)
+modules.load(app, "recipients", ("router", "internal"))
+modules.include(app, "flows", "hook")
+for _name in ("chat", "kilosearch"):      # background work only, no routes of their own
+    modules.load(app, _name, ())
+app.include_router(modules.router)
 
 
 def startup():
@@ -94,29 +51,33 @@ def startup():
     with engine.begin() as c:   # columns added after the first release
         for col, typ in (("unlock_blob", "BYTEA"), ("unlock_at", "TIMESTAMPTZ"), ("unlock_t0", "TIMESTAMPTZ")):
             c.exec_driver_sql(f"ALTER TABLE sessions ADD COLUMN IF NOT EXISTS {col} {typ}")
+        for tbl in ("stock_stores", "stock_items"):             # stores are split by division
+            c.exec_driver_sql(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS division VARCHAR(24) NOT NULL DEFAULT ''")
     from . import perf_indexes
     perf_indexes.ensure(engine)
-    seed.run()
-    cal.seed()
-    with SessionLocal() as _db:
-        wf_seed.seed(_db)
-    threading.Thread(target=ad.loop, daemon=True, name="ad-sync").start()
-    threading.Thread(target=personal.loop, daemon=True, name="bill-remind").start()
-    threading.Thread(target=birthdays.loop, daemon=True, name="birthdays").start()
-    threading.Thread(target=mypc.sweeper, daemon=True, name="mypc-sweeper").start()
-    threading.Thread(target=push.loop, daemon=True, name="push").start()
-    threading.Thread(target=lifecycle.loop, daemon=True, name="lifecycle").start()
-    threading.Thread(target=automations.loop, daemon=True, name="automations").start()
-    threading.Thread(target=workflows.loop, daemon=True, name="wf-sweep").start()
-    threading.Thread(target=fleet.loop, daemon=True, name="fleet").start()
-    threading.Thread(target=registers.loop, daemon=True, name="expiry").start()
-    threading.Thread(target=hr.loop, daemon=True, name="hr").start()
-    threading.Thread(target=inventory.startup, daemon=True, name="stock-init").start()
-    threading.Thread(target=attendance.startup, daemon=True, name="att-init").start()
-    threading.Thread(target=training.loop, daemon=True, name="training").start()
-    threading.Thread(target=meetings.loop, daemon=True, name="actions").start()
-    threading.Thread(target=launcher_track.loop, daemon=True, name="loc-prune").start()
-    threading.Thread(target=chat.loop, daemon=True, name="chat-bot").start()
+    def _wf():
+        with SessionLocal() as _db:
+            wf_seed.seed(_db)
+    for _label, _fn in (("seed", seed.run), ("calendar seed", cal.seed), ("workflow seed", _wf)):
+        try:
+            _fn()
+        except Exception as ex:                  # noqa: BLE001 — a seed problem must not keep the dashboard offline
+            logging.getLogger("nexus").exception("start-up step %s failed; continuing", _label)
+            modules.STATUS[f"startup:{_label}"] = {"ok": False, "error": f"{type(ex).__name__}: {ex}"[:400], "routers": 0, "at": ""}
+    def _fn(mod, attr):
+        m = mod if not isinstance(mod, str) else modules.get(mod)
+        return getattr(m, attr, None) if m is not None else None
+    # (thread name, module, function, restart after a crash?) — same jobs and names as before
+    for _tname, _mod, _attr, _again in (
+            ("ad-sync", ad, "loop", True), ("bill-remind", personal, "loop", True), ("birthdays", "birthdays", "loop", True),
+            ("mypc-sweeper", "mypc", "sweeper", True), ("push", "push", "loop", True), ("audit-chain", "auditchain", "loop", True),
+            ("rates", "daily", "rates_loop", True), ("phone-lines", "phone", "loop", True), ("kilo-search", "kilosearch", "loop", True),
+            ("lifecycle", "lifecycle", "loop", True), ("automations", "automations", "loop", True), ("wf-sweep", "workflows", "loop", True),
+            ("fleet", "fleet", "loop", True), ("expiry", "registers", "loop", True), ("hr", hr, "loop", True),
+            ("stock-init", inventory, "startup", False), ("att-init", "attendance", "startup", False), ("training", "training", "loop", True),
+            ("actions", "meetings", "loop", True), ("loc-prune", "launcher_track", "loop", True), ("chat-bot", "chat", "loop", True),
+            ("pw-expiry", "pwexpiry", "sweeper", True)):
+        modules.job(_tname, _fn(_mod, _attr), restart=_again)
 
 
 @app.middleware("http")

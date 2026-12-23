@@ -11,6 +11,30 @@ import { useApp } from "../store";
 
 type F = { key: string; label: string; group: string; kind: string; required: boolean };
 type Row = { username: string; name: string; ou: string; current: Record<string, string>; values: Record<string, string>; photo_draft: boolean; missing: string[]; new?: boolean };
+
+// Company suggestions (21 Dec 2026): the names already used, one spelling each, so HR clicks instead of typing.
+// Variants that differ only in accents, case, "&"/"and" or punctuation count as one name; the accented, then
+// mixed-case, then most used spelling is shown. Names used by the person's own team folder come first.
+const normCo = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+const CO_SPELLING: Record<string, string> = {};   // folded name -> the spelling to use, for names people keep typing differently
+function companySuggestions(people: Row[], row: Row, current: string): string[] {
+  const variants = new Map<string, Map<string, number>>(), byTeam = new Map<string, number>();
+  const team = (row.new ? row.values["new:ou"] : row.ou) || "", top = team.split(" / ").slice(0, 3).join(" / ");
+  for (const p of people) {
+    const c = (p.values["ad:company"] || "").trim();
+    if (!c || p.username === row.username) continue;
+    const k = normCo(c), m = variants.get(k) || new Map<string, number>();
+    m.set(c, (m.get(c) || 0) + 1); variants.set(k, m);
+    const pt = (p.new ? p.values["new:ou"] : p.ou) || "";
+    if (top && (pt === team || pt.startsWith(top))) byTeam.set(k, (byTeam.get(k) || 0) + (pt === team ? 3 : 1));
+  }
+  const best = (m: Map<string, number>) => [...m.entries()].sort((a, b) =>
+    (Number(/[^\x00-\x7f]/.test(b[0])) - Number(/[^\x00-\x7f]/.test(a[0]))) || (Number(b[0] !== b[0].toUpperCase()) - Number(a[0] !== a[0].toUpperCase())) || b[1] - a[1])[0][0];
+  const total = (k: string) => [...(variants.get(k)?.values() || [])].reduce((a, b) => a + b, 0);
+  const keys = [...variants.keys()].sort((a, b) => (byTeam.get(b) || 0) - (byTeam.get(a) || 0) || total(b) - total(a));
+  const cur = normCo(current);
+  return keys.map(k => CO_SPELLING[k] || best(variants.get(k)!)).filter(n => !(cur && normCo(n) === cur && n === current.trim())).slice(0, 6);
+}
 type Form = { fields: F[]; people: Row[]; ous: string[]; status: string; expires_at: string; note: string; editable: boolean };
 
 export default function HrUpdate() {
@@ -133,7 +157,11 @@ export default function HrUpdate() {
                       ) : f.kind === "person" ? (
                         <select className="input" value={v} disabled={dis} onChange={e => setVal(cur.username, f.key, e.target.value)}><option value="">— nobody —</option>{people.filter(p => p.username !== cur.username).map(p => <option key={p.username} value={p.username}>{p.name}{p.values["ad:title"] ? ` — ${p.values["ad:title"]}` : ""}</option>)}</select>
                       ) : (
+                        <>
                         <input className="input" type={f.kind === "date" ? "date" : f.kind === "email" ? "email" : f.kind === "phone" ? "tel" : "text"} value={v} disabled={dis} onChange={e => setVal(cur.username, f.key, e.target.value)} />
+                        {f.key === "ad:company" && !dis && (() => { const sug = companySuggestions(d.people, cur, v); return sug.length ? (
+                          <span className="hru-sug" aria-label="Suggestions">{sug.map(n => <button key={n} type="button" className={"hru-chip" + (n === v ? " on" : "")} onClick={e => { e.preventDefault(); setVal(cur.username, f.key, n); }}>{n}</button>)}</span>) : null; })()}
+                        </>
                       )}
                       {changed && <small className="hru-was">was: {f.kind === "person" ? (d.people.find(p => p.username === cur.current[f.key])?.name || cur.current[f.key] || "empty") : (cur.current[f.key] || "empty")}</small>}
                     </label>

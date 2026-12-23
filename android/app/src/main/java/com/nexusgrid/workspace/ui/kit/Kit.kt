@@ -117,7 +117,7 @@ fun GPage(title: String, sub: String = "", icon: ImageVector? = null, colors: Pa
                     }
                     Spacer(Modifier.width(12.dp))
                 }
-                Text(title, style = G.text(24, FontWeight(650), p.text).copy(letterSpacing = (-.3).sp, lineHeight = 28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(title, style = G.text(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) 19 else 24, FontWeight(650), p.text).copy(letterSpacing = (-.3).sp, lineHeight = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) 23.sp else 28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 val home = PageClose.home
                 if (onBack != null && home != null) { Spacer(Modifier.width(8.dp)); HeadButton(Icons.Outlined.Close, "Close", home) }
             }
@@ -132,7 +132,7 @@ fun GPage(title: String, sub: String = "", icon: ImageVector? = null, colors: Pa
 @Composable
 private fun HeadButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
     val p = G.p
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(p.rCtl)).background(p.card).border(1.dp, p.line, RoundedCornerShape(p.rCtl)).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(p.rCtl)).background(p.card).border(1.dp, p.line, RoundedCornerShape(p.rCtl)).clickable(onClick = onClick), Alignment.Center) {
         Icon(icon, desc, tint = p.text, modifier = Modifier.size(19.dp)) }
 }
 
@@ -189,8 +189,8 @@ fun GButton(text: String, small: Boolean = false, primary: Boolean = false, icon
     val p = G.p
     val bg = if (primary) (if (p.next) SolidColor(p.accent) else Brush.linearGradient(listOf(p.accent, p.accent2))) else SolidColor(p.card)
     val fg = if (primary) p.onAccent else p.text
-    Row(Modifier.defaultMinSize(minHeight = if (small) 36.dp else 44.dp).clip(RoundedCornerShape(p.rCtl)).background(bg).border(1.dp, if (primary) Color.Transparent else p.line, RoundedCornerShape(p.rCtl))
-        .clickable(onClick = onClick).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(p.rCtl)).background(bg).border(1.dp, if (primary) Color.Transparent else p.line, RoundedCornerShape(p.rCtl))
+        .clickable(onClick = onClick).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Icon(icon, null, Modifier.size(15.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
         Text(text, style = G.text(if (small) 12 else 13, FontWeight.SemiBold, fg))
     }
@@ -240,8 +240,8 @@ fun GSegmented(options: List<Pair<String, String>>, selected: String, onSelect: 
         options.forEach { (k, label) ->
             val on = k == selected
             Text(label, style = G.text(12, FontWeight.SemiBold, if (on) p.text else p.muted), maxLines = 1, softWrap = false,
-                modifier = Modifier.defaultMinSize(minHeight = 36.dp).clip(RoundedCornerShape(if (p.next) 6.dp else 11.dp)).background(if (on) p.card else Color.Transparent)
-                    .clickable { onSelect(k) }.padding(horizontal = 12.dp, vertical = 9.dp))
+                modifier = Modifier.defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(if (p.next) 6.dp else 11.dp)).background(if (on) p.card else Color.Transparent)
+                    .clickable { onSelect(k) }.padding(horizontal = 12.dp, vertical = 12.dp))
         }
     }
     }
@@ -291,7 +291,7 @@ fun GError(msg: String, retry: (() -> Unit)? = null) {
 fun GDialog(title: String, onDismiss: () -> Unit, footer: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val p = G.p
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Column(Modifier.clip(RoundedCornerShape(24.dp)).background(p.card).border(1.dp, p.line, RoundedCornerShape(24.dp)).padding(20.dp)) {
+        Column(Modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(24.dp)).background(p.card).border(1.dp, p.line, RoundedCornerShape(24.dp)).padding(20.dp)) {
             Text(title, style = G.text(18, FontWeight.Bold, p.text))
             Spacer(Modifier.height(14.dp))
             Column(Modifier.weight(1f, fill = false).verticalScrollable(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
@@ -338,8 +338,8 @@ fun GChoice(label: String, options: List<Pair<String, String>>, selected: String
             options.forEach { (k, l) ->
                 val on = k == selected
                 Text(l, style = G.text(13, FontWeight.SemiBold, if (on) p.onAccent else p.text),
-                    modifier = Modifier.defaultMinSize(minHeight = 36.dp).clip(CircleShape).background(if (on) p.accent else p.bg).border(1.dp, if (on) p.accent else p.line, CircleShape)
-                        .clickable { onSelect(k) }.padding(horizontal = 12.dp, vertical = 8.dp))
+                    modifier = Modifier.defaultMinSize(minHeight = G.tap).clip(CircleShape).background(if (on) p.accent else p.bg).border(1.dp, if (on) p.accent else p.line, CircleShape)
+                        .clickable { onSelect(k) }.padding(horizontal = 14.dp, vertical = 12.dp))
             }
         }
     }
@@ -360,13 +360,13 @@ fun GTile(label: String, value: String, hint: String = "", modifier: Modifier = 
     val tinted = if (tc != null) modifier.clip(RoundedCornerShape(p.radius)).background(if (p.dark) p.card else Color.White).background(tc.copy(alpha = .09f)).border(1.dp, tc.copy(alpha = .35f), RoundedCornerShape(p.radius))
         .padding(horizontal = 14.dp, vertical = 12.dp) else null
     if (tinted != null) Column(tinted) {
-        Text(label, style = G.text(12, FontWeight.SemiBold, p.muted), maxLines = 1)
+        Text(label, style = G.text(12, FontWeight.SemiBold, p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(value, style = G.num(if (value.length > 9) 16 else if (value.length > 6) 20 else 24, FontWeight.Bold, tc!!), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (hint.isNotBlank()) Text(hint, style = G.text(11, color = p.muted), maxLines = 1)
+        if (hint.isNotBlank()) Text(hint, style = G.text(11, color = p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
     } else GCard(modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-        Text(label, style = G.text(12, FontWeight.SemiBold, p.muted), maxLines = 1)
+        Text(label, style = G.text(12, FontWeight.SemiBold, p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(value, style = G.num(if (value.length > 9) 16 else if (value.length > 6) 20 else 24, FontWeight.Bold, if (tone == Tone.Neutral) p.text else toneColor(tone)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (hint.isNotBlank()) Text(hint, style = G.text(11, color = p.muted), maxLines = 1)
+        if (hint.isNotBlank()) Text(hint, style = G.text(11, color = p.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

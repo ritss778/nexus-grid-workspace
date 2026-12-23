@@ -1,7 +1,7 @@
 // Policies — company policies and procedures; everyone confirms they have read the current version, HR sees who hasn't.
 // Backend: culture.py /api/policies (publishing needs the feature "Post company announcements").
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { safeHref } from "../lib/safe";
 import { Icon } from "../components/bits";
@@ -12,8 +12,19 @@ type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 
 export default function Policies() {
   const { toast } = useApp();
+  const [sp] = useSearchParams();
+  const targetId = sp.get("p") || "";
+  const openedRef = useRef("");
   const { data: d, error: err, refresh } = usePoll<Item>("/api/policies", 60000);
   const [open, setOpen] = useState<Item | null>(null), [edit, setEdit] = useState<Item | null>(null), [who, setWho] = useState<Item | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!targetId || openedRef.current === targetId || !d?.items) return;
+    const found = (d.items as Item[]).find(i => String(i.id) === targetId);
+    if (found) {
+      openedRef.current = targetId;
+      setOpen(found);
+    }
+  }, [targetId, d]);
   if (err && !d) return <div className="page"><PageHeader title="Policies" icon="shield" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page"><Skeleton cards={3} /></div>;
   const items = (d.items || []) as Item[], cats = [...new Set(items.map(i => i.category))];

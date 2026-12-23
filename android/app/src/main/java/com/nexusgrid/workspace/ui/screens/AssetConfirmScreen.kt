@@ -82,7 +82,8 @@ fun AssetConfirmScreen(path: String, nav: NativeNav) {
                                 Column(Modifier.weight(1f)) {
                                     Text(r.optString("name"), style = G.text(14, FontWeight.SemiBold, G.p.text))
                                     GFaint("${r.optString("username")} · sent ${agoAny(r.opt("created_at"))} by ${r.optString("created_by")}" + (r.optString("due").takeIf { it.isNotBlank() && it != "null" }?.let { " · due $it" } ?: ""))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if (r.optInt("count") > 0) GBadge("${r.optInt("count")} listed"); if (r.optInt("missing") > 0) GBadge("${r.optInt("missing")} not with them", Tone.Crit)
                                         if (r.optInt("different") > 0) GBadge("${r.optInt("different")} differ", Tone.Warn); if (r.optInt("extra") > 0) GBadge("${r.optInt("extra")} extra", Tone.Warn)
                                     }

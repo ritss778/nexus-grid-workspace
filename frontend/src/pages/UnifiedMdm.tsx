@@ -5,10 +5,10 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { api } from "../api";
+import { Link, useSearchParams } from "react-router-dom";
+import { api, ApiError } from "../api";
 import { Icon } from "../components/bits";
-import { Badge, PageHeader, Skeleton, Tile } from "../components/ui";
+import { Badge, Drawer, Modal, PageHeader, Skeleton, Tile } from "../components/ui";
 import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 import { escHtml } from "../core/sanitize";
 import { useApp } from "../store";
@@ -17,6 +17,7 @@ import "./unified-mdm.css";
 
 const Console = lazy(() => import("../consoles/Console"));
 const Playback = lazy(() => import("../consoles/Playback"));
+const WinShell = lazy(() => import("./WinShell"));
 
 type OS = "windows" | "linux" | "macos" | "ios" | "android";
 export const OS_META: Record<OS, { label: string; icon: string; color: string }> = {
@@ -27,9 +28,10 @@ export const OS_META: Record<OS, { label: string; icon: string; color: string }>
   android: { label: "Android", icon: "smartphone", color: "#22c55e" },
 };
 const TABS: { key: string; label: string; icon: string; color: string }[] = [
-  { key: "overview", label: "All devices", icon: "layout-grid", color: "#0ea5e9" },
+  { key: "overview", label: "All devices", icon: "layout-grid", color: "#0369a1" },
   ...(Object.keys(OS_META) as OS[]).map(k => ({ key: k, ...OS_META[k] })),
   { key: "map", label: "Live map & routes", icon: "pin", color: "#ef4444" },
+  { key: "winshell", label: "Windows Shell", icon: "layout-grid", color: "#6366f1" },
 ];
 export const osOf = (s?: string): OS => {
   const v = (s || "").toLowerCase();
@@ -79,6 +81,7 @@ export default function UnifiedMdm() {
   const tab = sp.get("os") || "overview";
   const setTab = (k: string) => setSp(() => { const p = new URLSearchParams(); p.set("os", k); return p; });
   const lv = useCallback((a: string) => me.consoles[a]?.level || "none", [me.consoles]);
+  const admin = !!(me.user.superadmin || me.user.role === "admin");
   const it = !!(me.user.superadmin || ["admin", "siteadmin"].includes(me.user.role));
   const { d, reload } = useFleetData(lv, it);
   const devs = useMemo(() => (d ? devicesOf(d) : []), [d]);
@@ -92,12 +95,12 @@ export default function UnifiedMdm() {
         {shown.map(t => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} style={{ ["--tc" as string]: t.color }} onClick={() => setTab(t.key)}>
             <Icon name={t.icon} size={15} /><span>{t.label}</span>
-            {t.key !== "overview" && t.key !== "map" && d ? <small>{devs.filter(x => x.os === t.key).length}</small> : null}
+            {t.key !== "overview" && t.key !== "map" && t.key !== "winshell" && d ? <small>{devs.filter(x => x.os === t.key).length}</small> : null}
           </button>
         ))}
       </nav>
       <Suspense fallback={<Skeleton cards={6} />}>
-        {tab === "overview" && <Overview d={d} devs={devs} go={setTab} reload={reload} />}
+        {tab === "overview" && <Overview d={d} devs={devs} go={setTab} reload={reload} admin={admin} />}
         {tab === "windows" && <div className="umdm-embed"><Console area="mdm" embedded /></div>}
         {(tab === "linux" || tab === "macos" || tab === "ios") && <OsList os={tab} devs={devs} loading={!d} />}
         {tab === "android" && (
@@ -110,12 +113,13 @@ export default function UnifiedMdm() {
           </>
         )}
         {tab === "map" && <MapTab devs={devs} loading={!d} locked={d?.locked || []} it={it} />}
+        {tab === "winshell" && lv("mdm") !== "none" && <WinShell />}
       </Suspense>
     </div>
   );
 }
 
-function Overview({ d, devs, go, reload }: { d: Src | null; devs: Dev[]; go: (k: string) => void; reload: () => void }) {
+function Overview({ d, devs, go, reload, admin }: { d: Src | null; devs: Dev[]; go: (k: string) => void; reload: () => void; admin: boolean }) {
   if (!d) return <Skeleton cards={8} />;
   const by = (os: OS) => devs.filter(x => x.os === os);
   const online = devs.filter(x => x.online).length, low = devs.filter(x => x.battery != null && x.battery < 20).length;
@@ -132,6 +136,7 @@ function Overview({ d, devs, go, reload }: { d: Src | null; devs: Dev[]; go: (k:
         <Tile label="Low battery" value={low} tone={low ? "warn" : undefined} />
         <Tile label="Policy compliance" value={compliant == null ? "—" : `${compliant}%`} hint="Windows PCs with MDM on" />
       </div>
+      {admin && <StaleReview onRemoved={reload} />}
       <div className="umdm-os">
         {(Object.keys(OS_META) as OS[]).map(os => {
           const l = by(os), m = OS_META[os];
@@ -145,6 +150,162 @@ function Overview({ d, devs, go, reload }: { d: Src | null; devs: Dev[]; go: (k:
           );
         })}
       </div>
+    </>
+  );
+}
+
+interface StaleItem {
+  key: string;
+  name: string;
+  fleet_id: number;
+  confirm: string;
+  seen: string | number | null;
+  days: number | null;
+  model: string;
+  why: string;
+}
+
+function fmtStaleSeen(v: string | number | null, days: number | null): string {
+  if (!v) return days != null ? `${days} days ago` : "—";
+  const ms = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v);
+  if (!Number.isFinite(ms)) return days != null ? `${days} days ago` : "—";
+  const d = new Date(ms).toLocaleDateString();
+  return days != null ? `${d} (${days}d ago)` : d;
+}
+
+function StaleReview({ onRemoved }: { onRemoved: () => void }) {
+  const { toast } = useApp();
+  const [items, setItems] = useState<StaleItem[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [target, setTarget] = useState<StaleItem | null>(null);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [locked, setLocked] = useState(false);
+
+  const loadStale = useCallback(async () => {
+    try {
+      const r = await api.get<{ items: StaleItem[]; errors?: Record<string, string> }>("/api/devices/stale");
+      setItems(r.items || []);
+    } catch {
+      setItems([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStale();
+  }, [loadStale]);
+
+  if (!items.length) return null;
+
+  const openRemove = (it: StaleItem) => {
+    setTarget(it);
+    setTyped("");
+    setErr("");
+    setLocked(false);
+  };
+
+  const confirmRemove = async () => {
+    if (!target || busy || typed !== target.confirm) return;
+    setBusy(true);
+    setErr("");
+    setLocked(false);
+    try {
+      await api.post("/api/console/mdm/fleet/delete", { id: target.fleet_id, confirm: typed });
+      setItems(prev => prev.filter(x => x.key !== target.key));
+      toast(`Removed ${target.name || "entry"} from Fleet.`);
+      setTarget(null);
+      setTyped("");
+      onRemoved();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 423) {
+        setLocked(true);
+        setErr("Unlock Windows MDM first");
+      } else {
+        setErr((e as Error).message || "Couldn't remove entry.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="umdm-stale-card" role="region" aria-label="Old entries to review">
+        <div className="umdm-stale-info">
+          <Icon name="clock" size={16} />
+          <span><b>{items.length} old entr{items.length === 1 ? "y" : "ies"} to review</b></span>
+        </div>
+        <button type="button" className="btn sm" onClick={() => setDrawerOpen(true)}>Review</button>
+      </div>
+
+      {drawerOpen && (
+        <Drawer title={`${items.length} old entr${items.length === 1 ? "y" : "ies"} to review`} onClose={() => setDrawerOpen(false)} wide>
+          <div className="umdm-stale-list">
+            {items.map(it => (
+              <div key={it.key} className="umdm-stale-row">
+                <div className="umdm-stale-main">
+                  <b>{it.name || "—"}</b>
+                  <small>Model: {it.model || "—"} · Last seen: {fmtStaleSeen(it.seen, it.days)}</small>
+                  <small>{it.why || "—"}</small>
+                </div>
+                <button type="button" className="btn sm" onClick={() => openRemove(it)}>Remove from Fleet…</button>
+              </div>
+            ))}
+          </div>
+        </Drawer>
+      )}
+
+      {target && (
+        <Modal
+          title={`Remove ${target.name || "entry"} from Fleet`}
+          onClose={() => !busy && setTarget(null)}
+          width={480}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setTarget(null)} disabled={busy}>Cancel</button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={busy || typed !== target.confirm}
+                onClick={() => void confirmRemove()}
+              >
+                {busy ? "Removing…" : "Remove from Fleet"}
+              </button>
+            </>
+          }
+        >
+          <div className="umdm-stale-modal">
+            <p>This removes the record only. A PC that is still in use will add itself again.</p>
+            <label className="umdm-stale-label">
+              <span>Type <b>{target.confirm}</b> to confirm</span>
+              <input
+                className="input"
+                type="text"
+                autoFocus
+                value={typed}
+                onChange={e => setTyped(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && typed === target.confirm && !busy) {
+                    e.preventDefault();
+                    void confirmRemove();
+                  }
+                }}
+              />
+            </label>
+            {err && (
+              <div className="umdm-stale-err" role="alert">
+                <span>{err}</span>
+                {locked && (
+                  <Link className="btn sm" to="?os=windows" onClick={() => { setTarget(null); setDrawerOpen(false); }}>
+                    Open Windows MDM
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

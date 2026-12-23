@@ -53,7 +53,7 @@ echo "== assemble"
 D="$STAGE/opt/nexus-grid"
 mkdir -p "$D" "$STAGE/usr/bin" "$STAGE/lib/systemd/system" "$STAGE/usr/share/doc/nexus-grid-workspace" "$STAGE/DEBIAN"
 copy() { (cd "$ROOT" && tar --exclude='__pycache__' --exclude='*.pyc' --exclude='node_modules' -cf - "$@") | tar -xf - -C "$D"; }
-copy backend common catalog installer engine
+copy backend common catalog installer engine phone
 copy packaging/nginx
 mkdir -p "$D/frontend" && cp -a "$ROOT/frontend/dist" "$D/frontend/dist"
 cp -a "$W" "$D/wheels"

@@ -53,6 +53,23 @@ Edit `/etc/nexus-grid/settings.json`, then `sudo nexus-ctl restart`.
   `"HR {division}"` (division HR, sees only that division).
 - `roles.superadmins`, `roles.junior_admins`, `roles.manager_group_prefix` — see [ARCHITECTURE.md](ARCHITECTURE.md#configuration-files-written-by-the-installer).
 
+### Division options
+
+Every entry of `structure.divisions` needs `key` and `label`. The rest is optional:
+
+| Option | Use |
+|---|---|
+| `ous` | directory folders whose people belong to the division |
+| `owner_groups` | groups whose members manage the division |
+| `company_prefix` | asset register companies whose name starts with this belong to the division |
+| `erp` | `{id, name, address, host, probe}` of its ERP server, for the health pages |
+| `signin_domains`, `server_names` | recognise PCs and servers of the division |
+| `phone_first` | first extension number of the division |
+
+People see only their own division; administrators and organisation-wide HR see all. Without divisions nothing is split.
+`org.currency` sets the default currency and `org.currencies` the list for request forms. Sites (name, division, time zone, map
+position) are edited on the **Sites** page; the wallboard shows the clocks of the first six time zones.
+
 ## Turn on chat & calls
 
 Chat needs two free programs on your own servers: **Matrix Synapse** (messages) and **LiveKit** (calls). Step-by-step

@@ -120,7 +120,11 @@ function Detail({ id, admin, statuses, onClose, onChange }: { id: number; admin:
         </div>}
         {!admin && b.note && <p className="bug-note"><b>Reply:</b> {b.note}</p>}
       </div>}
-      {big && <div className="scrim center" onClick={() => setBig(null)}><img src={big} alt="Screenshot" style={{ maxWidth: "94vw", maxHeight: "90vh", borderRadius: 12 }} /></div>}
+      {big && (
+        <Modal title="Screenshot" onClose={() => setBig(null)} width={960}>
+          <img src={big} alt="Screenshot" style={{ display: "block", maxWidth: "100%", maxHeight: "76vh", margin: "0 auto", borderRadius: 12 }} />
+        </Modal>
+      )}
     </Modal>
   );
 }

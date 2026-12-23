@@ -576,6 +576,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           Shortcuts: <kbd>Ctrl K</kbd> search · <kbd>Ctrl Space</kbd> launcher · <kbd>[</kbd> sidebar · <kbd>]</kbd> overview · <kbd>Shift M</kbd> mute alerts
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <Link className="btn sm primary" to="/settings?tab=appearance" onClick={onClose}>All settings</Link>
           {me.user.manager && <Link className="btn sm" to="/manage/layouts" onClick={onClose}>Department designs</Link>}
           <button type="button" className="btn sm" onClick={resetDefaults}>Reset defaults</button>
         </div>

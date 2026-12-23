@@ -56,11 +56,13 @@ private fun q(path: String, k: String) = Regex("[?&]$k=([^&]*)").find(path)?.gro
 @Composable
 private fun TaskRow(t: JSONObject, showProject: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
     val done = t.optBoolean("done")
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (done) toneColor(Tone.Ok) else G.p.line).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-            if (done) Text("✓", style = G.text(13, FontWeight.Bold, Color.White)) else Box(Modifier.size(18.dp).clip(CircleShape).background(G.p.card))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(24.dp).clip(CircleShape).background(if (done) toneColor(Tone.Ok) else G.p.line), contentAlignment = Alignment.Center) {
+                if (done) Text("✓", style = G.text(13, FontWeight.Bold, Color.White)) else Box(Modifier.size(18.dp).clip(CircleShape).background(G.p.card))
+            }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
             Text(t.optString("title"), style = G.text(14, FontWeight.Medium, if (done) G.p.muted else G.p.text).copy(textDecoration = if (done) TextDecoration.LineThrough else null))
             val sub = listOfNotNull(t.optString("desc").lineSequence().firstOrNull()?.take(90)?.takeIf { it.isNotBlank() },
@@ -73,7 +75,7 @@ private fun TaskRow(t: JSONObject, showProject: Boolean, onOpen: () -> Unit, onT
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TasksScreen(path: String, nav: NativeNav) {
     val ctx = LocalContext.current
@@ -101,8 +103,14 @@ fun TasksScreen(path: String, nav: NativeNav) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         val chip = @Composable { label: String, on: Boolean, click: () -> Unit ->
-                            Text(label, style = G.text(13, FontWeight.Medium, if (on) Color.White else G.p.text),
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) G.p.accent else G.p.card).clickable(onClick = click).padding(horizontal = 12.dp, vertical = 7.dp))
+                            Box(
+                                Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(50))
+                                    .background(if (on) G.p.accent else G.p.card).clickable(onClick = click)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(label, style = G.text(13, FontWeight.Medium, if (on) Color.White else G.p.text))
+                            }
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             chip("My tasks ${counts.optInt("open")}", pid == 0 && smart == "all") { pid = 0; smart = "all" }
@@ -137,9 +145,14 @@ fun TasksScreen(path: String, nav: NativeNav) {
                     } else if (p == null) item { if (pd.error != null) GError(pd.error, pd.reload) else GSkeleton(2) }
                     else {
                         item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 GSegmented(listOf("list" to "List", "board" to "Board"), if (board) "board" else "list") { board = it == "board" }
-                                Spacer(Modifier.weight(1f)); GSwitch("Done", showDone) { showDone = it }
+                                GSwitch("Done", showDone) { showDone = it }
                             }
                         }
                         val tasks = p.optJSONArray("tasks")?.objs().orEmpty()
@@ -189,6 +202,7 @@ fun TasksScreen(path: String, nav: NativeNav) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskEditor(t: JSONObject, project: JSONObject?, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit, onDelete: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -212,7 +226,11 @@ private fun TaskEditor(t: JSONObject, project: JSONObject?, onDismiss: () -> Uni
     }) {
         GField("Title", title, { title = it.take(250) })
         GField("Notes", desc, { desc = it.take(8000) }, lines = 5)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             GFaint("Tidy with AI:")
             listOf("clear" to "Clearer", "steps" to "Steps", "short" to "Shorter").forEach { (m, l) ->
                 GButton(if (ai) "…" else l, small = true) {

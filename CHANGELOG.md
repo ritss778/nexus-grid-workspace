@@ -4,6 +4,22 @@ All notable changes to **NEXUS-GRID WORKSPACE** documented in [docs/ARCHITECTURE
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Release dates are omitted where not recorded in the repository release notes.
 
+## [0.12.0]
+
+### Added
+- **Windows shell** (source: `winshell/`, `filecore/`, `phonecore/`): a native desktop for Windows 10 and 11 drawn by a game engine instead of a browser, with the agent, an optional sign-in screen, installer project and Group Policy templates. Managed under Consoles → Windows shell. Build, sign and roll-out: [docs/WINDOWS.md](docs/WINDOWS.md).
+- **Windows updates console** for administrators: approve and schedule updates in rings through the agent.
+- **Asset manager** on Snipe-IT: scoped per division, with import and export, labels and SIM cards, plus a wizard that links PCs and tablets to asset records.
+- **Calls through your phone system** in the browser, with a relay that checks every call against the division rules (`nexus-phone`, off until you enable it).
+- **War room, wallboard and security centre**, a tamper-evident audit log, emergency lockout with preview and undo, management register, reviews, one-to-ones, skills, internal jobs, marketplace, canteen, emergency cards, settings hub.
+- **Automation studio and document library**. Both need the optional API gateway (`gateway/`), which is not in the package yet.
+- **KILO** can prepare a ticket, task or request; nothing happens until you confirm, and the server checks your rights again.
+- **Android app 2.34.1**: file tools (archives, duplicates, compare, bulk rename), licences page and fixes for small screens.
+
+### Changed
+- **Divisions are settings.** `structure.divisions` now drives names, colours, data separation, ERP health, owner groups, asset prefixes and site clocks. An organisation without divisions is not split at all. See [docs/GUIDES.md](docs/GUIDES.md#division-options).
+- Links in mails, QR codes and phone alerts use the dashboard address from the setup.
+
 ## [0.11.1]
 
 ### Fixed

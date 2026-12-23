@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from nexus_settings import S
-from . import authz, gw
+from . import authz, gw, teams
 from .auth import current
 
 router = APIRouter(prefix="/api/wiki")
@@ -120,6 +120,43 @@ def _allowed():
         return dict(_ok)
 
 
+# ------------------------------------------------------------------ who a book is for
+# In the wiki, give a book the tag  for = <division key> | it | hr | managers  (several tags: any of them).
+# Books without that tag are for everybody. Access restrictions set in BookStack itself still win: those pages never reach this page.
+def _for(tags) -> set:
+    return {str(t.get("value") or "").strip().lower() for t in tags or [] if str(t.get("name") or "").strip().lower() == "for"} - {""}
+
+
+def _audience(p, want: set) -> bool:
+    from . import divs, hr
+    if not want or p.superadmin or p.role == "admin":
+        return True
+    s = divs.scope(p)
+    return any((w == "it" and (p.role == "siteadmin" or teams.in_it(p.groups))) or (w == "hr" and hr.is_hr(p)) or (w == "managers" and authz.is_manager(p)) or (w != "it" and (s is None or w in s)) for w in want)
+
+
+def _hidden_books(p) -> set:
+    """Books that are meant for somebody else. Asked once every 5 minutes; if the tags can't be read, nothing is shown."""
+    with _ok_lock:
+        t = dict(_tags)
+    if time.time() - t["t"] > 300:
+        ids = _allowed()["books"]
+        books = {i: _get(f"books/{i}") for i in ids}
+        t = {"t": time.time(), "for": {i: _for(b.get("tags")) for i, b in books.items()}, "names": {i: b.get("name", "") for i, b in books.items()}}
+        with _ok_lock:
+            _tags.update(t)
+    return {i for i, want in t["for"].items() if not _audience(p, want)}
+
+
+def hidden_names(p) -> set:
+    """The same for KILO, which knows the wiki by book name."""
+    h = _hidden_books(p)
+    return {n for i, n in _tags.get("names", {}).items() if i in h}
+
+
+_tags = {"t": 0.0, "for": {}, "names": {}}
+
+
 def _guard(p):
     if not authz.can(p, "tab:home"):
         raise HTTPException(403, "You don't have access to this.")
@@ -133,8 +170,9 @@ def home(p=Depends(current)):
         fb, fs, fr, fo = (ex.submit(_get, "books", count=100, sort="name"), ex.submit(_get, "shelves", count=50, sort="name"),
                           ex.submit(_get, "pages", count=12, sort="-updated_at"), ex.submit(_allowed))
         books, shelves, recent, ok = fb.result()["data"], fs.result()["data"], fr.result()["data"], fo.result()
-    books = [b for b in books if b["id"] in ok["books"]]
-    recent = [x for x in recent if x["id"] in ok["pages"]]
+    hide = _hidden_books(p)
+    books = [b for b in books if b["id"] in ok["books"] and b["id"] not in hide]
+    recent = [x for x in recent if x["id"] in ok["pages"] and x["book_id"] not in hide]
     bname = {b["id"]: b["name"] for b in books}
     return {"shelves": [{"id": s["id"], "name": s["name"], "description": s.get("description", "")} for s in shelves],
             "books": [{"id": b["id"], "name": b["name"], "slug": b["slug"], "description": b.get("description", ""), "updated": b["updated_at"]} for b in books],
@@ -144,7 +182,7 @@ def home(p=Depends(current)):
 @router.get("/book/{bid}")
 def book(bid: int, p=Depends(current)):
     _guard(p)
-    if bid not in _allowed()["books"]:
+    if bid not in _allowed()["books"] or bid in _hidden_books(p):
         raise HTTPException(404, "Not found, or not open to everyone.")
     b = _get(f"books/{bid}")
     okp = _allowed()["pages"]
@@ -161,6 +199,8 @@ def page(pid: int, p=Depends(current)):
     if pid not in _allowed()["pages"]:
         raise HTTPException(404, "Not found, or not open to everyone.")
     d = _get(f"pages/{pid}")
+    if d["book_id"] in _hidden_books(p):
+        raise HTTPException(404, "Not found, or not open to everyone.")
     bk = _get(f"books/{d['book_id']}")
     return {"id": d["id"], "name": d["name"], "html": clean(d.get("html", "")), "book": {"id": bk["id"], "name": bk["name"]}, "updated": d["updated_at"],
             "updated_by": (d.get("updated_by") or {}).get("name", ""), "tags": [{"name": t["name"], "value": t["value"]} for t in d.get("tags", [])][:20],
@@ -171,9 +211,11 @@ def page(pid: int, p=Depends(current)):
 def search(q: str = Query(..., min_length=2, max_length=120), p=Depends(current)):
     _guard(p)
     r = _get("search", query=q, count=30)
-    out, ok = [], _allowed()
+    out, ok, hide = [], _allowed(), _hidden_books(p)
     for x in r.get("data", []):
         if (x["type"] == "page" and x["id"] not in ok["pages"]) or (x["type"] == "book" and x["id"] not in ok["books"]):
+            continue
+        if (x["id"] if x["type"] == "book" else x.get("book_id") or (x.get("book") or {}).get("id")) in hide:
             continue
         pv = x.get("preview_html") or {}
         out.append({"type": x["type"], "id": x["id"], "name": x["name"], "book": (x.get("book") or {}).get("name", ""),

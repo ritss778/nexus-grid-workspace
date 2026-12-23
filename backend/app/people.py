@@ -95,9 +95,10 @@ def src_phone(u: User):
     return {"items": out}
 
 
-def src_assets(u: User):
-    d = _eng("assets", "holdings", {"username": u.username})
-    return {"items": d.get("items") or [], "snipe_id": d.get("user_id"), "web": d.get("web")}
+def src_assets(u: User, p: authz.Principal | None = None):
+    """Equipment from Snipe-IT through the scoped asset console (matching by login, e-mail or name; 22 Dec 2026)."""
+    from . import assets_io
+    return assets_io.holdings_for(u, p)
 
 
 def src_tickets(u: User, p: authz.Principal | None = None):
@@ -164,11 +165,15 @@ def _chain(u: str, mgr: dict) -> list:
 
 @router.get("/org-chart")
 def org_chart(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
-    """Reporting lines for the Directory's org chart. Staff roles see everyone; others see their own line and their reports."""
+    """Reporting lines for the Directory's org chart. Staff roles see everyone. Everyone else sees their own division plus
+    the company-wide people (no division) and their own reporting line — never another division (bug #1, 21 Dec 2026)."""
     nodes, mgr = _org(db)
     if not (p.superadmin or p.role in ("admin", "viewer", "siteadmin")):
         me = p.username.lower()
+        div = {u.username: (u.division or "") for u in db.scalars(select(User).where(User.enabled.is_(True), User.in_ad.is_(True)))}
+        mine = div.get(me) or div.get(p.username) or ""
         keep = {me, *_chain(me, mgr), *[k for k, v in mgr.items() if v == me]}
+        keep |= {k for k in nodes if div.get(k, "") == "" or (mine and div.get(k) == mine)}
         nodes = {k: v for k, v in nodes.items() if k in keep}
     return {"people": [{**n, "manager": mgr.get(k) if mgr.get(k) in nodes else None} for k, n in nodes.items()], "me": p.username.lower()}
 
@@ -183,7 +188,7 @@ def person(username: str, p: authz.Principal = Depends(current), db: DB = Depend
     if not u:
         raise HTTPException(404, "No such person.")
     t0 = time.time()
-    futs = {k: _pool.submit(fn, u, p) if k == "tickets" else _pool.submit(fn, u) for k, fn in SOURCES.items()}
+    futs = {k: _pool.submit(fn, u, p) if k in ("tickets", "assets") else _pool.submit(fn, u) for k, fn in SOURCES.items()}
     wait(list(futs.values()), timeout=20)
     sources = {}
     for k, f in futs.items():

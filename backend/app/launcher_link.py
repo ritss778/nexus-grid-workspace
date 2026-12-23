@@ -12,6 +12,7 @@ Every session start/stop and command is written to the audit log.
 """
 import asyncio, hashlib, hmac, json, logging, secrets, time
 
+from nexus_settings import S
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
@@ -21,7 +22,6 @@ from .db import session_scope
 
 log = logging.getLogger("nexus.link")
 router = APIRouter(prefix="/api/launcher")
-ALLOWED_ORIGINS = {"https://home.example.com", "https://127.0.0.1:8445", "http://127.0.0.1:8200"}
 FRAME = 1
 
 
@@ -145,16 +145,26 @@ async def device_link(ws: WebSocket):
 
 
 def _ws_admin(ws: WebSocket) -> authz.Principal | None:
-    if ws.headers.get("origin", "") not in ALLOWED_ORIGINS:
+    if ws.headers.get("origin", "") not in {S.public_url, "http://127.0.0.1:8200"}:
         return None
     with session_scope() as db:
         try:
             _, p = _resolve_session(ws, db)          # cookie only, same as every page
         except HTTPException:
             return None
-        if not (p.superadmin or p.role in ("admin", "siteadmin")):
+        if not (p.superadmin or p.role in ("admin", "siteadmin")) or not _theirs(db, p, ws.path_params.get("device_id")):
             return None
         return p
+
+
+def _theirs(db, p, device_id) -> bool:
+    from . import launcher as L
+    return L.mine(p, L._get(db)["devices"].get(device_id))
+
+
+def _may_reach(p, device_id) -> bool:
+    with session_scope() as db:
+        return _theirs(db, p, device_id)
 
 
 @router.websocket("/screen/{device_id}")
@@ -215,6 +225,8 @@ async def command(device_id: str, c: Cmd, p: authz.Principal = Depends(current))
         raise HTTPException(403, "Device commands are for IT admins.")
     if c.op == "reboot" and not p.superadmin:
         raise HTTPException(403, "Only the superadmin can restart devices remotely.")
+    if not await asyncio.to_thread(_may_reach, p, device_id):
+        raise HTTPException(404, "Device not found")
     rid = secrets.token_hex(6)
     fut = asyncio.get_running_loop().create_future()
     HUB.pending[rid] = fut
@@ -235,4 +247,7 @@ async def command(device_id: str, c: Cmd, p: authz.Principal = Depends(current))
 def online(p: authz.Principal = Depends(current)):
     if not (p.superadmin or p.role in ("admin", "siteadmin", "viewer")):
         raise HTTPException(403, "Launcher management is for IT admins.")
-    return {"online": {k: v.get("since") for k, v in HUB.info.items() if k in HUB.devices}}
+    with session_scope() as db:
+        from . import launcher as L
+        ok = L.visible(p, L._get(db)["devices"])
+    return {"online": {k: v.get("since") for k, v in HUB.info.items() if k in HUB.devices and k in ok}}

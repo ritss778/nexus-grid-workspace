@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
+import { SearchBar } from "../components/ViewMode";
 import { usePoll } from "../store";
 import "./infra.css";
 
@@ -39,7 +40,7 @@ export default function Runbooks() {
     <div className="page im">
       <PageHeader title="Runbooks" sub="What to do when… short, tested procedures for IT." icon="guides" color={["#30d158", "#64d2ff"]} actions={d.can_edit ? <button className="btn primary" onClick={() => setEdit({ title: "", body: "", tags: [], targets: [] })}>New runbook</button> : undefined} />
       <div className="rb">
-        <aside className="panel glass"><input type="search" placeholder="Search runbooks…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search" />
+        <aside className="panel glass"><SearchBar value={q} onChange={setQ} placeholder="Search runbooks…" debounce={0} />
           <div className="rb-list">{list.map(r => <button key={r.id} className={cur?.id === r.id ? "on" : ""} onClick={() => { setEdit(null); setSp({ open: r.id }); }}><b>{r.title}</b><small>{r.tags.map(t => "#" + t).join(" ")}</small></button>)}{!list.length && <p className="faint">Nothing found.</p>}</div></aside>
         <section className="panel glass rb-read">
           {edit ? <div className="tb">

@@ -77,7 +77,7 @@ internal fun ADUserWizard(area: String, onLocked: () -> Unit, onClose: () -> Uni
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 steps.forEachIndexed { i, l -> val on = i == step
-                    Row(Modifier.clip(CircleShape).background(if (on) p.accent.copy(alpha = .16f) else p.cardOnWall).clickable(enabled = i < step) { step = i }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).background(if (on) p.accent.copy(alpha = .16f) else p.cardOnWall).clickable(enabled = i < step) { step = i }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (i < step) "✓" else "${i + 1}", style = G.num(12, FontWeight.Bold, if (on) p.ink else p.muted)); Spacer(Modifier.width(6.dp)); Text(l, style = G.text(12, FontWeight.SemiBold, if (on) p.text else p.muted)) } }
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

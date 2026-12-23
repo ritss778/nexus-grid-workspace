@@ -52,7 +52,7 @@ internal class BellState(val o: JSONObject) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AlertsScreen(nav: NativeNav) {
     val me = (Net.auth.collectAsState().value as? Auth.SignedIn)?.me
@@ -93,7 +93,7 @@ fun AlertsScreen(nav: NativeNav) {
                         }
                     }
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             GButton("Maintenance", small = true) { nav.open("/maintenance") }
                             GButton("Incidents", small = true) { nav.open("/incidents") }
                             GButton("Phone alerts", small = true, primary = true) { nav.open("/push") }

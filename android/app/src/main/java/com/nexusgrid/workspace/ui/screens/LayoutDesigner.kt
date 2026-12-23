@@ -82,9 +82,13 @@ internal fun LayoutDesigner(canEdit: Boolean, onClose: () -> Unit) {
                     GSwitch("Set a look here", draft.has("theme")) { on -> edit { if (on) put("theme", JSONObject().put("style", "android")) else remove("theme") } }
                     draft.optJSONObject("theme")?.let { th ->
                         GChoice("Style", listOf("ios" to "iOS — Liquid Glass", "android" to "Android 17 — Material 3 Expressive"), if (th.optString("style") == "ios") "ios" else "android") { v -> edit { optJSONObject("theme")!!.put("style", v) } }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SWATCH.forEach { (a, b) -> Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(listOf(col(b, p.accent2), col(a, p.accent))))
-                                .border(3.dp, if (th.optString("accent") == a) p.text else Color.Transparent, CircleShape).clickable { edit { optJSONObject("theme")!!.put("accent", a).put("accent2", b) } }) } }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SWATCH.forEach { (a, b) ->
+                                Box(Modifier.size(48.dp).clip(CircleShape).clickable { edit { optJSONObject("theme")!!.put("accent", a).put("accent2", b) } }, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(36.dp).clip(CircleShape).background(Brush.linearGradient(listOf(col(b, p.accent2), col(a, p.accent))))
+                                        .border(3.dp, if (th.optString("accent") == a) p.text else Color.Transparent, CircleShape))
+                                }
+                            } }
                         GField("Own colours (#rrggbb, #rrggbb)", listOf(th.optString("accent"), th.optString("accent2")).filter { it.isNotBlank() }.joinToString(", "), { v -> val parts = v.split(',').map { it.trim() }
                             edit { val t = optJSONObject("theme")!!; parts.getOrNull(0)?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { t.put("accent", it) }; parts.getOrNull(1)?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { t.put("accent2", it) } } })
                         GField("Wallpaper (living, or url:https://… picture)", th.optString("wallpaper"), { v -> edit { optJSONObject("theme")!!.apply { if (v.isBlank()) remove("wallpaper") else put("wallpaper", v) } } }, "living")

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Generated message classes of LiveKit's own call library (Apache-2.0, see LICENSE.md and NOTICE). Kept apart so the shell builds quickly. -->
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>disable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks><NoWarn>$(NoWarn);CS1591;CS0612;CS3021;CS8981;CS0618</NoWarn><RootNamespace>LiveKit</RootNamespace></PropertyGroup>
+  <ItemGroup><PackageReference Include="Google.Protobuf" Version="3.25.3" /></ItemGroup>
+</Project>

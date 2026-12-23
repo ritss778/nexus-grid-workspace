@@ -55,45 +55,48 @@ fun HomeScreen(onNexus: () -> Unit, onControl: () -> Unit, onDrawer: () -> Unit,
 
     var drag by remember { mutableFloatStateOf(0f) }
     // pull down anywhere on the home screen = NEXUS-GRID control centre; swipe up = all apps
-    Column(Modifier.fillMaxSize().pointerInput(Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) {
         detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
             if (drag > 120f) onControl() else if (drag < -160f && pol.allows("allow_apps")) onDrawer()
             drag = 0f
         }) { _, dy -> drag += dy }
     }.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), fontSize = 64.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onSurface)
-                Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FilledTonalIconButton(onClick = onControl) { Icon(Icons.Rounded.Tune, "Control Center") }
-            FilledTonalIconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Rounded.ExitToApp, "Exit launcher") }
-            if (pol.kioskMode) FilledTonalIconButton(onClick = onKioskExit) { Icon(Icons.Rounded.Lock, "Kiosk") }
-        }
-        Spacer(Modifier.height(20.dp))
-        // the NEXUS-GRID card: opens the native dashboard
-        ElevatedCard(onClick = onNexus, shape = RoundedCornerShape(32.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Dashboard, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-                Spacer(Modifier.width(16.dp))
+        val compactH = maxHeight < 480.dp
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(if (compactH) 8.dp else 24.dp))
+            Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text("NEXUS-GRID Dashboard", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(if (auth is Auth.SignedIn) "Welcome, ${(auth as Auth.SignedIn).me.name.substringBefore(' ')}" else "Sign in to open your workspace",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), fontSize = if (compactH) 44.sp else 64.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onSurface)
+                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(Icons.Rounded.ChevronRight, null)
+                FilledTonalIconButton(onClick = onControl, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Tune, "Control Center") }
+                FilledTonalIconButton(onClick = onExit, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ExitToApp, "Exit launcher") }
+                if (pol.kioskMode) FilledTonalIconButton(onClick = onKioskExit, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Lock, "Kiosk") }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-        LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(pinned, key = { it.key }) { a -> AppCell(a, onClick = { Apps.launch(ctx, a) }, onLong = { menuFor = a }) }
-        }
-        if (pol.allows("allow_apps")) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
-                ExtendedFloatingActionButton(onClick = onDrawer, icon = { Icon(Icons.Rounded.Apps, null) }, text = { Text("All apps") })
+            Spacer(Modifier.height(if (compactH) 10.dp else 20.dp))
+            // the NEXUS-GRID card: opens the native dashboard
+            ElevatedCard(onClick = onNexus, shape = RoundedCornerShape(32.dp), modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                Row(Modifier.padding(if (compactH) 14.dp else 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Dashboard, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("NEXUS-GRID Dashboard", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (auth is Auth.SignedIn) "Welcome, ${(auth as Auth.SignedIn).me.name.substringBefore(' ')}" else "Sign in to open your workspace",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null)
+                }
+            }
+            Spacer(Modifier.height(if (compactH) 10.dp else 16.dp))
+            LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(pinned, key = { it.key }) { a -> AppCell(a, onClick = { Apps.launch(ctx, a) }, onLong = { menuFor = a }) }
+            }
+            if (pol.allows("allow_apps")) {
+                Row(Modifier.fillMaxWidth().padding(vertical = if (compactH) 8.dp else 12.dp), horizontalArrangement = Arrangement.Center) {
+                    ExtendedFloatingActionButton(onClick = onDrawer, icon = { Icon(Icons.Rounded.Apps, null) }, text = { Text("All apps") })
+                }
             }
         }
     }
@@ -104,12 +107,12 @@ fun HomeScreen(onNexus: () -> Unit, onControl: () -> Unit, onDrawer: () -> Unit,
 @Composable
 fun AppCell(a: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
     val shape = MaterialShapes.Cookie9Sided.toShape()
-    Column(Modifier.clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(60.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
             Image(a.icon, a.label, Modifier.size(44.dp))
         }
         Spacer(Modifier.height(4.dp))
-        Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+        Text(a.label, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -139,7 +142,7 @@ fun AppDrawer(onClose: () -> Unit) {
     val shown = remember(all, q, pol) { all.filter { Apps.visible(it.pkg) && (q.isBlank() || it.label.contains(q, true)) } }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 12.dp)) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             OutlinedTextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, shape = CircleShape, placeholder = { Text("Search apps") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let { Apps.launch(ctx, it); onClose() } }))

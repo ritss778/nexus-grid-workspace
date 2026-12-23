@@ -348,3 +348,35 @@ html:is([data-effects="light"], [data-perf="lite"]) .ga-empty-art .ga-draw {
   animation: none !important;
   stroke-dashoffset: 0 !important;
 }
+
+/* One search field everywhere (22 Dec 2026): the label .ga-search draws the focus ring; the input inside must not
+   draw a second outline/border (that was the doubled, oversized box on /people with autofocus on phones). */
+.ga-search input, .ga-search input:focus, .ga-search input:focus-visible,
+html.st-studio .ga-search input:focus-visible { outline: none !important; border: 0 !important; box-shadow: none !important; background: none !important; border-radius: 0 !important; min-height: 0; }
+.ga-search { box-sizing: border-box; }
+@media (max-width: 700px) { .bill-bar .ga-search.grow { flex: 1 1 100%; max-width: none; } }
+.ga-search { min-height: 40px; flex-shrink: 0; }
+.wf-toolbar .ga-search { flex: 1 1 220px; max-width: none; }
+@media (max-width: 700px) { .ga-search { height: 44px !important; min-height: 44px; border-radius: 14px; } .ga-search input { font-size: 16px; } }
+
+/* Overhaul review fixes (22 Dec 2026) */
+.scrim > .pal { margin: clamp(12px, 12vh, 120px) auto 0; }                                  /* command palette: centred, not top-left */
+html.st-studio .pal-i input, html.st-studio .pal-i input:focus-visible { outline: none !important; box-shadow: none !important; }   /* the dialog itself is the frame */
+.nx-hero3d-fg { grid-template-columns: minmax(0, 1fr); }                                    /* Estate card: text stays in its box */
+.nx-hero3d-fg .nxp-list a { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+body:has(.nx-shell.mob-open) .kl-root:not(.open) { visibility: hidden; }                    /* phone menu open: KILO steps aside */
+
+/* selected chip/tab is always readable: accent fill with its paired ink */
+html.st-studio :is(.nt-modes button.on, .ctabs button.on) { background: var(--st-accent) !important; color: var(--st-on-accent, #fff) !important; border-color: transparent !important; }
+html.st-studio .ctabs button.on small { background: color-mix(in srgb, currentColor 22%, transparent); color: inherit; }
+/* text fields nobody styled get the standard look (zero specificity: any page style still wins) */
+:where(.page, .modal, .drawer) :where(input:not([class]):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], [type="submit"], [type="button"]), textarea:not([class]), select:not([class])) {
+  min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--st-line, var(--line)); background: var(--st-card, var(--card)); color: var(--st-text, var(--text)); font: inherit; box-sizing: border-box; }
+:where(.field) :where(input:not([class]):not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea:not([class]), select:not([class])) { width: 100%; }
+
+/* Phase 1 review (22 Dec 2026) */
+body:has(.scrim .modal, .scrim .drawer) .kl-root:not(.open) { visibility: hidden; }          /* KILO never covers an open dialog */
+@media (max-width: 620px) {
+  .h2-tile.t-ring { grid-column: 1 / -1; }                                                    /* the score needs the full width on phones */
+  .h2-tile > div { min-width: 0; }
+}

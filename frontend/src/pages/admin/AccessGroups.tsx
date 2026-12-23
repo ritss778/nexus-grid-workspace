@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError } from "../../api";
 import { Icon } from "../../components/bits";
+import { SearchBar } from "../../components/ViewMode";
 import { PageHeader, Skeleton, UnlockPrompt, uiConfirm, useDialogFocus } from "../../components/ui";
 import { useApp } from "../../store";
 import "./access.css";
@@ -93,7 +94,7 @@ export default function AccessGroups() {
         </section>
         <div className="ag-legend">{(["read", "modify", "full"] as const).map(l => <span key={l} className={`ag-chip l-${l}`} title={TIER[l][1]}><b>{TIER[l][0]}</b>{TIER[l][1]}</span>)}</div>
         <div className="toolbar ag-bar">
-          <div className="search2"><Icon name="search" size={15} /><input placeholder="Find a console, page, group or person…" value={q} onChange={e => setQ(e.target.value)} /></div>
+          <SearchBar className="grow" value={q} onChange={setQ} placeholder="Find a console, page, group or person…" debounce={0} />
           <div className="seg">{["all", ...sections].map(s => <button key={s} type="button" className={sec === s ? "on" : ""} onClick={() => setSec(s)}>{s === "all" ? "All" : s}</button>)}</div>
         </div>
         {sections.filter(s => sec === "all" || s === sec).map(s => {

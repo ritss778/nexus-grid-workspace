@@ -64,7 +64,7 @@ fun AndroidAppsScreen(nav: NativeNav) {
             item(span = { GridItemSpan(maxLineSpan) }) { GSearch(q, { q = it }, "Search apps…", Modifier.fillMaxWidth()) }
             items(shown, key = { it.key }) { a ->
                 val blocked = pol.appState(a.pkg) == "block"
-                Column(Modifier.clip(RoundedCornerShape(18.dp)).background(G.p.card).combinedClickable(
+                Column(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(18.dp)).background(G.p.card).combinedClickable(
                     onClick = {
                         when { page == "view" -> GToast.show("Apps can only be viewed on this device (set by IT)."); blocked -> GToast.show("${a.label} is blocked on this device by IT.")
                             else -> AppControl.open(ctx, a.pkg, pol)?.let { GToast.show(it) } }
@@ -73,7 +73,7 @@ fun AndroidAppsScreen(nav: NativeNav) {
                     .padding(8.dp).alpha(if (blocked) .45f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box { Image(a.icon, a.label, Modifier.size(46.dp)); if (blocked) Icon(Icons.Outlined.Lock, "Blocked", tint = toneColor(Tone.Crit), modifier = Modifier.size(16.dp).align(Alignment.BottomEnd)) }
                     Spacer(Modifier.height(4.dp))
-                    Text(a.label, style = G.text(12, color = G.p.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.label, style = G.text(12, color = G.p.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { GFaint("No apps match.") }

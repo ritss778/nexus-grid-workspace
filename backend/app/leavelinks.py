@@ -24,7 +24,7 @@ from .personal import notify
 
 router = APIRouter(prefix="/api/offboarding")
 HERE = os.path.dirname(os.path.abspath(__file__))
-PUBLIC = "https://home.example.com/portal/join/"
+PUBLIC = S.home_url + "/portal/join/"
 KEY_LINKS, KEY_REQ = "leave_links", "leave_requests"
 _hits: dict = {}
 _TK = secrets.token_bytes(16)

@@ -70,10 +70,20 @@ fun SsoScreen(nav: NativeNav) {
                     }
                     item {
                         GSection("People · ${k.optInt("users")} accounts") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                GTile("Active", k.optInt("active").toString(), modifier = Modifier.weight(1f))
-                                GTile("Disabled", (k.optInt("users") - k.optInt("active")).toString(), modifier = Modifier.weight(1f))
-                                GTile("Never via SSO", k.optInt("never").toString(), modifier = Modifier.weight(1f))
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (maxWidth < 340.dp) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        GTile("Active", k.optInt("active").toString(), modifier = Modifier.fillMaxWidth())
+                                        GTile("Disabled", (k.optInt("users") - k.optInt("active")).toString(), modifier = Modifier.fillMaxWidth())
+                                        GTile("Never via SSO", k.optInt("never").toString(), modifier = Modifier.fillMaxWidth())
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        GTile("Active", k.optInt("active").toString(), modifier = Modifier.weight(1f))
+                                        GTile("Disabled", (k.optInt("users") - k.optInt("active")).toString(), modifier = Modifier.weight(1f))
+                                        GTile("Never via SSO", k.optInt("never").toString(), modifier = Modifier.weight(1f))
+                                    }
+                                }
                             }
                             Spacer(Modifier.height(6.dp))
                             GFaint("Accounts come from the company directory. Many people only use apps that sign in by themselves (Windows PCs), so \"never signed in\" is normal.")

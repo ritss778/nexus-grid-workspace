@@ -75,8 +75,12 @@ fun GuidesScreen(path: String, nav: NativeNav) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     cats.forEach { (c, n) ->
                         val on = c == cat
-                        Text("$c  $n", style = G.text(13, FontWeight.Medium, if (on) Color.White else G.p.text),
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) G.p.accent else G.p.card).clickable { cat = c }.padding(horizontal = 12.dp, vertical = 7.dp))
+                        Box(
+                            Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(50)).background(if (on) G.p.accent else G.p.card).clickable { cat = c }.padding(horizontal = 12.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("$c  $n", style = G.text(13, FontWeight.Medium, if (on) Color.White else G.p.text))
+                        }
                     }
                 }
             }
@@ -102,10 +106,12 @@ fun GuidesScreen(path: String, nav: NativeNav) {
                         steps.forEachIndexed { i, s ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
                                 val on = i in d
-                                Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) toneColor(Tone.Ok) else G.p.accent.copy(alpha = .15f)).clickable { tick(title, i) },
-                                    contentAlignment = Alignment.Center) { Text(if (on) "✓" else "${i + 1}", style = G.text(12, FontWeight.Bold, if (on) Color.White else G.p.text)) }
-                                Spacer(Modifier.width(10.dp))
-                                Text(html(s), style = G.text(14, color = if (on) G.p.muted else G.p.text), modifier = Modifier.weight(1f))
+                                Box(Modifier.size(48.dp).clip(CircleShape).clickable { tick(title, i) }, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) toneColor(Tone.Ok) else G.p.accent.copy(alpha = .15f)),
+                                        contentAlignment = Alignment.Center) { Text(if (on) "✓" else "${i + 1}", style = G.text(12, FontWeight.Bold, if (on) Color.White else G.p.text)) }
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(html(s), style = G.text(14, color = if (on) G.p.muted else G.p.text), modifier = Modifier.weight(1f).padding(top = 12.dp))
                             }
                         }
                         g.optString("tip").takeIf { it.isNotBlank() }?.let { tip ->

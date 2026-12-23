@@ -63,7 +63,8 @@ fun PeopleScreen(nav: NativeNav) {
                                 Text(p.optString("title").ifBlank { p.optString("department").ifBlank { p.optString("ou").ifBlank { p.optString("username") } } },
                                     style = G.text(12, color = G.p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (p.optString("division").isNotBlank()) GBadge(p.optString("division").replaceFirstChar { it.uppercase() })
                                     if (p.optBoolean("sim")) GBadge("SIM", Tone.Info)
                                     if (!p.isNull("last_login")) GBadge("uses NEXUS-GRID", Tone.Ok)

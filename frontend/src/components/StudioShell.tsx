@@ -43,7 +43,11 @@ import LiveWallpaper from "./LiveWallpaper";
 import { useNotificationWatcher } from "./NotifyWatcher";
 import { Safe, useWindow, WindowHost } from "./ui";
 import { useChat } from "../chat/ChatStore";
+import { phone } from "../lib/phone";
+import { usePhone } from "../lib/usePhone";
 const CallLayer = lazy(() => import("../chat/CallLayer"));
+const QuickReply = lazy(() => import("../chat/QuickReply"));
+const Softphone = lazy(() => import("./Softphone"));
 
 const ControlCentre = lazy(() => import("./ControlCentre"));
 const Extras = lazy(() => import("./Extras"));
@@ -54,7 +58,7 @@ const NoticePopups = lazy(() => import("./NoticePopups").then(m => ({ default: m
 const Kilo = lazy(() => import("./kilo/Kilo"));
 const Notifications = lazy(() => import("./Notifications"));
 const OverviewDrawer = lazy(() => import("./OverviewDrawer"));
-const Palette = lazy(() => import("./Palette"));
+import Palette from "./Palette";
 const Shortcuts = lazy(() => import("./Shortcuts"));
 
 export default function StudioShell() {
@@ -66,8 +70,16 @@ export default function StudioShell() {
   const staff = can("feature:estate") || Object.keys(me.consoles).length > 0;
   const alerts = usePoll<Alerts>(can("feature:alerts") ? "/api/live/alerts" : null, 45000).data;
   const unread = useNotices().data?.unread || 0;
-  const chatUnread = useChat()?.unread || 0;
-  const inCall = !!useChat()?.active, ringing = !!useChat()?.incoming;
+  const chatCtx = useChat();
+  const chatUnread = chatCtx?.unread || 0;
+  const inCall = !!chatCtx?.active, ringing = !!chatCtx?.incoming;
+  const phoneLine = usePhone(), [phoneOpen, setPhoneOpen] = useState(false);
+  useEffect(() => {                                 // the phone line signs in a moment after the page, so it never slows the first view
+    const id = window.setTimeout(() => phone.start(), 3500);
+    const open = () => setPhoneOpen(true);
+    window.addEventListener("nexus-phone-open", open);
+    return () => { clearTimeout(id); window.removeEventListener("nexus-phone-open", open); };
+  }, []);
   const [hasLine, setHasLine] = useState(false);
 
   const [sideOpen, setSideOpen] = useState(() => {
@@ -319,6 +331,8 @@ export default function StudioShell() {
     <WindowHost>
       <LiveWallpaper />
       {(inCall || ringing) && <Suspense fallback={null}><CallLayer /></Suspense>}
+      {(phoneOpen || phoneLine.calls.length > 0) && <Suspense fallback={null}><Softphone open={phoneOpen} onClose={() => setPhoneOpen(false)} /></Suspense>}
+      {chatCtx?.lastIncoming && !loc.pathname.startsWith("/chat") && <Suspense fallback={null}><QuickReply /></Suspense>}
       <Suspense fallback={null}>
         <NoticePopups />
         <Kilo />
@@ -332,11 +346,15 @@ export default function StudioShell() {
         <NextChrome
           me={{ name: me.user.name, first: me.user.first_name || "", role: me.user.role_label || "", email: me.user.email || "", dept: me.user.department_name || "", username: me.user.username, workspace: me.layout.name || "Workspace" , photo: me.user.photo}}
           pinned={navModel.pinned} sections={navModel.sections} crumbs={crumbs}
-          staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher()}
+          staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} chatUnread={chatUnread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher()}
           sideOpen={sideOpen} mobNav={mobNav} setMobNav={setMobNav} toggleSide={toggleSide} closedSecs={closedSecs} toggleSec={toggleSec}
           create={createItems} famId={famHit?.fam.id || ""} famCur={famHit?.cur || ""} personal={navModel.personal}
           openPalette={(q?: string) => { setPalQuery(typeof q === "string" ? q : ""); setPal(true); }} openLauncher={() => setLaunch(true)} openQuick={() => setCc(true)} openBell={() => setBell(true)} openOverview={() => setTel(true)}
           flipMode={quickFlipMode} startTour={() => nav("/?tour=home")} signOut={signOut}
+          phoneBtn={
+            <button type="button" className={`nx-ib nx-phone ${phoneLine.status === "ready" ? "on" : ""}`} onClick={() => setPhoneOpen(true)} title={phoneLine.status === "ready" ? `Phone (your number is ${phoneLine.line})` : "Phone"}
+              aria-label={phoneLine.status === "ready" ? `Phone, ready, your number is ${phoneLine.line}` : "Phone"}><Icon name="phone" size={16} /></button>
+          }
           musicPill={musicAllowed ? <Suspense fallback={null}><MusicTopbarPill /></Suspense> : null} pullDown={inLauncher() ? pullDown(() => setCc(true)) : {}}
           notice={showNotice ? (
             <div className="nx-notice" role="status">
@@ -353,8 +371,8 @@ export default function StudioShell() {
           </div>
         </NextChrome>
 
+      {pal && <Palette initialQuery={palQuery} onClose={() => { setPal(false); setPalQuery(""); }} />}
       <Suspense fallback={null}>
-        {pal && <Palette initialQuery={palQuery} onClose={() => { setPal(false); setPalQuery(""); }} />}
         {launch && (
           <Launcher
             items={navModel.launcherItems as LItem[]}

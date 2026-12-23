@@ -4,6 +4,7 @@ import { api, onChange, svc as svcUrl } from "../api";
 import { localDateOffsetIso } from "../lib/safe";
 import { ago, Icon, initials } from "../components/bits";
 import { Badge, Modal, PageHeader, Safe, Skeleton, Tile } from "../components/ui";
+import { TranslateButton } from "../components/Translate";
 import { useApp } from "../store";
 import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 
@@ -139,6 +140,7 @@ function Thread({ id, me, onChanged, onClose }: { id: number; me: Me; onChanged:
             <div key={m.id} className={"bubble anim-in" + (mine ? " me" : "") + (m.internal ? " internal" : "")}>
               <div className="bubble-h"><span className="avatar sm">{initials(m.from.replace(/<.*>/, ""))}</span><b>{m.from.replace(/<.*>/, "").trim()}</b>{m.internal && <Badge tone="warn">internal note</Badge>}<small className="faint">{new Date(m.time).toLocaleString()}</small></div>
               <div className="bubble-b">{m.text}</div>
+              {m.text && <TranslateButton text={m.text} compact />}
               {m.files.length > 0 && <div className="chips sm">{m.files.map(f => <a key={f.id} className="chip" href={svcUrl("tickets", f.url.replace(/^\/tickets\//, ""))} target="_blank" rel="noopener noreferrer"><Icon name="clip" size={12} /> {f.name}</a>)}</div>}
             </div>
           );
@@ -177,7 +179,7 @@ function NewTicket({ me, onClose }: { me: Me; onClose: () => void }) {
       footer={tpl ? <><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok || busy} onClick={create}>{busy ? "Sending…" : to ? "Send" : "Create ticket"}</button></> : undefined}>
       {!tpl ? (
         <div style={{ display: "grid", gap: 14 }}>
-          <div className="search2"><Icon name="search" size={15} /><input autoFocus placeholder="Search forms — e.g. password, printer, leave, visa…" value={tq} onChange={e => setTq(e.target.value)} /></div>
+          <SearchBar value={tq} onChange={setTq} placeholder="Search forms — e.g. password, printer, leave, visa…" autoFocus hint="" debounce={0} />
           {Object.entries(groups).map(([g, all]) => { const list = all.filter(t => !tq || `${t.name} ${t.desc} ${t.group}`.toLowerCase().includes(tq.toLowerCase())); return list.length === 0 ? null : (
             <div key={g}><div className="sec" style={{ margin: "0 0 6px" }}>{g}</div>
               <div className="cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px,1fr))" }}>
@@ -288,7 +290,7 @@ function NewTask({ me, to = "", onClose }: { me: Me; to?: string; onClose: () =>
   if (pick && tts.length) return (
     <Modal title="Send a task" onClose={onClose} width={680}>
       <div style={{ display: "grid", gap: 14 }}>
-        <div className="row-flex" style={{ gap: 8 }}><div className="search2" style={{ flex: 1 }}><Icon name="search" size={15} /><input autoFocus placeholder="Search task templates — e.g. review, month-end, safety…" value={tq} onChange={e => setTq(e.target.value)} /></div>
+        <div className="row-flex" style={{ gap: 8 }}><SearchBar className="grow" value={tq} onChange={setTq} placeholder="Search task templates — e.g. review, month-end, safety…" autoFocus hint="" debounce={0} />
           <button className="btn primary" onClick={() => use(null)}><Icon name="plus" size={14} />Blank task</button></div>
         {Object.entries(groups).map(([g, list]) => (
           <div key={g}><div className="sec" style={{ margin: "0 0 6px" }}>{g}</div>

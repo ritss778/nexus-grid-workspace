@@ -7,8 +7,69 @@ import { api, BASE } from "../../api";
 import { ago, Icon } from "../../components/bits";
 import { Badge, PageHeader, Skeleton, uiConfirm, uiPrompt } from "../../components/ui";
 import { useApp } from "../../store";
+import { DIVS } from "../../core/divisions";
 
 const enc = encodeURIComponent;
+export const divisionList = () => [...DIVS.slice(1).map(([key, label]) => ({ key, label })), { key: "company", label: "Head office" }];
+export const divisionLabel = (key?: string) => divisionList().find(d => d.key === key)?.label || key || "";
+
+interface DirItem { key: string; label: string; sub?: string }
+export function PersonPicker({ value, onChange, placeholder = "Search person (optional)", disabled }: { value: string; onChange: (username: string) => void; placeholder?: string; disabled?: boolean }) {
+  const [q, setQ] = useState("");
+  const [items, setItems] = useState<DirItem[]>([]);
+  const [open, setOpen] = useState(false);
+  const seqRef = useRef(0);
+  useEffect(() => {
+    const trimmed = q.trim();
+    if (!open || trimmed.length < 2) { setItems([]); return; }
+    const seq = ++seqRef.current;
+    const t = window.setTimeout(() => {
+      api.get<{ items: DirItem[] }>(`/api/directory/search?kind=user&q=${enc(trimmed)}`)
+        .then(r => { if (seq === seqRef.current) setItems(Array.isArray(r.items) ? r.items : []); })
+        .catch(() => { if (seq === seqRef.current) setItems([]); });
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [q, open]);
+  return (
+    <div style={{ position: "relative", display: "grid", gap: 4 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input
+          className="input"
+          disabled={disabled}
+          value={open ? q : value}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          onFocus={() => { setOpen(true); setQ(value); }}
+          onBlur={() => { window.setTimeout(() => setOpen(false), 150); }}
+          onChange={e => { setQ(e.target.value); if (!open) setOpen(true); }}
+        />
+        {value && (
+          <button type="button" className="btn sm" disabled={disabled} onClick={() => { onChange(""); setQ(""); setItems([]); }}>
+            Clear
+          </button>
+        )}
+      </div>
+      {open && items.length > 0 && (
+        <div role="listbox" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 20, background: "var(--st-card)", border: "1px solid var(--st-line)", borderRadius: 10, maxHeight: 200, overflow: "auto", marginTop: 2, padding: 4 }}>
+          {items.map(it => (
+            <button
+              key={it.key}
+              type="button"
+              role="option"
+              aria-selected={it.key === value}
+              style={{ display: "grid", width: "100%", textAlign: "left", padding: "7px 10px", border: 0, borderRadius: 8, background: "transparent", color: "var(--st-text)", cursor: "pointer" }}
+              onMouseDown={e => { e.preventDefault(); onChange(it.key); setQ(it.key); setItems([]); setOpen(false); }}
+            >
+              <b style={{ fontSize: 13 }}>{it.label}</b>
+              <small style={{ fontSize: 11.5, color: "var(--st-muted)" }}>{it.key}{it.sub ? ` · ${it.sub}` : ""}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const km = (m: number) => (m / 1000).toFixed(1) + " km";
 const dur = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)} min`);
 const when = (ms: number) => new Date(ms).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -95,20 +156,29 @@ export function ScreenPage() {
 }
 
 // ------------------------------------------------------------------------------------------------ enrolment QR page
-interface Code { id: number; name: string; profile: Record<string, unknown>; wifi_ssid: string; uses: number; max_uses: number; expires: string | null; expired: boolean; created_by: string }
+interface Code { id: number; name: string; profile: Record<string, unknown>; wifi_ssid: string; uses: number; max_uses: number; expires: string | null; expired: boolean; created_by: string; username?: string; division?: string }
 export function EnrolPage() {
   const { toast } = useApp();
   const [d, setD] = useState<{ items: Code[]; how: string } | null>(null);
   const [show, setShow] = useState<Code | null>(null);
-  const [f, setF] = useState({ name: "", wifi_ssid: "", wifi_password: "", max_uses: 0, days: 30, kiosk_mode: false, track_location: true, hide_status_bar: true, remote_control: false });
+  const [f, setF] = useState({ name: "", wifi_ssid: "", wifi_password: "", max_uses: 0, days: 30, kiosk_mode: false, track_location: true, hide_status_bar: true, remote_control: false, username: "", division: "" });
   const load = useCallback(() => api.get<{ items: Code[]; how: string }>("/api/launcher/enrol-codes").then(setD).catch(e => toast((e as Error).message)), [toast]);
   useEffect(() => { load(); }, [load]);
   const create = async () => {
     if (!f.name.trim()) return toast("Give it a name");
     try {
-      const c = await api.post<Code>("/api/launcher/enrol-codes", { name: f.name.trim(), wifi_ssid: f.wifi_ssid.trim(), wifi_password: f.wifi_password, max_uses: f.max_uses, days: f.days,
-        profile: { kiosk_mode: f.kiosk_mode, track_location: f.track_location, hide_status_bar: f.hide_status_bar, remote_control: f.remote_control } });
-      setShow(c); setF({ ...f, name: "", wifi_password: "" }); load();
+      const body: Record<string, unknown> = {
+        name: f.name.trim(),
+        wifi_ssid: f.wifi_ssid.trim(),
+        wifi_password: f.wifi_password,
+        max_uses: f.max_uses,
+        days: f.days,
+        profile: { kiosk_mode: f.kiosk_mode, track_location: f.track_location, hide_status_bar: f.hide_status_bar, remote_control: f.remote_control },
+      };
+      if (f.username.trim()) body.username = f.username.trim();
+      if (f.division) body.division = f.division;
+      const c = await api.post<Code>("/api/launcher/enrol-codes", body);
+      setShow(c); setF({ ...f, name: "", wifi_password: "", username: "", division: "" }); load();
     } catch (e) { toast((e as Error).message); }
   };
   const chip = (k: keyof typeof f, label: string) => <button type="button" className={`chip ${f[k] ? "on" : ""}`} onClick={() => setF({ ...f, [k]: !f[k] })}>{f[k] ? "✓ " : "✕ "}{label}</button>;
@@ -130,6 +200,17 @@ export function EnrolPage() {
           <select className="input" value={f.days} onChange={e => setF({ ...f, days: +e.target.value })}><option value={7}>Valid 7 days</option><option value={30}>Valid 30 days</option><option value={365}>Valid 1 year</option><option value={0}>Never expires</option></select>
           <select className="input" value={f.max_uses} onChange={e => setF({ ...f, max_uses: +e.target.value })}><option value={0}>Any number of phones</option><option value={1}>1 phone</option><option value={10}>10 phones</option><option value={50}>50 phones</option></select>
         </div>
+        <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+          <b style={{ fontSize: 13 }}>Who is it for? <span className="faint" style={{ fontWeight: 400 }}>(optional)</span></b>
+          <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
+            <PersonPicker value={f.username} onChange={u => setF({ ...f, username: u })} placeholder="Search person…" />
+            <select className="input" aria-label="Division" value={f.division} onChange={e => setF({ ...f, division: e.target.value })}>
+              <option value="">No division</option>
+              {divisionList().map(dv => <option key={dv.key} value={dv.key}>{dv.label}</option>)}
+            </select>
+          </div>
+          <small className="faint">A phone with a division is only visible to that division's IT.</small>
+        </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "10px 0" }}>
           {chip("kiosk_mode", "Kiosk mode")}{chip("track_location", "Location sharing")}{chip("hide_status_bar", "Hide Android's status bar, panel & quick settings")}{chip("remote_control", "IT may tap/type during screen share")}
         </div>
@@ -140,7 +221,12 @@ export function EnrolPage() {
       {d && <section className="panel glass"><header><h2>QR codes</h2></header>
         {d.items.length === 0 && <p className="faint">None yet.</p>}
         {d.items.map(c => <div key={c.id} className="row" style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-          <div style={{ flex: 1 }}><b>{c.name}</b> <span className="faint">· used {c.uses}{c.max_uses ? ` of ${c.max_uses}` : ""} · {c.expires ? (c.expired ? "expired" : `until ${new Date(c.expires).toLocaleDateString()}`) : "no expiry"}{c.wifi_ssid ? ` · Wi-Fi ${c.wifi_ssid}` : ""} · by {c.created_by}</span></div>
+          <div style={{ flex: 1 }}>
+            <b>{c.name}</b>{" "}
+            {c.username && <Badge>{c.username}</Badge>}{" "}
+            {c.division && <Badge tone="info">{divisionLabel(c.division)}</Badge>}{" "}
+            <span className="faint">· used {c.uses}{c.max_uses ? ` of ${c.max_uses}` : ""} · {c.expires ? (c.expired ? "expired" : `until ${new Date(c.expires).toLocaleDateString()}`) : "no expiry"}{c.wifi_ssid ? ` · Wi-Fi ${c.wifi_ssid}` : ""} · by {c.created_by}</span>
+          </div>
           <button className="btn sm" onClick={() => setShow(c)}>Show QR</button>
           <button className="btn sm danger" onClick={async () => { if (await uiConfirm({ title: `Delete ${c.name}?`, text: "Phones already enrolled stay managed. The QR stops working.", danger: true })) { await api.del(`/api/launcher/enrol-codes/${c.id}`); load(); } }}>Delete</button>
         </div>)}

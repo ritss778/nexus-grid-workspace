@@ -87,7 +87,7 @@ html[data-res="4k"] .h2-tiles {
 }
 html[data-device="ultrawide"] .cards,
 html[data-res="4k"] .cards {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)) !important;
 }
 html[data-res="4k"] {
   font-size: 16.5px;

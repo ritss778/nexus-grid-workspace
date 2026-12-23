@@ -79,7 +79,7 @@ internal fun InfraFlowMap(d: JSONObject, match: (JSONObject) -> Boolean, sel: St
                         val st = n.optString("status"); val dim = sel != null && id !in linked
                         Row(Modifier.alpha(if (dim) .3f else 1f).onGloballyPositioned { c -> rects[id] = Rect(c.positionInRoot(), c.size.toSize()) }
                             .clip(RoundedCornerShape(12.dp)).background(p.cardOnWall).border(if (sel == id) 2.dp else 1.dp, if (sel == id) p.accent else gc.copy(alpha = .6f), RoundedCornerShape(12.dp))
-                            .clickable { onSel(if (sel == id) null else id) }.defaultMinSize(minHeight = 44.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            .clickable { onSel(if (sel == id) null else id) }.defaultMinSize(minHeight = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(when (st) { "up" -> p.ok; "down" -> p.crit; else -> p.warn })); Spacer(Modifier.width(6.dp))
                             Column { Text(n.optString("label"), style = G.text(12, FontWeight.SemiBold, p.text), maxLines = 1)
                                 n.optString("ip").ifBlank { n.optString("vmid").takeIf { it.isNotBlank() && it != "null" }?.let { "ID $it" } ?: "" }.takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, style = G.num(10, FontWeight.Normal, p.muted), maxLines = 1) } }

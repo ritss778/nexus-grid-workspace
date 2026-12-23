@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, setCsrf } from "./api";
 import type { Me, Prefs, Theme } from "./types";
+import { setDivisions } from "./core/divisions";
 
 interface Ctx {
   me: Me;
@@ -44,6 +45,7 @@ export function AppProvider({ children }: { children: (state: "loading" | "error
         home_layout_default: m.home_layout_default && Array.isArray(m.home_layout_default.left) && Array.isArray(m.home_layout_default.right) ? m.home_layout_default : null,
       };
       setCsrf(norm.csrf || "");
+      setDivisions(norm.divisions);
       setMe(norm);
       setPrefs(norm.prefs);
       // "Compact card spacing" follows the account to every device (the right-click toggle keeps working on top of it)

@@ -1,12 +1,14 @@
 // Automations — routines the dashboard runs by itself (down watch, storage guard, morning digest, domain-join reminder). Superadmins only.
 // Backend: backend/app/automations.py. Every recipe only reads the estate and sends a phone push; none changes a server.
 import { Icon } from "../components/bits";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
+import FlowStudio from "./flow-studio";
 import "./infra.css";
+import "./flow-studio.css";
 
 type R = { id: string; name: string; icon: string; when: string; what: string; on: boolean; last?: number | null };
 type D = { recipes: R[]; log: { t: number; id: string; msg: string; sent: number }[]; phones: number };
@@ -63,22 +65,19 @@ function ITDesk() {
   );
 }
 
-export default function Automations() {
+function BuiltinAutomations() {
   const { me } = useApp();
   const isSuper = !!me.user.superadmin;
   const { data: d, error: err, refresh } = usePoll<D>(isSuper ? "/api/automations" : null, 20000);
   const [busy, setBusy] = useState(""), [note, setNote] = useState("");
-  if (!isSuper) return <div className="page am"><PageHeader title="Automations" icon="speed" /><div className="glass empty">Automations are not part of your access.</div></div>;
-  if (err && !d) return <div className="page am"><PageHeader title="Automations" icon="speed" /><div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
-  if (!d) return <div className="page"><Skeleton cards={4} /></div>;
+  if (err && !d) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div>;
+  if (!d) return <Skeleton cards={4} />;
   const recipes = d.recipes || [], log = d.log || [];
   const name = (id: string) => recipes.find(r => r.id === id)?.name || id;
   const toggle = async (r: R) => { setBusy(r.id); setNote(""); try { await api.post(`/api/automations/${r.id}`, { on: !r.on }); refresh(); } catch (e) { setNote(String((e as Error).message)); } finally { setBusy(""); } };
   const run = async (r: R) => { setBusy(r.id); setNote(""); try { const x = await api.post<{ msg: string; sent: number }>(`/api/automations/${r.id}/run`); setNote(`${r.name}: ${x.msg}${x.sent ? ` — sent to ${x.sent} phone(s)` : ""}`); refresh(); } catch (e) { setNote(String((e as Error).message)); } finally { setBusy(""); } };
   return (
-    <div className="page am">
-      <PageHeader title="Automations" sub="Routines that watch the estate for you and tell your phone. They only read — nothing here changes a server." icon="speed" color={["#ff9f0a", "#ff453a"]}
-        actions={<a className="btn" href="/n8n/">Open n8n workflows</a>} />
+    <>
       {d.phones === 0 && <section className="panel glass"><b>No phone connected yet.</b><p className="faint" style={{ margin: "4px 0 0" }}>Turn on <Link to="/push">Phone alerts</Link> first — automations send their messages there. Until then they still run and fill the log below.</p></section>}
       {note && <section className="panel glass" role="status">{note}</section>}
       <div className="au-grid">{recipes.map(r => (
@@ -91,6 +90,87 @@ export default function Automations() {
       <section className="panel glass"><header><h2>What happened</h2><small>last {log.length}</small></header>
         {log.length ? <div className="rows">{log.map((l, i) => <div key={i} className="bk-mine"><span><b>{name(l.id)}</b><small>{l.msg}</small></span><small>{l.sent ? <><Icon name="smartphone" size={12} /> {l.sent} · </> : ""}{ago(l.t)}</small></div>)}</div> : <p className="faint">Nothing yet — the first runs happen within a minute of switching them on.</p>}</section>
       <ITDesk />
+    </>
+  );
+}
+
+type AutoTab = "workflows" | "builtin";
+
+export default function Automations() {
+  const { me } = useApp();
+  const isSuper = !!me.user.superadmin;
+  const [params, setParams] = useSearchParams();
+  const rawTab = params.get("tab");
+  const tab: AutoTab = rawTab === "builtin" ? "builtin" : "workflows";
+  const tabRefs = useRef<Record<AutoTab, HTMLButtonElement | null>>({ workflows: null, builtin: null });
+
+  const selectTab = useCallback((next: AutoTab) => {
+    setParams(prev => {
+      const p = new URLSearchParams(prev);
+      p.set("tab", next);
+      return p;
+    }, { replace: true });
+  }, [setParams]);
+
+  const onTabKeyDown = useCallback((e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      const next: AutoTab = e.key === "Home" ? "workflows" : e.key === "End" ? "builtin" : tab === "workflows" ? "builtin" : "workflows";
+      selectTab(next);
+      tabRefs.current[next]?.focus();
+    }
+  }, [selectTab, tab]);
+
+  if (!isSuper) return <div className="page am"><PageHeader title="Automations" icon="speed" /><div className="glass empty">Automations are not part of your access.</div></div>;
+
+  return (
+    <div className="page am">
+      <PageHeader
+        title="Automations"
+        sub={tab === "workflows" ? "Build simple reminders, alert rules, reports, and follow-ups in plain sentences." : "Routines that watch the estate for you and tell your phone. They only read — nothing here changes a server."}
+        icon="speed"
+        color={["#ff9f0a", "#ff453a"]}
+        actions={tab === "builtin" ? <a className="btn" href="/n8n/">Open n8n workflows</a> : undefined}
+      />
+      <div className="fs-tabs" role="tablist" aria-label="Automations sections">
+        <button
+          id="tab-workflows"
+          ref={el => { tabRefs.current.workflows = el; }}
+          type="button"
+          role="tab"
+          aria-selected={tab === "workflows"}
+          aria-controls="panel-workflows"
+          tabIndex={tab === "workflows" ? 0 : -1}
+          className={`fs-tab${tab === "workflows" ? " on" : ""}`}
+          onClick={() => selectTab("workflows")}
+          onKeyDown={onTabKeyDown}
+        >
+          Workflows
+        </button>
+        <button
+          id="tab-builtin"
+          ref={el => { tabRefs.current.builtin = el; }}
+          type="button"
+          role="tab"
+          aria-selected={tab === "builtin"}
+          aria-controls="panel-builtin"
+          tabIndex={tab === "builtin" ? 0 : -1}
+          className={`fs-tab${tab === "builtin" ? " on" : ""}`}
+          onClick={() => selectTab("builtin")}
+          onKeyDown={onTabKeyDown}
+        >
+          Built-in automations
+        </button>
+      </div>
+      {tab === "workflows" ? (
+        <div id="panel-workflows" role="tabpanel" aria-labelledby="tab-workflows">
+          <FlowStudio />
+        </div>
+      ) : (
+        <div id="panel-builtin" role="tabpanel" aria-labelledby="tab-builtin">
+          <BuiltinAutomations />
+        </div>
+      )}
     </div>
   );
 }

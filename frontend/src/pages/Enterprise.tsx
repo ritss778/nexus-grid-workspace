@@ -21,10 +21,13 @@ const fmtAge = (sec: number | null) => {
   return h < 1 ? `${Math.round(sec / 60)}m ago` : `${h.toFixed(1)}h ago`;
 };
 
+type ReliabilityRisk = { sev: "crit" | "warn" | "info"; title: string; detail: string; section: string };
+type ReliabilityData = { score?: number; risks?: ReliabilityRisk[] };
+
 export function ExecutiveOverview() {
   const { can } = useApp();
   const infra = usePoll<InfraData>("/api/infra", 30000);
-  const relia = usePoll<{ score?: number }>("/api/reliability", 120000);   // /api/infra has no score: the safety score lives here
+  const relia = usePoll<ReliabilityData>("/api/reliability", 120000);   // /api/infra has no score: the safety score lives here
   const alerts = usePoll<Alerts>(can("feature:alerts") ? "/api/live/alerts" : null, 20000);
   const bkup = usePoll<PromRes>("/api/prom/query?query=" + encodeURIComponent("time() - nexus_backup_last_success_timestamp_seconds"), 60000);
   const rtest = usePoll<PromRes>("/api/prom/query?query=" + encodeURIComponent("time() - nexus_restore_test_last_success_timestamp_seconds"), 60000);
@@ -47,6 +50,11 @@ export function ExecutiveOverview() {
     const rank: Record<string, number> = { critical: 0, warning: 1, info: 2 };
     return [...visible.items].sort((a, b) => (rank[a.sev] ?? 9) - (rank[b.sev] ?? 9)).slice(0, 8);
   }, [visible.items]);
+
+  const topRisks = useMemo(() => {
+    const rank: Record<string, number> = { crit: 0, warn: 1, info: 2 };
+    return [...(relia.data?.risks || [])].sort((a, b) => (rank[a.sev] ?? 9) - (rank[b.sev] ?? 9)).slice(0, 5);
+  }, [relia.data?.risks]);
 
   // /api/infra returns nodes only (no score / services_up / sites): count them here
   const svcNodes = (d?.nodes || []).filter(n => n.kind === "svc");
@@ -113,7 +121,30 @@ export function ExecutiveOverview() {
             </Link>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14 }}>
+          <section className="h2-card glass exec-att" aria-label="Needs attention">
+            <header>
+              <span className="h2-ic"><Icon name="alert" size={16} /></span>
+              <h2>Needs attention</h2>
+              <Link to="/reliability" className="h2-more">See all <Icon name="chevron" size={13} /></Link>
+            </header>
+            {!topRisks.length ? (
+              <div className="exec-att-empty">Nothing needs attention right now.</div>
+            ) : (
+              <div className="exec-att-list">
+                {topRisks.map((r, i) => (
+                  <Link key={`${r.section}-${r.title}-${i}`} to={`/reliability#${r.section}`} className={`exec-att-item ${r.sev}`}>
+                    <Icon name={r.sev === "crit" ? "danger" : "info"} size={15} />
+                    <span className="exec-att-txt">
+                      <b>{r.title || "—"}</b>
+                      <small>{r.detail || "—"}</small>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 14 }}>
             <section className="h2-card glass">
               <header>
                 <span className="h2-ic"><Icon name="danger" size={16} /></span>
@@ -123,7 +154,7 @@ export function ExecutiveOverview() {
               {!topAlerts.length ? (
                 <div className="h2-ok">No active critical or warning alerts.</div>
               ) : (
-                <div style={{ display: "grid", gap: 8 }}>
+                <div style={{ display: "grid", gap: 8, gridTemplateColumns: "minmax(0, 1fr)" }}>
                   {topAlerts.map(a => (
                     <Link key={a.key} to={safeInternalPath(a.link, "/alerts")} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--st-card-soft)", border: "1px solid var(--st-line)", textDecoration: "none", color: "inherit" }}>
                       <div style={{ minWidth: 0 }}>

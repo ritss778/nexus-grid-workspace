@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Date, DateTime, Integer, LargeBinary, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, teams, workflows as wf
+from . import authz, config, divs, teams, workflows as wf
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
@@ -73,6 +73,9 @@ class ExpiryItem(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_by: Mapped[str] = mapped_column(String(128), default="")
     updated_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+divs.guard(ExpiryItem, division=ExpiryItem.division, own=(ExpiryItem.owner, ExpiryItem.updated_by))
 
 
 def _mgr(p, team=None):
@@ -145,9 +148,12 @@ def put_item(b: ItemIn, req: Request, p=Depends(current), db: DB = Depends(get_d
         u = db.scalar(select(User).where(func.lower(User.username) == owner))
         if not u:
             raise HTTPException(404, "No such person.")
+        if owner != p.username.lower() and not divs.sees(p, u.division):
+            raise HTTPException(403, "This person belongs to another division.")
         x.owner, x.owner_name, x.division = owner, u.display_name or owner, u.division or ""
     else:
         x.owner, x.owner_name = "", "Company"
+        x.division = x.division or p.division or ""             # a company document belongs to the division that entered it
     if x.expires != old:
         x.last_notice = None                    # a renewed date starts the reminders again
     x.kind = b.kind if b.kind in KINDS else "Other"
@@ -231,17 +237,18 @@ def _hook_renewed(db, r, actor):
 def sweep(db: DB):
     from .personal import notify
     today = date.today()
+    staff = [authz.principal(db, u) for u in db.scalars(select(User).where(User.enabled.is_(True)))]
     for x in db.scalars(select(ExpiryItem).where(ExpiryItem.archived.is_(False), ExpiryItem.expires <= today + timedelta(days=60))):
         left = (x.expires - today).days
         step = next((s for s in sorted(STEPS) if left <= s and (x.last_notice is None or x.last_notice > s)), None) if left >= 0 else None
         overdue_week = -((-left) // 7) - 1 if left < 0 else None          # -1 on the day after, then once a week
         if step is None and not (left < 0 and (x.last_notice is None or x.last_notice > overdue_week)):
             continue
-        team = wf.resolve(db, TEAMS.get(x.team), None) if x.team in TEAMS else []
-        who = sorted(set(team) | ({x.owner} if x.owner else set()))
+        team = {p.username.lower() for p in staff if x.team in TEAMS and not p.superadmin and wf.matches(p, TEAMS[x.team], None, p.division) and divs.sees(p, x.division)}
+        who = sorted((team | ({x.owner} if x.owner else set())) or config.SUPERADMINS)
         what = f"{x.kind} of {x.owner_name}" if x.owner else f"{x.kind}: {x.title}"
         notify(db, who, "expiry", f"{what} {'expired ' + str(-left) + ' days ago' if left < 0 else 'expires in ' + str(left) + ' day' + ('s' if left != 1 else '')}",
-               f"{x.title} {x.number} · {x.expires.isoformat()}", "/expiry")
+               f"{x.title} · {x.expires.isoformat()}", "/expiry")          # never the number: notices also go to phones
         x.last_notice = step if step is not None else overdue_week
     db.commit()
 

@@ -2,7 +2,7 @@
 // Backend: notes.py /api/notes. Checklist lines are written as "[ ] task" / "[x] task"; click a box on the card to tick it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { playTone } from "../lib/safe";
+import { playSound } from "../core/sound";
 import { Icon } from "../components/bits";
 import { Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { LiquidHeart, SearchExpand } from "../motion";
@@ -116,7 +116,7 @@ function Focus() {
     if (end && left <= 0) {
       setEnd(0); setLeft0(total); try { localStorage.removeItem("ga-focus-end"); } catch { /* private */ }
       if (mode === "Focus") { setDone(d => { try { localStorage.setItem("ga-focus-done", String(d + 1)); } catch { /* private */ } return d + 1; }); }
-      playTone(880, 440, 1.1, 0.2);
+      playSound("success");
       try { navigator.vibrate?.([120, 80, 120]); if (Notification?.permission === "granted") new Notification(mode === "Focus" ? "Focus session finished — take a break" : "Break is over"); } catch { /* not allowed */ }
     }
   }, [left, end, mode, total]);

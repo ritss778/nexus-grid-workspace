@@ -155,20 +155,23 @@ fun TodayScreen(nav: NativeNav) {
 @Composable
 private fun QuickActions(nav: NativeNav) {
     val p = G.p
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ACTIONS.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (a, c) ->
-                    val (to, icon, label) = a
-                    GCard(Modifier.weight(1f), padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), onClick = { nav.open(to) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(c.copy(alpha = .2f)), Alignment.Center) { Icon(icon, null, tint = c, modifier = Modifier.size(20.dp)) }
-                            Spacer(Modifier.width(10.dp))
-                            Text(label, style = G.text(13, FontWeight.SemiBold, p.text), maxLines = 2)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = if (maxWidth < 340.dp) 1 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ACTIONS.chunked(cols).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (a, c) ->
+                        val (to, icon, label) = a
+                        GCard(Modifier.weight(1f), padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), onClick = { nav.open(to) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(c.copy(alpha = .2f)), Alignment.Center) { Icon(icon, null, tint = c, modifier = Modifier.size(20.dp)) }
+                                Spacer(Modifier.width(10.dp))
+                                Text(label, style = G.text(13, FontWeight.SemiBold, p.text), maxLines = 2)
+                            }
                         }
                     }
+                    if (cols == 2 && row.size == 1) Spacer(Modifier.weight(1f))
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

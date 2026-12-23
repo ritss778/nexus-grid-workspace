@@ -1,3 +1,5 @@
+import { getSoundPrefs, isQuietActive } from "../core/sound";
+
 /** Safe URL validation for `<a href>`, `<Link>`, and `window.open`. */
 export function safeHref(
   u: string | null | undefined,
@@ -115,23 +117,29 @@ export function readFileUpload(
 }
 
 let sharedAudioCtx: AudioContext | null = null;
-/** Play a brief chime using a single shared AudioContext so repeated alerts never exhaust the browser's AudioContext quota. */
+/** Play a brief chime using a single shared AudioContext, respecting master sound & Quiet mode settings. */
 export function playTone(startHz: number, endHz: number, durationSec: number, gainPeak: number): void {
+  const prefs = getSoundPrefs();
+  if (!prefs.enabled || prefs.volume <= 0.001 || isQuietActive()) return;
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     if (!sharedAudioCtx || sharedAudioCtx.state === "closed") sharedAudioCtx = new AC();
     if (sharedAudioCtx.state === "suspended") void sharedAudioCtx.resume().catch(() => undefined);
+    const t0 = sharedAudioCtx.currentTime;
+    const dur = Math.max(0.03, Math.min(0.25, durationSec));
+    const peak = Math.max(0.0005, Math.min(0.25, gainPeak * prefs.volume));
     const osc = sharedAudioCtx.createOscillator();
     const g = sharedAudioCtx.createGain();
     osc.type = "sine";
-    osc.frequency.setValueAtTime(startHz, sharedAudioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(endHz, sharedAudioCtx.currentTime + durationSec);
-    g.gain.setValueAtTime(gainPeak, sharedAudioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, sharedAudioCtx.currentTime + durationSec);
+    osc.frequency.setValueAtTime(startHz, t0);
+    osc.frequency.exponentialRampToValueAtTime(endHz, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + Math.min(0.01, dur * 0.25));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(g).connect(sharedAudioCtx.destination);
-    osc.start();
-    osc.stop(sharedAudioCtx.currentTime + durationSec);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.005);
   } catch {
     /* audio blocked */
   }

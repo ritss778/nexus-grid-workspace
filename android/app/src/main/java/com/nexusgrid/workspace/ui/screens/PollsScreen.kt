@@ -37,7 +37,7 @@ import org.json.JSONObject
 
 // Native version of the dashboard's Polls (frontend/src/pages/Polls.tsx). Backend: engage.py
 // GET /app/api/polls, POST /{id}/vote {options}, POST /{id}/close (makers), POST /app/api/polls (makers).
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PollsScreen(nav: NativeNav) {
     val data = rememberLoad(every = 30_000) { Net.getObj("/app/api/polls") }
@@ -71,16 +71,19 @@ fun PollsScreen(nav: NativeNav) {
                             options.forEachIndexed { i, o ->
                                 if (counts != null) {
                                     val frac by animateFloatAsState(if (total > 0) counts[i].toFloat() / max else 0f, spring(dampingRatio = .7f, stiffness = 120f), label = "bar")
-                                    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(G.p.bg).border(1.dp, if (i in mine) G.p.accent else G.p.line, RoundedCornerShape(12.dp))) {
-                                        Box(Modifier.fillMaxWidth(frac).height(42.dp).background(G.p.accent.copy(alpha = .22f)))
-                                        Row(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(G.p.bg).border(1.dp, if (i in mine) G.p.accent else G.p.line, RoundedCornerShape(12.dp))) {
+                                        Box(Modifier.matchParentSize()) {
+                                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(G.p.accent.copy(alpha = .22f)))
+                                        }
+                                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(o + if (i in mine) " ✓" else "", style = G.text(14, FontWeight.Medium, G.p.text), modifier = Modifier.weight(1f))
+                                            Spacer(Modifier.width(8.dp))
                                             Text("${counts[i]}${if (total > 0) " · ${Math.round(counts[i] * 100f / total)}%" else ""}", style = G.text(13, FontWeight.Bold, G.p.text))
                                         }
                                     }
                                 } else {
                                     val on = i in (pick[id] ?: emptyList())
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) G.p.accent.copy(alpha = .1f) else G.p.bg)
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) G.p.accent.copy(alpha = .1f) else G.p.bg)
                                         .border(1.dp, if (on) G.p.accent else G.p.line, RoundedCornerShape(12.dp))
                                         .clickable(enabled = !closed) { val cur = pick[id] ?: emptyList(); pick[id] = if (multi) (if (i in cur) cur - i else cur + i) else listOf(i) }
                                         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -91,15 +94,20 @@ fun PollsScreen(nav: NativeNav) {
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 val closes = pl.optString("closes").takeIf { it.isNotBlank() && it != "null" && !closed }?.let { " · closes ${dshort(it)}" } ?: ""
                                 Text("${pl.optString("by")} · ${pl.optInt("voters")} vote${if (pl.optInt("voters") == 1) "" else "s"}${if (multi) " · pick several" else ""}$closes",
-                                    style = G.text(12, color = G.p.muted), modifier = Modifier.weight(1f))
+                                    style = G.text(12, color = G.p.muted))
                                 if (!closed && mine.isEmpty() && counts == null) GButton("Vote", small = true, primary = true) {
                                     val sel = pick[id].orEmpty(); if (sel.isEmpty()) return@GButton
                                     act("/app/api/polls/$id/vote", "Vote counted", JSONObject().put("options", JSONArray(sel)))
                                 }
-                                if (!closed && maker) { Spacer(Modifier.width(6.dp)); GButton("Close poll", small = true) { act("/app/api/polls/$id/close", "Poll closed") } }
+                                if (!closed && maker) GButton("Close poll", small = true) { act("/app/api/polls/$id/close", "Poll closed") }
                             }
                         }
                     }

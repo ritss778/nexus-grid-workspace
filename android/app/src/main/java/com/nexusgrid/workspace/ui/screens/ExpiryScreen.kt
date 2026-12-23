@@ -326,15 +326,16 @@ private fun ExpFilterRow(options: List<Pair<String, String>>, selected: String, 
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (k, label) ->
             val on = k == selected
-            Text(
-                label,
-                style = G.text(12, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.text),
-                modifier = Modifier.clip(CircleShape)
+            Box(
+                Modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape)
                     .background(if (on) G.p.accent else G.p.bg)
                     .border(1.dp, if (on) G.p.accent else G.p.line, CircleShape)
                     .clickable { onSelect(k) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                Text(label, style = G.text(12, FontWeight.SemiBold, if (on) G.p.onAccent else G.p.text))
+            }
         }
     }
 }

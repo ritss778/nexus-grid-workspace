@@ -1,0 +1,27 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Nexus.Shell</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Version>2.0.0</Version>
+    <Company>NEXUS-GRIDS</Company>
+    <Product>NEXUS Shell</Product>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <Import Project="Platform.props" />
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../livekit/LiveKitProto.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../src/Common/Pipe.cs" Link="Common/Pipe.cs" />
+  </ItemGroup>
+</Project>

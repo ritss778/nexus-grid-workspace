@@ -158,19 +158,6 @@ def _health():
             "services_up": up, "services_total": tot, "targets_down": tdown, "grafana_firing": fire, "backup_age_h": bk}
 
 
-@router.get("/home")
-def home(p: authz.Principal = Depends(need("feature:estate"))):
-    """One call for the Flutter app's live panels (Home, Control Center, status drawer): host, internet, services and backup in one object."""
-    h = cached("health", 20, _health)
-    rx, tx = one(STATS["wan"][1]), one(STATS["wan"][2])
-    r1 = lambda v: None if v is None else round(v, 1)
-    return {"pve": {"cpu_pct": r1(one(STATS["cpu"][1])), "ram_pct": r1(one(STATS["mem"][1]))},
-            "wan": {"rx_mbps": r1(rx), "tx_mbps": r1(tx)},
-            "services": {"up": h.get("services_up"), "total": h.get("services_total")},
-            "backup": {"age_hours": r1(h.get("backup_age_h"))},
-            "score": h.get("score"), "targets_down": h.get("targets_down"), "firing": h.get("grafana_firing")}
-
-
 @router.get("/estate")
 def estate(p: authz.Principal = Depends(need("feature:estate"))):
     h = cached("health", 20, _health)
@@ -391,7 +378,8 @@ def sites_save(body: dict, p: authz.Principal = Depends(current), db: DB = Depen
                         "tz": str(s.get("tz") or "UTC")[:60], "lat": float(s["lat"]), "lon": float(s["lon"]), "hours": str(s.get("hours") or "08:00-17:00")[:20],
                         "days": str(s.get("days") or "Mon-Fri")[:20], "kind": s.get("kind") if s.get("kind") in KINDS else "office", "note": str(s.get("note") or "")[:400],
                         "company": str(s.get("company") or "")[:120], "business": str(s.get("business") or "")[:160], "products": str(s.get("products") or "")[:240],
-                        "approx": bool(s.get("approx"))})
+                        "approx": bool(s.get("approx")), "main": bool(s.get("main")), "division": str(s.get("division") or "")[:24],
+                        "folders": [str(f).strip()[:120] for f in (s.get("folders") or [])[:20] if str(f).strip()]})
         except (KeyError, TypeError, ValueError):
             raise HTTPException(400, f"Site {i + 1}: latitude and longitude must be numbers.")
     st = db.get(Setting, "sites") or Setting(key="sites", value={})

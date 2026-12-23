@@ -26,6 +26,8 @@ Everything below is built into the workspace and controlled by server-side permi
 | **Administration & mobile** | Fine-grained permission engine (`none`, `read`, `modify`, `full`), AD access-group sync, per-department/division/role/user layout designer, personal Home cards, active sessions & break-glass switches, audit log, and a companion Android app 2.33 & kiosk launcher (`com.nexusgrid.workspace`; native screens for requests, HR, attendance, fleet, stores, training, meetings, travel and more). |
 
 > [!TIP]
+> New in **0.12**: the native Windows shell, Windows updates console, asset manager, calls through your phone system, war room, wallboard and security centre.
+>
 > New in **0.11**: chat & calls, KILO, engagement, Unified MDM with the built-in Android MDM, employee data updates, reporting lines, personal data encrypted at rest, bug reports and the Estate tab. See [CHANGELOG.md](CHANGELOG.md) and the task guides in [docs/GUIDES.md](docs/GUIDES.md).
 
 > [!NOTE]
@@ -202,6 +204,7 @@ Full details, external network calls, and vulnerability reporting: **[docs/SECUR
 | Packaging & OS | Debian 12 / 13 (`amd64` `.deb`), systemd units, offline Python wheels |
 | Chat & calls | Matrix Synapse (messages) + LiveKit (WebRTC calls), `livekit-client` in the web app |
 | AI | KILO assistant on a private Ollama model (optional), three.js robot |
+| Windows shell | `winshell/` (Godot 4 + C#, agent, sign-in screen, MSI project), `filecore/` (Rust), `phonecore/` (C++) |
 | Mobile companion | Android app (`android/`, Kotlin + Jetpack Compose, package `com.nexusgrid.workspace`) |
 
 ## Upgrading
@@ -229,6 +232,7 @@ During upgrade (`packaging/debian/postinst`):
 | Document | Contents |
 |---|---|
 | [docs/FEATURES.md](docs/FEATURES.md) | Module-by-module guide: capabilities, permissions, and main screens |
+| [docs/WINDOWS.md](docs/WINDOWS.md) | Windows shell: build, sign, install and Group Policy |
 | [docs/GUIDES.md](docs/GUIDES.md) | Step-by-step guides: first week, teams, chat & calls, KILO, Android enrolment, employee data updates, encryption key, upgrades |
 | [docs/CHAT.md](docs/CHAT.md) | Setting up chat & calls (Synapse + LiveKit), settings and privacy |
 | [docs/SECURITY.md](docs/SECURITY.md) | Permission model, sessions, CSRF, SSO, audit log, upload/download safety, nginx headers, external calls |

@@ -66,7 +66,7 @@ fun OffboardingScreen(path: String, nav: NativeNav) {
                 } }
                 item { GSection("Checklist") {
                     c.optJSONArray("checklist")?.objs().orEmpty().forEachIndexed { i, x ->
-                        Row(Modifier.fillMaxWidth().clickable { act({ Net.post("/app/api/offboarding/${c.optInt("id")}/check", JSONObject().put("i", i).put("done", !x.optBoolean("done"))) }, "Saved") }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clickable { act({ Net.post("/app/api/offboarding/${c.optInt("id")}/check", JSONObject().put("i", i).put("done", !x.optBoolean("done"))) }, "Saved") }, verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(x.optBoolean("done"), null); Text(x.optString("t").ifBlank { x.optString("text") }, style = G.text(14, color = if (x.optBoolean("done")) G.p.muted else G.p.text))
                         }
                     }
@@ -108,7 +108,8 @@ fun OffboardingScreen(path: String, nav: NativeNav) {
                                 GFaint("last day ${r.optString("last_day")} · ${reasons.optString(r.optString("reason")).ifBlank { r.optString("reason") }} · asked by ${r.optString("by_name")} (${r.optString("by_contact")})")
                                 listOf(r.optString("takeover").takeIf { it.isNotBlank() }?.let { "Takes over: $it" }, r.optString("equipment").takeIf { it.isNotBlank() }?.let { "Equipment: $it" }, r.optString("notes").takeIf { it.isNotBlank() })
                                     .filterNotNull().takeIf { it.isNotEmpty() }?.let { GFaint(it.joinToString("\n")) }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     GButton("Open a process", small = true, primary = true) { newCase = r }
                                     GButton("Dismiss", small = true) { act({ Net.post("/app/api/offboarding/requests/${r.optInt("id")}/status", JSONObject().put("status", "dismissed")) }, "Request dismissed") }
                                 }
@@ -121,10 +122,13 @@ fun OffboardingScreen(path: String, nav: NativeNav) {
                                 GRow(x.optString("name"), "${listOf(x.optString("title"), x.optString("department")).filter { it.isNotBlank() && it != "null" }.joinToString(" · ").ifBlank { x.optString("username") }} · last day ${whenOf(x)} · ${x.optString("reason_label")}",
                                     onClick = { open = x.optInt("id") }, trailing = { GBadge(LABEL[x.optString("status")] ?: x.optString("status"), TONE[x.optString("status")] ?: Tone.Neutral) }) } } }
                         }
-                        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GButton("Start a leaving process", small = true, primary = true) { newCase = JSONObject() }
-                            if (rq.value?.optBoolean("admin") == true) GButton("Switch someone off now", small = true) { direct = true }
-                        } }
+                        item {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GButton("Start a leaving process", small = true, primary = true) { newCase = JSONObject() }
+                                if (rq.value?.optBoolean("admin") == true) GButton("Switch someone off now", small = true) { direct = true }
+                            }
+                        }
                         item { GFaint("The shared request link and the access map are on the full page.") }
                         item { GButton("Open the full page", small = true) { nav.web("/offboarding") } }
                     } else {

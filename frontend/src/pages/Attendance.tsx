@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { EmptyState, Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Confirm, PageHeader, Skeleton, useDialogFocus } from "../components/ui";
 import { WfPersonPicker } from "../components/WfForm";
 import { CODE_LABEL, fmtTimeIso, performPunch } from "../lib/attendanceUtils";
@@ -1440,20 +1441,7 @@ export default function Attendance() {
               ))}
             </select>
 
-            <label className="wf-search" style={{ maxWidth: 260 }}>
-              <Icon name="search" size={15} />
-              <input
-                value={teamQ}
-                onChange={e => setTeamQ(e.target.value)}
-                placeholder="Search person…"
-                aria-label="Search team"
-              />
-              {teamQ && (
-                <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setTeamQ("")}>
-                  <Icon name="x" size={13} />
-                </button>
-              )}
-            </label>
+            <SearchBar className="grow" value={teamQ} onChange={setTeamQ} placeholder="Search person…" debounce={0} />
           </div>
 
           {sheetErr && <div className="att-err-box" style={{ marginBottom: 12 }}>{sheetErr} <button type="button" className="btn sm" onClick={() => void loadSheet()}>Retry</button></div>}

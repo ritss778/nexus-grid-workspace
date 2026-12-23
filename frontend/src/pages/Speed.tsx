@@ -38,7 +38,7 @@ export default function Speed() {
       </section>
       <section className="panel glass">
         <header><h2>Recent tests</h2><small>newest first</small></header>
-        <div className="ctable-wrap"><table className="ctable"><thead><tr><th>When</th><th>Download</th><th>Upload</th><th>Ping</th><th>Server</th></tr></thead>
+        <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Table, scrollable"><table className="ctable"><thead><tr><th>When</th><th>Download</th><th>Upload</th><th>Ping</th><th>Server</th></tr></thead>
           <tbody>{((d.history || []) as Item[]).slice(-40).reverse().map(r => <tr key={r.t}><td>{dt(r.t)}</td>{r.ok ? <><td><b>{r.down.toFixed(1)}</b> Mbit/s</td><td>{r.up.toFixed(1)} Mbit/s</td><td>{r.ping.toFixed(0)} ms</td><td className="faint">{r.server}</td></>
             : <td colSpan={4} className="bad-t">Failed: {r.error}</td>}</tr>)}</tbody></table></div>
       </section>

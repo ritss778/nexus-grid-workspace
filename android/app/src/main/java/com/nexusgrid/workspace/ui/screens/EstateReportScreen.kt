@@ -85,7 +85,8 @@ fun EstateReportScreen(nav: NativeNav) {
                 PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 GButton("Share", primary = true, icon = Icons.Outlined.Share) {
                                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "NEXUS-GRID estate report — $today")
                                         .putExtra(Intent.EXTRA_TEXT, text), "Share the estate report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { GToast.show("Sharing is not available here") }

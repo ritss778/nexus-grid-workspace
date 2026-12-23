@@ -26,6 +26,7 @@ function grain(x: CanvasRenderingContext2D, w: number, h: number, n: number, amp
 }
 
 export class KiloRobot {
+  private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
@@ -37,9 +38,12 @@ export class KiloRobot {
   private glowMats: THREE.ShaderMaterial[] = []; private thrustDisc!: THREE.MeshStandardMaterial; private shadow!: THREE.Mesh; private floorGlow!: THREE.Mesh;
   private parts!: THREE.Points; private partLife: number[] = [];
   private bounce!: THREE.PointLight;
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private face: HTMLCanvasElement; private fc: CanvasRenderingContext2D; private faceTex: THREE.CanvasTexture;
+  private canvasTextures: THREE.CanvasTexture[] = [];
   private disposables: { dispose(): void }[] = [];
-  private raf = 0; private last = 0; private t = 0; private running = false;
+  private raf = 0; private last = 0; private t = 0; private running = false; private wantRunning = false; private contextLost = false;
   private mood: Mood = "idle"; private moodT = 0;
   private pointer = new THREE.Vector2(0, 0); private eye = new THREE.Vector2(0, 0);
   private blink = 0; private nextBlink = 2; private faceKey = ""; private faceCur: Face = "happy"; private facePrev: Face = "happy"; private faceMix = 1;
@@ -49,30 +53,48 @@ export class KiloRobot {
   private spriteTex: Record<string, THREE.Texture> = {};
   readonly reduced: boolean;
 
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.stopLoop();
+  };
+  private onContextRestored = () => {
+    this.contextLost = false;
+    this.buildEnv();
+    for (const tex of this.canvasTextures) tex.needsUpdate = true;
+    this.faceKey = "";
+    this.drawFace(0, 0);
+    if (this.wantRunning && !document.hidden) this.startLoop();
+    else this.renderer.render(this.scene, this.camera);
+  };
+
   constructor(canvas: HTMLCanvasElement, opts: { reduced: boolean }) {
+    this.canvas = canvas;
     this.reduced = opts.reduced;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power", premultipliedAlpha: true });
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setClearColor(0x000000, 0);
-    r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
-    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60); this.camera.position.set(0, 0.85, 8.3); this.camera.lookAt(0, 0.68, 0);
+    r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.18;
+    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60); this.camera.position.set(0, 0.86, 8.45); this.camera.lookAt(0, 0.68, 0);
 
-    // studio lighting: RoomEnvironment reflections + soft key, cool rim, cyan bounce from the thruster
-    const pm = new THREE.PMREMGenerator(r); const room = new RoomEnvironment();
-    const env = pm.fromScene(room, 0.035).texture; this.scene.environment = env; this.scene.environmentIntensity = 0.95;
-    this.disposables.push(env, pm); (room as unknown as { dispose?: () => void }).dispose?.();
-    const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(2.5, 4, 5); this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8fd8ff, 2.4); rim.position.set(-3.5, 2.2, -3); this.scene.add(rim);
-    const rim2 = new THREE.DirectionalLight(0xfff0d8, 0.9); rim2.position.set(3.5, 1, -2.5); this.scene.add(rim2);
-    this.scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x26354a, 0.35));
-    this.bounce = new THREE.PointLight(0x48d8ff, 2.2, 3.2, 2); this.bounce.position.set(0, -1.05, 0.35); this.root.add(this.bounce);
+    canvas.addEventListener("webglcontextlost", this.onContextLost, false);
+    canvas.addEventListener("webglcontextrestored", this.onContextRestored, false);
+
+    // studio lighting: RoomEnvironment reflections + balanced 3-point lighting (key, fill, rim) + cyan bounce under thruster
+    this.buildEnv();
+    const key = new THREE.DirectionalLight(0xfffaf0, 2.0); key.position.set(3.2, 4.5, 5.2); this.scene.add(key);
+    const fill = new THREE.DirectionalLight(0xdbeafe, 1.15); fill.position.set(-3.8, 1.5, 4.0); this.scene.add(fill);
+    const rim = new THREE.DirectionalLight(0x9be2ff, 2.2); rim.position.set(-3.5, 2.8, -3.5); this.scene.add(rim);
+    const rim2 = new THREE.DirectionalLight(0xffe8c8, 0.75); rim2.position.set(3.2, 1.2, -3.0); this.scene.add(rim2);
+    this.scene.add(new THREE.HemisphereLight(0xf0f6ff, 0x3a4b63, 0.65));
+    this.bounce = new THREE.PointLight(0x48d8ff, 2.4, 3.6, 2); this.bounce.position.set(0, -1.05, 0.35); this.root.add(this.bounce);
 
     // ---------- materials
     const steelOf = (tex: { map: THREE.Texture; bump: THREE.Texture; rough: THREE.Texture }) => this.mat(new THREE.MeshPhysicalMaterial({
-      color: 0xffffff, map: tex.map, bumpMap: tex.bump, bumpScale: 0.9, roughnessMap: tex.rough, roughness: 0.62, metalness: 0.8, clearcoat: 0.35, clearcoatRoughness: 0.25 }));
+      color: 0xffffff, map: tex.map, bumpMap: tex.bump, bumpScale: 0.75, roughnessMap: tex.rough, roughness: 0.52, metalness: 0.72, clearcoat: 0.42, clearcoatRoughness: 0.22 }));
     const steel = steelOf(this.steelTex(512, 256, () => undefined));
-    const gold = this.mat(new THREE.MeshPhysicalMaterial({ color: 0xd4af5a, metalness: 0.85, roughness: 0.25, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
-    const gun = this.mat(new THREE.MeshStandardMaterial({ color: 0x2a313c, metalness: 0.55, roughness: 0.45 }));
-    const led = this.mat(new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x38bdf8, emissiveIntensity: 2.6, roughness: 0.3 }));
+    const gold = this.mat(new THREE.MeshPhysicalMaterial({ color: 0xddb962, metalness: 0.82, roughness: 0.24, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
+    const gun = this.mat(new THREE.MeshStandardMaterial({ color: 0x38414e, metalness: 0.52, roughness: 0.42 }));
+    const led = this.mat(new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x38bdf8, emissiveIntensity: 2.6, roughness: 0.28 }));
 
     // ---------- torso: smooth egg (lathe, front at u = 0.5) with engraved seams painted into its maps
     const prof = new THREE.SplineCurve([[0.44, -0.56], [0.5, -0.5], [0.575, -0.38], [0.612, -0.22], [0.625, -0.05], [0.613, 0.12], [0.58, 0.28], [0.51, 0.42], [0.4, 0.52], [0.24, 0.585], [0.001, 0.6]].map(([a, b]) => new THREE.Vector2(a, b))).getPoints(56);
@@ -89,7 +111,11 @@ export class KiloRobot {
       for (const X0 of [0, TW]) {
         x.beginPath(); x.moveTo(X0, ty(0.44)); x.lineTo(X0, ty(-0.47)); x.stroke();
         x.beginPath(); x.moveTo(X0 - 150, ty(-0.12)); x.lineTo(X0 + 150, ty(-0.12)); x.stroke();
-        if (kind !== "rough") for (let i = 0; i < 6; i++) { x.fillStyle = kind === "bump" ? "#000" : "#1b2029"; rr(x, X0 - 38, ty(0.34) + i * 9, 76, 4.5, 2); x.fill(); rr(x, X0 - 34, ty(-0.26) + i * 8, 68, 4, 2); x.fill(); }
+        if (kind !== "rough") {
+          x.fillStyle = kind === "bump" ? "#000" : "#1b2029";
+          for (let i = 0; i < 9; i++) { rr(x, X0 - 44 + i * 10, ty(0.38), 5.5, 22, 2.5); x.fill(); }
+          for (let i = 0; i < 5; i++) { rr(x, X0 - 36, ty(-0.24) + i * 9, 72, 4.5, 2); x.fill(); }
+        }
       }
     });
     const torso = new THREE.Mesh(this.geo(new THREE.LatheGeometry(prof, 72, Math.PI)), steelOf(torsoTex)); this.body.add(torso);
@@ -111,7 +137,7 @@ export class KiloRobot {
     // waist rim + dark magnetic repulsor dome + recessed glowing emitter
     const rim3 = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.455, 0.028, 12, 64)), steel); rim3.rotation.x = Math.PI / 2; rim3.position.y = -0.555; this.body.add(rim3);
     const domeP = [[0.445, -0.54], [0.45, -0.6], [0.425, -0.68], [0.36, -0.76], [0.26, -0.81], [0.2, -0.822], [0.19, -0.79], [0.001, -0.79]].map(([a, b]) => new THREE.Vector2(a, b)).reverse();
-    this.body.add(new THREE.Mesh(this.geo(new THREE.LatheGeometry(domeP, 64)), this.mat(new THREE.MeshPhysicalMaterial({ color: 0x343c48, metalness: 0.7, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.3 }))));
+    this.body.add(new THREE.Mesh(this.geo(new THREE.LatheGeometry(domeP, 64)), this.mat(new THREE.MeshPhysicalMaterial({ color: 0x3c4654, metalness: 0.65, roughness: 0.34, clearcoat: 0.65, clearcoatRoughness: 0.28 }))));
     this.thrustDisc = this.mat(new THREE.MeshStandardMaterial({ color: 0x9ef4ff, emissive: 0x38bdf8, emissiveIntensity: 3.2 }));
     const disc = new THREE.Mesh(this.geo(new THREE.CircleGeometry(0.19, 40)), this.thrustDisc); disc.rotation.x = Math.PI / 2; disc.position.y = -0.795; this.body.add(disc);
     const ring = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.2, 0.016, 10, 48)), led); ring.rotation.x = Math.PI / 2; ring.position.y = -0.815; this.body.add(ring);
@@ -120,7 +146,7 @@ export class KiloRobot {
     // ---------- neck + head
     const neck = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.2, 0.24, 0.2, 32)), gun); neck.position.y = 0.62; this.body.add(neck);
     const collar = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.235, 0.03, 10, 48)), steel); collar.rotation.x = Math.PI / 2; collar.position.y = 0.6; this.body.add(collar);
-    const HS = new THREE.Vector3(1.08, 0.92, 0.98);   // head proportions: a wide rounded capsule-ish helmet
+    const HS = new THREE.Vector3(1.12, 0.96, 1.0);   // big round helmet head (~55% of total height)
     const HU = 1024, HV = 512, hx = (u: number) => u * HU, hy = (v: number) => v * HV;   // sphere UVs: u .25 = front, .75 = back; v 0 = top
     const headTex = this.steelTex(HU, HV, (x, kind) => {
       const ink = kind === "bump" ? "#000" : "rgba(40,46,56,.7)"; x.strokeStyle = ink; x.lineWidth = kind === "bump" ? 4 : 2.5;
@@ -131,34 +157,34 @@ export class KiloRobot {
       if (kind !== "rough") { x.fillStyle = kind === "bump" ? "#000" : "#1b2029"; for (let i = 0; i < 4; i++) { rr(x, hx(0.725), hy(0.64) + i * 10, hx(0.05), 5, 2.5); x.fill(); } }
     });
     const headM = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.8, 72, 48)), steelOf(headTex)); headM.scale.copy(HS); this.head.add(headM);
-    const onHead = (phi: number, th: number, out = 1.004) => new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th)).multiplyScalar(0.8 * out).multiply(HS);
+    const onHead = (phi: number, th: number, out = 1.005) => new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th)).multiplyScalar(0.8 * out).multiply(HS);
     for (const d of [-0.2, -0.075, 0.075, 0.2]) { const m = new THREE.Mesh(rivetGeo, gold); m.position.copy(onHead(Math.PI / 2 + d * Math.PI, 0.235 * Math.PI)); this.head.add(m); }
     // visor: metal bezel + recessed glossy obsidian screen; the face is an emissive canvas so it glows crisply
-    const bezel = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.803, 64, 32, Math.PI * 0.16, Math.PI * 0.68, Math.PI * 0.28, Math.PI * 0.36)),
-      this.mat(new THREE.MeshPhysicalMaterial({ color: 0xe9edf3, metalness: 0.85, roughness: 0.22, clearcoat: 0.8, alphaMap: this.roundMask(256, 160, 58, 6), transparent: true })));
+    const bezel = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.803, 64, 32, Math.PI * 0.145, Math.PI * 0.71, Math.PI * 0.265, Math.PI * 0.39)),
+      this.mat(new THREE.MeshPhysicalMaterial({ color: 0xeef2f7, metalness: 0.8, roughness: 0.2, clearcoat: 0.85, alphaMap: this.roundMask(256, 160, 56, 5), transparent: true })));
     bezel.scale.copy(HS); bezel.renderOrder = 1; this.head.add(bezel);
-    [this.face, this.fc] = cnv(W, H); this.faceTex = new THREE.CanvasTexture(this.face); this.faceTex.colorSpace = THREE.SRGBColorSpace; this.faceTex.anisotropy = 8; this.disposables.push(this.faceTex);
-    const screen = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.809, 72, 36, Math.PI * 0.19, Math.PI * 0.62, Math.PI * 0.305, Math.PI * 0.31)),
-      this.mat(new THREE.MeshPhysicalMaterial({ color: 0x08111e, metalness: 0.1, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0xffffff, emissiveMap: this.faceTex, emissiveIntensity: 1.35, alphaMap: this.roundMask(W, H, 120, 4), transparent: true })));
+    [this.face, this.fc] = cnv(W, H); this.faceTex = new THREE.CanvasTexture(this.face); this.faceTex.colorSpace = THREE.SRGBColorSpace; this.faceTex.anisotropy = 8; this.canvasTextures.push(this.faceTex); this.disposables.push(this.faceTex);
+    const screen = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.809, 72, 36, Math.PI * 0.17, Math.PI * 0.66, Math.PI * 0.29, Math.PI * 0.34)),
+      this.mat(new THREE.MeshPhysicalMaterial({ color: 0x06101c, metalness: 0.12, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0xffffff, emissiveMap: this.faceTex, emissiveIntensity: 1.4, alphaMap: this.roundMask(W, H, 118, 4), transparent: true })));
     screen.scale.copy(HS); screen.renderOrder = 2; this.head.add(screen);
     // ear pods: gunmetal socket, brushed-gold rim, glowing LED ring, steel cap
     for (const sx of [-1, 1]) {
-      const pod = new THREE.Group(); pod.position.set(sx * 0.84, -0.02, -0.02); pod.rotation.y = sx * Math.PI / 2;
-      const sock = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.2, 0.22, 0.12, 40)), gun); sock.rotation.x = Math.PI / 2; pod.add(sock);
-      const rimG = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.205, 0.058, 18, 56)), gold); rimG.scale.z = 0.85; rimG.position.z = 0.05; pod.add(rimG);
-      const ledR = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.128, 0.022, 12, 48)), led); ledR.position.z = 0.085; pod.add(ledR);
-      const cap = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.115, 32, 16)), steel); cap.scale.z = 0.38; cap.position.z = 0.08; pod.add(cap);
+      const pod = new THREE.Group(); pod.position.set(sx * 0.87, -0.02, -0.02); pod.rotation.y = sx * Math.PI / 2;
+      const sock = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.205, 0.225, 0.12, 40)), gun); sock.rotation.x = Math.PI / 2; pod.add(sock);
+      const rimG = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.21, 0.06, 18, 56)), gold); rimG.scale.z = 0.86; rimG.position.z = 0.05; pod.add(rimG);
+      const ledR = new THREE.Mesh(this.geo(new THREE.TorusGeometry(0.132, 0.023, 12, 48)), led); ledR.position.z = 0.086; pod.add(ledR);
+      const cap = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.118, 32, 16)), steel); cap.scale.z = 0.38; cap.position.z = 0.08; pod.add(cap);
       this.head.add(pod);
     }
     // antenna on KILO's right ear pod (viewer's left), with spring-damped wobble
-    this.antenna.position.set(-0.9, 0.2, -0.03); this.antenna.rotation.z = 0.16;
+    this.antenna.position.set(-0.92, 0.2, -0.02); this.antenna.rotation.z = 0.16;
     const base = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.04, 0.05, 0.07, 16)), gun); this.antenna.add(base);
     const rod = new THREE.Mesh(this.geo(new THREE.CylinderGeometry(0.014, 0.02, 0.66, 10)), steel); rod.position.y = 0.36; this.antenna.add(rod);
-    this.antennaTip = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.062, 20, 14)), led); this.antennaTip.position.y = 0.72; this.antenna.add(this.antennaTip);
+    this.antennaTip = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.064, 20, 14)), led); this.antennaTip.position.y = 0.72; this.antenna.add(this.antennaTip);
     this.halo = new THREE.Sprite(this.mat(new THREE.SpriteMaterial({ map: this.radial("rgba(120,230,255,1)", "rgba(56,189,248,0)"), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 })));
-    this.halo.scale.setScalar(0.34); this.halo.position.y = 0.72; this.antenna.add(this.halo);
+    this.halo.scale.setScalar(0.36); this.halo.position.y = 0.72; this.antenna.add(this.halo);
     this.head.add(this.antenna);
-    this.head.position.y = 1.25; this.body.add(this.head);
+    this.head.position.y = 1.28; this.body.add(this.head);
 
     // ---------- arms (shoulder → upper → elbow → forearm → wrist → 4-fingered hand)
     for (const side of [-1, 1]) this.arms.push(this.buildArm(side, steel, gun));
@@ -184,19 +210,32 @@ export class KiloRobot {
   }
 
   // ------------------------------------------------------------------ builders
+  private buildEnv() {
+    if (this.envRT) { try { this.envRT.dispose(); } catch { /* context may be lost */ } this.envRT = null; }
+    if (this.pmrem) { try { this.pmrem.dispose(); } catch { /* context may be lost */ } this.pmrem = null; }
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    pm.compileEquirectangularShader?.();
+    const room = new RoomEnvironment();
+    const rt = pm.fromScene(room, 0.035);
+    this.pmrem = pm;
+    this.envRT = rt;
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = 1.15;
+    (room as unknown as { dispose?: () => void }).dispose?.();
+  }
   private mat<T extends THREE.Material>(m: T): T { this.disposables.push(m); return m; }
   private geo<T extends THREE.BufferGeometry>(g: T): T { this.disposables.push(g); return g; }
-  private ctex(c: HTMLCanvasElement, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.disposables.push(t); return t; }
+  private ctex(c: HTMLCanvasElement, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.canvasTextures.push(t); this.disposables.push(t); return t; }
 
   /** brushed stainless maps (albedo, bump, roughness) with optional engraved details painted per map */
   private steelTex(w: number, h: number, paint: (x: CanvasRenderingContext2D, kind: "map" | "bump" | "rough") => void) {
     const [gc, gx] = cnv(w, h); gx.fillStyle = "#808080"; gx.fillRect(0, 0, w, h); grain(gx, w, h, Math.round(w * h / 90), 0.16);
     const make = (kind: "map" | "bump" | "rough") => {
       const [c, x] = cnv(w, h);
-      x.fillStyle = kind === "map" ? "#cfd4dc" : kind === "bump" ? "#808080" : "#9c9c9c"; x.fillRect(0, 0, w, h);
-      x.globalAlpha = kind === "map" ? 0.22 : kind === "bump" ? 0.55 : 0.5; x.globalCompositeOperation = kind === "map" ? "overlay" : "source-over"; x.drawImage(gc, 0, 0);
+      x.fillStyle = kind === "map" ? "#e2e7ee" : kind === "bump" ? "#808080" : "#8c8c8c"; x.fillRect(0, 0, w, h);
+      x.globalAlpha = kind === "map" ? 0.2 : kind === "bump" ? 0.5 : 0.45; x.globalCompositeOperation = kind === "map" ? "overlay" : "source-over"; x.drawImage(gc, 0, 0);
       x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
-      if (kind === "map") { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "rgba(255,255,255,.06)"); g.addColorStop(1, "rgba(0,0,0,.06)"); x.fillStyle = g; x.fillRect(0, 0, w, h); }
+      if (kind === "map") { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "rgba(255,255,255,.08)"); g.addColorStop(1, "rgba(0,0,0,.05)"); x.fillStyle = g; x.fillRect(0, 0, w, h); }
       paint(x, kind);
       const t = this.ctex(c, kind === "map"); t.wrapS = THREE.RepeatWrapping; return t;
     };
@@ -337,10 +376,10 @@ export class KiloRobot {
     const anim = this.faceCur === "think" || this.faceCur === "spiral" || this.facePrev === "think" ? Math.floor(this.t * 20) : 0;
     const key = `${this.facePrev}|${this.faceCur}|${this.faceMix.toFixed(2)}|${bl.toFixed(2)}|${Math.round(this.eye.x)}|${Math.round(this.eye.y)}|${anim}`;
     if (key === this.faceKey) return; this.faceKey = key;
-    const x = this.fc; x.globalAlpha = 1; x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-    const g = x.createRadialGradient(W / 2, H * 0.45, 20, W / 2, H * 0.45, W * 0.62); g.addColorStop(0, "rgba(56,189,248,.16)"); g.addColorStop(1, "rgba(56,189,248,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const x = this.fc; x.globalAlpha = 1; x.fillStyle = "#030a14"; x.fillRect(0, 0, W, H);
+    const g = x.createRadialGradient(W / 2, H * 0.45, 20, W / 2, H * 0.45, W * 0.65); g.addColorStop(0, "rgba(56,189,248,.2)"); g.addColorStop(0.55, "rgba(18,72,120,.08)"); g.addColorStop(1, "rgba(3,10,20,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
     this.feat(this.facePrev, 1 - this.faceMix, bl); this.feat(this.faceCur, this.faceMix, bl);
-    x.globalAlpha = 1; x.fillStyle = "rgba(0,0,0,.36)"; for (let y = 0; y < H; y += 5) x.fillRect(0, y, W, 2);   // LED scanlines
+    x.globalAlpha = 1; x.fillStyle = "rgba(0,0,0,.16)"; for (let y = 0; y < H; y += 4) x.fillRect(0, y, W, 1);   // subtle LED scanlines
     this.faceTex.needsUpdate = true;
   }
 
@@ -365,9 +404,11 @@ export class KiloRobot {
     if (m === "celebrate") { this.puff(["trophy", "check", "coin"][Math.floor(Math.random() * 3)]); this.puff("star", 3); }
   }
   get current() { return this.mood; }
-  resize(w: number, h: number) { if (!w || !h) return; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
-  start() { if (this.running) return; this.running = true; this.last = performance.now(); const loop = (now: number) => { if (!this.running) return; this.raf = requestAnimationFrame(loop); this.frame(Math.min(0.05, (now - this.last) / 1000)); this.last = now; }; this.raf = requestAnimationFrame(loop); }
-  stop() { this.running = false; cancelAnimationFrame(this.raf); }
+  resize(w: number, h: number) { if (!w || !h) return; this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  private startLoop() { if (this.running || this.contextLost) return; this.running = true; this.last = performance.now(); const loop = (now: number) => { if (!this.running || this.contextLost) return; this.raf = requestAnimationFrame(loop); this.frame(Math.max(0, Math.min(0.05, (now - this.last) / 1000))); this.last = now; }; this.raf = requestAnimationFrame(loop); }
+  private stopLoop() { this.running = false; cancelAnimationFrame(this.raf); }
+  start() { this.wantRunning = true; this.startLoop(); }
+  stop() { this.wantRunning = false; this.stopLoop(); }
 
   // ------------------------------------------------------------------ animation
   private pose(a: Arm, tg: Pose, dt: number) {
@@ -380,6 +421,7 @@ export class KiloRobot {
   }
 
   private frame(dt: number) {
+    if (this.contextLost) return;
     this.t += dt; this.moodT += dt;
     const m = this.mood, s = this.s, t = this.t, mt = this.moodT, R = this.reduced ? 0.25 : 1;
     this.nextBlink -= dt; if (this.nextBlink <= 0) { this.blink = 1; this.nextBlink = 2.4 + Math.random() * 3.6; }
@@ -387,7 +429,7 @@ export class KiloRobot {
 
     // organic multi-frequency hover + per-mood targets (KILO's right arm = arms[0], on the viewer's left)
     let y = (Math.sin(t * 1.6) * 0.045 + Math.sin(t * 0.67 + 1) * 0.025) * R, lean = 0, roll = Math.sin(t * 0.9) * 0.025 * R;
-    let yaw = -0.2 + this.pointer.x * 0.42, pitch = -this.pointer.y * 0.22, scale = 1, spin = 0;
+    let yaw = -0.2 + this.pointer.x * 0.42, pitch = this.pointer.y * 0.22, scale = 1, spin = 0;
     let L = P(), Rt = P(); this.tabMats[0].map = this.tabTex[0];
     switch (m) {
       case "hover": y += 0.12; roll += 0.13; scale = 1.03; L = P({ sz: 1.15, ez: 1.7, ft: 1, curl: 0.05, wx: Math.sin(t * 9) * 0.45 * R }); break;
@@ -472,9 +514,15 @@ export class KiloRobot {
 
   dispose() {
     this.stop();
+    this.canvas.removeEventListener("webglcontextlost", this.onContextLost, false);
+    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored, false);
     for (const q of this.sprites) { this.root.remove(q.m); q.m.material.dispose(); }
     this.sprites = [];
+    this.scene.environment = null;
+    if (this.envRT) { try { this.envRT.dispose(); } catch { /* already gone */ } this.envRT = null; }
+    if (this.pmrem) { try { this.pmrem.dispose(); } catch { /* already gone */ } this.pmrem = null; }
     for (const d of this.disposables) { try { d.dispose(); } catch { /* already gone */ } }
-    this.renderer.dispose(); this.renderer.forceContextLoss();
+    this.canvasTextures = [];
+    this.renderer.dispose();
   }
 }

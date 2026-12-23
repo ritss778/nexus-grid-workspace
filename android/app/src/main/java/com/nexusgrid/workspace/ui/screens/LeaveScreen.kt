@@ -72,8 +72,14 @@ fun LeaveScreen(nav: NativeNav) {
                     if (approver && pending.isNotEmpty()) item {
                         GSection("Waiting for your decision", pending.size) {
                             pending.forEach { r ->
-                                GRow(r.optString("name"), "${r.optString("kind_label")} · ${range(r)} · ${r.optString("days")} day(s)${r.optString("note").takeIf { it.isNotBlank() }?.let { " · “$it”" } ?: ""}",
-                                    trailing = { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { GButton("Approve", small = true, primary = true) { decide = r to true }; GButton("Decline", small = true) { decide = r to false } } })
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    GRow(r.optString("name"), "${r.optString("kind_label")} · ${range(r)} · ${r.optString("days")} day(s)${r.optString("note").takeIf { it.isNotBlank() }?.let { " · “$it”" } ?: ""}")
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
+                                        GButton("Approve", small = true, primary = true) { decide = r to true }
+                                        GButton("Decline", small = true) { decide = r to false }
+                                    }
+                                }
                             }
                         }
                     }
@@ -85,11 +91,10 @@ fun LeaveScreen(nav: NativeNav) {
                                 val canCancel = st == "pending" || (st == "approved" && runCatching { !LocalDate.parse(r.optString("end")).isBefore(LocalDate.now()) }.getOrDefault(false))
                                 val extra = listOfNotNull(r.optString("note").takeIf { it.isNotBlank() }, r.optString("decided_by").takeIf { it.isNotBlank() && it != "null" }?.let { "$st by $it" },
                                     r.optString("decided_note").takeIf { it.isNotBlank() && it != "null" })
-                                GRow("${r.optString("kind_label")} · ${range(r)}", "${r.optString("days")} working day(s)" + extra.joinToString("") { " · $it" }, trailing = {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        GBadge(st, stTone(st)); if (canCancel) GButton("Cancel", small = true) { cancel = r }
-                                    }
-                                })
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    GRow("${r.optString("kind_label")} · ${range(r)}", "${r.optString("days")} working day(s)" + extra.joinToString("") { " · $it" }, trailing = { GBadge(st, stTone(st)) })
+                                    if (canCancel) Box(Modifier.padding(start = 4.dp, top = 4.dp)) { GButton("Cancel", small = true) { cancel = r } }
+                                }
                             }
                         }
                     }

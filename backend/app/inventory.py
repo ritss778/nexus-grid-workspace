@@ -15,10 +15,10 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, or_, select
-from sqlalchemy.orm import Mapped, Session as DB, mapped_column
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, event, func, or_, select
+from sqlalchemy.orm import Mapped, Session as DB, mapped_column, with_loader_criteria
 
-from . import authz, workflows as wf
+from . import authz, teams, workflows as wf
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import User, now
@@ -35,6 +35,7 @@ class Store(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(16), unique=True)
     name: Mapped[str] = mapped_column(String(128))
+    division: Mapped[str] = mapped_column(String(24), default="")      # division key; see StockScope
     site: Mapped[str] = mapped_column(String(64), default="")          # matches the request forms' "Site" values
     keepers: Mapped[list] = mapped_column(JSON, default=list)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -45,6 +46,7 @@ class StockItem(Base):
     __tablename__ = "stock_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     sku: Mapped[str] = mapped_column(String(48), unique=True)
+    division: Mapped[str] = mapped_column(String(24), default="")
     name: Mapped[str] = mapped_column(String(256), index=True)
     category: Mapped[str] = mapped_column(String(32), default="Other")
     unit: Mapped[str] = mapped_column(String(16), default="pcs")
@@ -104,6 +106,61 @@ class StockCount(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+# ================================================================== divisions (22 Dec 2026, owner: stores are split by division)
+DIVISIONS = teams.LiveMap(lambda: {"company": "Head office", **{str(d["key"]).lower(): d.get("label") or d["key"] for d in teams.divisions()}})
+
+
+def divisions_of(p) -> set | None:
+    """Divisions whose stores this person may see; None = all (dashboard admins)."""
+    if p.superadmin or p.role == "admin" or not teams.divisions():        # no divisions set up: one organisation, nothing to split
+        return None
+    out = {d for g, d in authz.ad_delegates().items() if g in p.groups}
+    if p.role == "siteadmin" and teams.in_it(p.groups):
+        out.add("company")                                     # office IT: head office plus what is delegated to them
+    elif p.division:
+        out.add(p.division)
+    return out & set(DIVISIONS)
+
+
+@event.listens_for(DB, "do_orm_execute")
+def _split_by_division(st):
+    """Every stock query on a scoped session sees only the person's divisions, so no single query can forget it."""
+    divs = st.session.info.get("stock_divs", None)
+    if divs is None or not st.is_select or st.is_column_load or st.execution_options.get("stock_all"):
+        return
+    ok = sorted(divs) or ["-"]
+    mine = select(Store.__table__.c.id).where(Store.__table__.c.division.in_(ok)).scalar_subquery()
+    st.statement = st.statement.options(
+        with_loader_criteria(Store, Store.division.in_(ok)), with_loader_criteria(StockItem, StockItem.division.in_(ok)),
+        with_loader_criteria(StockLevel, StockLevel.store_id.in_(mine)), with_loader_criteria(StockMove, StockMove.store_id.in_(mine)),
+        with_loader_criteria(StockCount, StockCount.store_id.in_(mine)))
+
+
+def _scope(p=Depends(current), db: DB = Depends(get_db)):
+    db.info["stock_divs"] = divisions_of(p)
+
+
+router.dependencies.append(Depends(_scope))
+
+
+def _scope_actor(db, username):
+    u = db.scalar(select(User).where(func.lower(User.username) == username.lower()))
+    db.info["stock_divs"] = divisions_of(authz.principal(db, u)) if u else set()
+
+
+def _division_for(p, wanted):
+    """The division a new store or item belongs to: one of the person's own."""
+    divs = divisions_of(p)
+    d = (wanted or "").strip().lower()
+    if not d and divs is not None and len(divs) == 1:
+        d = next(iter(divs))
+    if d not in DIVISIONS:
+        raise HTTPException(400, "Choose the division this belongs to.")
+    if divs is not None and d not in divs:
+        raise HTTPException(403, "You can only use your own division.")
+    return d
+
+
 # ================================================================== who may do what
 def is_admin(p):
     return p.superadmin or authz.can(p, "feature:stores_admin", "full")
@@ -153,6 +210,8 @@ def move(db, kind, store_id, item_id, qty, by, ref="", person="", note="", unit_
     st = db.get(Store, store_id)
     if not it or not st:
         raise HTTPException(404, "Unknown item or store.")
+    if it.division != st.division:
+        raise HTTPException(400, f"{it.name} belongs to another division than {st.name}.")
     lv = _level(db, store_id, item_id)
     if lv.qty + qty < -1e-9 and not allow_negative:
         raise HTTPException(409, f"Not enough {it.name} in {st.name}: {lv.qty:g} {it.unit} available, {-qty:g} needed.")
@@ -176,21 +235,22 @@ def _check_low(db, st, it, lv):
     if rp and lv.qty <= rp and not lv.alerted:
         lv.alerted = True
         from .personal import notify
-        notify(db, list({*(k.lower() for k in st.keepers or []), *_admins(db)}), "stock",
+        notify(db, list({*(k.lower() for k in st.keepers or []), *_admins(db, st.division)}), "stock",
                f"{'⚠ Critical item' if it.critical else 'Low stock'}: {it.name} in {st.name}",
                f"{lv.qty:g} {it.unit} left (reorder point {rp:g}). Open Stores → Reorder to raise a purchase request.", "/stores?tab=reorder")
     elif rp and lv.qty > rp and lv.alerted:
         lv.alerted = False
 
 
-def _admins(db):
+def _admins(db, division=None):
     out = []
     for u in db.scalars(select(User).where(User.enabled.is_(True))):
         try:
             p = authz.principal(db, u)
         except Exception:
             continue
-        if not p.superadmin and authz.can(p, "feature:stores_admin", "full"):
+        divs = divisions_of(p)
+        if not p.superadmin and authz.can(p, "feature:stores_admin", "full") and (division is None or divs is None or division in divs):
             out.append(u.username.lower())
     return out
 
@@ -198,7 +258,7 @@ def _admins(db):
 # ================================================================== views
 def _item(it: StockItem, levels: list, stores: dict, cost: bool):
     tot = sum(l.qty for l in levels)
-    out = {"id": it.id, "sku": it.sku, "name": it.name, "category": it.category, "unit": it.unit, "barcode": it.barcode, "min_qty": it.min_qty,
+    out = {"id": it.id, "sku": it.sku, "division": it.division, "name": it.name, "category": it.category, "unit": it.unit, "barcode": it.barcode, "min_qty": it.min_qty,
            "reorder_qty": it.reorder_qty, "critical": it.critical, "archived": it.archived, "supplier": it.supplier, "notes": it.notes, "total": round(tot, 4),
            "low": any(_reorder_point(it, l) and l.qty <= _reorder_point(it, l) for l in levels) or (it.min_qty > 0 and not levels),
            "levels": [{"store_id": l.store_id, "store": stores[l.store_id].name if l.store_id in stores else "?", "qty": l.qty, "bin": l.bin,
@@ -209,13 +269,14 @@ def _item(it: StockItem, levels: list, stores: dict, cost: bool):
 
 
 def _store_out(s: Store, db, mine):
-    return {"id": s.id, "code": s.code, "name": s.name, "site": s.site, "keepers": s.keepers or [], "active": s.active, "notes": s.notes, "mine": s.id in mine}
+    return {"id": s.id, "code": s.code, "name": s.name, "division": s.division, "site": s.site, "keepers": s.keepers or [], "active": s.active, "notes": s.notes, "mine": s.id in mine}
 
 
 @router.get("/meta")
 def meta(p=Depends(current), db: DB = Depends(get_db)):
     mine = keeper_of(db, p)
     return {"stores": [_store_out(s, db, mine) for s in db.scalars(select(Store).order_by(Store.code))], "categories": CATEGORIES, "units": UNITS, "kinds": KINDS,
+            "divisions": [{"key": k, "name": v} for k, v in DIVISIONS.items() if (divisions_of(p) is None or k in divisions_of(p))],
             "admin": is_admin(p), "keeper": bool(mine), "sites": list(dict.fromkeys(__import__("app.wf_seed", fromlist=["SITES"]).SITES))}
 
 
@@ -316,11 +377,11 @@ def export(req: Request, p=Depends(current), db: DB = Depends(get_db)):
     for l in db.scalars(select(StockLevel)):
         lv.setdefault(l.item_id, {})[l.store_id] = l
     buf = io.StringIO(); w = wf.SafeCsv(buf)
-    w.writerow(["sku", "name", "category", "unit", "barcode", "min_qty", "reorder_qty", "unit_cost", "currency", "supplier", "critical", *[f"qty_{s.code}" for s in stores.values()], "total", "value"])
+    w.writerow(["division", "sku", "name", "category", "unit", "barcode", "min_qty", "reorder_qty", "unit_cost", "currency", "supplier", "critical", *[f"qty_{s.code}" for s in stores.values()], "total", "value"])
     for it in db.scalars(select(StockItem).where(StockItem.archived.is_(False)).order_by(StockItem.sku)):
         q = [lv.get(it.id, {}).get(s, None) for s in stores]
         tot = sum(x.qty for x in q if x)
-        w.writerow([it.sku, it.name, it.category, it.unit, it.barcode, it.min_qty, it.reorder_qty, it.unit_cost, it.currency, it.supplier, "yes" if it.critical else "",
+        w.writerow([it.division, it.sku, it.name, it.category, it.unit, it.barcode, it.min_qty, it.reorder_qty, it.unit_cost, it.currency, it.supplier, "yes" if it.critical else "",
                     *[(x.qty if x else 0) for x in q], tot, round(tot * (it.unit_cost or 0), 2)])
     audit(db, p.username, "stock.export", "csv", {}, client_ip(req)); db.commit()
     return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="stock_{date.today()}.csv"'})
@@ -331,6 +392,7 @@ class StoreIn(BaseModel):
     id: int | None = None
     code: str = Field(min_length=1, max_length=16)
     name: str = Field(min_length=1, max_length=128)
+    division: str = Field("", max_length=24)
     site: str = Field("", max_length=64)
     keepers: list[str] = []
     active: bool = True
@@ -342,7 +404,8 @@ def put_store(b: StoreIn, req: Request, p=Depends(current), db: DB = Depends(get
     if not is_admin(p):
         raise HTTPException(403, "Stores admins only.")
     code = b.code.strip().upper()
-    clash = db.scalar(select(Store).where(Store.code == code))
+    div = _division_for(p, b.division)
+    clash = db.scalar(select(Store).where(Store.code == code).execution_options(stock_all=True))
     if clash and clash.id != b.id:
         raise HTTPException(409, f"Store code {code} is taken.")
     keepers = sorted({k.strip().lower() for k in b.keepers if k.strip()})
@@ -352,6 +415,9 @@ def put_store(b: StoreIn, req: Request, p=Depends(current), db: DB = Depends(get
     s = db.get(Store, b.id) if b.id else Store()
     if b.id and not s:
         raise HTTPException(404)
+    if s.id and s.division and s.division != div and db.scalar(select(StockLevel.id).where(StockLevel.store_id == s.id).limit(1)):
+        raise HTTPException(409, "This store already holds stock, so its division can't change. Make a new store instead.")
+    s.division = div
     s.code, s.name, s.site, s.keepers, s.active, s.notes = code, b.name.strip(), b.site.strip(), keepers, b.active, b.notes
     db.add(s)
     db.flush()
@@ -364,6 +430,7 @@ def put_store(b: StoreIn, req: Request, p=Depends(current), db: DB = Depends(get
 class ItemIn(BaseModel):
     id: int | None = None
     sku: str = Field("", max_length=48)
+    division: str = Field("", max_length=24)
     name: str = Field(min_length=1, max_length=256)
     category: str = "Other"
     unit: str = Field("pcs", max_length=16)
@@ -378,7 +445,7 @@ class ItemIn(BaseModel):
     notes: str = Field("", max_length=4000)
 
 
-def _save_item(db, b: ItemIn):
+def _save_item(db, b: ItemIn, p):
     it = db.get(StockItem, b.id) if b.id else None
     if b.id and not it:
         raise HTTPException(404)
@@ -388,11 +455,16 @@ def _save_item(db, b: ItemIn):
     sku = b.sku.strip().upper()
     if not sku:
         db.flush()
-        n = (db.scalar(select(func.max(StockItem.id))) or 0) + 1
+        n = (db.scalar(select(func.max(StockItem.id)).execution_options(stock_all=True)) or 0) + 1
         sku = f"{(b.category or 'ITM')[:3].upper()}-{n:05d}"
-    clash = db.scalar(select(StockItem).where(func.lower(StockItem.sku) == sku.lower()))
-    if clash and clash.id != it.id:
-        raise HTTPException(409, f"SKU {sku} is already used by {clash.name}.")
+    div = _division_for(p, b.division or it.division)
+    if it.id and it.division and it.division != div and db.scalar(select(StockLevel.id).where(StockLevel.item_id == it.id).limit(1)):
+        raise HTTPException(409, "This item already has stock, so its division can't change.")
+    it.division = div
+    with db.no_autoflush:
+        taken = db.scalar(select(StockItem.id).where(func.lower(StockItem.sku) == sku.lower()).execution_options(stock_all=True))
+    if taken and taken != it.id:
+        raise HTTPException(409, f"SKU {sku} is already used.")
     if b.barcode.strip():
         bc = db.scalar(select(StockItem).where(StockItem.barcode == b.barcode.strip()))
         if bc and bc.id != it.id:
@@ -410,7 +482,7 @@ def _save_item(db, b: ItemIn):
 def put_item(b: ItemIn, req: Request, p=Depends(current), db: DB = Depends(get_db)):
     if not is_admin(p):
         raise HTTPException(403, "Stores admins only.")
-    it = _save_item(db, b)
+    it = _save_item(db, b, p)
     audit(db, p.username, "stock.item", it.sku, {}, client_ip(req))
     db.commit()
     return {"id": it.id, "sku": it.sku}
@@ -418,7 +490,7 @@ def put_item(b: ItemIn, req: Request, p=Depends(current), db: DB = Depends(get_d
 
 @router.post("/items/import")
 def import_items(body: dict, req: Request, p=Depends(current), db: DB = Depends(get_db)):
-    """CSV: sku,name,category,unit,barcode,min_qty,reorder_qty,unit_cost,currency,supplier,critical — plus optional
+    """CSV: division,sku,name,category,unit,barcode,min_qty,reorder_qty,unit_cost,currency,supplier,critical — plus optional
     opening stock columns qty_<STORECODE> (posted as 'Opening balance' adjustments, only for items that have no stock there yet)."""
     if not is_admin(p):
         raise HTTPException(403, "Stores admins only.")
@@ -436,7 +508,8 @@ def import_items(body: dict, req: Request, p=Depends(current), db: DB = Depends(
             sp = db.begin_nested()
             it = _save_item(db, ItemIn(sku=row.get("sku", ""), name=row["name"], category=row.get("category") or "Other", unit=row.get("unit") or "pcs",
                                        barcode=row.get("barcode", ""), min_qty=num("min_qty"), reorder_qty=num("reorder_qty"), unit_cost=num("unit_cost"),
-                                       currency=(row.get("currency") or "AED").upper(), supplier=row.get("supplier", ""), critical=row.get("critical", "").lower() in ("1", "yes", "true", "y")))
+                                       currency=(row.get("currency") or "AED").upper(), supplier=row.get("supplier", ""), critical=row.get("critical", "").lower() in ("1", "yes", "true", "y"),
+                                       division=row.get("division") or str(body.get("division") or "")), p)
             for k, v in row.items():
                 if k.startswith("qty_") and v:
                     s = stores.get(k[4:].upper())
@@ -467,6 +540,8 @@ class LevelIn(BaseModel):
 @router.put("/levels")
 def put_level(b: LevelIn, p=Depends(current), db: DB = Depends(get_db)):
     _need_keeper(db, p, b.store_id)
+    if not db.get(StockItem, b.item_id):
+        raise HTTPException(404, "Unknown item.")
     lv = _level(db, b.store_id, b.item_id)
     lv.bin, lv.min_qty = b.bin.strip(), b.min_qty
     _check_low(db, db.get(Store, b.store_id), db.get(StockItem, b.item_id), lv)
@@ -712,7 +787,10 @@ def overview(p=Depends(current), db: DB = Depends(get_db)):
     todays = db.scalar(select(func.count()).select_from(StockMove).where(StockMove.at >= today0, StockMove.store_id.in_(mine))) or 0
     dead_cut = now() - timedelta(days=90)
     dead = [l for l in lv if l.qty > 0 and (l.last_move is None or l.last_move < dead_cut)]
-    pend = db.scalar(select(func.count()).select_from(wf.WfRequest).where(wf.WfRequest.status == "open", wf.WfRequest.def_key.in_(["stores_requisition", "ppe_request"]))) or 0
+    pq = select(func.count()).select_from(wf.WfRequest).where(wf.WfRequest.status == "open", wf.WfRequest.def_key.in_(["stores_requisition", "ppe_request"]))
+    if divisions_of(p) is not None:
+        pq = pq.where(func.lower(wf.WfRequest.requester).in_(select(func.lower(User.username)).where(User.division.in_(sorted(divisions_of(p)) or ["-"]))))
+    pend = db.scalar(pq) or 0
     return {"stores": [{"id": s.id, "name": s.name, "code": s.code, "site": s.site, "items": sum(1 for l in lv if l.store_id == s.id and l.qty > 0),
                         "low": sum(1 for l in low if l.store_id == s.id), "value": {c: round(v, 2) for (sid, c), v in val.items() if sid == s.id}} for s in stores.values()],
             "items": len(its), "low": len(low), "critical_low": sum(1 for l in low if its[l.item_id].critical), "moves_today": todays, "requests_waiting": pend,
@@ -742,6 +820,7 @@ def _hook_issue(db, r, actor):
     ls = _lines(r)
     if not ls:
         return
+    _scope_actor(db, actor)
     st = _store_for_site(db, (r.data or {}).get("site", ""), (r.data or {}).get("store_id"))
     if not st:
         raise HTTPException(409, f"No store is set up for {(r.data or {}).get('site') or 'this site'} — add one in Stores, or tell the requester.")
@@ -756,6 +835,7 @@ def _hook_receive(db, r, actor):
     ls = _lines(r)
     if not ls:
         return
+    _scope_actor(db, actor)
     st = _store_for_site(db, (r.data or {}).get("site", ""), (r.data or {}).get("store_id"))
     if not st:
         raise HTTPException(409, f"No store is set up for {(r.data or {}).get('site') or 'this site'} — add one in Stores first.")
@@ -772,7 +852,7 @@ LINES_FIELD = {"key": "lines", "label": "Items from the stores catalogue", "type
 
 def _sync_keepers(db):
     """Store keepers (and stores admins) become the approvers of the stores steps, next to the AD titles/groups."""
-    keepers = sorted({k.lower() for s in db.scalars(select(Store).where(Store.active.is_(True))) for k in s.keepers or []})
+    keepers = sorted({k.lower() for s in db.scalars(select(Store).where(Store.active.is_(True)).execution_options(stock_all=True)) for k in s.keepers or []})
     for key in ("stores_requisition", "ppe_request", "purchase_requisition"):
         d = db.get(wf.WfDefinition, key)
         if not d:

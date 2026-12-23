@@ -239,7 +239,7 @@ fun MeetingsScreen(n: NativeNav) {
                                     GCard(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
                                         Row(verticalAlignment = Alignment.Top) {
                                             Box(
-                                                Modifier.size(44.dp)
+                                                Modifier.size(48.dp)
                                                     .clip(RoundedCornerShape(10.dp))
                                                     .background(if (isDone) G.p.ok else G.p.bg)
                                                     .border(1.5.dp, if (isDone) G.p.ok else G.p.line, RoundedCornerShape(10.dp))
@@ -277,10 +277,11 @@ fun MeetingsScreen(n: NativeNav) {
                                                     if (mTitle.isNotBlank()) {
                                                         if (mid > 0) {
                                                             Box(
-                                                                Modifier.clip(RoundedCornerShape(50))
+                                                                Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(50))
                                                                     .background(G.p.accent.copy(alpha = .12f))
                                                                     .clickable { openMeetingId = mid }
-                                                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                                contentAlignment = Alignment.Center,
                                                             ) {
                                                                 Text(mTitle, style = G.text(11, FontWeight.SemiBold, G.p.accent))
                                                             }

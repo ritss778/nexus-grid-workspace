@@ -142,9 +142,9 @@ private fun MonthCard(people: List<JSONObject>, month: Int, prev: () -> Unit, ne
     val byDay = people.filter { it.optInt("month") == month + 1 }.groupBy { it.optInt("day") }
     GCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = prev).padding(6.dp), tint = p.muted)
+            androidx.compose.material3.IconButton(onClick = prev, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", tint = p.muted) }
             Text(MON[month], style = G.text(16, FontWeight.Bold, p.text), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = next).padding(6.dp), tint = p.muted)
+            androidx.compose.material3.IconButton(onClick = next, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month", tint = p.muted) }
         }
         Spacer(Modifier.height(6.dp))
         Row { listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { Text(it, style = G.text(10, FontWeight.SemiBold, p.muted), modifier = Modifier.weight(1f), textAlign = TextAlign.Center) } }
@@ -154,7 +154,7 @@ private fun MonthCard(people: List<JSONObject>, month: Int, prev: () -> Unit, ne
                 week.forEach { dd ->
                     val ps = byDay[dd].orEmpty()
                     val isToday = dd > 0 && month == LocalDate.now().monthValue - 1 && dd == LocalDate.now().dayOfMonth
-                    Column(Modifier.weight(1f).height(54.dp).padding(1.dp).clip(RoundedCornerShape(8.dp))
+                    Column(Modifier.weight(1f).heightIn(min = 54.dp).padding(1.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (ps.isNotEmpty()) Color(0xFFFF6AD5).copy(alpha = .12f) else Color.Transparent)
                         .border(if (isToday) 1.5.dp else 0.dp, if (isToday) p.accent else Color.Transparent, RoundedCornerShape(8.dp)).padding(2.dp)) {
                         if (dd > 0) {

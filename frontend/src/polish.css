@@ -30,12 +30,12 @@
 /* company calendar */
 .cl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; } .cl-bar b { min-width: 150px; text-align: center; font-size: 15px; }
 .cl-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 10px; }
-.cl-w { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .55; padding: 4px 0; }
+.cl-w { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 4px 0; color: var(--st-muted, var(--muted)); }
 .cl-d { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 58px; padding: 6px 2px 4px; border-radius: 14px; background: transparent; transition: background .15s, transform .2s cubic-bezier(.34, 1.56, .64, 1); }
-.cl-d:hover { background: var(--ga-fill, rgba(255,255,255,.07)); transform: translateY(-1px); } .cl-d.out { opacity: .4; }
+.cl-d:hover { background: var(--ga-fill, rgba(255,255,255,.07)); transform: translateY(-1px); } .cl-d.out { color: var(--st-muted, var(--muted)); font-weight: 400; } .cl-d.out i { opacity: .5; }
 .cl-d span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-variant-numeric: tabular-nums; }
-.cl-d.today span { background: var(--accent, #0a84ff); color: #fff; font-weight: 700; } .cl-d.sel { background: color-mix(in oklab, var(--accent, #0a84ff) 20%, transparent); box-shadow: inset 0 0 0 1px var(--accent, #0a84ff); }
-.cl-d div { display: flex; gap: 3px; align-items: center; min-height: 8px; } .cl-d i { width: 7px; height: 7px; border-radius: 50%; } .cl-d small { font-size: 9px; opacity: .7; }
+.cl-d.today span { background: var(--st-accent, #0a63c9); color: var(--st-on-accent, #fff); font-weight: 700; } .cl-d.sel { background: color-mix(in oklab, var(--accent, #0a84ff) 20%, transparent); box-shadow: inset 0 0 0 1px var(--accent, #0a84ff); }
+.cl-d div { display: flex; gap: 3px; align-items: center; min-height: 8px; } .cl-d i { width: 7px; height: 7px; border-radius: 50%; } .cl-d small { font-size: 9px; color: var(--st-muted, var(--muted)); }
 .cl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
 @media (max-width: 560px) { .cl-d { min-height: 46px; } .cl-d span { width: 24px; height: 24px; font-size: 12px; } .cl-bar b { min-width: 120px; } }
 
@@ -67,7 +67,7 @@ html.has-me-photo #userpill .av { background-image: var(--me-photo) !important; 
 
 .gw-signin { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px; text-align: center; background: rgba(8, 12, 26, .86); backdrop-filter: blur(6px); animation: plsh-in .25s ease both; }
 .gw-signin > div { max-width: 420px; display: grid; gap: 10px; justify-items: center; } .gw-signin b { font-size: 17px; } .gw-signin p { margin: 0; opacity: .8; line-height: 1.5; font-size: 13px; }
-.gw-si-a { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .gw-signin small { min-height: 1.2em; opacity: .75; }
+.gw-si-a { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .gw-signin small { min-height: 1.2em; }
 @keyframes plsh-in { from { opacity: 0; } }
 
 /* ---- fit pass (phones, tablets, touch screens): enough room in the top bar, finger-sized targets ---- */
@@ -122,7 +122,7 @@ html.ga-compact .bk-mine, html.ga-compact .rows > div { padding-top: 5px; paddin
 .pe-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 
 /* onboarding review: date sanity + possible duplicate (pages/Onboarding.tsx) */
-.ob-warn { display: flex; gap: 6px; align-items: center; margin: -4px 0 8px; font-size: 12.5px; color: var(--st-warn, #b45309); }
+.ob-warn { display: flex; gap: 6px; align-items: center; margin: -4px 0 8px; font-size: 12.5px; color: var(--st-warn, #8f3f05); }
 .ob-dup { grid-column: 1 / -1; display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--st-warn, #d97706) 55%, var(--st-line));
   background: color-mix(in srgb, var(--st-warn, #d97706) 10%, var(--st-card)); }
 .ob-dup b { display: flex; gap: 6px; align-items: center; } .ob-dup p { margin: 0; font-size: 13px; line-height: 1.45; }

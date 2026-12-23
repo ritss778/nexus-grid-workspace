@@ -2,6 +2,7 @@ package com.nexusgrid.workspace.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -35,11 +36,24 @@ internal fun MultiChips(options: List<Pair<String, String>>, selected: List<Stri
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
         options.forEach { (k, l) ->
             val on = k in selected
-            androidx.compose.material3.Text((if (on) "✓ " else "") + l, style = com.nexusgrid.workspace.ui.kit.G.text(12, androidx.compose.ui.text.font.FontWeight.Medium,
-                if (on) com.nexusgrid.workspace.ui.kit.G.p.onAccent else com.nexusgrid.workspace.ui.kit.G.p.text),
-                modifier = androidx.compose.ui.Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            androidx.compose.foundation.layout.Box(
+                modifier = androidx.compose.ui.Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .background(if (on) com.nexusgrid.workspace.ui.kit.G.p.accent else com.nexusgrid.workspace.ui.kit.G.p.card)
-                    .clickable { onToggle(k) }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    .clickable { onToggle(k) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                androidx.compose.material3.Text(
+                    (if (on) "✓ " else "") + l,
+                    style = com.nexusgrid.workspace.ui.kit.G.text(
+                        12,
+                        androidx.compose.ui.text.font.FontWeight.Medium,
+                        if (on) com.nexusgrid.workspace.ui.kit.G.p.onAccent else com.nexusgrid.workspace.ui.kit.G.p.text,
+                    ),
+                )
+            }
         }
     }
 }

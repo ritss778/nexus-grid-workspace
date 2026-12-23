@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, onChange } from "../api";
 import { localDateIso } from "../lib/safe";
-import { PageHeader, Skeleton, uiConfirm, uiPrompt, useEsc } from "../components/ui";
+import { Drawer as UiDrawer, PageHeader, Skeleton, uiConfirm, uiPrompt } from "../components/ui";
 import { useApp } from "../store";
 import "./infra.css";
-import { useViewMode, ViewModeToggle } from "../components/ViewMode";
+import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 
 type Task = { id: number; title: string; done: boolean; due: string | null; priority: number; project_id: number; project: string; bucket_id: number; ref: string; desc: string; labels: { title: string; color: string }[]; people: { username: string; name: string }[]; comments: number };
 type Proj = { id: number; title: string; parent: number; color: string; mine: boolean; owner: string; favorite: boolean };
@@ -33,22 +33,32 @@ function Row({ t, open, toggle, show }: { t: Task; open: (t: Task) => void; togg
     {t.due && <em className={`tk-due ${isLate(t) ? "late" : ""}`}>{dueTxt(t.due)}</em>}</div>;
 }
 
-function Drawer({ t, close, save, del }: { t: Task; close: () => void; save: (id: number, b: Record<string, unknown>) => Promise<void>; del: (t: Task) => void }) {
+function TaskDrawer({ t, close, save, del }: { t: Task; close: () => void; save: (id: number, b: Record<string, unknown>) => Promise<void>; del: (t: Task) => void }) {
   const { toast } = useApp();
   const [title, setTitle] = useState(t.title), [desc, setDesc] = useState(t.desc), [due, setDue] = useState(toLocalInput(t.due)), [pri, setPri] = useState(t.priority), [busy, setBusy] = useState(false), [ai, setAi] = useState(false);
-  useEsc(close);
   const go = async () => { if (busy || !title.trim()) return; setBusy(true); await save(t.id, { title, desc, priority: pri, ...(due ? { due: fromLocalInput(due) } : t.due ? { clear_due: true } : {}) }); setBusy(false); close(); };
-  return <aside className="tk-drawer panel glass" role="dialog" aria-modal="true" aria-label="Task">
-    <header><h2>Task {t.ref}</h2><button className="btn" onClick={close}>Close</button></header>
-    <label>Title<input value={title} onChange={e => setTitle(e.target.value)} maxLength={250} /></label>
-    <label>Notes<textarea rows={6} value={desc} onChange={e => setDesc(e.target.value)} maxLength={8000} /></label>
-    <div className="tk-ai"><small>Tidy with AI:</small>{([["clear", "Make clearer"], ["steps", "Steps"], ["short", "Shorter"]] as const).map(([m, l]) => <button key={m} type="button" className="btn" disabled={ai || desc.trim().length < 3} onClick={async () => { setAi(true); try { const r = await api.post<{ text: string }>("/api/tasks/assist", { text: desc, mode: m }); if (r.text) setDesc(r.text); } catch (e) { toast((e as Error).message || "AI assistant is busy right now"); } finally { setAi(false); } }}>{ai ? "…" : l}</button>)}</div>
-    <div className="tk-two"><label>Due<input type="datetime-local" value={due} onChange={e => setDue(e.target.value)} /></label>
-      <label>Priority<select value={pri} onChange={e => setPri(+e.target.value)}>{PRI.map((p, i) => <option key={i} value={i}>{p || "None"}</option>)}</select></label></div>
-    {t.people.length > 0 && <p className="faint">Assigned: {t.people.map(x => x.name).join(", ")}</p>}
-    <div className="tk-actions"><button className="btn primary" disabled={busy || !title.trim()} onClick={go}>Save</button>
-      <button className="btn" onClick={async () => { await save(t.id, { done: !t.done }); close(); }}>{t.done ? "Reopen" : "Mark done"}</button>
-      <button className="btn danger" onClick={async () => { if (await uiConfirm({ title: "Delete task", text: "Delete this task?", danger: true, confirmLabel: "Delete" })) del(t); }}>Delete</button></div></aside>;
+  return (
+    <UiDrawer
+      title={`Task ${t.ref}`}
+      onClose={close}
+      footer={
+        <>
+          <button className="btn primary" disabled={busy || !title.trim()} onClick={go}>Save</button>
+          <button className="btn" onClick={async () => { await save(t.id, { done: !t.done }); close(); }}>{t.done ? "Reopen" : "Mark done"}</button>
+          <button className="btn danger" onClick={async () => { if (await uiConfirm({ title: "Delete task", text: "Delete this task?", danger: true, confirmLabel: "Delete" })) del(t); }}>Delete</button>
+        </>
+      }
+    >
+      <div className="tk-drawer-body" style={{ display: "grid", alignContent: "start", gap: 10 }}>
+        <label style={{ display: "grid", gap: 4, fontSize: 13 }}>Title<input className="input" value={title} onChange={e => setTitle(e.target.value)} maxLength={250} /></label>
+        <label style={{ display: "grid", gap: 4, fontSize: 13 }}>Notes<textarea className="input" rows={6} value={desc} onChange={e => setDesc(e.target.value)} maxLength={8000} /></label>
+        <div className="tk-ai"><small>Tidy with AI:</small>{([["clear", "Make clearer"], ["steps", "Steps"], ["short", "Shorter"]] as const).map(([m, l]) => <button key={m} type="button" className="btn" disabled={ai || desc.trim().length < 3} onClick={async () => { setAi(true); try { const r = await api.post<{ text: string }>("/api/tasks/assist", { text: desc, mode: m }); if (r.text) setDesc(r.text); } catch (e) { toast((e as Error).message || "AI assistant is busy right now"); } finally { setAi(false); } }}>{ai ? "…" : l}</button>)}</div>
+        <div className="tk-two"><label style={{ display: "grid", gap: 4, fontSize: 13 }}>Due<input className="input" type="datetime-local" value={due} onChange={e => setDue(e.target.value)} /></label>
+          <label style={{ display: "grid", gap: 4, fontSize: 13 }}>Priority<select className="input" value={pri} onChange={e => setPri(+e.target.value)}>{PRI.map((p, i) => <option key={i} value={i}>{p || "None"}</option>)}</select></label></div>
+        {t.people.length > 0 && <p className="faint">Assigned: {t.people.map(x => x.name).join(", ")}</p>}
+      </div>
+    </UiDrawer>
+  );
 }
 
 function Share({ pid, shared, reload }: { pid: number; shared: PD["shared"]; reload: () => void }) {
@@ -62,7 +72,7 @@ function Share({ pid, shared, reload }: { pid: number; shared: PD["shared"]; rel
   const add = async (u: Person, right: number) => { try { await api.post(`/api/tasks/project/${pid}/share`, { username: u.username, right }); setQ(""); setMsg(`Shared with ${u.name}.`); reload(); } catch (e) { setMsg((e as Error).message); } };
   return <section className="panel glass"><header><h2>Shared with</h2><small>{shared.length || "only you"}</small></header>
     <div className="im-svcs">{shared.map(u => <button key={u.username} title={u.right === 0 ? "can view" : u.right === 1 ? "can edit" : "admin"}>{u.name}</button>)}</div>
-    <input type="search" placeholder="Add a person…" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a person to share with" />
+    <SearchBar value={q} onChange={setQ} placeholder="Add a person…" hint="" debounce={0} />
     {hits.map(u => <div key={u.username} className="bk-mine"><span><b>{u.name}</b><small>{u.title || u.username}</small></span><span className="tk-share"><button className="btn" onClick={() => add(u, 0)}>View</button><button className="btn primary" onClick={() => add(u, 1)}>Edit</button></span></div>)}
     {msg && <small className="faint">{msg}</small>}</section>;
 }
@@ -140,7 +150,7 @@ export default function Tasks() {
           {!pid && groups.map(([g, ts]) => ts.length > 0 ? <section key={g || "x"} className="panel glass"><header><h2>{g || (smart === "late" ? "Overdue" : "Due today")}</h2><small>{ts.length}</small></header>
             <div className="tk-list">{ts.map(t => <Row key={t.id} t={t} open={setSel} toggle={toggle} show />)}</div></section> : null)}
           {!pid && !smartList.length && <section className="panel glass"><p className="faint">Nothing here. Add a task above — or enjoy the quiet.</p></section>}
-          {pid && pd && <>
+          {!!pid && pd && <>
             <div className="tk-bar"><div className="seg"><button className={mode === "list" ? "on" : ""} onClick={() => setSp({ p: String(pid), v: "list" })}>List</button><button className={mode === "board" ? "on" : ""} onClick={() => setSp({ p: String(pid), v: "board" })}>Board</button></div>
               <label className="tk-live"><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> Show completed</label></div>
             {mode === "list" ? <section className="panel glass"><div className="tk-list">{openTasks.map(t => <Row key={t.id} t={t} open={setSel} toggle={toggle} />)}{showDone && doneTasks.map(t => <Row key={t.id} t={t} open={setSel} toggle={toggle} />)}
@@ -152,7 +162,7 @@ export default function Tasks() {
             <Share pid={pid} shared={pd.shared} reload={loadP} /></>}
         </div>
       </div>
-      {sel && <Drawer key={sel.id} t={sel} close={() => setSel(null)} save={save} del={del} />}
+      {sel && <TaskDrawer key={sel.id} t={sel} close={() => setSel(null)} save={save} del={del} />}
     </div>
   );
 }

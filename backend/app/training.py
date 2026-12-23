@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, LargeBinary, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, workflows as wf
+from . import authz, divs, workflows as wf
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
@@ -68,6 +68,9 @@ class Record(Base):
     last_notice: Mapped[int | None] = mapped_column(Integer, nullable=True)
     renewed: Mapped[bool] = mapped_column(Boolean, default=False)        # a newer record was opened for re-certification
     at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+divs.guard(Record, who=Record.username)
 
 
 def _admin(p) -> bool:
@@ -194,7 +197,7 @@ def complete(rid: int, b: DoneIn, req: Request, p=Depends(current), db: DB = Dep
         r.content, r.file_name, r.file_mime = wf.decode_upload(b.file, MAX_FILE, "certificate")
     if not r.verified_by:
         from .personal import notify
-        notify(db, wf.resolve(db, TEAMS["HR"], None), "training", f"{r.name} completed {c.title if c else 'a course'}", "Verify it in Training", "/training")
+        notify(db, wf.resolve(db, TEAMS["HR"], wf.WfRequest(division=r.division, requester=r.username)), "training", f"{r.name} completed {c.title if c else 'a course'}", "Verify it in Training", "/training")
     audit(db, p.username, "training.complete", f"{r.username} · {c.title if c else r.course_id}", {"on": b.completed_on}, client_ip(req))
     db.commit()
     return {"ok": True}
@@ -279,8 +282,9 @@ def assign(cid: int, b: AssignIn, req: Request, p=Depends(current), db: DB = Dep
     if not c:
         raise HTTPException(404)
     who = set(x.strip().lower() for x in b.users if x.strip())
+    divs.check_people(db, p, who)
     if b.audience and c.audience:
-        who |= set(_audience(db, c))
+        who |= _inside(db, p, _audience(db, c))
     try:
         due = date.fromisoformat(b.due[:10]) if b.due else None
     except ValueError:
@@ -289,6 +293,12 @@ def assign(cid: int, b: AssignIn, req: Request, p=Depends(current), db: DB = Dep
     audit(db, p.username, "training.assign", c.title, {"added": n}, client_ip(req))
     db.commit()
     return {"ok": True, "added": n}
+
+
+def _inside(db, p, usernames) -> set:
+    """Of these people, the ones in this person's divisions."""
+    s = divs.scope(p)
+    return set(usernames) if s is None else {n for n, d in db.execute(select(func.lower(User.username), User.division).where(func.lower(User.username).in_(list(usernames) or [""]))) if (d or "").lower() in s}
 
 
 def _audience(db, c: Course):
@@ -364,7 +374,7 @@ def matrix(division: str = "", p=Depends(current), db: DB = Depends(get_db)):
         recs[(r.username, r.course_id)] = _state(r)
     people = {}
     for c in cs:
-        for un in _audience(db, c):
+        for un in _inside(db, p, _audience(db, c)):
             people.setdefault(un, {})[c.id] = recs.get((un, c.id), "missing")
     for (un, cid), st in recs.items():
         people.setdefault(un, {})[cid] = st

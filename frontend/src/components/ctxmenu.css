@@ -1,9 +1,9 @@
 /* Nilesoft Shell look: dark acrylic panel, 8 px corners, hairline border, 30 px rows, icon column, right-aligned shortcut hints, side sub-menus. */
-.ga-ctx { position: fixed; z-index: 100000; min-width: 232px; max-width: 320px; padding: 5px; border-radius: 9px; font: 13px/1.2 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #f3f3f5;
+.ga-ctx { position: fixed; z-index: 100000; min-width: 232px; max-width: 320px; padding: var(--sp-1, 4px); border-radius: var(--r-sm, 10px); font: 13px/1.2 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #f3f3f5;
   background: rgba(30, 30, 34, .86); -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); border: 1px solid rgba(255, 255, 255, .13);
   box-shadow: 0 14px 40px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .4); animation: ga-ctx-in .11s ease-out; user-select: none; -webkit-user-select: none; }
 .ga-ctx.sub { margin-left: 0; }
-.ga-ctx .ci { position: relative; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px 0 6px; border-radius: 5px; cursor: default; white-space: nowrap; }
+.ga-ctx .ci { position: relative; display: flex; align-items: center; gap: var(--sp-2, 8px); height: 30px; padding: 0 10px 0 6px; border-radius: var(--r-xs, 6px); cursor: default; white-space: nowrap; }
 .ga-ctx .ci .ic { width: 22px; height: 22px; display: grid; place-items: center; color: #a9c7ff; flex: none; opacity: .95; }
 .ga-ctx .ci .tx { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .ga-ctx .ci kbd { font: 11.5px "Segoe UI", system-ui, sans-serif; color: rgba(255, 255, 255, .45); margin-left: 18px; }
@@ -25,7 +25,6 @@
 .ga-sc h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .6; } .ga-sc h3 small { text-transform: none; letter-spacing: 0; }
 .ga-sc .r { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .ga-sc kbd { font: 12px ui-monospace, "Cascadia Mono", monospace; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); white-space: nowrap; }
-.ga-ctx .ci .ic .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25) inset; }
 .ga-ctx .ci .ic .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25) inset; }
 /* AD Tree: drag & drop + selection (20 Dec 2026) */
 .treewrap .tnode.drop, .treewrap .tree-crumbs button.drop, .treewrap .dtree-card.drop { outline: 2px dashed #5ac8fa; outline-offset: -2px; background: color-mix(in oklab, #5ac8fa 18%, transparent) !important; }

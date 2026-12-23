@@ -97,10 +97,24 @@ fun PersonScreen(path: String, nav: NativeNav) {
                         }
                     }
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GTile("Equipment", "${s.optJSONObject("assets")?.optJSONArray("items")?.length() ?: 0}", "in Snipe-IT", Modifier.weight(1f))
-                            GTile("Devices", "${listOf("pcs", "tablets", "vpn").sumOf { s.optJSONObject(it)?.optJSONArray("items")?.length() ?: 0 }}", "PCs, tablets, VPN", Modifier.weight(1f))
-                            GTile("Open tickets", "${s.optJSONObject("tickets")?.optInt("open") ?: 0}", "${s.optJSONObject("tickets")?.optJSONArray("items")?.length() ?: 0} in total", Modifier.weight(1f))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val eq = "${s.optJSONObject("assets")?.optJSONArray("items")?.length() ?: 0}"
+                            val dev = "${listOf("pcs", "tablets", "vpn").sumOf { s.optJSONObject(it)?.optJSONArray("items")?.length() ?: 0 }}"
+                            val tk = "${s.optJSONObject("tickets")?.optInt("open") ?: 0}"
+                            val tkSub = "${s.optJSONObject("tickets")?.optJSONArray("items")?.length() ?: 0} in total"
+                            if (maxWidth < 380.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GTile("Equipment", eq, "in Snipe-IT", Modifier.fillMaxWidth())
+                                    GTile("Devices", dev, "PCs, tablets, VPN", Modifier.fillMaxWidth())
+                                    GTile("Open tickets", tk, tkSub, Modifier.fillMaxWidth())
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GTile("Equipment", eq, "in Snipe-IT", Modifier.weight(1f))
+                                    GTile("Devices", dev, "PCs, tablets, VPN", Modifier.weight(1f))
+                                    GTile("Open tickets", tk, tkSub, Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                     item { Src("Equipment", s.optJSONObject("assets")) { it.forEach { x -> GRow(x.optString("name"), listOf(x.optString("tag"), x.optString("serial").takeIf { s -> s.isNotBlank() }?.let { s -> "S/N $s" } ?: "", x.optString("category")).filter { s -> s.isNotBlank() && s != "null" }.joinToString(" · "),

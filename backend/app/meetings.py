@@ -14,6 +14,7 @@ from sqlalchemy import JSON, Date, DateTime, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
 from .auth import audit, client_ip, current
+from . import divs
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
 
@@ -169,6 +170,7 @@ def put_meeting(b: MeetingIn, req: Request, p=Depends(current), db: DB = Depends
         starts = datetime.fromisoformat(b.starts.replace("Z", "+00:00"))
     except ValueError:
         raise HTTPException(400, "Give the meeting's date and time.")
+    divs.check_people(db, p, [*b.attendees, *[a.owner for a in b.actions]])
     att = _known(db, b.attendees)
     owners = _known(db, [a.owner for a in b.actions])
     m.title, m.starts, m.location, m.guests = b.title, starts, b.location, b.guests
@@ -269,6 +271,7 @@ class NewAction(BaseModel):
 @router.post("/actions")
 def new_action(b: NewAction, req: Request, p=Depends(current), db: DB = Depends(get_db)):
     """A stand-alone action (no meeting): give someone a follow-up."""
+    divs.check_people(db, p, [b.owner])
     names = _known(db, [b.owner])
     ow = b.owner.strip().lower()
     a = Action(title=b.title, owner=ow, owner_name=names[ow], due=_date(b.due), note=b.note, created_by=p.username.lower())

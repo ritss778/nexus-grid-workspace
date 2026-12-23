@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEXUS Shell Group Policy template. Copy NexusShell.admx to PolicyDefinitions and en-US\NexusShell.adml to PolicyDefinitions\en-US. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="nexusshell" namespace="NexusGrid.Policies.NexusShell" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Win10" displayName="$(string.SUPPORTED_Win10)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="NexusShell" displayName="$(string.NexusShell)" />
+  </categories>
+  <policies>
+    <policy name="ServerUrl" class="Machine" displayName="$(string.ServerUrl)" explainText="$(string.ServerUrl_Help)" presentation="$(presentation.ServerUrl)" key="Software\Policies\NexusGrid\Shell">
+      <parentCategory ref="NexusShell" />
+      <supportedOn ref="SUPPORTED_Win10" />
+      <elements><text id="ServerUrl_Text" valueName="ServerUrl" required="true" maxLength="200" /></elements>
+    </policy>
+    <policy name="ServerPin" class="Machine" displayName="$(string.ServerPin)" explainText="$(string.ServerPin_Help)" presentation="$(presentation.ServerPin)" key="Software\Policies\NexusGrid\Shell">
+      <parentCategory ref="NexusShell" />
+      <supportedOn ref="SUPPORTED_Win10" />
+      <elements><text id="ServerPin_Text" valueName="ServerPin" required="true" maxLength="400" /></elements>
+    </policy>
+    <policy name="UseNexusShell" class="User" displayName="$(string.UseNexusShell)" explainText="$(string.UseNexusShell_Help)" key="Software\Microsoft\Windows\CurrentVersion\Policies\System" valueName="Shell">
+      <parentCategory ref="NexusShell" />
+      <supportedOn ref="SUPPORTED_Win10" />
+      <enabledValue><string>C:\Program Files\NexusGrid\Shell\NexusShell.exe</string></enabledValue>
+      <disabledValue><delete /></disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

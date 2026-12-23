@@ -1,0 +1,101 @@
+/* Overnight batch 2: Reviews, 1:1 meetings, Skills directory, Management register, IT on-call & changes. Builds on night1.css. Colours only through --st-* variables. */
+.n2-tabs { margin: 2px 0 14px; }
+.n2-stack { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.n2-form { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.n2-form textarea { resize: vertical; }
+.n2-two { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.n2-sect { display: grid; gap: 4px; }
+.n2-sect h4 { margin: 0; font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color: var(--st-muted); }
+.n2-note { font-size: .85rem; color: var(--st-muted); display: flex; gap: 6px; align-items: center; }
+
+/* stars */
+.n2-stars { display: inline-flex; gap: 2px; }
+.n2-stars button { background: none; border: 0; padding: 4px; font-size: 1.5rem; line-height: 1; color: var(--st-line); cursor: pointer; min-width: 36px; min-height: 36px; border-radius: 8px; transition: transform .12s ease-out, color .12s; }
+.n2-stars button.on, .n2-stars.ro span.on { color: var(--st-warn); }
+.n2-stars button:active { transform: scale(.9); }
+.n2-stars button:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 1px; }
+.n2-stars.ro span { font-size: 1.05rem; color: var(--st-line); }
+
+/* status chips */
+.n2-st { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+.n2-st.wait { background: var(--st-card-soft); border-color: var(--st-line); color: var(--st-text-2); }
+.n2-st.turn { background: var(--st-warn); color: var(--st-on-warn, #1a1300); }
+.n2-st.done { background: var(--st-ok); color: var(--st-on-ok, #fff); }
+.n2-st.bad { background: var(--st-crit); color: var(--st-on-crit, #fff); }
+
+/* progress */
+.n2-prog { display: grid; gap: 4px; }
+.n2-prog-track { height: 8px; border-radius: 999px; background: var(--st-card-soft); border: 1px solid var(--st-line); overflow: hidden; }
+.n2-prog-track i { display: block; height: 100%; background: var(--st-accent); transform-origin: left center; transition: transform .4s cubic-bezier(.2, .8, .2, 1); }
+
+/* person rows */
+.n2-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.n2-people li > button, .n2-people li > div { width: 100%; display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 10px 10px; border-radius: 10px; background: none; border: 0; color: inherit; text-align: left; font: inherit; min-height: 44px; }
+.n2-people li > button { cursor: pointer; }
+.n2-people li > button:hover { background: var(--st-card-soft); }
+.n2-people li > button:focus-visible { outline: 2px solid var(--st-accent); outline-offset: -2px; }
+.n2-people .who { display: grid; min-width: 0; }
+.n2-people .who b, .n2-people .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 1:1 split view */
+.n2-split { display: grid; gap: 14px; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); align-items: start; }
+.n2-split > * { min-width: 0; }
+.n2-group { margin: 10px 0 2px; font-size: .8rem; font-weight: 700; color: var(--st-muted); text-transform: uppercase; letter-spacing: .04em; }
+.n2-people li > button.sel { background: var(--st-accent); color: var(--st-on-accent); }
+.n2-people li > button.sel .n1-muted { color: inherit; opacity: .85; }
+.n2-acts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.n2-acts li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 4px; border-radius: 8px; }
+.n2-acts li span.t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.n2-acts li.done span.t { text-decoration: line-through; color: var(--st-muted); }
+.n2-acts input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--st-accent); }
+.n2-add { display: flex; gap: 6px; flex-wrap: wrap; }
+.n2-add .input { flex: 1 1 180px; min-width: 0; }
+@media (max-width: 760px) { .n2-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* skills */
+.n2-search { font-size: 1.05rem; min-height: 48px; }
+.n2-dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+.n2-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--st-line); }
+.n2-dots i.on { background: var(--st-accent); }
+.n2-skill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 999px; background: var(--st-card-soft); border: 1px solid var(--st-line); font-size: .88rem; }
+.n2-skill button { background: none; border: 0; color: var(--st-muted); cursor: pointer; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; }
+.n2-skill button:hover { color: var(--st-crit); }
+.n2-skill button:focus-visible { outline: 2px solid var(--st-accent); }
+button.n1-chip { cursor: pointer; font: inherit; font-size: .8rem; min-height: 32px; }
+button.n1-chip:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 1px; }
+
+/* risk heat map: impact on the vertical axis, likelihood across */
+.n2-heat { display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 420px; }
+.n2-heat .ax { font-size: .72rem; color: var(--st-muted); display: grid; place-items: center; padding: 2px; }
+.n2-heat button { aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; min-height: 36px; color: var(--st-text); background: var(--st-card-soft); }
+.n2-heat button.ok { background: color-mix(in srgb, var(--st-ok) 22%, transparent); }
+.n2-heat button.warn { background: color-mix(in srgb, var(--st-warn) 30%, transparent); }
+.n2-heat button.crit { background: color-mix(in srgb, var(--st-crit) 30%, transparent); }
+.n2-heat button.sel { border-color: var(--st-text); }
+.n2-heat button:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 1px; }
+.n2-heat button:disabled { cursor: default; opacity: .55; }
+.n2-score { display: inline-grid; place-items: center; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.n2-score.ok { background: var(--st-ok); color: var(--st-on-ok, #fff); }
+.n2-score.warn { background: var(--st-warn); color: var(--st-on-warn, #1a1300); }
+.n2-score.crit { background: var(--st-crit); color: var(--st-on-crit, #fff); }
+.n2-item { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 12px; border-radius: 12px; display: grid; gap: 4px; cursor: pointer; min-height: 44px; }
+.n2-item:hover { background: var(--st-card-soft); }
+.n2-item:focus-visible { outline: 2px solid var(--st-accent); outline-offset: -2px; }
+.n2-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--st-line); display: grid; gap: 6px; }
+.n2-timeline li { position: relative; }
+.n2-timeline li::before { content: ""; position: absolute; left: -21px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--st-accent); border: 2px solid var(--st-card); }
+
+/* on call */
+.n2-oncall { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 18px; }
+.n2-oncall .big { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+.n2-call { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--st-ok); color: var(--st-on-ok, #fff); text-decoration: none; font-weight: 600; }
+.n2-call:focus-visible { outline: 3px solid var(--st-text); outline-offset: 2px; }
+.n2-rota { display: grid; gap: 8px; }
+.n2-rota-row { display: grid; gap: 8px; align-items: end; grid-template-columns: 110px repeat(3, minmax(0, 1fr)) auto; padding: 10px; border-radius: 12px; border: 1px solid var(--st-line); }
+.n2-rota-row.now { border-color: var(--st-accent); box-shadow: 0 0 0 1px var(--st-accent) inset; }
+.n2-rota-row .wk b { display: block; }
+@media (max-width: 760px) { .n2-rota-row { grid-template-columns: minmax(0, 1fr); } }
+.n2-pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { .n2-prog-track i, .n2-stars button { transition: none; } }
+.n2-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

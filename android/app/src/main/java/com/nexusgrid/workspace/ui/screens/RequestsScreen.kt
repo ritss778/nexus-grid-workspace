@@ -91,7 +91,7 @@ private fun reqStatusTone(s: String): Tone = when (s) {
 }
 
 private fun reqFmtEveryWords(every: String, hour: Int): String {
-    val hh = "%02d:00 Dubai".format(hour)
+    val hh = "%02d:00".format(hour)
     return when {
         every == "daily" -> "Daily at $hh"
         every == "weekdays" -> "Weekdays (Mon–Fri) at $hh"
@@ -399,7 +399,7 @@ fun RequestsScreen(n: NativeNav, path: String = "/requests") {
                                                     repeatMonthday = it.toIntOrNull() ?: 1
                                                 }
                                             }
-                                            GChoice("Hour (Dubai time)", (0..23).map { it.toString() to "%02d:00".format(it) }, repeatHour.toString()) {
+                                            GChoice("Hour", (0..23).map { it.toString() to "%02d:00".format(it) }, repeatHour.toString()) {
                                                 repeatHour = it.toIntOrNull() ?: 8
                                             }
                                             GFaint("Saves a repeating schedule instead of raising a single request now.")

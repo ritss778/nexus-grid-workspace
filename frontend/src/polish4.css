@@ -1,36 +1,101 @@
-/* polish4: dashboard-wide visual layer (20 Dec 2026). One colour per area and device type, readable surfaces,
-   consistent motion. Loaded last; every animation here is switched off under prefers-reduced-motion. */
+/* polish4: dashboard-wide visual layer (20 Dec 2026, refined 22 Dec 2026). One colour per area and device type,
+   readable WCAG AA glass surfaces over wallpapers, consistent shared motion tokens, subtle 3D tilt for KPIs/cards.
+   Loaded last; every animation here is switched off under prefers-reduced-motion. */
 :root {
   --c-identity: #6366f1; --c-security: #ef4444; --c-network: #0ea5e9; --c-devices: #14b8a6; --c-ops: #f59e0b;
   --c-windows: #3b82f6; --c-linux: #f59e0b; --c-macos: #a855f7; --c-ios: #64748b; --c-android: #22c55e;
-  --ease-out: cubic-bezier(.2, .8, .2, 1); --dur-1: .16s; --dur-2: .24s;
+  --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --ease-ui-press: cubic-bezier(.23, 1, .32, 1);
+  --dur-press: 100ms; --dur-1: 160ms; --dur-2: 240ms; --dur-3: 340ms; --dur-exit: 150ms;
+  --stagger-step: 35ms;
   --elev-1: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 14px rgba(15, 23, 42, .06);
   --elev-2: 0 2px 6px rgba(15, 23, 42, .08), 0 12px 30px rgba(15, 23, 42, .12);
+  /* stronger glass floor over wallpapers so foreground text hits WCAG AA */
+  --wall-floor: .74;
+  --glass-scrim-light: rgba(255, 255, 255, .82);
+  --glass-scrim-dark: rgba(15, 23, 36, .80);
 }
-html.st-dark { --elev-1: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25); --elev-2: 0 2px 6px rgba(0, 0, 0, .35), 0 14px 34px rgba(0, 0, 0, .4); }
+html.st-dark, html[data-appearance="dark"] {
+  --elev-1: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25);
+  --elev-2: 0 2px 6px rgba(0, 0, 0, .35), 0 14px 34px rgba(0, 0, 0, .4);
+  --wall-floor: .76;
+}
 
-/* readable secondary text on glass: never fainter than the theme's muted colour */
-.glass .faint, .card .faint, .panel .faint { color: color-mix(in srgb, var(--st-muted) 88%, var(--st-text)); }
+/* readable secondary text on glass: never fainter than WCAG AA over translucent tints */
+.glass .faint, .card .faint, .panel .faint { color: color-mix(in srgb, var(--st-muted, var(--muted)) 62%, var(--st-text, var(--text))); }
 .glass small, .card small { color: inherit; }
-.seg button small, [role="tab"] small { opacity: .9; }
+.seg button small, [role="tab"] small { }
+
+/* stronger scrim/tint where text sits on glass over wallpapers (light & dark mode) */
+html.st-studio.st-has-wall :is(.card, .glass, .panel, .phead, .empty, .kpi-tile, .st-kpi-card, .nx-card) {
+  background: color-mix(in srgb, var(--st-card, var(--card)) calc(max(var(--st-glass-a, .82), var(--wall-floor)) * 100%), transparent) !important;
+}
+html.st-studio.st-has-wall:not(.st-dark):not([data-appearance="dark"]) :is(.glass, .phead, .kpi-tile, .st-kpi-card) {
+  background-color: color-mix(in srgb, var(--glass-scrim-light) 92%, var(--st-card, #fff)) !important;
+}
+html.st-studio.st-has-wall:is(.st-dark, [data-appearance="dark"]) :is(.glass, .phead, .kpi-tile, .st-kpi-card) {
+  background-color: color-mix(in srgb, var(--glass-scrim-dark) 92%, var(--st-card, #0f172a)) !important;
+}
+html.st-studio.st-has-wall :is(.glass, .card, .phead) :is(p, .sub, .muted, .faint, small) {
+  color: color-mix(in srgb, var(--st-text-2, var(--st-text)) 90%, var(--st-text));
+}
 
 /* interactive cards lift a little on hover; static panels stay put */
 :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row, .tk-item, .tk-row) {
-  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-1), background-color var(--dur-1);
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
-@media (hover: hover) {
-  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
+@media (hover: hover) and (pointer: fine) {
+  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):hover { transform: translateY(-2px); }
 }
-:is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):active { transform: translateY(0) scale(.99); }
+:is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):active { transform: translateY(0) scale(.985); transition-duration: var(--dur-press); }
 
-/* tabs and segmented controls: the selected state slides in instead of snapping */
-.seg button, [role="tab"], .acc-tabs a, .umdm-tabs button, .chip { transition: background-color var(--dur-2) var(--ease-out), color var(--dur-1), border-color var(--dur-1), box-shadow var(--dur-2); }
+/* buttons press down instantly on pointer-down (transform only, compositor-safe) */
+:is(.btn, button.ib, .phead .ib, .seg button, [role="tab"], .chip, .st-btn):not(:disabled) {
+  transition: transform var(--dur-press) var(--ease-ui-press), opacity var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+:is(.btn, button.ib, .phead .ib, .chip, .st-btn):not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* subtle pointer-driven 3D tilt return spring (transform only) */
+:is([data-tilt], .kpi-tile, .st-kpi-card, .nx-kpi) {
+  transition: transform 280ms var(--ease-out);
+  transform-style: preserve-3d;
+}
+:is([data-tilt], .kpi-tile, .st-kpi-card, .nx-kpi).ga-tilting {
+  transition: transform 80ms linear;
+}
+
+/* tabs and segmented controls: smooth active highlight */
 .seg button.on, [role="tab"][aria-selected="true"] { box-shadow: var(--elev-1); }
 :is(.seg button, [role="tab"], .chip, .btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* modals, drawers and expanding panels enter softly */
+/* modals, drawers and expanding panels enter softly with subtle anticipation/follow-through */
 [role="dialog"][aria-modal="true"] > :first-child, .drawer, .modal { animation: p4-in var(--dur-2) var(--ease-out); }
-@keyframes p4-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes p4-in {
+  0% { opacity: 0; transform: translateY(10px) scale(.97); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* gentle staggered card/list reveal: max 6 items staggered, 35 ms step, transform + opacity only */
+@keyframes p4-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(-n+6) {
+  animation: p4-rise var(--dur-2) var(--ease-out) both;
+}
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(1) { animation-delay: 0ms; }
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+:is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+[style*="--ga-stagger-i"] {
+  animation: p4-rise var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--ga-stagger-i) * var(--stagger-step));
+}
+
 .vm-cards, .vm-list { view-transition-name: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; animation-timing-function: var(--ease-out); }
 
@@ -38,8 +103,25 @@ html.st-dark { --elev-1: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .
 .umdm-tabs button[style*="--tc"] small { font-variant-numeric: tabular-nums; }
 .tile b, .kpi-tile b, .umdm-big { font-variant-numeric: tabular-nums; }
 
+/* standardized empty state + skeleton framing across pages */
+.empty { border-radius: var(--r-lg, 18px); }
+.vm-cards { gap: var(--sp-3, 12px); }
+.vm-list { gap: var(--sp-2, 8px); }
+
+@media (hover: none), (pointer: coarse) {
+  :is([data-tilt], .kpi-tile, .st-kpi-card, .nx-kpi) { transform: none !important; }
+}
+html:is([data-effects="balanced"], [data-effects="light"], [data-perf="lite"]) :is([data-tilt], .kpi-tile, .st-kpi-card, .nx-kpi) {
+  transform: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):hover { transform: none; }
-  [role="dialog"][aria-modal="true"] > :first-child, .drawer, .modal { animation: none; }
+  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):hover,
+  :is(a.card, button.card, a.glass, button.glass, .umdm-oscard, .umdm-dev, .co-card, .pcard, .wf-row):active,
+  :is(.btn, button.ib, .phead .ib, .chip, .st-btn):active,
+  :is([data-tilt], .kpi-tile, .st-kpi-card, .nx-kpi) { transform: none !important; }
+  [role="dialog"][aria-modal="true"] > :first-child, .drawer, .modal,
+  :is(.vm-cards, .vm-list, .grid-cards, .kpi-grid, .nx-kpis) > :nth-child(-n+6),
+  [style*="--ga-stagger-i"] { animation: none !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }

@@ -424,7 +424,7 @@ html[data-ui="next"] .fam-list.gm-pg-ready a.on::after {
 
 .gm-pb.is-done {
   background: var(--st-ok, #16a34a) !important;
-  color: #ffffff !important;
+  color: var(--st-on-ok, #fff) !important;
   border-color: transparent !important;
 }
 
@@ -467,7 +467,7 @@ html[data-ui="next"] .fam-list.gm-pg-ready a.on::after {
   animation: gm-menu-out 140ms cubic-bezier(0.4, 0, 1, 1) both !important;
 }
 
-.gm-menu-host {
+:where(.gm-menu-host) {
   position: relative;
 }
 

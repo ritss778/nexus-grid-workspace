@@ -37,16 +37,18 @@ FIELDS = ("kiosk_mode", "admin_pin", "permissions", "app_mode", "controls", "app
           "location_interval", "track_seconds", "hide_status_bar", "remote_control")
 
 
-def _admin(p: authz.Principal = Depends(current)):
+def _admin(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not (p.superadmin or p.role in ("admin", "siteadmin")):
         raise HTTPException(403, "NEXUS-GRID-MDM is for IT admins.")
-    return p
+    from .launcher import gate
+    return gate(req, p, db)
 
 
-def _viewer(p: authz.Principal = Depends(current)):
+def _viewer(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not (p.superadmin or p.role in ("admin", "siteadmin", "viewer")):
         raise HTTPException(403, "NEXUS-GRID-MDM is for IT admins.")
-    return p
+    from .launcher import gate
+    return gate(req, p, db)
 
 
 def profiles_of(data: dict) -> dict:

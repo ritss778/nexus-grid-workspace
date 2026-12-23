@@ -13,6 +13,7 @@ from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
 from . import teams
 from .auth import audit, client_ip, current
+from . import divs
 from .db import Base, get_db
 from .models import User, now
 
@@ -37,6 +38,9 @@ class ShiftLog(Base):
     handed_to: Mapped[str] = mapped_column(String(128), default="")
     acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+divs.guard(ShiftLog, who=ShiftLog.author, own=(ShiftLog.handed_to,))
 
 
 def _iso(d):
@@ -86,6 +90,7 @@ def add(b: LogIn, req: Request, p=Depends(current), db: DB = Depends(get_db)):
     to = b.handed_to.strip().lower()
     if to and not db.scalar(select(User.id).where(func.lower(User.username) == to)):
         raise HTTPException(400, "Choose the person taking over from the list.")
+    divs.check_people(db, p, [to])
     if b.safety != "ok" and not b.safety_note.strip():
         raise HTTPException(400, "Describe the near miss or incident.")
     s = ShiftLog(day=date.fromisoformat(b.day) if b.day else date.today(), site=b.site, area=b.area, shift=b.shift, author=p.username.lower(),
@@ -97,7 +102,7 @@ def add(b: LogIn, req: Request, p=Depends(current), db: DB = Depends(get_db)):
         notify(db, [to], "shift", f"Shift handover from {p.name}", f"{b.site} {b.area} {b.shift}: {b.summary[:160]}", "/shift")
     if b.safety != "ok":
         from . import workflows as wf
-        notify(db, wf.resolve(db, teams.teams("Operations", "Safety", "Management"), None), "safety",
+        notify(db, wf.resolve(db, teams.teams("Operations", "Safety", "Management"), wf.WfRequest(division=p.division or "", requester=p.username.lower())), "safety",
                f"{'Incident' if b.safety == 'incident' else 'Near miss'} at {b.site} {b.area}", b.safety_note[:200], "/shift")
     audit(db, p.username, "shift.log", f"{b.site}/{b.area}", {"safety": b.safety}, client_ip(req))
     db.commit()

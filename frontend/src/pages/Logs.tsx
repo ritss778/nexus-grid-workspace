@@ -65,7 +65,7 @@ export default function Logs() {
         {err && <p className="bad">{err}</p>}
         {res && <><Spark v={res.volume || []} /><small className="faint">{(res.rows || []).length}{res.truncated ? "+" : ""} lines · newest first{res.truncated ? " · showing the latest 400, narrow the search to see more" : ""}</small></>}
       </section>
-      <section className="panel glass lg-list" aria-live="polite">
+      <section className="panel glass lg-list" tabIndex={0} aria-label="Log lines">
         {!res && busy && !err && <Skeleton rows={8} />}
         {res && !(res.rows || []).length && <p className="faint">Nothing matched. Try a longer time range or fewer filters.</p>}
         {(res?.rows || []).map((r, i) => (

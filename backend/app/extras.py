@@ -6,13 +6,15 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
+import hashlib
+from collections import OrderedDict
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.orm import Session as DB
 
 from nexus_settings import S
-from . import authz, config
+from . import authz, config, teams
 from .auth import audit, current
 from .db import get_db
 from .models import Booking, BookResource, LeaveRequest, User, Visitor
@@ -88,6 +90,11 @@ class TrIn(BaseModel):
     q: str = Field(max_length=20000)
     source: str = "auto"
     target: str = "fr"
+    format: str = Field("text", pattern="^(text|html)$")      # html: wiki pages; the browser cleans the result like any other page
+
+
+_tr_cache: "OrderedDict[str, dict]" = OrderedDict()            # same text, same answer: only a hash of the text is the key
+_tr_rate: dict = {}
 
 
 @router.get("/updates/weekly")
@@ -112,26 +119,34 @@ def weekly_updates(p: authz.Principal = Depends(current)):
     return {"available": True, "schedule": "Saturday 03:00", **d, "history": hist[-8:]}
 
 
-@router.get("/translate/languages")
-def tr_langs(p: authz.Principal = Depends(current)):
-    return {"languages": [{"code": k, "name": v} for k, v in LANGS.items()]}
-
-
 @router.post("/translate")
 def translate(body: TrIn, p: authz.Principal = Depends(current)):
     if body.target not in LANGS or (body.source != "auto" and body.source not in LANGS):
         raise HTTPException(400, "Pick English, French, Arabic or Hindi.")
     if not body.q.strip():
         return {"text": "", "detected": None}
+    key = hashlib.sha256(f"{body.source}|{body.target}|{body.format}|{body.q}".encode()).hexdigest()
+    if key in _tr_cache:
+        _tr_cache.move_to_end(key)
+        return _tr_cache[key]
+    t = time.time()
+    mine = [x for x in _tr_rate.get(p.username, []) if t - x < 60]
+    if len(mine) >= 40:
+        raise HTTPException(429, "That's a lot of translations at once. Please wait a minute.")
+    _tr_rate[p.username] = mine + [t]
     try:
-        r = _http.post(os.environ.get("NEXUS_TRANSLATE_URL", "http://127.0.0.1:8316").rstrip("/") + "/translate", json={"q": body.q, "source": body.source, "target": body.target, "format": "text"})
+        r = _http.post(os.environ.get("NEXUS_TRANSLATE_URL", "http://127.0.0.1:8316").rstrip("/") + "/translate", json={"q": body.q, "source": body.source, "target": body.target, "format": body.format})
     except httpx.HTTPError:
         raise HTTPException(503, "The translator isn't answering — it may still be starting.")
     if r.status_code >= 400:
         raise HTTPException(400, (r.json() if r.headers.get("content-type", "").startswith("application/json") else {}).get("error") or "Couldn't translate that.")
     d = r.json()
     det = d.get("detectedLanguage") or {}
-    return {"text": d.get("translatedText", ""), "detected": det.get("language"), "confidence": det.get("confidence")}
+    out = {"text": d.get("translatedText", ""), "detected": det.get("language"), "confidence": det.get("confidence")}
+    _tr_cache[key] = out
+    while len(_tr_cache) > 1500:
+        _tr_cache.popitem(last=False)
+    return out
 
 
 # ================================================================ room & equipment booking
@@ -268,7 +283,7 @@ FOLDER_STATE = "/var/lib/ga-user-folders/state.json"
 
 
 def _mgr_group_of(username: str) -> str:
-    """SG-Managers-<Division>-<Department> of this person (same layout the personal NAS folders use), lower-case."""
+    """The managers' group of this person's department: <manager_group_prefix><Division>-<Department>, lower-case."""
     import re
     try:
         rel = json.load(open(FOLDER_STATE)).get(username.lower(), "")
@@ -277,11 +292,13 @@ def _mgr_group_of(username: str) -> str:
     parts = rel.split("/")
     if len(parts) != 3 or rel.startswith("_Leavers/"):
         return ""
-    return ("sg-managers-" + re.sub(r"[^A-Za-z0-9]+", "-", f"{parts[0]}-{parts[1]}").strip("-")).lower()
+    if not teams.manager_prefix():
+        return ""
+    return (teams.manager_prefix() + re.sub(r"[^A-Za-z0-9]+", "-", f"{parts[0]}-{parts[1]}").strip("-")).lower()
 
 
 def _can_decide(p: authz.Principal, who: str) -> bool:
-    """Superadmins, HR (SG-Dept-HR), people given 'Approve leave for everyone', and the managers of the requester's department."""
+    """Superadmins, HR, people given 'Approve leave for everyone', and the managers of the requester's department."""
     from . import hr
     if p.superadmin or authz.can(p, "feature:leave_admin", "full"):
         return True

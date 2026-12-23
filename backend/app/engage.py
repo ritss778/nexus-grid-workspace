@@ -8,7 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session as DB
 
 from nexus_settings import S
-from . import authz
+from . import authz, divs
 from .auth import audit, current
 from .db import get_db
 from .models import Announcement, AnnouncementRead, Booking, Kudos, LeaveRequest, Note, Notice, Poll, PollVote, User, Visitor
@@ -164,6 +164,9 @@ class KudosIn(BaseModel):
     badge: str = "thanks"
 
 
+divs.guard(Kudos, who=Kudos.to_user, own=(Kudos.from_user,), company=True)
+
+
 def _kview(k: Kudos):
     return {"id": k.id, "from": k.from_name or k.from_user, "from_user": k.from_user, "to": k.to_name or k.to_user, "to_user": k.to_user, "badge": k.badge, "badge_label": BADGES.get(k.badge, k.badge), "message": k.message, "at": k.created_at.isoformat()}
 
@@ -188,6 +191,7 @@ def give_kudos(body: KudosIn, p: authz.Principal = Depends(current), db: DB = De
         raise HTTPException(422, "That person isn't an active user.")
     if to.username == p.username:
         raise HTTPException(422, "Thank someone else — shout-outs are for colleagues.")
+    divs.check_people(db, p, [to.username])
     recent = db.scalar(select(func.count()).select_from(Kudos).where(Kudos.from_user == p.username, Kudos.created_at > _now() - timedelta(hours=24))) or 0
     if recent >= 10:
         raise HTTPException(429, "That's plenty for today — try again tomorrow.")

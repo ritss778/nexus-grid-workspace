@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { fmt, Icon, initials } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Drawer, KpiStrip, PageHeader, Skeleton } from "../components/ui";
 import { usePoll } from "../store";
 import { attStatusTone, fmtDateShort, type AttendanceRow, type AttendanceSummary } from "./MyHr";
@@ -226,20 +227,7 @@ export default function Team() {
                   {filtered.length} of {members.length} · click a person for 30-day attendance
                 </small>
               </div>
-              <label className="wf-search" style={{ maxWidth: 280 }}>
-                <Icon name="search" size={15} />
-                <input
-                  value={q}
-                  onChange={e => setQ(e.target.value)}
-                  placeholder="Filter by name, title, dept…"
-                  aria-label="Filter team members"
-                />
-                {q && (
-                  <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setQ("")}>
-                    <Icon name="x" size={13} />
-                  </button>
-                )}
-              </label>
+              <SearchBar className="grow" value={q} onChange={setQ} placeholder="Filter by name, title, dept…" debounce={0} />
             </header>
 
             {filtered.length === 0 ? (

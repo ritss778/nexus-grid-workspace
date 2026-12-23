@@ -242,7 +242,7 @@ export default function OverviewDrawer({
       .then(d => {
         const s0 = (d.sites || []).find(x => typeof x.lat === "number" && typeof x.lon === "number");
         if (!s0) throw new Error("no site");
-        return fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s0.lat}&longitude=${s0.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Asia%2FDubai`);
+        return fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s0.lat}&longitude=${s0.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto`);
       })
       .then(r => r.json())
       .then(j => {

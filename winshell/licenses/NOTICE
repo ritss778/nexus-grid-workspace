@@ -1,0 +1,17 @@
+NEXUS Shell contains the parts below. The full licence texts are in this folder.
+
+LiveKit (livekit_ffi.dll)              Apache-2.0   https://github.com/livekit
+Godot Engine                           MIT          https://godotengine.org  (its own parts: Godot-ThirdParty.txt)
+.NET                                   MIT          https://github.com/dotnet/runtime  (its own parts: dotnet-ThirdParty.txt)
+rustyfiles (in nexus_files.dll)        MIT          Copyright (c) 2026 Özer Güzel (gelenmedya)
+libdatachannel (in nexus_phone.dll)    MPL-2.0      https://github.com/paullouisageneau/libdatachannel
+libjuice (in nexus_phone.dll)          MPL-2.0      https://github.com/paullouisageneau/libjuice
+libsrtp (in nexus_phone.dll)           BSD-3-Clause https://github.com/cisco/libsrtp
+usrsctp (in nexus_phone.dll)           BSD-3-Clause https://github.com/sctplab/usrsctp
+plog (in nexus_phone.dll)              MIT          https://github.com/SergiusTheBest/plog
+Mbed TLS (in nexus_phone.dll)          Apache-2.0   https://github.com/Mbed-TLS/mbedtls
+
+The source of the MPL-2.0 parts is unchanged and available at the addresses above.
+
+Snappy Driver Installer Origin (GPL-3.0, by Glenn Delahoy, https://www.glenn.delahoy.com) is not part of this product.
+IT can let the agent fetch it from the author's site; it then runs as a separate, unchanged program.

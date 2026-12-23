@@ -1,11 +1,15 @@
 // Onboarding for HR and IT, inside the app: invite a joiner (they fill in a public form), review what they sent, add the
 // job details, and let the runner create the AD account, mailbox and access. Backed by the original onboard.py (via /portal/onboard/api).
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Icon } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Badge, Drawer, Modal, PageHeader, Skeleton, uiConfirm, uiPrompt } from "../components/ui";
 import { ProgressButton } from "../motion";
 import { useApp } from "../store";
 import { csvCell } from "../lib/safe";
+import { NewJoiners } from "./joiners";
+import "./joiners.css";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BASE = "/portal/onboard/api";
@@ -31,6 +35,86 @@ function printWelcome(w: Item) {
 const day = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 export default function Onboarding() {
+  const [params, setParams] = useSearchParams();
+  const [denied, setDenied] = useState(false);
+  const { me } = useApp();
+  const accounts = Boolean(me.user.hr) || me.user.superadmin || me.user.role === "admin";      // IT site admins only hand things over
+
+  const tabParam = params.get("tab");
+  const hasOtherParams = useMemo(() => {
+    for (const k of params.keys()) {
+      if (k !== "tab" && k !== "joiner") return true;
+    }
+    return false;
+  }, [params]);
+
+  const activeTab: "joiners" | "accounts" = denied
+    ? "accounts"
+    : accounts && (tabParam === "accounts" || (!tabParam && hasOtherParams))
+      ? "accounts"
+      : "joiners";
+
+  const setTab = useCallback(
+    (next: "joiners" | "accounts") => {
+      const p = new URLSearchParams(params);
+      p.set("tab", next);
+      if (next !== "joiners") p.delete("joiner");
+      setParams(p);
+    },
+    [params, setParams],
+  );
+
+  const openAccounts = useCallback(() => setTab("accounts"), [setTab]);
+  const handleDenied = useCallback(() => setDenied(true), []);
+
+  if (denied) {
+    return <AccountsAndForms />;
+  }
+
+  return (
+    <div className="page">
+      <PageHeader title="Onboarding" sub="New joiners — invite, review, approve; the account, mailbox and access are set up automatically" icon="user-plus" color={["#30d158", "#00a86b"]} />
+      <div className="nj-tabs nj-no-print" role="tablist" aria-label="Onboarding sections">
+        <button
+          type="button"
+          role="tab"
+          id="nj-tab-joiners"
+          aria-selected={activeTab === "joiners"}
+          aria-controls="nj-panel-joiners"
+          className="nj-tab"
+          onClick={() => setTab("joiners")}
+        >
+          <Icon name="users" size={14} />
+          New joiners
+        </button>
+        {accounts && <button
+          type="button"
+          role="tab"
+          id="nj-tab-accounts"
+          aria-selected={activeTab === "accounts"}
+          aria-controls="nj-panel-accounts"
+          className="nj-tab"
+          onClick={() => setTab("accounts")}
+        >
+          <Icon name="file-text" size={14} />
+          Accounts and forms
+        </button>}
+      </div>
+
+      {activeTab === "joiners" ? (
+        <div role="tabpanel" id="nj-panel-joiners" aria-labelledby="nj-tab-joiners">
+          <NewJoiners onOpenAccounts={openAccounts} onDenied={handleDenied} />
+        </div>
+      ) : (
+        <div role="tabpanel" id="nj-panel-accounts" aria-labelledby="nj-tab-accounts">
+          <AccountsAndForms embedded />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountsAndForms({ embedded = false }: { embedded?: boolean }) {
   const { me, can, toast } = useApp();
   const allowed = me.user.hr || can("feature:estate") || Object.keys(me.consoles).length > 0;
   const [d, setD] = useState<{ items: Item[]; lookups: Item; csrf: string; links?: Item[] } | null>(null), [err, setErr] = useState("");
@@ -49,7 +133,7 @@ export default function Onboarding() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
   }, [load, allowed]);
   const items = useMemo(() => (d?.items || []).filter(r => (flt === "all" || (flt === "open" ? !["done", "cancelled"].includes(r.status) : flt === r.status)) && (!q || JSON.stringify([r.invite, r.joiner, r.hr]).toLowerCase().includes(q.toLowerCase()))), [d, flt, q]);
-  if (!allowed) return <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><div className="glass empty">Onboarding is not part of your access.</div></div>;
+  if (!allowed) return embedded ? <div className="glass empty">Onboarding is not part of your access.</div> : <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><div className="glass empty">Onboarding is not part of your access.</div></div>;
   const post = async (act: string, body: Item) => {
     const r = await fetch(`${BASE}/${act}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": d?.csrf || me.csrf }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -57,18 +141,19 @@ export default function Onboarding() {
     return j as Item;
   };
   const count = (s: string) => (d?.items || []).filter(r => (s === "open" ? !["done", "cancelled"].includes(r.status) : r.status === s)).length;
-  if (err) return <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div></div>;
-  if (!d) return <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><Skeleton cards={6} /></div>;
+  if (err) return embedded ? <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div> : <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div></div>;
+  if (!d) return embedded ? <Skeleton cards={6} /> : <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><Skeleton cards={6} /></div>;
   return (
-    <div className="page">
-      <PageHeader title="Onboarding" sub="New joiners — invite, review, approve; the account, mailbox and access are set up automatically" icon="user-plus" color={["#30d158", "#00a86b"]}
-        actions={<><ProgressButton className="btn sm" title="Download every onboarding record as a spreadsheet" onAction={async () => { const rows = [["Name", "Company", "Department", "Job title", "Username", "Status", "Requested", "Start date", "Asked by", "Created by"], ...(d.items || []).map(r => [r.invite?.name, d.lookups.companies?.[r.hr?.company || r.invite?.company] || "", r.hr?.dept || "", r.hr?.title || "", r.hr?.username || "", r.status, day(r.created), r.hr?.start_date || r.joiner?.start_date || "", r.bypass?.requested_by || "", r.by_name])]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(x => x.map(csvCell).join(",")).join("\n")], { type: "text/csv" })); a.download = "onboarding.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; }} doneLabel="Exported"><Icon name="download" size={14} />Export</ProgressButton>{me.user.superadmin && <button className="btn sm" title="Paste a list of people — each becomes a request to review" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import list</button>}{me.user.superadmin && <button className="btn sm" title="For when a senior person asks for an account — no form, no second review" onClick={() => setDirectOpen(true)}><Icon name="zap" size={14} />Create account now</button>}<button className="btn sm" onClick={() => setLinksOpen(true)}><Icon name="link" size={14} />Sharable link{(d.links || []).filter(l => l.active).length ? ` · ${(d.links || []).filter(l => l.active).length}` : ""}</button><button className="btn sm primary" onClick={() => setNewOpen(true)}><Icon name="user-plus" size={14} />Invite a joiner</button></>} />
+    <div className={embedded ? undefined : "page"}>
+      {!embedded && <PageHeader title="Onboarding" sub="New joiners — invite, review, approve; the account, mailbox and access are set up automatically" icon="user-plus" color={["#30d158", "#00a86b"]}
+        actions={<><ProgressButton className="btn sm" title="Download every onboarding record as a spreadsheet" onAction={async () => { const rows = [["Name", "Company", "Department", "Job title", "Username", "Status", "Requested", "Start date", "Asked by", "Created by"], ...(d.items || []).map(r => [r.invite?.name, d.lookups.companies?.[r.hr?.company || r.invite?.company] || "", r.hr?.dept || "", r.hr?.title || "", r.hr?.username || "", r.status, day(r.created), r.hr?.start_date || r.joiner?.start_date || "", r.bypass?.requested_by || "", r.by_name])]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(x => x.map(csvCell).join(",")).join("\n")], { type: "text/csv" })); a.download = "onboarding.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; }} doneLabel="Exported"><Icon name="download" size={14} />Export</ProgressButton>{me.user.superadmin && <button className="btn sm" title="Paste a list of people — each becomes a request to review" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import list</button>}{me.user.superadmin && <button className="btn sm" title="For when a senior person asks for an account — no form, no second review" onClick={() => setDirectOpen(true)}><Icon name="zap" size={14} />Create account now</button>}<button className="btn sm" onClick={() => setLinksOpen(true)}><Icon name="link" size={14} />Sharable link{(d.links || []).filter(l => l.active).length ? ` · ${(d.links || []).filter(l => l.active).length}` : ""}</button><button className="btn sm primary" onClick={() => setNewOpen(true)}><Icon name="user-plus" size={14} />Invite a joiner</button></>} />}
+      {embedded && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end", marginBottom: 12 }}><ProgressButton className="btn sm" title="Download every onboarding record as a spreadsheet" onAction={async () => { const rows = [["Name", "Company", "Department", "Job title", "Username", "Status", "Requested", "Start date", "Asked by", "Created by"], ...(d.items || []).map(r => [r.invite?.name, d.lookups.companies?.[r.hr?.company || r.invite?.company] || "", r.hr?.dept || "", r.hr?.title || "", r.hr?.username || "", r.status, day(r.created), r.hr?.start_date || r.joiner?.start_date || "", r.bypass?.requested_by || "", r.by_name])]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(x => x.map(csvCell).join(",")).join("\n")], { type: "text/csv" })); a.download = "onboarding.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; }} doneLabel="Exported"><Icon name="download" size={14} />Export</ProgressButton>{me.user.superadmin && <button className="btn sm" title="Paste a list of people — each becomes a request to review" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import list</button>}{me.user.superadmin && <button className="btn sm" title="For when a senior person asks for an account — no form, no second review" onClick={() => setDirectOpen(true)}><Icon name="zap" size={14} />Create account now</button>}<button className="btn sm" onClick={() => setLinksOpen(true)}><Icon name="link" size={14} />Sharable link{(d.links || []).filter(l => l.active).length ? ` · ${(d.links || []).filter(l => l.active).length}` : ""}</button><button className="btn sm primary" onClick={() => setNewOpen(true)}><Icon name="user-plus" size={14} />Invite a joiner</button></div>}
       <section className="tiles anim-stagger">
         {[["Open", count("open"), "", "open"], ["Waiting for joiner", count("invited"), "info", "invited"], ["Needs review", count("submitted"), count("submitted") ? "warn" : "", "submitted"], ["Setting up", count("running") + count("final"), "info", "running"], ["Ready", count("done"), "ok", "done"], ["Failed", count("failed"), count("failed") ? "crit" : "", "failed"], ["Avg. to ready", (() => { const t = (d.items || []).filter(r => r.status === "done" && r.job?.finished && r.created).map(r => (r.job.finished - r.created) / 3600); return t.length ? (t.reduce((a, b) => a + b, 0) / t.length < 48 ? Math.round(t.reduce((a, b) => a + b, 0) / t.length) + " h" : Math.round(t.reduce((a, b) => a + b, 0) / t.length / 24) + " d") : "—"; })(), "", "done"], ["Added this month", (d.items || []).filter(r => new Date(r.created * 1000).getMonth() === new Date().getMonth() && new Date(r.created * 1000).getFullYear() === new Date().getFullYear()).length, "", "all"]].map(([l, v, t, f]) => (
           <button key={String(l)} className={`tile2 ${t || ""}` + (flt === f ? " on" : "")} onClick={() => setFlt(String(f))}><b>{v}</b><span>{l}</span></button>))}
       </section>
       <div className="toolbar glass">
-        <div className="search2"><Icon name="search" size={15} /><input placeholder="Search joiners…" value={q} onChange={e => setQ(e.target.value)} /></div>
+        <SearchBar className="grow" value={q} onChange={setQ} placeholder="Search joiners…" debounce={0} />
         <div className="seg">{[["open", "Open"], ["all", "All"], ["cancelled", "Cancelled"]].map(([v, l]) => <button key={v} className={flt === v ? "on" : ""} onClick={() => setFlt(v)}>{l}</button>)}</div>
         <span className="spacer" style={{ flex: 1 }} /><button type="button" className="ib" title="Refresh" aria-label="Refresh onboarding list" onClick={() => void load()}><Icon name="refresh" /></button>
       </div>

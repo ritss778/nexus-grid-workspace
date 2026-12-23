@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { downloadCsv, readFileUpload } from "../lib/safe";
 import { Icon, initials } from "../components/bits";
+import { SearchBar } from "../components/ViewMode";
 import { Drawer, KpiStrip, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { ProgressButton } from "../motion";
 import { WfPersonPicker } from "../components/WfForm";
@@ -733,20 +734,7 @@ export default function HrDesk() {
             </header>
 
             <div className="wf-toolbar" style={{ marginBottom: 12 }}>
-              <label className="wf-search">
-                <Icon name="search" size={15} />
-                <input
-                  value={profQ}
-                  onChange={e => setProfQ(e.target.value)}
-                  placeholder="Search by name, username, emp no, division, site, manager…"
-                  aria-label="Search people records"
-                />
-                {profQ && (
-                  <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setProfQ("")}>
-                    <Icon name="x" size={13} />
-                  </button>
-                )}
-              </label>
+              <SearchBar value={profQ} onChange={setProfQ} placeholder="Search by name, username, emp no, division, site, manager…" debounce={0} />
             </div>
 
             {filteredProfiles.length === 0 ? (
@@ -974,20 +962,7 @@ export default function HrDesk() {
               </header>
 
               <div className="wf-toolbar" style={{ marginBottom: 12 }}>
-                <label className="wf-search">
-                  <Icon name="search" size={15} />
-                  <input
-                    value={slipQ}
-                    onChange={e => setSlipQ(e.target.value)}
-                    placeholder="Filter by employee, username, file…"
-                    aria-label="Filter uploaded payslips"
-                  />
-                  {slipQ && (
-                    <button type="button" className="ib sm" aria-label="Clear search" onClick={() => setSlipQ("")}>
-                      <Icon name="x" size={13} />
-                    </button>
-                  )}
-                </label>
+                <SearchBar value={slipQ} onChange={setSlipQ} placeholder="Filter by employee, username, file…" debounce={0} />
               </div>
 
               {slipListLoading ? (

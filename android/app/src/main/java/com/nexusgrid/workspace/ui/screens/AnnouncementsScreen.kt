@@ -68,12 +68,16 @@ fun AnnouncementsScreen(nav: NativeNav) {
                             Spacer(Modifier.height(8.dp))
                             Text(a.optString("body"), style = G.text(14, color = G.p.text))
                             Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val until = a.optString("expires").takeIf { it.isNotBlank() && it != "null" && !a.optBoolean("expired") }?.let { " · until ${dshort(it)}" } ?: ""
-                                Text("${a.optString("by")} · ${ago(a.optString("at"))}$until${if (poster) " · read by ${a.optInt("reads")} of ${d.optInt("people")}" else ""}",
-                                    style = G.text(12, color = G.p.muted), modifier = Modifier.weight(1f))
-                                if (!read) GButton("Mark as read", small = true) { act({ Net.post("/app/api/announcements/${a.optInt("id")}/read") }) }
-                                if (poster) { Spacer(Modifier.width(6.dp)); GButton("Remove", small = true) { removing = a } }
+                            val until = a.optString("expires").takeIf { it.isNotBlank() && it != "null" && !a.optBoolean("expired") }?.let { " · until ${dshort(it)}" } ?: ""
+                            Text("${a.optString("by")} · ${ago(a.optString("at"))}$until${if (poster) " · read by ${a.optInt("reads")} of ${d.optInt("people")}" else ""}",
+                                style = G.text(12, color = G.p.muted))
+                            if (!read || poster) {
+                                Spacer(Modifier.height(8.dp))
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (!read) GButton("Mark as read", small = true) { act({ Net.post("/app/api/announcements/${a.optInt("id")}/read") }) }
+                                    if (poster) GButton("Remove", small = true) { removing = a }
+                                }
                             }
                         }
                     }

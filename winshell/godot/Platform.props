@@ -1,0 +1,8 @@
+<Project>
+  <!-- The Windows build adds Windows' own APIs (radios, Bluetooth pairing, now playing, text recognition, recording); the Linux build is only
+       for previews. It is kept out of NexusShell.csproj because the engine's editor deletes a second TargetFramework line there. -->
+  <PropertyGroup Condition="'$(GodotTargetPlatform)' == 'windows'">
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+</Project>

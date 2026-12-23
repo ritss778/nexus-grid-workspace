@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { SearchBar } from "./ViewMode";
 import { api, BASE, inApp } from "../api";
 import {
   dndSummaryText,
@@ -294,7 +295,11 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
               </>
             )}
 
-            <Link to="/push" className="btn sm" style={{ marginTop: 8, width: "100%", justifyContent: "space-between" }} onClick={onClose}>
+            <Link to="/settings?tab=quiet" className="btn sm" style={{ marginTop: 8, width: "100%", justifyContent: "space-between" }} onClick={onClose}>
+              <span><Icon name="settings" size={14} /> Quiet mode &amp; sound settings</span>
+              <Icon name="chevron" size={14} />
+            </Link>
+            <Link to="/push" className="btn sm" style={{ marginTop: 6, width: "100%", justifyContent: "space-between" }} onClick={onClose}>
               <span><Icon name="smartphone" size={14} /> Mobile push alerts (ntfy)</span>
               <Icon name="chevron" size={14} />
             </Link>
@@ -393,10 +398,7 @@ export default function Notifications({ alerts, onClose }: { alerts: Alerts | nu
         {/* Full screen search bar */}
         {full && (
           <div className="gn-fbar">
-            <div className="search2" style={{ flex: 1 }}>
-              <Icon name="search" size={14} />
-              <input value={fq} onChange={e => setFq(e.target.value)} placeholder="Filter alerts, hosts, labels & log lines…" />
-            </div>
+            <SearchBar className="grow" value={fq} onChange={setFq} placeholder="Filter alerts, hosts, labels & log lines…" hint="" debounce={0} />
             <small className="muted">{fullFiltered.length} of {filtered.length}</small>
             <button type="button" className="btn xs" onClick={() => copyText(fullFiltered.map(formatPlain).join("\n\n---\n\n"), "Copied all alerts")}>Copy all</button>
             <button type="button" className="btn xs" onClick={() => pullDetail(true)}>{detBusy ? "Refreshing…" : "Refresh details"}</button>

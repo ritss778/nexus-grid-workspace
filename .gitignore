@@ -15,3 +15,11 @@ packaging/wheels/
 packaging/.buildvenv/
 android/app/src/demo/assets/
 !demo/build/
+winshell/**/bin/
+winshell/**/obj/
+winshell/**/.godot/
+winshell/**/*.dll
+winshell/installer/ShellFiles.wxs
+filecore/target/
+phonecore/build/
+android/app/src/main/jniLibs/

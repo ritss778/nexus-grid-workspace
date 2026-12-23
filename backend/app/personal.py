@@ -14,13 +14,20 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
 
-from . import authz, config
+from . import authz, config, divs
 from .auth import audit, client_ip, current
 from .db import get_db, session_scope
 from .models import AssetRequest, BillEntry, BillFile, BillLine, BillMonth, Group, Notice, ProfileItemRequest, Setting, User
 
 log = logging.getLogger("personal")
 router = APIRouter(prefix="/api")
+divs.guard(BillLine, who=BillLine.username)          # owner, 22 Dec 2026: everybody with phone-bill access sees only the own division's lines
+
+
+def _whole_bill(p):
+    """An operator's bill, the workbook and publishing cover every division: administrators only."""
+    if divs.scope(p) is not None:
+        raise HTTPException(403, "The complete bill covers all divisions, so only the administrators handle it. You can edit the lines of your own division.")
 VAT = 1.05
 _engine = httpx.Client(timeout=60)
 
@@ -223,7 +230,8 @@ def _names(db: DB, usernames):
 def billing_summary(p: authz.Principal = Depends(need_feature("feature:billing")), db: DB = Depends(get_db)):
     lines = db.scalars(select(BillLine).order_by(BillLine.operator, BillLine.sort, BillLine.id)).all()
     names = _names(db, [l.username for l in lines])
-    entries = db.scalars(select(BillEntry)).all()
+    seen, every = {l.id for l in lines}, divs.scope(p) is None
+    entries = [e for e in db.scalars(select(BillEntry)) if e.line_id in seen]
     months = {m.month: m for m in db.scalars(select(BillMonth))}
     allm = sorted(set(months) | {e.month for e in entries})
     out_m = []
@@ -231,9 +239,9 @@ def billing_summary(p: authz.Principal = Depends(need_feature("feature:billing")
         es = [e for e in entries if e.month == m]
         bm = months.get(m)
         out_m.append({"month": m, "status": bm.status if bm else "draft", "published_at": _iso(bm.published_at) if bm else None,
-                      "published_by": bm.published_by if bm else "", "notes": bm.notes if bm else "", "files": bm.files if bm else {},
+                      "published_by": bm.published_by if bm else "", "notes": bm.notes if bm and every else "", "files": bm.files if bm and every else {},
                       "entries": {str(e.line_id): {"amount": e.amount, "usage": e.usage, "remark": e.remark} for e in es}})
-    return {"lines": [_line(l, names) for l in lines], "months": out_m, "can_edit": authz.can(p, "feature:billing", "full"), "vat": VAT}
+    return {"lines": [_line(l, names) for l in lines], "months": out_m, "can_edit": authz.can(p, "feature:billing", "full"), "whole_bill": every, "vat": VAT}
 
 
 @router.put("/billing/month/{month}")
@@ -242,7 +250,7 @@ def billing_save(month: str, body: dict, req: Request, p: authz.Principal = Depe
         raise HTTPException(400, "Month must look like 2026-11.")
     bm = db.get(BillMonth, month) or BillMonth(month=month)
     db.add(bm)
-    if "notes" in body:
+    if "notes" in body and divs.scope(p) is None:
         bm.notes = str(body["notes"] or "")[:2000]
     lines = {l.id: l for l in db.scalars(select(BillLine))}
     n = 0
@@ -272,11 +280,15 @@ def billing_save(month: str, body: dict, req: Request, p: authz.Principal = Depe
 @router.post("/billing/line")
 def billing_line(body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
     ln = db.get(BillLine, int(body["id"])) if body.get("id") else None
+    if divs.scope(p) is not None:
+        who = db.scalar(select(User).where(func.lower(User.username) == str(body.get("username", ln.username if ln else "") or "").strip().lower()))
+        if not who or not divs.sees(p, who.division):
+            raise HTTPException(400, "Choose the person of your own division who uses this line.")
     if not ln:
         num = _phone(body.get("number") or "")
         if len(num) < 7:
             raise HTTPException(400, "Give the phone number.")
-        if db.scalar(select(BillLine).where(BillLine.number == num)):
+        if db.scalar(select(BillLine.id).where(BillLine.number == num).execution_options(all_divisions=True)):
             raise HTTPException(409, "That number is already in the list.")
         ln = BillLine(number=num); db.add(ln)
     for k in ("operator", "label", "username", "plan", "data_pack", "local_mins", "intl_mins", "notes"):
@@ -288,6 +300,12 @@ def billing_line(body: dict, req: Request, p: authz.Principal = Depends(need_fea
         ln.active = bool(body["active"])
     audit(db, p.username, "billing.line", ln.number, {k: v for k, v in body.items() if k != "id"}, client_ip(req))
     db.commit()
+    if "username" in body:                 # keep the SIM's holder in Snipe-IT the same as here (22 Dec 2026)
+        try:
+            from . import assets_io
+            assets_io.billing_to_sim(db, ln, p.username)
+        except Exception as e:
+            log.warning("billing -> Snipe-IT SIM sync failed for %s: %s", ln.number, e)
     return {"ok": True, "id": ln.id}
 
 
@@ -302,6 +320,7 @@ def billing_line_delete(lid: int, req: Request, p: authz.Principal = Depends(nee
 
 @router.post("/billing/import")
 def billing_import(body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    _whole_bill(p)
     raw = _b64(body.get("data"), 15 * 2**20)
     try:
         return import_workbook(db, raw, p.username)
@@ -335,6 +354,7 @@ def _pdf_guess(raw: bytes, lines):
 def billing_file(month: str, body: dict, req: Request, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise HTTPException(400, "Bad month.")
+    _whole_bill(p)
     raw = _b64(body.get("data"), 25 * 2**20)
     name = re.sub(r"[^\w.() -]", "_", str(body.get("name") or "bill.pdf"))[:200]
     if name.lower().endswith((".xlsx", ".xlsm")):
@@ -363,12 +383,15 @@ def billing_file(month: str, body: dict, req: Request, p: authz.Principal = Depe
 
 @router.get("/billing/month/{month}/files")
 def billing_files(month: str, p: authz.Principal = Depends(need_feature("feature:billing")), db: DB = Depends(get_db)):
+    if divs.scope(p) is not None:
+        return {"files": []}
     return {"files": [{"id": f.id, "name": f.name, "operator": f.operator, "size": len(f.content), "at": _iso(f.at), "by": f.by}
                       for f in db.scalars(select(BillFile).where(BillFile.month == month).order_by(BillFile.at.desc()))]}
 
 
 @router.get("/billing/file/{fid}")
 def billing_file_get(fid: int, p: authz.Principal = Depends(need_feature("feature:billing")), db: DB = Depends(get_db)):
+    _whole_bill(p)
     f = db.get(BillFile, fid)
     if not f:
         raise HTTPException(404, "Not found")
@@ -412,6 +435,7 @@ def publish_month(db: DB, month: str, actor: str):
 
 @router.post("/billing/month/{month}/publish")
 def billing_publish(month: str, p: authz.Principal = Depends(need_feature("feature:billing", "full")), db: DB = Depends(get_db)):
+    _whole_bill(p)
     return publish_month(db, month, p.username)
 
 
@@ -439,6 +463,68 @@ def _eng(route, user, method="GET", params=None, body=None):
     return d
 
 
+class Reach:
+    """Which equipment and which people an asset reviewer (or someone listing their own kit) may see. The engine behind _eng is
+    unscoped, so every read and write below goes through this. Divisions never see each other (22 Dec 2026).
+    Admins: everything. IT site admins and owners: their Assets-console companies. Division HR and everyone else: their division."""
+    def __init__(self, db, p):
+        from . import assets as A
+        self.A, self.me = A, p.username.lower()
+        self.all = bool(p.superadmin or p.role == "admin")
+        self.ids, self.people = set(), {self.me}
+        if self.all:
+            return
+        it = p.role == "siteadmin"
+        try:
+            got = A.scope(p)[0]
+            self.ids = set(got or ())
+        except HTTPException as e:
+            if e.status_code != 403:
+                raise
+            if not it:
+                pre = A.DIV_PREFIX.get(p.division)
+                self.ids = {c["id"] for c in A._companies() if pre and A._fold(c["name"]).startswith(pre)}
+                if p.division == "company":
+                    self.ids.add(A.HEAD_OFFICE)
+        self.by_holder = not it
+        if it:
+            self.people |= {u["username"].lower() for u in A._people() if u["username"] and set(u["company_ids"]) & self.ids}
+        elif p.division:
+            self.people |= {u.lower() for u in db.scalars(select(User.username).where(User.division == p.division))}
+
+    def person(self, username):
+        return self.all or str(username or "").lower() in self.people
+
+    def item(self, a):
+        """a: a row of assets._rows('hardware')"""
+        if self.all or a.get("company_id") in self.ids:
+            return True
+        holder = str(a.get("assigned_user") or "").lower()
+        return bool(holder) and (holder == self.me or (self.by_holder and holder in self.people))
+
+    def asset(self, aid):
+        """403 unless this asset is within reach."""
+        if self.all:
+            return
+        a = next((x for x in self.A._rows("hardware") if x["id"] == int(aid)), None)
+        if not a or not self.item(a):
+            raise HTTPException(403, "That item belongs to a company you don't manage.")
+
+    def need_person(self, username):
+        if not self.person(username):
+            raise HTTPException(404, "Not found")
+
+    def find(self, q, user, free_or_mine=False):
+        """Like the engine's 'find', but only what is within reach (free_or_mine: before the 25-item cut)."""
+        if self.all:
+            return _eng("find", user, params={"q": q, **({"for_user": self.me} if free_or_mine else {})})
+        n = q.strip().lower()
+        rows = [a for a in self.A._rows("hardware") if self.item(a)
+                and (not free_or_mine or not a.get("assigned_id") or str(a.get("assigned_user") or "").lower() == self.me)
+                and n in " ".join(str(a.get(k) or "") for k in ("tag", "name", "serial", "model", "category", "manufacturer", "assigned", "assigned_user")).lower()]
+        return {"assets": [{**a, "checkout_ok": bool(a.get("can_checkout")), "checkin_ok": bool(a.get("assigned_id"))} for a in rows[:25]]} if n else {"assets": []}
+
+
 def _req_out(r: AssetRequest, full=True):
     d = {"id": r.id, "batch": r.batch, "username": r.username, "name": r.name, "message": r.message, "due": r.due, "created_at": _iso(r.created_at),
          "created_by": r.created_by, "status": r.status, "submitted_at": _iso(r.submitted_at), "reviewed_at": _iso(r.reviewed_at), "reviewed_by": r.reviewed_by,
@@ -463,6 +549,8 @@ def ac_send(body: dict, req: Request, p: authz.Principal = Depends(need_feature(
     if body.get("everyone"):
         names |= {u.username for u in db.scalars(select(User).where(User.enabled.is_(True), User.in_ad.is_(True)))}
     names = {n for n in names if not authz.SERVICE_ACCOUNT.search(n)}
+    reach = Reach(db, p)
+    names = {n for n in names if reach.person(n)}          # only your own division / companies
     if not names:
         raise HTTPException(400, "Pick at least one person or group.")
     if len(names) > 400:
@@ -495,7 +583,8 @@ def ac_send(body: dict, req: Request, p: authz.Principal = Depends(need_feature(
 @router.get("/asset-confirm")
 def ac_list(p: authz.Principal = Depends(need_feature("feature:asset_confirm")), db: DB = Depends(get_db)):
     rows = db.scalars(select(AssetRequest).where(AssetRequest.status != "cancelled").order_by(AssetRequest.created_at.desc()).limit(1000)).all()
-    return {"requests": [_req_out(r, False) for r in rows], "can_edit": authz.can(p, "feature:asset_confirm", "full")}
+    reach = Reach(db, p)
+    return {"requests": [_req_out(r, False) for r in rows if reach.person(r.username)], "can_edit": authz.can(p, "feature:asset_confirm", "full")}
 
 
 @router.get("/asset-confirm/mine")
@@ -510,6 +599,8 @@ def ac_get(rid: int, p: authz.Principal = Depends(current), db: DB = Depends(get
     r = db.get(AssetRequest, rid)
     if not r or (r.username != p.username.lower() and not authz.can(p, "feature:asset_confirm")):
         raise HTTPException(404, "Not found")
+    if r.username != p.username.lower():
+        Reach(db, p).need_person(r.username)
     return _req_out(r)
 
 
@@ -552,10 +643,15 @@ def ac_review(rid: int, body: dict, req: Request, p: authz.Principal = Depends(n
     r = db.get(AssetRequest, rid)
     if not r:
         raise HTTPException(404, "Not found")
+    reach = Reach(db, p); reach.need_person(r.username)
     results = []
     for op in (body.get("ops") or [])[:100]:
         kind = op.get("op")
         try:
+            if kind in ("checkin", "checkout_user", "note_add", "update", "audit"):
+                reach.asset(op["id"])
+            if kind == "checkout_user" and not reach.person(op.get("username") or r.username):
+                raise HTTPException(403, "That person isn't in your division.")
             if kind == "checkin":
                 _eng("checkin", p.username, "POST", body={"id": int(op["id"]), "note": f"{r.name} says they don't have it (asset confirmation #{r.id})"})
             elif kind == "checkout_user":
@@ -589,6 +685,7 @@ def ac_remind(rid: int, p: authz.Principal = Depends(need_feature("feature:asset
     r = db.get(AssetRequest, rid)
     if not r or r.status != "sent":
         raise HTTPException(409, "Only open forms can be reminded.")
+    Reach(db, p).need_person(r.username)
     notify(db, [r.username], "assets", "Reminder: please confirm the IT equipment you have", r.message or "", f"/my-assets?r={r.id}", {"request": r.id})
     db.commit()
     return {"ok": True}
@@ -598,13 +695,14 @@ def ac_remind(rid: int, p: authz.Principal = Depends(need_feature("feature:asset
 def ac_cancel(rid: int, p: authz.Principal = Depends(need_feature("feature:asset_confirm", "full")), db: DB = Depends(get_db)):
     r = db.get(AssetRequest, rid)
     if r:
+        Reach(db, p).need_person(r.username)
         r.status = "cancelled"; db.commit()
     return {"ok": True}
 
 
 @router.get("/asset-confirm-lookup")
 def ac_lookup(q: str, p: authz.Principal = Depends(need_feature("feature:asset_confirm")), db: DB = Depends(get_db)):
-    return _eng("find", p.username, params={"q": q[:80]})
+    return Reach(db, p).find(q[:80], p.username)
 
 
 _SUGGEST_KEYS = ("id", "tag", "name", "serial", "category", "model", "model_number", "manufacturer")
@@ -614,16 +712,17 @@ _SUGGEST_KEYS = ("id", "tag", "name", "serial", "category", "model", "model_numb
 def my_asset_suggest(q: str = "", p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     """Name/serial suggestions while someone lists their own equipment.
 
-    Asset reviewers (feature:asset_confirm) see everything. Everyone else only gets items that are free or already
+    Asset reviewers (feature:asset_confirm) see their own companies (see Reach). Everyone else only gets items that are free or already
     theirs, with nothing but the identifying fields — no other person's name, SIM number, cost or notes."""
     q = (q or "").strip()[:80]
     privileged = authz.can(p, "feature:asset_confirm")
     if len(q) < (2 if privileged else 3):
         return {"assets": []}
     me = p.username.lower()
+    reach = Reach(db, p)
     assets = []
     try:
-        assets = (_eng("find", p.username, params={"q": q} if privileged else {"q": q, "for_user": me}) or {}).get("assets") or []
+        assets = (reach.find(q, p.username, not privileged) or {}).get("assets") or []
     except HTTPException:
         assets = []
     if not privileged:
@@ -639,6 +738,8 @@ def my_asset_suggest(q: str = "", p: authz.Principal = Depends(current), db: DB 
     for l in db.scalars(lines).all():
         num = str(l.number or "").strip()
         if not num or num.lower() in seen_serials:
+            continue
+        if not reach.person(l.username):
             continue
         hay = f"{num} {l.operator or ''} {l.plan or ''} {l.label or ''} {l.username or ''}".lower()
         if ql in hay:
@@ -662,6 +763,8 @@ def person_item_requests(username: str, p: authz.Principal = Depends(current), d
     can_approve = authz.can(p, "feature:asset_confirm", "full")
     if u != p.username.lower() and not authz.can(p, "feature:asset_confirm"):
         return {"requests": [], "can_approve": False}
+    if u != p.username.lower() and not Reach(db, p).person(u):
+        return {"requests": [], "can_approve": False}
     rows = db.scalars(select(ProfileItemRequest).where(ProfileItemRequest.username == u).order_by(ProfileItemRequest.id.desc()).limit(100)).all()
     return {"requests": [_item_req_out(r) for r in rows], "can_approve": can_approve}
 
@@ -671,6 +774,9 @@ def person_item_request_add(username: str, body: dict, req: Request, p: authz.Pr
     u = username.strip().lower()
     if u != p.username.lower() and not authz.can(p, "feature:asset_confirm", "full"):
         raise HTTPException(403, "You can only add or modify items on your own profile.")
+    reach = Reach(db, p)
+    if not reach.person(u):
+        raise HTTPException(403, "That person isn't in your division.")
     action = body.get("action") if body.get("action") in ("add", "modify", "remove") else "add"
     category = body.get("category") if body.get("category") in ("equipment", "sim", "software", "phone", "tablet", "other") else "equipment"
     clean = lambda k, n=250: str(body.get(k) or "").strip()[:n]
@@ -681,6 +787,7 @@ def person_item_request_add(username: str, body: dict, req: Request, p: authz.Pr
         except (TypeError, ValueError):
             sid = 0
         if sid > 0:
+            reach.asset(sid)
             # What the reviewer sees must be the real Snipe-IT record, not the submitter's wording.
             try:
                 a = _eng("asset_brief", p.username, params={"id": sid})
@@ -720,7 +827,8 @@ def all_item_requests(status: str = "", p: authz.Principal = Depends(need_featur
     q = select(ProfileItemRequest).order_by(ProfileItemRequest.id.desc()).limit(200)
     if status in ("pending", "approved", "rejected"):
         q = q.where(ProfileItemRequest.status == status)
-    return {"requests": [_item_req_out(r) for r in db.scalars(q).all()], "can_approve": authz.can(p, "feature:asset_confirm", "full")}
+    reach = Reach(db, p)
+    return {"requests": [_item_req_out(r) for r in db.scalars(q).all() if reach.person(r.username)], "can_approve": authz.can(p, "feature:asset_confirm", "full")}
 
 
 @router.post("/item-requests/{rid}/decide")
@@ -734,6 +842,11 @@ def decide_item_request(rid: int, body: dict, req: Request, p: authz.Principal =
         raise HTTPException(404, "Request not found.")
     if r.status != "pending":
         raise HTTPException(409, f"Already {r.status} by {r.reviewed_by or 'someone else'}.")
+    reach = Reach(db, p)
+    if not reach.person(r.username):
+        raise HTTPException(404, "Request not found.")
+    if dec == "approved" and body.get("checkout_snipe") and (r.payload or {}).get("snipe_id"):
+        reach.asset(r.payload["snipe_id"])
     note = str(body.get("note") or "")[:500]
     snipe_res = None
     if dec == "approved" and body.get("checkout_snipe") and (r.payload or {}).get("snipe_id"):

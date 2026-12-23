@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
 from nexus_settings import S
-from . import authz, config
+from . import authz, config, divs
 from .auth import audit, current
 from .db import get_db, session_scope
 from .models import Booking, LeaveRequest, LifecycleJob, OffboardCase, Session, User, Visitor
@@ -34,6 +34,10 @@ SKIP_USERS = re.compile(r"^(svc[-_.]|snipeit|krbtgt$|guest$|administrator$|test$
 _lock = threading.Lock()
 
 
+divs.guard(OffboardCase, who=OffboardCase.username, own=(OffboardCase.requested_by, OffboardCase.manager))
+divs.guard(LifecycleJob, who=LifecycleJob.username)
+
+
 def _today() -> date:
     return datetime.now(TZ).date()
 
@@ -47,7 +51,7 @@ def _can(p: authz.Principal) -> bool:
 
 
 def _people_to_tell(db: DB, who: str = "", extra=()):
-    """HR (SG-Dept-HR), the superadmins and anyone given the Leaving feature."""
+    """HR, the superadmins and anyone given the Leaving feature."""
     out = set(config.SUPERADMINS) | {x.lower() for x in extra if x}
     from . import hr
     div = hr.division_of(who) if who else ""
@@ -116,6 +120,9 @@ def apply_result(db: DB, job: LifecycleJob, res: dict):
     pl = job.payload or {}
     if job.dry_run or job.kind == "audit":
         return
+    if job.kind in ("lock", "unlock"):
+        from . import lockout
+        return lockout.job_done(db, job)
     case = db.get(OffboardCase, job.case_id) if job.case_id else None
     if job.kind == "leaver":
         steps = {s["name"]: s["ok"] for s in job.steps}
@@ -153,6 +160,9 @@ def detect(db: DB, prev: dict, seen: set):
             continue
         was_en, was_dept = prev[sam]
         if was_en and not u.enabled and not _active_job(db, "leaver", sam):
+            from . import lockout
+            if lockout.active(db, sam):
+                continue                                        # an emergency lockout can be undone: it is not a leaver
             case = db.scalar(select(OffboardCase).where(OffboardCase.username == sam, OffboardCase.status.in_(("draft", "scheduled", "running"))))
             if case:
                 continue                                        # HR's own process is handling it
@@ -270,6 +280,8 @@ def _validate_person(db: DB, p: authz.Principal, username: str) -> User:
     u = db.scalar(select(User).where(User.username == username.lower()))
     if not u or not u.enabled:
         raise HTTPException(422, "That person isn't an active user.")
+    if not divs.sees(p, u.division):
+        raise HTTPException(403, "This person belongs to another division.")
     target = authz.principal(db, u)
     if target.superadmin or target.role == "admin" or u.username in config.SUPERADMINS or SKIP_USERS.match(u.username):
         raise HTTPException(422, "Administrators and service accounts can't be offboarded here — an administrator does that by hand.")
@@ -400,7 +412,7 @@ def audit_person(body: dict, p: authz.Principal = Depends(current), db: DB = Dep
     """Where does this person exist? A read-only check of the connected systems."""
     _need(p)
     u = db.scalar(select(User).where(User.username == str(body.get("username", "")).lower()))
-    if not u:
+    if not u or not divs.sees(p, u.division):
         raise HTTPException(404, "Unknown person.")
     j = _queue(db, "audit", u.username, u.display_name, "manual", {"email": u.email}, None, dry=True)
     db.commit()

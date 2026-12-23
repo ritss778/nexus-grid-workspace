@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "../../api";
 import { ago, Icon } from "../../components/bits";
+import { SearchBar } from "../../components/ViewMode";
 
 export interface InvApp { pkg: string; label: string; version?: string; system?: boolean }
 export interface ReqApp { pkg: string; name: string; url?: string }
@@ -30,7 +31,7 @@ export function AppRules({ inventory, rules, mode, inheritMode, onRules, onMode,
           <option value="all">All apps allowed (except hidden / blocked)</option>
           <option value="allowlist">Only apps marked Show (allow-list)</option>
         </select>
-        <div className="search2" style={{ flex: "1 1 180px" }}><Icon name="search" size={14} /><input placeholder="Find an app…" value={q} onChange={e => setQ(e.target.value)} /></div>
+        <SearchBar className="grow" value={q} onChange={setQ} placeholder="Find an app…" hint="" debounce={0} />
         <label className="faint" style={{ fontSize: 12 }}><input type="checkbox" checked={sys} onChange={e => setSys(e.target.checked)} /> system apps</label>
       </div>
       <div className="fl-table-wrap" style={{ maxHeight: 340, overflow: "auto" }}>

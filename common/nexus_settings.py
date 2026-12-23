@@ -126,6 +126,11 @@ class Settings:
         return (self.data.get("public_url") or "").rstrip("/")
 
     @property
+    def home_url(self):
+        """The dashboard's address for links in mails, QR codes and phone alerts."""
+        return self.public_url or "https://home.example.com"
+
+    @property
     def structure(self):
         return self.data["structure"]
 

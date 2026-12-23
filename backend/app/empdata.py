@@ -14,10 +14,11 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text, select
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, config
+from nexus_settings import S
+from . import authz, config, divs
 from .auth import audit, client_ip, current
 from .db import Base, get_db
 from .models import ProfilePhoto, User, now
@@ -29,7 +30,6 @@ router = APIRouter(prefix="/api/emp-update")
 
 def _division_kind() -> str:
     """Division picker from settings.json structure.divisions (free text when none are set up)."""
-    from nexus_settings import S
     names = [d.get("name") or d.get("label") or d.get("key") for d in S.structure.get("divisions", []) if d.get("key")]
     return "select:" + "|".join(names) if names else "text"
 
@@ -133,6 +133,11 @@ def _people(db: DB) -> dict:
             if not authz.SERVICE_ACCOUNT.search(u.username) and not (u.ou_path or "").startswith(("Service", "Builtin"))}
 
 
+def _mine(db: DB, p) -> dict:
+    """The employees whose details this person may see and fill in: their own division (the owner and admins: everybody)."""
+    return {u: x for u, x in _people(db).items() if u == p.username.lower() or divs.sees(p, x.division)}
+
+
 def _ad_values() -> dict:
     from . import ad
     attrs = sorted(AD_EDIT | {"sAMAccountName", "manager", "distinguishedName"})
@@ -193,9 +198,35 @@ def _is_new(u: str) -> bool:
     return bool(NEW_RE.match(u or ""))
 
 
-def _ou_map(ppl: dict) -> dict:
-    """'Staff / Sales / London' -> the OU's DN, taken from the people already in it (HR picks a team, not a DN)."""
+_ou_cache = {"t": 0.0, "v": {}}
+
+
+def _staff_ous() -> dict:
+    """Every folder under Staff in AD, empty ones included. Cached 10 min; on an AD error the people-based list still works."""
+    import time
+    from . import ad, config
+    if time.time() - _ou_cache["t"] < 600:
+        return _ou_cache["v"]
     out = {}
+    try:
+        c = ad._conn()
+        c.search(config.BASE_DN, "(objectClass=organizationalUnit)", attributes=["ou"], paged_size=2000)
+        for e in c.entries:
+            dn = e.entry_dn
+            path = [o for o in ad._ou_path("CN=x," + dn) if o != S.structure.get("root_ou", "")]
+            if path and path[0] == "Staff" and len(path) > 1:
+                out[" / ".join(path)] = dn
+        c.unbind()
+    except Exception:
+        return _ou_cache["v"]
+    _ou_cache.update(t=time.time(), v=out)
+    return out
+
+
+def _ou_map(ppl: dict) -> dict:
+    """'Staff / Sales / London' -> the OU's DN: every Staff folder in AD plus those taken from the people already in them
+    (HR picks a team, not a DN)."""
+    out = dict(_staff_ous())
     for u in ppl.values():
         if u.ou_path and u.dn and "," in u.dn:
             out.setdefault(u.ou_path, u.dn.split(",", 1)[1])
@@ -326,7 +357,7 @@ def my_details(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     pend = {c.field: c.new for c in db.scalars(select(EmpChange).where(EmpChange.link_id == lk.id, EmpChange.status == "pending"))} if lk else {}
     return {"fields": [{"key": k, "label": l, "group": g, "kind": t, "required": r} for k, l, g, t, r in FIELDS if k not in SELF_SKIP],
             "values": v, "pending": pend,
-            "people": sorted(({"username": x, "name": y.display_name or x} for x, y in ppl.items() if x != u), key=lambda z: z["name"].lower())}
+            "people": sorted(({"username": x, "name": y.display_name or x} for x, y in ppl.items() if x != u and divs.sees(p, y.division, names=True)), key=lambda z: z["name"].lower())}
 
 
 class MeIn(BaseModel):
@@ -396,7 +427,7 @@ def link_action(lid: int, action: str, req: Request, p=Depends(_sa), db: DB = De
 @router.get("/form/{token}")
 def form(token: str, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     lk = _link(db, token, p)
-    ppl = _people(db)
+    ppl = _mine(db, p)
     users = sorted(ppl)
     cur = values_now(db, users)
     drafts = {(d.username) for d in db.scalars(select(EmpPhotoDraft).where(EmpPhotoDraft.link_id == lk.id))}
@@ -411,7 +442,7 @@ def form(token: str, p: authz.Principal = Depends(current), db: DB = Depends(get
         rows.append({"username": u, "name": ppl[u].display_name or u, "ou": ppl[u].ou_path, "current": cur[u], "values": v,
                      "photo_draft": u in drafts, "missing": _missing({**v, "photo": v.get("photo") or ("x" if u in drafts else "")})})
     for k, v in (lk.draft or {}).items():
-        if _is_new(k):
+        if _is_new(k) and (not v.get("new:ou") or v["new:ou"] in _ou_map(ppl) or divs.scope(p) is None):
             rows.append({"username": k, "name": _new_name(v), "ou": v.get("new:ou", ""), "current": {}, "values": v, "new": True,
                          "photo_draft": k in drafts, "missing": _missing({**v, "photo": "x" if k in drafts else ""})})
     return {"fields": [{"key": k, "label": l, "group": g, "kind": t, "required": r} for k, l, g, t, r in FIELDS],
@@ -442,7 +473,7 @@ def save_draft(token: str, body: DraftIn, p: authz.Principal = Depends(current),
         for k, v in body.values.items():
             if k == "new:ou":
                 v = str(v or "").strip()
-                if v and v not in _ou_map(_people(db)):
+                if v and v not in _ou_map(_mine(db, p)):
                     raise HTTPException(422, "Pick the team from the list.")
                 vals[k] = v
             elif k == "new:sam":
@@ -456,7 +487,7 @@ def save_draft(token: str, body: DraftIn, p: authz.Principal = Depends(current),
         lk.draft = d
         db.commit()
         return {"ok": True}
-    if u not in _people(db):
+    if u not in _mine(db, p):
         raise HTTPException(404, "No such employee.")
     d[u] = {**d.get(u, {}), **{k: _clean(k, v) for k, v in body.values.items()}}
     lk.draft = d
@@ -473,7 +504,7 @@ def draft_photo(token: str, username: str, body: PhotoIn, p: authz.Principal = D
     from . import photos
     lk = _link(db, token, p, edit=True)
     u = username.lower()
-    if not ((_is_new(u) and u in (lk.draft or {})) or u in _people(db)):
+    if not ((_is_new(u) and u in (lk.draft or {})) or u in _mine(db, p)):
         raise HTTPException(404, "No such employee.")
     raw = body.data.split(",", 1)[1] if body.data.startswith("data:") else body.data
     try:
@@ -496,6 +527,8 @@ def draft_photo(token: str, username: str, body: PhotoIn, p: authz.Principal = D
 def draft_photo_get(token: str, username: str, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     from fastapi import Response
     lk = _link(db, token, p)
+    if not _is_new(username.lower()) and username.lower() not in _mine(db, p):
+        raise HTTPException(404, "No photo.")
     row = db.scalar(select(EmpPhotoDraft).where(EmpPhotoDraft.link_id == lk.id, EmpPhotoDraft.username == username.lower()))
     if not row:
         raise HTTPException(404, "No photo.")
@@ -521,9 +554,11 @@ def submit(token: str, req: Request, p: authz.Principal = Depends(current), db: 
             old = str(cur[u].get(k, "") or "")
             if k in FKEYS and k != "photo" and str(val).strip() != old.strip():
                 db.add(EmpChange(link_id=lk.id, username=u, field=k, old=old, new=str(val).strip())); n += 1
-    for k, v in (lk.draft or {}).items():
+    for k, v in list((lk.draft or {}).items()):
         if not _is_new(k):
             continue
+        if not any(str(v.get(x) or "").strip() for x in ("ad:givenName", "ad:sn", "ad:displayName")):
+            continue                     # an "Add a missing employee" row left without any name: skipped, not a blocker
         need = [l for key, l in (("ad:givenName", "first name"), ("ad:sn", "last name"), ("new:ou", "team")) if not str(v.get(key) or "").strip()]
         if need:
             raise HTTPException(422, f"New employee '{_new_name(v)}': add the {', '.join(need)} first (or remove them).")
@@ -596,7 +631,7 @@ def _apply_ad(req: Request, p, db: DB, per_user: dict) -> dict:
     ppl = _people(db)
     res = {}
     for u, attrs in per_user.items():
-        usr = ppl.get(u)
+        usr = ppl.get(u) or db.scalar(select(User).where(func.lower(User.username) == u.lower(), User.in_ad.is_(True)))   # switched-off accounts too (new hires before handover)
         if not usr or not usr.dn:
             res[u] = "Not found in AD."; continue
         body = {"dn": usr.dn, "attrs": {k: v for k, v in attrs.items() if k != "manager"}}
@@ -793,7 +828,7 @@ def decide(body: DecideIn, req: Request, p=Depends(_sa), db: DB = Depends(get_db
 def person_details(username: str, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     from . import hr
     u = username.lower()
-    if not (p.superadmin or hr.is_hr(p) or p.username.lower() == u):
+    if not (p.superadmin or (hr.is_hr(p) and u in _mine(db, p)) or p.username.lower() == u):
         return {"hidden": True, "groups": [], "missing": 0}           # only the person, HR and the superadmin see these
     if u not in _people(db):
         raise HTTPException(404, "No such employee.")
