@@ -11,6 +11,7 @@ import { Icon } from "../components/bits";
 import { Badge, Drawer, Modal, PageHeader, Skeleton, Tile } from "../components/ui";
 import { SearchBar, useViewMode, ViewModeToggle } from "../components/ViewMode";
 import { escHtml } from "../core/sanitize";
+import { downloadLocations } from "../lib/locationXlsx";
 import { useApp } from "../store";
 import type { Item } from "../consoles/types";
 import "./unified-mdm.css";
@@ -70,7 +71,7 @@ function devicesOf(d: Src): Dev[] {
   const out: Dev[] = [];
   for (const w of d.winDevs || []) out.push({ key: `w:${w.key}`, name: w.name, os: osOf(w.fleet?.os || w.mesh?.os), src: w.fleet && w.mesh ? "Fleet + Mesh" : w.fleet ? "Fleet" : "MeshCentral", online: !!w.online,
     user: (w.mesh?.users || [])[0], seen: w.fleet?.seen, detail: w.fleet?.os || w.mesh?.os });
-  for (const g of d.nexus || []) out.push({ key: `g:${g.number}`, num: `g:${g.number}`, name: g.name, os: "android", src: "NEXUS-GRID-MDM", online: !!g.online, battery: g.battery, lat: g.lat, lon: g.lon, speed: g.speed, fix: g.fix, state: g.state, detail: g.model });
+  for (const g of d.nexus || []) out.push({ key: `g:${g.number}`, num: `g:${g.number}`, name: g.name, os: "android", src: "NEXUS-GRID-MDM", online: !!g.online, battery: g.battery, lat: g.lat, lon: g.lon, speed: g.speed != null ? g.speed * 3.6 : g.speed, fix: g.fix, state: g.state, detail: g.model });
   for (const h of d.hwLoc || []) if (h.state !== "unlinked" || h.lat) out.push({ key: `t:${h.number}`, num: `t:${h.number}`, name: h.name || h.number, os: "android", src: "Headwind + Traccar", online: h.state === "live", battery: h.battery, lat: h.lat, lon: h.lon, speed: h.speed, fix: h.fix, state: h.state, detail: h.model });
   return out;
 }
@@ -331,7 +332,7 @@ function OsList({ os, devs, loading }: { os: OS; devs: Dev[]; loading: boolean }
 }
 
 function DevList({ list, mode, onPick }: { list: Dev[]; mode: "cards" | "list"; onPick?: (d: Dev) => void }) {
-  const ago = (v?: string | number | null) => { if (!v) return "—"; const t = typeof v === "number" ? v : Date.parse(v); const s = (Date.now() - t) / 1000; return s < 90 ? "now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
+  const ago = (v?: string | number | null) => { if (!v) return "—"; const t = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); if (!Number.isFinite(t)) return "—"; const s = Math.max(0, (Date.now() - t) / 1000); return s < 90 ? "now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
   if (mode === "list") return (
     <div className="glass umdm-table" role="table">
       {list.map(x => (
@@ -386,6 +387,7 @@ function MapTab({ devs, loading, locked, it }: { devs: Dev[]; loading: boolean; 
 }
 
 function LiveMap({ devs, it, onHistory }: { devs: Dev[]; it: boolean; onHistory: (d: Dev) => void }) {
+  const { toast } = useApp();
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>(), base = useRef<L.LayerGroup>(), marks = useRef<L.LayerGroup>(), fences = useRef<L.LayerGroup>();
   const [layer, setLayer] = useState(() => (document.documentElement.dataset.appearance === "dark" ? "Dark" : "Streets"));
   const [osF, setOsF] = useState<string>(""), [stF, setStF] = useState(""), [sel, setSel] = useState<Dev | null>(null), [zoom, setZoom] = useState(3), [fitted, setFitted] = useState(false);
@@ -393,12 +395,13 @@ function LiveMap({ devs, it, onHistory }: { devs: Dev[]; it: boolean; onHistory:
     && (!stF || (stF === "online" ? x.online : stF === "moving" ? (x.speed || 0) > 3 : !x.online)));
   useEffect(() => {
     if (!el.current || map.current) return;
+    let alive = true;
     map.current = L.map(el.current, { attributionControl: false, worldCopyJump: true }).setView([12, 0], 3);
     base.current = L.layerGroup().addTo(map.current); fences.current = L.layerGroup().addTo(map.current); marks.current = L.layerGroup().addTo(map.current);
     map.current.on("zoomend", () => setZoom(map.current!.getZoom()));
-    if (it) api.get<Item>("/api/launcher/geo/fences").then(r => ((r.fences || r) as Item[]).forEach(f => f.active !== false && L.circle([f.lat, f.lon], { radius: f.radius_m, color: "#ef4444", weight: 1, fillOpacity: .08 }).bindTooltip(escHtml(f.name)).addTo(fences.current!))).catch(() => undefined);
+    if (it) api.get<Item>("/api/launcher/geo/fences").then(r => { if (!alive || !fences.current) return; ((r.fences || r) as Item[]).forEach(f => f.active !== false && L.circle([f.lat, f.lon], { radius: f.radius_m, color: "#ef4444", weight: 1, fillOpacity: .08 }).bindTooltip(escHtml(f.name)).addTo(fences.current!)); }).catch(() => undefined);
     const ro = new ResizeObserver(() => map.current?.invalidateSize()); ro.observe(el.current);
-    return () => { ro.disconnect(); map.current?.remove(); map.current = undefined; };
+    return () => { alive = false; ro.disconnect(); map.current?.remove(); map.current = undefined; };
   }, []);
   useEffect(() => { base.current?.clearLayers(); LAYERS[layer].forEach(u => L.tileLayer(u, { maxZoom: 19 }).addTo(base.current!)); }, [layer]);
   useEffect(() => {
@@ -427,6 +430,7 @@ function LiveMap({ devs, it, onHistory }: { devs: Dev[]; it: boolean; onHistory:
         <div className="seg">{["", ...Object.keys(OS_META)].map(o => <button key={o} className={osF === o ? "on" : ""} onClick={() => setOsF(o)}>{o ? OS_META[o as OS].label : "All"}</button>)}</div>
         <div className="seg">{[["", "Any"], ["online", "Online"], ["moving", "Moving"], ["offline", "Offline"]].map(([k, l]) => <button key={k} className={stF === k ? "on" : ""} onClick={() => setStF(k)}>{l}</button>)}</div>
         <div className="seg">{Object.keys(LAYERS).map(l => <button key={l} className={layer === l ? "on" : ""} onClick={() => setLayer(l)}>{l}</button>)}</div>
+        {placed.length > 0 && <button className="btn sm" title="The newest position of every phone shown, with latitude and longitude" onClick={() => downloadLocations({ live: placed.map(x => ({ name: x.name, number: (x.num || "").slice(2), model: x.detail, lat: x.lat, lon: x.lon, fix: x.fix, speed: x.speed, battery: x.battery, state: x.state })) }).then(() => toast("Excel file ready"), e => toast((e as Error).message))}><Icon name="download" size={14} /> Excel</button>}
       </div>
       <div className="umdm-mapwrap">
         <div ref={el} className="umdm-leaf" />
@@ -437,7 +441,7 @@ function LiveMap({ devs, it, onHistory }: { devs: Dev[]; it: boolean; onHistory:
             <div className="muted">{OS_META[sel.os].label} · {sel.src}{sel.detail ? ` · ${sel.detail}` : ""}</div>
             <dl>
               <dt>Status</dt><dd>{sel.online ? "Online" : "Offline"}</dd>
-              <dt>Last fix</dt><dd>{sel.fix ? new Date(sel.fix).toLocaleString() : "—"}</dd>
+              <dt>Last fix</dt><dd>{sel.fix ? new Date(sel.fix < 1e12 ? sel.fix * 1000 : sel.fix).toLocaleString() : "—"}</dd>
               <dt>Speed</dt><dd>{sel.speed != null ? `${Math.round(sel.speed)} km/h` : "—"}</dd>
               <dt>Battery</dt><dd>{sel.battery != null ? `${sel.battery}%` : "—"}</dd>
             </dl>

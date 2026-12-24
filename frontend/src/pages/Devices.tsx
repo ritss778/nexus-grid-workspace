@@ -16,7 +16,16 @@ type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 const KIND: Record<string, [string, string, string]> = { windows: ["monitor", "#64d2ff", "Windows PC"], android: ["smartphone", "#30d158", "Android tablet"], vpn: ["shield", "#5e5ce6", "VPN device"], asset: ["box", "#ffd60a", "Inventory item"] };
 const gb = (b?: number) => (b ? `${Math.round(b / 2 ** 30)} GB` : "—");
 const dur = (s?: number) => (!s ? "—" : s > 86400 ? `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`);
-const when = (v: unknown) => { if (!v) return ""; const t = typeof v === "number" ? (v > 1e12 ? v / 1000 : v) : new Date(String(v)).getTime() / 1000; return isNaN(t) ? "" : ago(t); };
+const toEpochSec = (v: unknown): number => {
+  if (!v) return NaN;
+  if (typeof v === "number") return v > 1e12 ? v / 1000 : v;
+  const s = String(v).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) { const n = Number(s); return n > 1e12 ? n / 1000 : n; }
+  const dm = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dm) return new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3])).getTime() / 1000;
+  return new Date(s).getTime() / 1000;
+};
+const when = (v: unknown) => { const t = toEpochSec(v); return isNaN(t) ? "" : ago(t); };
 const iconOf = (x: Item) => x.kind === "asset" ? itemIcon({ category: x.category || x.os, name: x.name, model: x.model }) : x.kind === "windows" && x.server ? "server" : KIND[x.kind]?.[0] || "box";
 
 export default function Devices() {
@@ -27,10 +36,17 @@ export default function Devices() {
 function Directory() {
   const [d, setD] = useState<{ devices: Item[]; unplaced?: number; errors: Record<string, string> } | null>(null), [err, setErr] = useState("");
   const [q, setQ] = useState(""), [k, setK] = useState("all"), [f, setF] = useState("all"), [rev, setRev] = useState(0);
-  useEffect(() => { setErr(""); api.get<{ devices: Item[]; unplaced?: number; errors: Record<string, string> }>("/api/devices").then(setD).catch(e => setErr((e as Error).message)); }, [rev]);
+  useEffect(() => {
+    let alive = true;
+    setErr("");
+    api.get<{ devices: Item[]; unplaced?: number; errors: Record<string, string> }>("/api/devices")
+      .then(res => { if (alive) setD(res); })
+      .catch(e => { if (alive) setErr((e as Error).message); });
+    return () => { alive = false; };
+  }, [rev]);
   const n = (kind: string) => (d?.devices || []).filter(x => kind === "all" || x.kind === kind).length;
   const shown = useMemo(() => (d?.devices || []).filter(x => (k === "all" || x.kind === k)
-    && (f === "all" || (f === "online" ? x.online : f === "offline" ? x.online === false : f === "nosnipe" ? x.kind !== "asset" && x.kind !== "vpn" && !x.links.asset : f === "issues" ? (x.issues || 0) > 0 || (x.disk_free_pct != null && x.disk_free_pct < 15) || (x.battery != null && x.battery < 20) : true))
+    && (f === "all" || (f === "online" ? x.online : f === "offline" ? x.online === false : f === "nosnipe" ? x.kind !== "asset" && x.kind !== "vpn" && !x.links?.asset : f === "issues" ? (x.issues || 0) > 0 || (x.disk_free_pct != null && x.disk_free_pct < 15) || (x.battery != null && x.battery < 20) : true))
     && (!q || `${x.name} ${x.model} ${x.serial} ${x.user} ${x.ip} ${x.asset_tag || ""} ${x.os}`.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => Number(b.online === true) - Number(a.online === true) || String(a.name).localeCompare(String(b.name))), [d, q, k, f]);
   return (
@@ -52,12 +68,12 @@ function Directory() {
         </section>
         <div className="pgrid anim-stagger">
           {shown.slice(0, 300).map(x => (
-            <Link key={x.id} to={`/devices/${encodeURIComponent(x.id)}`} className="pcard glass dcard" style={{ ["--c" as string]: KIND[x.kind][1] }}>
+            <Link key={x.id} to={`/devices/${encodeURIComponent(x.id)}`} className="pcard glass dcard" style={{ ["--c" as string]: (KIND[x.kind] || KIND.asset)[1] }}>
               <span className="dev3d"><Icon name={iconOf(x)} size={22} />{x.online != null && <i className={"live-dot" + (x.online ? " on" : "")} />}</span>
-              <span className="grow"><b>{x.name}</b><small>{[x.model, x.os].filter(Boolean).join(" · ") || KIND[x.kind][2]}</small>
+              <span className="grow"><b>{x.name}</b><small>{[x.model, x.os].filter(Boolean).join(" · ") || (KIND[x.kind] || KIND.asset)[2]}</small>
                 <span className="chips sm">
                   {x.user && <Badge>{x.user}</Badge>}{x.asset_tag && <Badge tone="info">{x.asset_tag}</Badge>}
-                  {x.links.vpn && x.kind !== "vpn" && <Badge>VPN</Badge>}{x.disk_free_pct != null && x.disk_free_pct < 15 && <Badge tone="crit">disk {x.disk_free_pct}% free</Badge>}
+                  {x.links?.vpn && x.kind !== "vpn" && <Badge>VPN</Badge>}{x.disk_free_pct != null && x.disk_free_pct < 15 && <Badge tone="crit">disk {x.disk_free_pct}% free</Badge>}
                   {x.battery != null && <Badge tone={x.battery < 20 ? "crit" : ""}>{x.battery}%</Badge>}{(x.issues || 0) > 0 && <Badge tone="warn">{x.issues} issue(s)</Badge>}
                 </span></span>
             </Link>
@@ -90,7 +106,7 @@ function Device({ id }: { id: string }) {
     { key: "owner", label: "Owner", icon: "user", color: "#ff9f0a", value: owners.length },
     { key: "vpn", label: "VPN", icon: "shield", color: "#5e5ce6", value: d.vpn ? 1 : 0 },
     { key: "net", label: "Network", icon: "network", color: "#30d158", value: d.network ? 1 : 0 },
-    { key: "tickets", label: "Tickets", icon: "ticket", color: "#ff6ad5", value: s.tickets?.ok ? s.tickets.data.length : -1 },
+    { key: "tickets", label: "Tickets", icon: "ticket", color: "#ff6ad5", value: s.tickets?.ok ? (s.tickets.data?.length ?? 0) : -1 },
     { key: "soft", label: "Software", icon: "layers", color: "#b45ae8", value: fl.software_count ?? (v.kind === "windows" ? -1 : 0) },
   ];
   const jump = (x: string) => { setFocus(x); document.getElementById("d360-" + x)?.scrollIntoView({ behavior: "smooth", block: "center" }); window.clearTimeout(focusTimer.current); focusTimer.current = window.setTimeout(() => setFocus(null), 1600); };
@@ -98,7 +114,7 @@ function Device({ id }: { id: string }) {
     ...((s.history?.data || []) as Item[]).map(h => ({ at: h.at, what: `${h.action}${h.target ? ` → ${h.target}` : ""}`, by: h.by, note: h.note, src: "Snipe-IT", icon: "box" })),
     ...((fl.activities || []) as Item[]).map(h => ({ at: h.at, what: String(h.type || "").replace(/_/g, " "), by: h.actor, note: "", src: "Fleet", icon: "monitor" })),
     ...((s.maint?.data || []) as Item[]).map(h => ({ at: h.start, what: `Maintenance: ${h.title}`, by: h.supplier, note: h.notes, src: "Maintenance", icon: "wrench" })),
-  ].filter(x => x.at).sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 30);
+  ].filter(x => x.at).sort((x, y) => (toEpochSec(y.at) || 0) - (toEpochSec(x.at) || 0)).slice(0, 30);
   const failing = ((fl.policies || []) as Item[]).filter(p => p.response === "fail");
   const sw = ((fl.software || []) as Item[]).filter(x => !swq || String(x.name).toLowerCase().includes(swq.toLowerCase()));
   return (
@@ -161,7 +177,7 @@ function Device({ id }: { id: string }) {
         </DCard>
         <DCard k="tickets" title="Tickets mentioning it" icon="ticket" color="#ff6ad5" focus={focus} go="/tickets" src={s.tickets}>
           {((s.tickets?.data || []) as Item[]).map(t => <Link key={t.id} className="p360-row" to={`/tickets?t=${t.id}`}><span className="ic3d sm"><Icon name="message" size={13} /></span><span className="grow"><b>{t.title}</b><small>#{t.number} · {t.customer} · {when(t.updated)}</small></span><Badge>{t.state}</Badge></Link>)}
-          {s.tickets?.ok && !s.tickets.data.length && <div className="p360-na faint">No tickets mention it.</div>}
+          {s.tickets?.ok && !(s.tickets.data || []).length && <div className="p360-na faint">No tickets mention it.</div>}
         </DCard>
         <DCard k="net" title="Network" icon="network" color="#30d158" focus={focus} go="/consoles/netscan">
           <dl className="kv2">{[["IP", v.ip], ["Public IP", v.public_ip], ["MAC", fl.mac || d.network?.mac], ["Vendor", d.network?.vendor], ["DNS name", d.network?.dns], ["Seen by scanner", d.network ? `${when(d.network.first)} → ${when(d.network.last)}` : ""],
@@ -174,7 +190,7 @@ function Device({ id }: { id: string }) {
         </DCard>}
         {v.kind === "windows" && <DCard k="soft" title="Software" icon="layers" color="#b45ae8" focus={focus} src={s.fleet}>
           <SearchBar value={swq} onChange={setSwq} placeholder={`Search ${fl.software_count || 0} programs…`} hint="" debounce={0} />
-          {sw.slice(0, 40).map((x, i) => <div key={i} className="p360-row"><span className="grow"><b>{x.name}</b><small>{x.version}</small></span>{x.vulns > 0 && <Badge tone="crit">{x.vulns} CVE</Badge>}</div>)}
+          {sw.slice(0, 40).map((x, i) => <div key={`${x.id ?? x.name}-${x.version || ""}-${i}`} className="p360-row"><span className="grow"><b>{x.name}</b><small>{x.version}</small></span>{x.vulns > 0 && <Badge tone="crit">{x.vulns} CVE</Badge>}</div>)}
         </DCard>}
         {v.kind === "android" && <DCard k="mdm" title="Tablet" icon="smartphone" color="#30d158" focus={focus} go="/consoles/android">
           <dl className="kv2">{[["Phone", v.phone], ["IMEI", v.imei], ["Configuration", v.config], ["Kiosk", v.kiosk ? "yes" : "no"], ["Apps", v.apps], ["Public IP", v.public_ip], ["Last contact", when(v.seen)]].filter(x => x[1] != null && x[1] !== "").map(([x, y]) => <div key={x}><dt>{x}</dt><dd className="mono">{String(y)}</dd></div>)}</dl>

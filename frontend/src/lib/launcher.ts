@@ -1,4 +1,4 @@
-// Bridge to the NEXUS-GRID Android launcher (only present when the dashboard runs inside the NEXUS-GRID app).
+// Bridge to the KILO-Workspace Android launcher (only present when the dashboard runs inside the KILO-Workspace app).
 // The app injects window.NexusLauncher with an origin lock (WebViewCompat.addWebMessageListener, home.example.com only).
 export interface DeviceApp { pkg: string; label: string; icon?: string; state: "show" | "hide" | "block" | "remove"; system?: boolean; version?: string }
 export interface RequiredApp { pkg: string; name: string; url?: string; installed: boolean }
@@ -7,6 +7,8 @@ export interface LauncherInfo { deviceId: string; model: string; version: string
 type Port = { postMessage(s: string): void; onmessage: ((e: { data: string }) => void) | null };
 const port = (): Port | undefined => (window as unknown as { NexusLauncher?: Port }).NexusLauncher;
 export const inLauncher = () => !!port();
+/** The normal KILO-Workspace (no launcher): it knows nothing about other apps or the phone's switches. */
+export const inPlainApp = () => / NexusApp\//.test(navigator.userAgent);
 
 let seq = 0;
 const pending = new Map<number, (m: { ok: boolean; data?: unknown; error?: string }) => void>();
@@ -26,17 +28,17 @@ function wire() {
 
 export function launcher<T = unknown>(op: string, args: Record<string, unknown> = {}, timeoutMs = 20000): Promise<T> {
   const p = port();
-  if (!p) return Promise.reject(new Error("Only available in the NEXUS-GRID app"));
+  if (!p) return Promise.reject(new Error("Only available in the KILO-Workspace app"));
   wire();
   const id = ++seq;
   return new Promise<T>((resolve, reject) => {
-    const t = window.setTimeout(() => { pending.delete(id); reject(new Error("The NEXUS-GRID app did not answer")); }, timeoutMs);
+    const t = window.setTimeout(() => { pending.delete(id); reject(new Error("The KILO-Workspace app did not answer")); }, timeoutMs);
     pending.set(id, m => { window.clearTimeout(t); m.ok ? resolve(m.data as T) : reject(new Error(m.error || "Failed")); });
     p.postMessage(JSON.stringify({ id, op, ...args }));
   });
 }
 
-/** Listen to events the NEXUS-GRID app pushes (apps-changed, display-changed, open-quick-settings). */
+/** Listen to events the KILO-Workspace app pushes (apps-changed, display-changed, open-quick-settings). */
 export function onLauncherEvent(name: string, fn: () => void): () => void {
   const h = (e: Event) => { if ((e as CustomEvent).detail?.event === name) fn(); };
   window.addEventListener("nexus-launcher", h);
@@ -53,7 +55,7 @@ export interface PhoneQS {
 /** What IT allows on this device (hide / view / change). Missing = change (older app builds). */
 export const levelOf = (controls: Record<string, string> | undefined, key: string) => controls?.[key] || "change";
 
-// ---- native migration: pages the NEXUS-GRID app now draws natively (the app sends the list; everything else stays web)
+// ---- native migration: pages the KILO-Workspace app now draws natively (the app sends the list; everything else stays web)
 let nativeRoutes: RegExp[] = [];
 let lastNative = "";
 export function loadNativeRoutes() {

@@ -494,6 +494,8 @@ function LiveMapPanel({
   const [trackBusy, setTrackBusy] = useState(false);
   const [trackErr, setTrackErr] = useState("");
   const lastFetchAtRef = useRef(0);
+  const trafficReqRef = useRef(0);
+  const flightReqRef = useRef(0);
 
   const applyTiles = useCallback((m: L.Map) => {
     if (!tileLayerRef.current) {
@@ -534,6 +536,7 @@ function LiveMapPanel({
   }, [home.lat, home.lon, applyTiles]);
 
   const loadTraffic = useCallback(async (rad: number, silent = false) => {
+    const req = ++trafficReqRef.current;
     if (!silent) setNearbyLoading(true);
     try {
       const qs = new URLSearchParams({
@@ -545,15 +548,17 @@ function LiveMapPanel({
         api.get<NearbyResp>(`/api/travel/nearby?${qs.toString()}`),
         api.get<{ items?: LiveEmployeeFlight[] }>("/api/travel/live").catch(() => ({ items: [] })),
       ]);
+      if (req !== trafficReqRef.current) return;
       setNearby(Array.isArray(nb?.items) ? nb.items : []);
       setLiveItems(Array.isArray(lv?.items) ? lv.items : []);
       setNearbyErr("");
       lastFetchAtRef.current = Date.now();
       setLastUpdated(Date.now());
     } catch (ex) {
+      if (req !== trafficReqRef.current) return;
       setNearbyErr((ex as Error).message || "Live flight data is not reachable right now.");
     } finally {
-      setNearbyLoading(false);
+      if (req === trafficReqRef.current) setNearbyLoading(false);
     }
   }, [home.lat, home.lon]);
 
@@ -583,11 +588,13 @@ function LiveMapPanel({
 
   const lookupFlight = useCallback(async (raw: string) => {
     const cleaned = normFlight(raw).trim();
-    if (!cleaned || trackBusy) return;
+    if (!cleaned) return;
+    const req = ++flightReqRef.current;
     setTrackBusy(true);
     setTrackErr("");
     try {
       const res = await api.get<LiveFlightResp>(`/api/travel/flight/${encodeURIComponent(cleaned)}`);
+      if (req !== flightReqRef.current) return;
       setTracked(res);
       if (res.position && res.position.lat != null && res.position.lon != null && mapRef.current) {
         const m = mapRef.current;
@@ -596,11 +603,12 @@ function LiveMapPanel({
         });
       }
     } catch (ex) {
+      if (req !== flightReqRef.current) return;
       setTrackErr((ex as Error).message || "Could not look up flight.");
     } finally {
-      setTrackBusy(false);
+      if (req === flightReqRef.current) setTrackBusy(false);
     }
-  }, [trackBusy]);
+  }, []);
 
   useEffect(() => {
     if (!initialFlight) return;
@@ -866,6 +874,7 @@ function LiveMapPanel({
                 <button
                   type="button"
                   className="btn sm"
+                  disabled={trackBusy}
                   onClick={() => {
                     setFlightInput(it.flight);
                     void lookupFlight(it.flight);
@@ -943,7 +952,7 @@ export default function Travel() {
   // Book modal (PUT /api/travel/trips/{id})
   const [bookModal, setBookModal] = useState<{
     trip: TravelTrip;
-    legs: TravelLeg[];
+    legs: (TravelLeg & { _uid: string })[];
     pnr: string;
     cost: string;
     currency: string;
@@ -977,7 +986,9 @@ export default function Travel() {
   const [srBusy, setSrBusy] = useState(false);
 
   // Edit agents modal (desk only)
-  const [agentsModal, setAgentsModal] = useState<TravelAgent[] | null>(null);
+  const [agentsModal, setAgentsModal] = useState<(TravelAgent & { _uid: string })[] | null>(null);
+  const rowUidRef = useRef(0);
+  const nextUid = (p: string) => `${p}-${++rowUidRef.current}`;
   const [agentsErr, setAgentsErr] = useState("");
   const [agentsBusy, setAgentsBusy] = useState(false);
 
@@ -1050,8 +1061,7 @@ export default function Travel() {
 
   useEffect(() => {
     if (tab === "upcoming" && isManagerOrDesk) void loadUpcoming();
-    if (tab === "desk" && isDesk) void loadDesk();
-  }, [tab, isManagerOrDesk, isDesk, loadUpcoming, loadDesk]);
+  }, [tab, isManagerOrDesk, loadUpcoming]);
 
   // Guard URL-requested tabs if user isn't eligible
   useEffect(() => {
@@ -1083,6 +1093,7 @@ export default function Travel() {
 
   // ── Trip status actions
   const handleCancel = async (t: TravelTrip) => {
+    if (actionBusyId !== null) return;
     const ok = await uiConfirm({
       title: `Cancel ${t.ref || "trip"}`,
       text: `Cancel trip ${t.origin} → ${t.dest} on ${fmtDate(t.depart)}?`,
@@ -1103,6 +1114,7 @@ export default function Travel() {
   };
 
   const handleApprove = async (t: TravelTrip) => {
+    if (actionBusyId !== null) return;
     setActionBusyId(t.id);
     try {
       await api.post(`/api/travel/trips/${t.id}/status`, { status: "approved", note: "" });
@@ -1116,6 +1128,7 @@ export default function Travel() {
   };
 
   const handleComplete = async (t: TravelTrip) => {
+    if (actionBusyId !== null) return;
     setActionBusyId(t.id);
     try {
       await api.post(`/api/travel/trips/${t.id}/status`, { status: "completed", note: "" });
@@ -1154,8 +1167,8 @@ export default function Travel() {
     setBookModal({
       trip: t,
       legs: Array.isArray(t.legs) && t.legs.length > 0
-        ? t.legs.map(lg => ({ ...lg }))
-        : [{ flight: "", date: t.depart, from: t.origin, to: t.dest, dep: "", arr: "" }],
+        ? t.legs.map(lg => ({ ...lg, _uid: nextUid("lg") }))
+        : [{ _uid: nextUid("lg"), flight: "", date: t.depart, from: t.origin, to: t.dest, dep: "", arr: "" }],
       pnr: t.pnr || "",
       cost: t.cost != null ? String(t.cost) : "",
       currency: t.currency || "AED",
@@ -1168,12 +1181,12 @@ export default function Travel() {
     if (!bookModal) return;
     const { trip, legs } = bookModal;
     const prev = legs[legs.length - 1];
-    const nextLeg: TravelLeg =
+    const nextLeg: TravelLeg & { _uid: string } =
       legs.length === 0
-        ? { flight: "", date: trip.depart, from: trip.origin, to: trip.dest, dep: "", arr: "" }
+        ? { _uid: nextUid("lg"), flight: "", date: trip.depart, from: trip.origin, to: trip.dest, dep: "", arr: "" }
         : legs.length === 1 && trip.ret
-          ? { flight: "", date: trip.ret, from: trip.dest, to: trip.origin, dep: "", arr: "" }
-          : { flight: "", date: prev?.date || trip.depart, from: prev?.to || "", to: "", dep: "", arr: "" };
+          ? { _uid: nextUid("lg"), flight: "", date: trip.ret, from: trip.dest, to: trip.origin, dep: "", arr: "" }
+          : { _uid: nextUid("lg"), flight: "", date: prev?.date || trip.depart, from: prev?.to || "", to: "", dep: "", arr: "" };
     setBookModal({ ...bookModal, legs: [...legs, nextLeg] });
   };
 
@@ -1225,7 +1238,7 @@ export default function Travel() {
     try {
       await api.put(`/api/travel/trips/${bookModal.trip.id}`, {
         legs: bookModal.legs.map(lg => ({
-          flight: lg.flight.trim().toUpperCase(),
+          flight: lg.flight.trim().toUpperCase().replace(/\s+/g, ""),
           date: lg.date,
           from: lg.from.trim().toUpperCase(),
           to: lg.to.trim().toUpperCase(),
@@ -1358,7 +1371,7 @@ export default function Travel() {
   const openAgentsModal = () => {
     setAgentsErr("");
     const current = srRes?.agents ?? meta?.agents ?? [];
-    setAgentsModal(current.map(a => ({ ...a })));
+    setAgentsModal(current.map(a => ({ ...a, _uid: nextUid("ag") })));
   };
 
   const saveAgentsModal = async (e: React.FormEvent) => {
@@ -1409,13 +1422,13 @@ export default function Travel() {
       if (deskStatusFilter !== "all" && t.status !== deskStatusFilter) return false;
       if (!q) return true;
       return (
-        t.ref.toLowerCase().includes(q) ||
-        t.name.toLowerCase().includes(q) ||
-        t.username.toLowerCase().includes(q) ||
-        t.origin.toLowerCase().includes(q) ||
-        t.dest.toLowerCase().includes(q) ||
-        t.pnr.toLowerCase().includes(q) ||
-        t.purpose.toLowerCase().includes(q)
+        (t.ref || "").toLowerCase().includes(q) ||
+        (t.name || "").toLowerCase().includes(q) ||
+        (t.username || "").toLowerCase().includes(q) ||
+        (t.origin || "").toLowerCase().includes(q) ||
+        (t.dest || "").toLowerCase().includes(q) ||
+        (t.pnr || "").toLowerCase().includes(q) ||
+        (t.purpose || "").toLowerCase().includes(q)
       );
     });
   }, [deskTrips, deskStatusFilter, deskQuery]);
@@ -2159,7 +2172,7 @@ export default function Travel() {
               ) : (
                 <div className="tr-leg-edit-list">
                   {bookModal.legs.map((lg, idx) => (
-                    <div key={idx} className="tr-leg-edit">
+                    <div key={lg._uid} className="tr-leg-edit">
                       <div className="tr-leg-edit-grid">
                         <div className="fl-field">
                           <label className="fl-field-lbl" htmlFor={`tr-lg-fl-${idx}`}>Flight *</label>
@@ -2342,7 +2355,7 @@ export default function Travel() {
 
             <div style={{ display: "grid", gap: 10 }}>
               {agentsModal.map((ag, idx) => (
-                <div key={idx} className="tr-leg-edit">
+                <div key={ag._uid} className="tr-leg-edit">
                   <div className="fl-form-2">
                     <div className="fl-field">
                       <label className="fl-field-lbl" htmlFor={`tr-ag-n-${idx}`}>Name *</label>
@@ -2427,7 +2440,7 @@ export default function Travel() {
                 type="button"
                 className="btn sm"
                 disabled={agentsModal.length >= 30}
-                onClick={() => setAgentsModal(prev => [...(prev || []), { name: "", url: "", phone: "", email: "" }])}
+                onClick={() => setAgentsModal(prev => [...(prev || []), { _uid: nextUid("ag"), name: "", url: "", phone: "", email: "" }])}
               >
                 <Icon name="plus" size={14} />
                 <span>Add agent</span>

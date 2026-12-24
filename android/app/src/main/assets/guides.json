@@ -679,7 +679,7 @@
    "<b>Ecosystem</b>: all apps in one picture with status and how they connect.",
    "<b>Automations</b>: routines that message your phone (down watch, storage guard, morning digest)."
   ],
-  "tip": "Phone alerts use the ntfy app — subscribe once under Me → Phone alerts."
+  "tip": "Phone alerts use the ntfy app — subscribe once under Me → Notifications."
  },
  {
   "cat": "Administration",
@@ -710,7 +710,7 @@
   "who": "admin",
   "summary": "Automations that follow the paperwork side of IT, not just the servers.",
   "steps": [
-   "Open <b>Automations</b> (superadmins). Switch on <b>Phone alerts</b> first (Me → Phone alerts) — messages go to your phone.",
+   "Open <b>Automations</b> (superadmins). Switch on <b>Phone alerts</b> first (Me → Notifications) — messages go to your phone.",
    "<b>Backup watch</b> replaces the nightly Proxmox e-mails: you hear only about a failed, stale or missing backup, plus one clean/not-clean line at 08:15.",
    "Under <b>IT desk</b>, add each <b>request waiting for approval</b> (printer, Wi-Fi extender, NAS, vendor invoice…) with the approver. <b>Purchase follow-up</b> reminds you after 3 days; change the status to Approved / Bought when answered.",
    "Add every <b>renewal or licence</b> (TallyPrime rental, SIM plans, domains, certificates) with its date. <b>Renewals &amp; licences</b> pushes 30, 14, 7 and 1 day before.",

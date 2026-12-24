@@ -1,4 +1,4 @@
-// NEXUS Agent settings: HKLM\SOFTWARE\NexusGrid\Agent, readable only by SYSTEM and Administrators.
+// KILO-Shell Agent settings: HKLM\SOFTWARE\NexusGrid\Agent, readable only by SYSTEM and Administrators.
 // The device secret is also DPAPI-protected (machine scope). The enrolment token is removed once it has been used.
 using System.Security.AccessControl;
 using System.Security.Cryptography;

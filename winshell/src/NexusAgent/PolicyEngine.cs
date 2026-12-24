@@ -17,6 +17,7 @@ sealed class PolicyEngine
 {
     public JsonObject Current { get; private set; } = new();
     public List<string> Errors { get; } = new();
+    public string[] Problems() { lock (_gate) return Errors.ToArray(); }
     readonly object _gate = new();
     public DateTime BreakGlassUntil { get; private set; } = DateTime.MinValue;
     public bool BreakGlass => DateTime.UtcNow < BreakGlassUntil;
@@ -150,9 +151,9 @@ sealed class PolicyEngine
     static string Run(string exe, string args)
     {
         using var p = Process.Start(new ProcessStartInfo(exe, args) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
-        var o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-        p.WaitForExit(30000);
-        return o;
+        var o = p.StandardOutput.ReadToEndAsync(); var e = p.StandardError.ReadToEndAsync();       // both at once: a full pipe would stop the program for ever
+        if (!p.WaitForExit(30000)) { try { p.Kill(true); } catch { } return ""; }
+        return Task.WaitAll(new Task[] { o, e }, 5000) ? o.Result + e.Result : "";
     }
 
     const string FilterKey = @"SOFTWARE\NexusGrid\Agent\WifiFilters";
@@ -185,7 +186,8 @@ sealed class PolicyEngine
     public static void SetBrightness(int value)
     {
         using var s = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessMethods");
-        foreach (ManagementObject o in s.Get()) o.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)Math.Clamp(value, 0, 100) });
+        using var r = s.Get();
+        foreach (ManagementObject o in r) using (o) o.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)Math.Clamp(value, 0, 100) });
     }
 
     const string WU = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
@@ -301,7 +303,7 @@ sealed class PolicyEngine
         var blocked = new HashSet<string>(early ? EarlyBlocked : AlwaysBlocked, StringComparer.OrdinalIgnoreCase);
         if (!sw.Bool("block_settings", true)) blocked.Remove("control");
         else if (!early) { blocked.Add("control"); }
-        bool shellRunning = Process.GetProcessesByName("NexusShell").Any(p => p.SessionId == session);
+        bool shellRunning = Win32.Runs("NexusShell", session);
         if (kiosk == "strict" && shellRunning && !early) blocked.Add("explorer");
         foreach (var p in Process.GetProcesses())
         {

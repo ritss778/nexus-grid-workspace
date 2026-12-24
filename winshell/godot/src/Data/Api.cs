@@ -5,6 +5,7 @@
 // OpenID sign-in (/app/auth/login), driven through Authentik's flow executor API. If any step would ask for a password or a
 // code, the shell stops and says so; it never asks for or stores a password. The session cookie lives in memory only.
 using System;
+using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -42,7 +43,7 @@ public static class Api
     }
 
     // ---------- the way to the dashboard ----------
-    // In the office the shell talks to the dashboard server directly, as NEXUS Agent does, and accepts only the server's own
+    // In the office the shell talks to the dashboard server directly, as KILO-Shell Agent does, and accepts only the server's own
     // public key. Anywhere else it uses the public address with normal certificate checks.
     static bool? _lan; static readonly SemaphoreSlim LanGate = new(1, 1);
     static bool Pinned(System.Security.Cryptography.X509Certificates.X509Certificate? c) => c is System.Security.Cryptography.X509Certificates.X509Certificate2 x && Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(x.PublicKey.ExportSubjectPublicKeyInfo())) == Env.LanPin;
@@ -89,11 +90,12 @@ public static class Api
         return h;
     }
 
+    static HttpMessageInvoker? _sock;
     /// <summary>A socket to the dashboard with the person's own sign-in (the phone line).</summary>
     public static async Task<System.Net.WebSockets.ClientWebSocket> Socket(string path, string protocol, CancellationToken ct)
     {
         var w = new System.Net.WebSockets.ClientWebSocket(); w.Options.AddSubProtocol(protocol); w.Options.SetRequestHeader("Origin", Base); w.Options.KeepAliveInterval = TimeSpan.FromSeconds(20); var b = new Uri(Base); using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct); limit.CancelAfter(12000);
-        try { await w.ConnectAsync(new Uri($"wss://{b.Authority}{path}"), new HttpMessageInvoker(Handler(false, false)), limit.Token); return w; } catch { w.Dispose(); throw; }
+        try { await w.ConnectAsync(new Uri($"wss://{b.Authority}{path}"), _sock ??= new HttpMessageInvoker(Handler(false, false)), limit.Token); return w; } catch { w.Dispose(); throw; }
     }
     public static bool HasSession() => Jar.GetCookies(new Uri(Base)).Any(c => c.Name == "nexus_sid" && !c.Expired);
 
@@ -113,6 +115,35 @@ public static class Api
         }
         catch (Exception e) { Status = "Sign-in failed: " + e.Message; }
         return false;
+    }
+
+    public const string VpnRefused = "Your account is not allowed to use the office VPN. Ask IT.";
+    /// <summary>Answers the VPN's sign-in page with the same Windows sign-in. Returns "" or what went wrong.</summary>
+    public static async Task<string> VpnSignIn(string page, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(page, UriKind.Absolute, out var url) || url.Scheme != "https" || url.Host != new Uri(Native.Vpn.Server).Host) return "The VPN asked for an unknown sign-in page.";
+        _sso ??= new HttpClient(Handler(false, true)) { Timeout = TimeSpan.FromSeconds(20) };
+        await Walk(SsoBase + "/source/kerberos/windows/", ct); var vpn = url.Host;
+        for (int step = 0; step < 30; step++)
+        {
+            if (url.Host != vpn && url.Host != new Uri(SsoBase).Host) return "The VPN sign-in left NEXUS-GRID's own servers.";
+            using var res = await _sso.GetAsync(url, ct); Log.I($"vpn sign-in {url.Host}{Regex.Replace(url.AbsolutePath, "/register/.*", "/register/…")} -> {(int)res.StatusCode}");
+            if ((int)res.StatusCode is >= 300 and < 400 && res.Headers.Location is Uri loc) { url = new Uri(url, loc); continue; }
+            if (url.AbsolutePath.StartsWith("/if/flow/")) { var next = await RunFlow(url, ct); if (next == null) return VpnRefused; url = next; continue; }
+            var html = await res.Content.ReadAsStringAsync(ct);
+            if (url.Host != vpn) return VpnRefused;                                  // Authentik's own page: no access
+            if (!res.IsSuccessStatusCode) { Log.W("vpn sign-in: " + Regex.Replace(html, "<[^>]+>|\\s+", " ").Trim()[..Math.Min(200, Regex.Replace(html, "<[^>]+>|\\s+", " ").Trim().Length)]); return res.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized ? VpnRefused : "The VPN server refused the sign-in."; }
+            // Headscale may ask "is this your device?" first: this PC asked for the page itself a second ago
+            if (Regex.Match(html, "<form[^>]*method=\"post\"[^>]*>(.*?)</form>", RegexOptions.IgnoreCase | RegexOptions.Singleline) is { Success: true } f)
+            {
+                var act = Regex.Match(f.Value, "action=\"([^\"]*)\"").Groups[1].Value; var to = new Uri(url, WebUtility.HtmlDecode(act)); if (to.Host != vpn) return "The VPN sign-in left NEXUS-GRID's own servers.";
+                var data = Regex.Matches(f.Value, "<input[^>]*>").Select(m => (n: Regex.Match(m.Value, "name=\"([^\"]*)\"").Groups[1].Value, v: Regex.Match(m.Value, "value=\"([^\"]*)\"").Groups[1].Value)).Where(x => x.n != "").ToDictionary(x => x.n, x => WebUtility.HtmlDecode(x.v));
+                using var post = new HttpRequestMessage(HttpMethod.Post, to) { Content = new FormUrlEncodedContent(data) }; post.Headers.Referrer = url; post.Headers.TryAddWithoutValidation("Origin", $"https://{vpn}");
+                using var done = await _sso.SendAsync(post, ct); Log.I($"vpn sign-in confirmed -> {(int)done.StatusCode}"); return (int)done.StatusCode < 400 ? "" : "The VPN server refused the sign-in.";
+            }
+            return "";
+        }
+        return "The VPN sign-in did not finish.";
     }
 
     /// <summary>Follows redirects and Authentik flows (through its executor API) until the dashboard session exists or a page needs input.</summary>

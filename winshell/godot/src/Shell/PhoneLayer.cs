@@ -25,7 +25,7 @@ public partial class PhoneLayer : Node
     void Draw()
     {
         var ringing = Phone.Calls.Where(c => c.In && c.State == "ringing").ToList(); var others = Phone.Calls.Where(c => !(c.In && c.State == "ringing")).ToList(); var tone = ringing.Count > 0 ? others.Any(c => c.Live) ? "back" : "ring" : others.Any(c => !c.In && c.State == "ringing" && !c.Answered) ? "back" : ""; if (tone != _tone) Tone.Ring(_tone = tone);
-        if (Phone.Busy && _people == null) _ = LoadPeople(); var key = string.Join("|", ringing.Select(c => c.Id + c.Name)); if (key != _ringOf) { _ringOf = key; _ring?.Close(); _ring = null; if (ringing.Count > 0) Ring(ringing); }
+        if (Phone.Busy && _people == null) _ = LoadPeople(); var key = string.Join("|", ringing.Select(c => c.Id + c.Name)); if (key != _ringOf) { _ringOf = key; _ring?.Close(); _ring = null; if (ringing.Count > 0) { Ring(ringing); NoticeLayer.I?.Announce((ringing[0].Name != "" ? ringing[0].Name : ringing[0].Peer) + " is calling you", "phone", !others.Any(c => c.Live)); } else NoticeLayer.I?.Quiet("phone"); }
         key = string.Join("|", others.Select(c => $"{c.Id}{c.Name}{c.State}{c.Note}{c.Muted}{c.Held}")) + _pad + _move + P.Dark; if (key != _barOf) { _barOf = key; Bar(others); } _panel?.Invoke();
     }
     static Control Round(string icon, Color c, int size, int px) => K.Panel(K.Box(P.Card.Lerp(c, 0.18f), size / 2f), Icons.Rect("lucide:" + icon, px, c).Center()).Fixed(size, size);

@@ -40,12 +40,13 @@ import org.json.JSONObject
 class DashboardWeb(private val activity: ComponentActivity, private val fileLauncher: ActivityResultLauncher<Intent>,
                    private val onControl: () -> Unit, private val onExit: () -> Unit, private val onSignedOut: () -> Unit,
                    private val askBt: () -> Unit = {}, private val onTheme: (Boolean) -> Unit = {},
-                   private val onNative: (String) -> Unit = {}) {
+                   private val onNative: (String) -> Unit = {}, private val askLocation: ((Boolean) -> Unit) -> Unit = { it(false) }) {
     private var loaded = false
+    private var webInstance: WebView? = null
     private var proxy: JavaScriptReplyProxy? = null
     var fileCallback: ValueCallback<Array<Uri>>? = null
 
-    val web: WebView by lazy { build() }
+    val web: WebView by lazy { build().also { webInstance = it } }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun build(): WebView =
@@ -58,7 +59,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
             settings.offscreenPreRaster = true                                  // tiles ready before they scroll in = smoother flings
             runCatching { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true) }
             if (android.os.Build.VERSION.SDK_INT >= 35) runCatching { setRequestedFrameRate(android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH) }
-            settings.userAgentString = settings.userAgentString + " NexusLauncher/" + BuildConfig.VERSION_NAME
+            settings.userAgentString = settings.userAgentString + (if (BuildConfig.PLAIN) " NexusApp/" else " NexusLauncher/") + BuildConfig.VERSION_NAME
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(v: WebView?, cb: ValueCallback<Array<Uri>>?, p: FileChooserParams?): Boolean {
@@ -67,7 +68,9 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
                 }
                 override fun onGeolocationPermissionsShowPrompt(origin: String?, cb: GeolocationPermissions.Callback?) {
                     val o = origin?.let { Uri.parse(it) }
-                    cb?.invoke(origin, o?.scheme == "https" && o.host == Net.HOST && com.nexusgrid.workspace.policy.DeviceLocation.permitted(activity), false)
+                    val ours = o?.scheme == "https" && o.host == Net.HOST
+                    if (ours && BuildConfig.PLAIN && !com.nexusgrid.workspace.policy.DeviceLocation.permitted(activity)) askLocation { ok -> cb?.invoke(origin, ok, false) }   // the page needs it right now (check in)
+                    else cb?.invoke(origin, ours && com.nexusgrid.workspace.policy.DeviceLocation.permitted(activity), false)
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -79,6 +82,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
                     val u = Uri.parse(url ?: return)
                     if (signInPage(u)) { v?.stopLoading(); loaded = false; onSignedOut() }    // session ended: back to the native screen + browser sign-in
                 }
+                override fun onPageFinished(v: WebView?, url: String?) { if (url == "about:blank") v?.clearHistory() }     // after signing out: nothing to go back to
                 override fun shouldOverrideUrlLoading(v: WebView?, r: WebResourceRequest?): Boolean {
                     val u = r?.url ?: return false
                     if (!r.isForMainFrame) return false
@@ -94,7 +98,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
                 runCatching {
                     val req = DownloadManager.Request(Uri.parse(url)).addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "").addRequestHeader("User-Agent", ua)
                         .setMimeType(mime).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, cd, mime))
+                        .apply { val n = URLUtil.guessFileName(url, cd, mime); if (android.os.Build.VERSION.SDK_INT >= 29 || !BuildConfig.PLAIN) setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, n) else setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, n) }
                     (activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
                 }
             }
@@ -115,7 +119,11 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
         activity.lifecycleScope.launch { Net.exportToWebViewAwait(); web.loadUrl(Net.BASE + if (NativeRoutes.enabled) "/links?engine=1" else "/") }
     }
 
-    fun reset() { loaded = false }
+    fun reset() {
+        loaded = false
+        clearNavCache()
+        webInstance?.let { w -> w.stopLoading(); w.loadUrl("about:blank"); w.clearHistory() }
+    }
 
     private val bounces = ArrayDeque<Long>()
     /** The page landed on a sign-in screen. If the app's own session is still good, re-send the cookies and reload (at most twice a minute). */
@@ -145,6 +153,7 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
     private suspend fun handle(m: JSONObject): JSONObject {
         val id = m.optInt("id"); val ok = JSONObject().put("id", id).put("ok", true)
         val st = Policy.state.value
+        if (BuildConfig.PLAIN && m.optString("op") in PHONE_OPS) return err(id, "Not part of the KILO-Workspace app.")
         return try {
             when (m.optString("op")) {
                 "apps" -> if (!st.visible("apps_page")) err(id, "The Android apps page is not available on this device.") else ok.put("data", withContext(Dispatchers.Default) {
@@ -182,15 +191,18 @@ class DashboardWeb(private val activity: ComponentActivity, private val fileLaun
                 "saveFile" -> withContext(Dispatchers.IO) { Downloads.save(activity, m.optString("name"), m.optString("mime"), m.optString("data")) }?.let { err(id, it) } ?: ok
                 "install" -> if (!st.canChange("app_requests")) err(id, "Not allowed on this device.") else { AppControl.install(activity, m.optString("pkg"), m.optString("url")); ok }
                 "uninstall" -> if (!st.canChange("app_requests")) err(id, "Not allowed on this device.") else { AppControl.uninstall(activity, m.optString("pkg")); ok }
-                "info" -> ok.put("data", JSONObject().put("deviceId", Policy.deviceId).put("model", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                "info" -> ok.put("data", JSONObject().put("deviceId", if (BuildConfig.PLAIN) "" else Policy.deviceId).put("model", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                     .put("version", BuildConfig.VERSION_NAME).put("deviceOwner", Policy.isDeviceOwner()).put("kiosk", st.kioskMode && Policy.isDeviceOwner())
                     .put("tracking", st.trackLocation).put("locationAllowed", com.nexusgrid.workspace.policy.DeviceLocation.permitted(activity)).put("label", st.label)
-                    .put("headwind", BuildConfig.HMDM).put("controls", JSONObject(st.controls)).put("native", NativeRoutes.enabled)
+                    .put("headwind", BuildConfig.HMDM).put("plain", BuildConfig.PLAIN).put("controls", JSONObject(st.controls)).put("native", NativeRoutes.enabled)
                     .put("nativeCount", NativeRoutes.all.size))
                 else -> err(id, "Unknown request")
             }
         } catch (e: Exception) { err(id, e.message ?: "Failed") }
     }
+
+    /** What only the launcher does: other apps, the phone's switches, leaving the launcher. */
+    private val PHONE_OPS = setOf("apps", "open", "details", "control", "qs", "qs-do", "qs-set", "media", "exit", "install", "uninstall")
 
     private fun err(id: Int, msg: String) = JSONObject().put("id", id).put("ok", false).put("error", msg)
 }

@@ -34,8 +34,66 @@ public static class Tone
     {
         if (Engine.GetMainLoop() is not SceneTree t) return null; var p = new AudioStreamPlayer { Stream = Get(id) }; t.Root.AddChild(p); p.Play(); return p;
     }
-    /// <summary>One short sound: "message" or "hand".</summary>
-    public static void Play(string id) { var p = Player(id); if (p != null) p.Finished += p.QueueFree; }
+    /// <summary>Settings of this PC: all sounds on or off, how loud (0–100), which kind, and the tone for critical alerts.</summary>
+    public static bool On { get => Data.Local.Get("ga-sound-on", "1") != "0"; set => Data.Local.Set("ga-sound-on", value ? "1" : "0"); }
+    public static double Volume { get => double.TryParse(Data.Local.Get("ga-sound-vol"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? Math.Clamp(v, 0, 100) : 70; set => Data.Local.Set("ga-sound-vol", value.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+    public static string Style { get => Data.Local.Get("ga-sound-style", "chime"); set => Data.Local.Set("ga-sound-style", value); }
+    public static bool Chime { get => Data.Local.Get("ga-notify-sound", "1") != "0"; set => Data.Local.Set("ga-notify-sound", value ? "1" : "0"); }
+
+    /// <summary>One short sound: "message", "alert", "hand", "snap", "key" or one from the Settings page.</summary>
+    public static void Play(string id)
+    {
+        if (!On || Volume <= 0) return;
+        if (id is "hand" or "snap" or "key") { var p = Player(id); if (p != null) { p.VolumeDb = (float)Mathf.LinearToDb(Volume / 70); p.Finished += p.QueueFree; } return; }
+        Cue(id);
+    }
+    /// <summary>The sound itself, also when sounds are off (the Test buttons).</summary>
+    public static void Cue(string id)
+    {
+        if (Engine.GetMainLoop() is not SceneTree tree) return;
+        const int rate = 44100;
+        double f1 = id switch
+        {
+            "alert" => 880, "success" => 523.25, "toggle" => 440,
+            "kilo" => 659.25, "message" => 587.33, _ => 523.25,
+        };
+        double f2 = id switch
+        {
+            "alert" => 659.25, "success" => 783.99, "toggle" => 440,
+            "kilo" => 987.77, "message" => 880, _ => 659.25,
+        };
+        double pitchMul = Style switch { "bell" => 1.2, "minimal" => 0.85, _ => 1.0 };
+        int ms = Style == "minimal" ? 65 : id == "toggle" ? 45 : 135;
+        int samples = Math.Max(1, rate * ms / 1000);
+        var pcm = new byte[samples * 2];
+        double amp = Volume / 100 * (Style == "minimal" ? 0.18 : 0.28);
+        int half = samples / 2;
+
+        for (int i = 0; i < samples; i++)
+        {
+            double t = (double)i / rate;
+            double freq = (i < half ? f1 : f2) * pitchMul;
+            double env = Math.Sin(Math.PI * i / samples);
+            double wave = Style == "bell"
+                ? (Math.Sin(2 * Math.PI * freq * t) + 0.35 * Math.Sin(4 * Math.PI * freq * t)) * 0.75
+                : Math.Sin(2 * Math.PI * freq * t);
+            short s = (short)Math.Clamp(wave * env * amp * 32767.0, short.MinValue, short.MaxValue);
+            pcm[i * 2] = (byte)(s & 0xff);
+            pcm[i * 2 + 1] = (byte)((s >> 8) & 0xff);
+        }
+
+        var wav = new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            MixRate = rate,
+            Stereo = false,
+            LoopMode = AudioStreamWav.LoopModeEnum.Disabled,
+            Data = pcm,
+        };
+        var player = new AudioStreamPlayer { Stream = wav }; player.Finished += player.QueueFree; tree.Root.AddChild(player); player.Play();
+    }
+    /// <summary>The ringing goes quiet while KILO speaks.</summary>
+    public static void Duck(bool on) { if (GodotObject.IsInstanceValid(_ring)) _ring!.VolumeDb = on ? -20 : 0; }
     /// <summary>The tone that goes on until it is replaced: "ring", "back" or "" for silence.</summary>
     public static void Ring(string what)
     {

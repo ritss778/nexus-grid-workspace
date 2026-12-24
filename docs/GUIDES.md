@@ -12,6 +12,8 @@ Short, task-based guides. For what each module does see [FEATURES.md](FEATURES.m
 - [Connect KILO to a private AI model](#connect-kilo-to-a-private-ai-model)
 - [Tell KILO about your organisation](#tell-kilo-about-your-organisation)
 - [Enrol an Android phone (NEXUS-GRID-MDM)](#enrol-an-android-phone-nexus-grid-mdm)
+- [Notifications and calls on every device](#notifications-and-calls-on-every-device)
+- [KILO Store, updates and the VPN on PCs](#kilo-store-updates-and-the-vpn-on-pcs)
 - [Collect employee details (data updates)](#collect-employee-details-data-updates)
 - [Personal Home cards](#personal-home-cards)
 - [Upgrade to a new version](#upgrade-to-a-new-version)
@@ -112,6 +114,34 @@ Restart with `sudo nexus-ctl restart`. Never put personal data, salaries or pass
    makes it the device owner — no Google account needed.
 3. The phone shows up in **Unified MDM**: live map, remote screen, commands, geofences, profiles and files.
    Delete the QR when you have finished enrolling.
+
+## Notifications and calls on every device
+
+Every person does this once on each device:
+
+- **Browser:** open the bell or **Preferences → Notifications** and press **Turn on**, then allow it. In Brave, also switch on *Use Google services for push messaging*.
+- **Android app:** allow notifications and the exception from battery saving when the app asks.
+- **Windows shell:** nothing to do.
+
+The dashboard must have an `https` address that the browser trusts. Browsers deliver web push through their maker's servers, so the
+server needs outgoing internet access; the text is encrypted for the device.
+
+## KILO Store, updates and the VPN on PCs
+
+The store and the update server are set up with the files in [tools/repo](../tools/repo/README.md). Settings in `settings.json`:
+
+```json
+"store": {"folder": "\\\\files\\KILO Store", "owners": ["alice"]},
+"vpn": {"server": "https://vpn.example.com", "office_dns": ["192.168.1.5"], "office_networks": ["192.168.1.0/24"]},
+"test_ous": ["Trial"]
+```
+
+| Setting | Use |
+|---|---|
+| `store.folder` | address of the folder, shown to the store's owners |
+| `store.owners` | who may change how apps are offered (superadmins always may) |
+| `vpn` | the Windows shell signs in to this Headscale server by itself when the Tailscale client is installed; on the office networks it uses the direct way |
+| `test_ous` | top directory folders with trial accounts, which KILO does not mention |
 
 ## Collect employee details (data updates)
 

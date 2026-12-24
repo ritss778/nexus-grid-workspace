@@ -1,6 +1,6 @@
-# Porting a dashboard page to the native NEXUS Shell
+# Porting a dashboard page to the native KILO-Shell
 
-The NEXUS Shell (Godot 4.8 .NET, C# 13, `net10.0`, nullable on, warnings matter) shows the dashboard's pages **natively**: no HTML, no web view.
+The KILO-Shell (Godot 4.8 .NET, C# 13, `net10.0`, nullable on, warnings matter) shows the dashboard's pages **natively**: no HTML, no web view.
 Each web page `web/pages/X.tsx` becomes one C# class in `shell/src/Pages/Web/XPage.cs`. The data, texts, buttons, forms, permissions
 and order on screen must be **the same as in the .tsx file**. Do not invent data, endpoints, texts or features, and do not leave any out.
 

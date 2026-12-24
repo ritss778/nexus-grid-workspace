@@ -225,6 +225,11 @@ def _build():
             nodes.append({"id": nid, "label": name, "kind": "ap" if ap or nid.startswith("d:Wi-Fi") else "net" if kind == "network" else kind, "group": KIND_GROUP.get(kind, "devices"), "status": st, "last_seen": seen.get(m["device"]),
                           "desc": ("Wi-Fi access point" + (f" · {ap['n']} connected" if ap else "")) if nid.startswith("d:Wi-Fi") else {"network": "Network device", "printer": "Printer", "phone": "Phone system", "cctv": "CCTV recorder", "storage": "Storage", "internet": "Internet check", "other": "Device"}.get(kind, "Device"),
                           "ip": ip, "metrics": {"cpu": ap["cpu"] / 100, "mem": ap["mem"] / 100} if ap and ap.get("cpu") is not None and ap.get("mem") is not None else {}, "meta": {"Model": ap["model"], "Firmware": ap["firmware"], "Running for": ap["uptime"], "Connected devices": str(ap["n"])} if ap else {}})
+            if name == "Core web switch":
+                sw = {k: nz(f"max(omada_switch_{k})") for k in ("cpu_ratio", "memory_ratio")}
+                nodes[-1]["metrics"] = {"cpu": sw["cpu_ratio"], "mem": sw["memory_ratio"]}
+                ports, watts = nz("sum(omada_switch_port_up)"), nz("sum(omada_switch_port_poe_watts)")
+                nodes[-1]["meta"] = {k: v for k, v in {"Ports in use": f"{ports:.0f}" if ports is not None else "", "Power to devices": f"{watts:.0f} W" if watts is not None else ""}.items() if v}
             ids.add(nid)
         elif m.get("service"):
             nid = "s:" + m["service"]

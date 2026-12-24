@@ -28,7 +28,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-// Native version of the dashboard's NEXUS-GRID launcher devices (frontend/src/pages/admin/LauncherDevices.tsx + LauncherExtras.tsx) — IT's management page
+// Native version of the dashboard's KILO-Workspace launcher devices (frontend/src/pages/admin/LauncherDevices.tsx + LauncherExtras.tsx) — IT's management page
 // for this very app. Backend: launcher.py GET /app/api/launcher/devices {devices, defaults, apk_ready}, /catalog {controls}, /devices/{id}/locations?hours,
 // PUT /devices/{id} and PUT /defaults (label, kiosk_mode, admin_pin, permissions, controls, app_mode, app_rules, required_apps, track_location, location_interval),
 // DELETE /devices/{id} (also revokes its token and forgets its locations). Owners see it read-only (PINs masked, no locations) — the server enforces that.
@@ -48,8 +48,8 @@ fun LauncherDevicesScreen(nav: NativeNav) {
     val readOnly = defs.optString("admin_pin") == "****"
     fun put(path: String, patch: JSONObject, ok: String) = scope.launch { runCatching { Net.put(path, patch) }.onSuccess { GToast.show(ok) }.onFailure { GToast.show(it.message ?: "Failed") }; data.reload() }
     val dev = sel?.let { id -> if (id == "__defaults") null else devs.firstOrNull { it.optString("device_id") == id } }
-    GPage(when { sel == "__defaults" -> "Defaults for new devices"; dev != null -> dev.optString("label").ifBlank { dev.optString("device_id") }; else -> "NEXUS-GRID launcher devices" },
-        if (dev != null) "${dev.optString("manufacturer")} ${dev.optString("model")} · Android ${dev.optString("os_version")} · NEXUS-GRID ${dev.optString("app_version")}" else "Phones and tablets running the NEXUS-GRID app — kiosk, exit PIN, controls, apps and location.",
+    GPage(when { sel == "__defaults" -> "Defaults for new devices"; dev != null -> dev.optString("label").ifBlank { dev.optString("device_id") }; else -> "KILO-Workspace launcher devices" },
+        if (dev != null) "${dev.optString("manufacturer")} ${dev.optString("model")} · Android ${dev.optString("os_version")} · KILO-Workspace ${dev.optString("app_version")}" else "Phones and tablets running the KILO-Workspace app — kiosk, exit PIN, controls, apps and location.",
         Icons.Outlined.PhonelinkSetup, Color(0xFF34C759) to Color(0xFF0A84FF), onBack = { if (sel != null) sel = null else nav.back() }) {
         when {
             d == null && data.error != null -> GError(data.error, data.reload)
@@ -60,7 +60,7 @@ fun LauncherDevicesScreen(nav: NativeNav) {
             else -> PullToRefreshBox(data.loading, data.reload, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { GSection("Install the app") {
-                        GFaint("Standard: NEXUS-GRID is the home screen and can be Device Owner. Headwind: for phones managed by Headwind MDM (upload it there as the kiosk app).")
+                        GFaint("Standard: KILO-Workspace is the home screen and can be Device Owner. Headwind: for phones managed by Headwind MDM (upload it there as the kiosk app).")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GButton("Download standard APK", small = true, primary = true) { Downloads.fetch(ctx, "/app/api/launcher/apk", d.optString("apk_name").ifBlank { "NexusWorkspace.apk" })?.let { GToast.show(it) } }
                             if (d.optBoolean("apk_hmdm_ready")) GButton("Headwind APK", small = true) { Downloads.fetch(ctx, "/app/api/launcher/apk/hmdm", d.optString("apk_hmdm_name").ifBlank { "NexusWorkspace-Headwind.apk" })?.let { GToast.show(it) } }
@@ -79,7 +79,7 @@ fun LauncherDevicesScreen(nav: NativeNav) {
                     devs.forEach { x -> item(key = x.optString("device_id")) {
                         GCard(Modifier.fillMaxWidth(), onClick = { sel = x.optString("device_id") }) {
                             Row { Text(x.optString("label").ifBlank { x.optString("device_id") }, style = G.text(14, FontWeight.SemiBold, G.p.text), modifier = Modifier.weight(1f)); GFaint(agoAny(x.opt("last_seen"))) }
-                            GFaint("${x.optString("manufacturer")} ${x.optString("model")} · NEXUS-GRID ${x.optString("app_version")}" + (x.optString("enrolled_by").takeIf { it.isNotBlank() }?.let { " · enrolled by $it" } ?: ""))
+                            GFaint("${x.optString("manufacturer")} ${x.optString("model")} · KILO-Workspace ${x.optString("app_version")}" + (x.optString("enrolled_by").takeIf { it.isNotBlank() }?.let { " · enrolled by $it" } ?: ""))
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (x.optBoolean("kiosk_mode")) GBadge("kiosk", Tone.Info); if (x.optBoolean("is_device_owner")) GBadge("device owner", Tone.Ok)
                                 if (x.optBoolean("is_default_launcher")) GBadge("home app"); if (x.has("battery") && !x.isNull("battery")) GBadge("${x.optInt("battery")}%", if (x.optInt("battery") < 20) Tone.Crit else Tone.Neutral)
@@ -133,12 +133,12 @@ private fun PolicyEditor(p: JSONObject, inherited: JSONObject?, catalog: List<JS
                 }
                 GFaint("Screen sharing: the person taps Start in Android's prompt; a notification with Stop shows while you watch. Sessions are logged.")
             }
-            GSwitch("Hide Android's status bar, notification panel and quick settings (managed phones; notifications show in NEXUS-GRID's control centre)", p.optBoolean("hide_status_bar"), enabled = !readOnly) {
+            GSwitch("Hide Android's status bar, notification panel and quick settings (managed phones; notifications show in KILO-Workspace's control centre)", p.optBoolean("hide_status_bar"), enabled = !readOnly) {
                 save(JSONObject().put("hide_status_bar", it), if (it) "Android's panel will be hidden" else "Android's panel is back") }
             GSwitch("Allow IT to tap and type during a screen share", p.optBoolean("remote_control"), enabled = !readOnly) { save(JSONObject().put("remote_control", it), "Saved") }
         } }
         item { GSection("Kiosk & exit PIN") {
-            GSwitch("Kiosk mode (locks the phone to NEXUS-GRID and allowed apps — needs Device Owner)", p.optBoolean("kiosk_mode"), enabled = !readOnly) { save(JSONObject().put("kiosk_mode", it), if (it) "Kiosk on" else "Kiosk off") }
+            GSwitch("Kiosk mode (locks the phone to KILO-Workspace and allowed apps — needs Device Owner)", p.optBoolean("kiosk_mode"), enabled = !readOnly) { save(JSONObject().put("kiosk_mode", it), if (it) "Kiosk on" else "Kiosk off") }
             if (!isDev) GSwitch("Block the system notification panel", p.optJSONObject("permissions")?.optBoolean("block_system_panel") == true, enabled = !readOnly) {
                 save(JSONObject().put("permissions", JSONObject(p.optJSONObject("permissions")?.toString() ?: "{}").put("block_system_panel", it)), "Saved") }
             if (!readOnly) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -162,7 +162,7 @@ private fun PolicyEditor(p: JSONObject, inherited: JSONObject?, catalog: List<JS
         item { GSection("What people may see and change") {
             if (catalog.isEmpty()) GFaint("Loading the controls…")
             catalog.groupBy { it.optString("group") }.forEach { (g, list) ->
-                Text(g, style = G.text(13, FontWeight.SemiBold, G.p.muted)); if (g.startsWith("System")) GFaint("Enforced by Android only when NEXUS-GRID is Device Owner.")
+                Text(g, style = G.text(13, FontWeight.SemiBold, G.p.muted)); if (g.startsWith("System")) GFaint("Enforced by Android only when KILO-Workspace is Device Owner.")
                 list.forEach { c ->
                     val own = p.optJSONObject("controls")?.optString(c.optString("key")) ?: ""; val base = inherited?.optJSONObject("controls")?.optString(c.optString("key"))?.ifBlank { null } ?: c.optString("default")
                     val levels = c.optJSONArray("levels")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()

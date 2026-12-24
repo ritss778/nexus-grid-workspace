@@ -192,7 +192,7 @@ async def call(area: str, route: str, req: Request, p: authz.Principal = Depends
         s.unlock_blob = s.unlock_at = s.unlock_t0 = None
         db.commit()
     body = r.content
-    if route == "file" and r.status_code == 200 and body[:40].lstrip().startswith(b'{"__raw__"'):     # a document passed through (Paperless)
+    if norm_route == "file" and r.status_code == 200 and body[:40].lstrip().startswith(b'{"__raw__"'):     # a document passed through (Paperless)
         import re as _re
         j = json.loads(body)
         ct = j.get("ct") or "application/octet-stream"

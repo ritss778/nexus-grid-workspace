@@ -12,14 +12,16 @@ namespace Nexus.Shell.Shell;
 public partial class Screens : Node
 {
     readonly ShellView _shell; readonly List<SideScreen> _side = new(); string _state = ""; double _t = 1;
-    public Screens(ShellView shell) { _shell = shell; }
+    static Screens? _i; public Screens(ShellView shell) { _shell = shell; _i = this; }
+    /// <summary>Measures the displays again, after the text size changed.</summary>
+    public static void Again() { if (IsInstanceValid(_i)) { _i!._state = ""; _i._t = 1; } }
 
     /// <summary>Fills one display with a window, at that display's own scale.</summary>
     public static void Fit(Window w, int screen)
     {
         w.Mode = Window.ModeEnum.Windowed; w.Borderless = true;
         w.Position = DisplayServer.ScreenGetPosition(screen); w.Size = DisplayServer.ScreenGetSize(screen);
-        var s = Mathf.Clamp(DisplayServer.ScreenGetDpi(screen) / 96f, 1f, 4f); if (Env.Preview) s = 1;
+        var s = Mathf.Clamp(DisplayServer.ScreenGetDpi(screen) / 96f, 1f, 4f); if (Env.Preview) s = 1; s *= Look.Size;
         if (w.ContentScaleFactor != s) w.ContentScaleFactor = s;
     }
     static string State() => DisplayServer.GetPrimaryScreen() + ";" + string.Join(";", Enumerable.Range(0, DisplayServer.GetScreenCount()).Select(i => $"{DisplayServer.ScreenGetPosition(i)}{DisplayServer.ScreenGetSize(i)}{DisplayServer.ScreenGetDpi(i)}"));
@@ -45,7 +47,7 @@ public partial class Screens : Node
 public partial class SideScreen : Window
 {
     readonly int _screen; WallView _wall = null!; Label _time = null!, _date = null!; ColorRect _bg = null!; double _t = 1;
-    public SideScreen(int screen) { _screen = screen; Title = "NEXUS Shell display"; Borderless = true; Unresizable = true; Transient = false; }
+    public SideScreen(int screen) { _screen = screen; Title = "KILO-Shell display"; Borderless = true; Unresizable = true; Transient = false; }
     public override void _Ready()
     {
         Screens.Fit(this, _screen); Nexus.Shell.Native.DesktopWindow.Prepare(this);

@@ -8,7 +8,7 @@ namespace Nexus.Shell;
 
 public static class Env
 {
-    public const string Version = "1.1.5";
+    public const string Version = "1.4.7";
     /// <summary>Where the dashboard is. Group Policy (NexusShell.admx) comes first, then what the installer wrote (MSI properties DASHBOARDURL,
     /// SSOURL, LANSERVER, LANPIN). LanServer and LanPin are optional: with both set, the shell goes straight to that address in the office and
     /// accepts only the server whose public key has this SHA-256.</summary>

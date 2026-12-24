@@ -18,7 +18,7 @@ const VALID_TABS = new Set<string>(["analytics", "profiles", "payslips"]);
 
 const SLIP_KINDS = ["Payslip", "Bonus", "Final settlement", "Tax statement"];
 const LEAVE_LABELS: Record<string, string> = {
-  annual: "Annual leave",
+  annual: "Paid leave",
   sick: "Sick leave",
   unpaid: "Unpaid leave",
   other: "Other",
@@ -48,6 +48,7 @@ interface AnalyticsResp {
 
 interface HrProfileFull extends HrProfile {
   annual_days?: number;
+  sick_days?: number;
   carry_over?: number;
   probation_months?: number;
   notes?: string;
@@ -61,6 +62,7 @@ interface ProfileEditForm {
   nationality: string;
   site: string;
   annual_days: number;
+  sick_days: number;
   carry_over: number;
   probation_months: number;
   bank_name: string;
@@ -155,6 +157,9 @@ export default function HrDesk() {
   const [slipQ, setSlipQ] = useState("");
   const [deletingSlipId, setDeletingSlipId] = useState<number | null>(null);
   const aliveRef = useRef(true);
+  const anReqRef = useRef(0);
+  const slipReqRef = useRef(0);
+  const slipReadingRef = useRef(false);
   useEffect(() => {
     aliveRef.current = true;
     return () => { aliveRef.current = false; };
@@ -166,22 +171,23 @@ export default function HrDesk() {
 
   // Load Analytics
   const loadAnalytics = useCallback(async () => {
+    const req = ++anReqRef.current;
     setAnLoading(true);
     setAnErr("");
     try {
       const res = await api.get<AnalyticsResp>(`/api/hr/analytics?days=${days}`);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== anReqRef.current) return;
       setAnalytics(res);
       setAnForbidden(false);
     } catch (e) {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== anReqRef.current) return;
       if (e instanceof ApiError && e.status === 403) {
         setAnForbidden(true);
       } else {
         setAnErr((e as Error).message || "Failed to load analytics.");
       }
     } finally {
-      if (aliveRef.current) setAnLoading(false);
+      if (aliveRef.current && req === anReqRef.current) setAnLoading(false);
     }
   }, [days]);
 
@@ -216,24 +222,25 @@ export default function HrDesk() {
 
   // Load Payslips list
   const loadPayslips = useCallback(async () => {
+    const req = ++slipReqRef.current;
     setSlipListLoading(true);
     setSlipErr("");
     try {
       const qs = slipListMonth ? `?month=${encodeURIComponent(slipListMonth)}` : "";
       const res = await api.get<{ months?: string[]; items?: UploadedSlipItem[] }>(`/api/hr/payslips${qs}`);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== slipReqRef.current) return;
       setSlipMonths(Array.isArray(res?.months) ? res.months : []);
       setSlipItems(Array.isArray(res?.items) ? res.items : []);
       setSlipForbidden(false);
     } catch (e) {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== slipReqRef.current) return;
       if (e instanceof ApiError && e.status === 403) {
         setSlipForbidden(true);
       } else {
         setSlipErr((e as Error).message || "Failed to load payslips.");
       }
     } finally {
-      if (aliveRef.current) setSlipListLoading(false);
+      if (aliveRef.current && req === slipReqRef.current) setSlipListLoading(false);
     }
   }, [slipListMonth]);
 
@@ -262,6 +269,7 @@ export default function HrDesk() {
       nationality: p.nationality || "",
       site: p.site || "",
       annual_days: p.annual_days ?? 30,
+      sick_days: p.sick_days ?? 15,
       carry_over: p.carry_over ?? 0,
       probation_months: p.probation_months ?? 6,
       bank_name: p.bank_name || "",
@@ -279,11 +287,13 @@ export default function HrDesk() {
         const n = Number(val);
         return Number.isFinite(n) && n >= 0 ? n : 0;
       };
+      const carryRaw = Number(editForm.carry_over);
       await api.put("/api/hr/profiles", {
         ...editForm,
         join_date: editForm.join_date || null,
         annual_days: nonNeg(editForm.annual_days),
-        carry_over: nonNeg(editForm.carry_over),
+        sick_days: nonNeg(editForm.sick_days),
+        carry_over: Number.isFinite(carryRaw) ? carryRaw : 0,
         probation_months: Math.round(nonNeg(editForm.probation_months)),
       });
       toast(`Saved ${editing?.name || editForm.username}`);
@@ -306,6 +316,7 @@ export default function HrDesk() {
       "nationality",
       "site",
       "annual_days",
+      "sick_days",
       "carry_over",
       "probation_months",
     ];
@@ -317,6 +328,7 @@ export default function HrDesk() {
       p.nationality || "",
       p.site || "",
       p.annual_days ?? 30,
+      p.sick_days ?? 15,
       p.carry_over ?? 0,
       p.probation_months ?? 6,
     ]);
@@ -395,19 +407,28 @@ export default function HrDesk() {
   );
 
   const onPickSlipFiles = async (list: FileList | null) => {
-    if (!list || list.length === 0 || slipBusy) return;
-    const next: StagedSlipFile[] = [];
-    for (const f of Array.from(list)) {
-      try {
-        const up = await readFileUpload(f, { maxBytes: 8 * 1024 * 1024, keepDataUrl: true });
-        next.push({ name: up.name, data: up.data, size: up.size });
-      } catch (e) {
-        toast((e as Error).message);
+    if (!list || list.length === 0 || slipBusy || slipReadingRef.current) return;
+    slipReadingRef.current = true;
+    setSlipBusy(true);
+    try {
+      const next: StagedSlipFile[] = [];
+      for (const f of Array.from(list)) {
+        try {
+          const up = await readFileUpload(f, { maxBytes: 8 * 1024 * 1024, keepDataUrl: true });
+          next.push({ name: up.name, data: up.data, size: up.size });
+        } catch (e) {
+          toast((e as Error).message);
+        }
       }
-    }
-    setStagedFiles(next);
-    if (next.length > 0) {
-      await runSlipUpload(next, true);
+      setStagedFiles(next);
+      if (next.length > 0) {
+        await runSlipUpload(next, true);
+      } else {
+        setPreview(null);
+      }
+    } finally {
+      slipReadingRef.current = false;
+      setSlipBusy(false);
     }
   };
 
@@ -839,6 +860,7 @@ export default function HrDesk() {
                       type="file"
                       accept=".pdf,application/pdf"
                       multiple
+                      disabled={slipBusy}
                       onChange={e => {
                         void onPickSlipFiles(e.target.files);
                         e.target.value = "";
@@ -1122,7 +1144,7 @@ export default function HrDesk() {
 
             <div className="wf-form-2">
               <label className="wf-field">
-                <span className="wf-field-lbl">Annual leave days</span>
+                <span className="wf-field-lbl">Paid leave days a year</span>
                 <input
                   type="number"
                   className="input"
@@ -1131,6 +1153,18 @@ export default function HrDesk() {
                   step={0.5}
                   value={editForm.annual_days}
                   onChange={e => setEditForm(f => f && ({ ...f, annual_days: Number(e.target.value) }))}
+                />
+              </label>
+              <label className="wf-field">
+                <span className="wf-field-lbl">Sick leave days a year</span>
+                <input
+                  type="number"
+                  className="input"
+                  min={0}
+                  max={365}
+                  step={0.5}
+                  value={editForm.sick_days}
+                  onChange={e => setEditForm(f => f && ({ ...f, sick_days: Number(e.target.value) }))}
                 />
               </label>
               <label className="wf-field">
@@ -1224,7 +1258,7 @@ export default function HrDesk() {
         >
           <div className="wf-form">
             <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
-              Columns: <code>username,emp_no,line_manager,join_date,nationality,site,annual_days,carry_over,probation_months</code>.
+              Columns: <code>username,emp_no,line_manager,join_date,nationality,site,annual_days,sick_days,carry_over,probation_months</code>.
               Blank cells keep existing values.
             </p>
             <div className="wf-file-acts">

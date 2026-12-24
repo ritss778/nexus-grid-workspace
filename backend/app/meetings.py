@@ -309,7 +309,7 @@ def update_action(aid: int, b: ActUpd, req: Request, p=Depends(current), db: DB 
                 notify(db, [boss], "action", f"{p.name} finished: {a.title[:120]}", m.title if m else "", "/meetings")
     if b.note is not None:
         a.note = b.note
-    if b.due is not None:
+    if "due" in b.model_fields_set:                                # empty or null takes the date away
         a.due, a.last_notice = _date(b.due), None
     audit(db, p.username, "action.update", str(a.id), {"status": a.status}, client_ip(req))
     db.commit()

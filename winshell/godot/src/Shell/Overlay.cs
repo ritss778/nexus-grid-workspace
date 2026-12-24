@@ -58,9 +58,12 @@ public partial class Overlay : Control
     public override void _Ready()
     {
         if (_toasts != null) return; I = this; SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; ZIndex = 50;
-        _toasts = K.V(8); _toasts.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom); _toasts.GrowHorizontal = GrowDirection.Both; _toasts.GrowVertical = GrowDirection.Begin; _toasts.OffsetBottom = -Dock.Reserve - 22;
+        _toasts = K.V(8); _toasts.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _toasts.Alignment = BoxContainer.AlignmentMode.End; _toasts.MouseFilter = MouseFilterEnum.Ignore; _toasts.OffsetBottom = -Dock.Reserve - 22;
         AddChild(_toasts);
     }
+
+    /// <summary>Messages stay clear of the dock.</summary>
+    public void Room() { if (_toasts != null) _toasts.OffsetBottom = -Dock.Reserve - 22; }
 
     /// <summary>Puts a panel at a rectangle. <paramref name="origin"/> is where it grows from (the button that opened it).</summary>
     public Layer Show(string id, Control panel, Rect2 at, Vector2 origin, bool scrim, Action? closed = null)
@@ -151,9 +154,9 @@ public partial class Overlay : Control
     public void Toast(string text, bool error = false, string act = "", Action? run = null)
     {
         if (_layers.Count == 0) Front.Raise(this, true);
-        var row = K.H(8); row.AddChild(Icons.Rect(error ? "lucide:circle-alert" : "lucide:circle-check", 16, error ? P.Crit : P.Ok)); row.AddChild(K.Text(text.Length > 160 ? text[..160] + "…" : text, 13, P.Text, 500)); if (run != null) row.AddChild(U.Small(act, run));
+        var row = K.H(8); row.AddChild(Icons.Rect(error ? "lucide:circle-alert" : "lucide:circle-check", 16, error ? P.Crit : P.Ok)); row.AddChild(K.Text(text.Length > 160 ? text[..160] + "…" : text, 13, P.Text, 500)); if (run != null) { PanelContainer? me = null; row.AddChild(U.Small(act, () => { run(); me = row.GetParent() as PanelContainer; me?.Hide(); })); }
         var b = SheetBox(12, 14); b.ContentMarginTop = b.ContentMarginBottom = 10;
-        var p = K.Panel(b, row); p.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; p.Modulate = new Color(1, 1, 1, 0); _toasts.AddChild(p);
+        var p = K.Panel(b, row); p.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; p.Modulate = new Color(1, 1, 1, 0); _toasts.AddChild(p); if (run != null) Callable.From(() => { if (IsInstanceValid(p)) Front.Hold(p.GetGlobalRect().Grow(14)); }).CallDeferred();
         var tw = p.CreateTween(); tw.TweenProperty(p, "modulate:a", 1f, 0.16); tw.TweenInterval(error ? 5 : run != null ? 7 : 2.6); tw.TweenProperty(p, "modulate:a", 0f, 0.2); tw.TweenCallback(Callable.From(() => { p.QueueFree(); GetTree().CreateTimer(0.1).Timeout += Rest; }));
     }
 }

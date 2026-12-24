@@ -187,6 +187,12 @@ def covers(p, div: str) -> bool:
     return not div or not p.division or divs.sees(p, div)
 
 
+def _keeps(who, u, div) -> bool:
+    """Is this person a storekeeper of the request's own division? who["keepers"] = {username: [divisions of their stores]}."""
+    ds = ((who or {}).get("keepers") or {}).get(u)
+    return ds is not None and (not div or div.lower() in ds)
+
+
 def matches(p: authz.Principal, who: dict | None, req: WfRequest | None = None, requester_div: str = "") -> bool:
     """Does this person fit the assignee spec (for this request)?"""
     if not who:
@@ -205,6 +211,8 @@ def matches(p: authz.Principal, who: dict | None, req: WfRequest | None = None, 
     if req is not None and u in {str((req.data or {}).get(f) or "").lower() for f in who.get("fields") or []} - {""}:
         return True
     if u in {x.lower() for x in who.get("users") or []}:
+        return True
+    if _keeps(who, u, div):
         return True
     inside = req is None or covers(p, req.division)
     if inside and p.groups & {g.lower() for g in who.get("groups") or []}:
@@ -240,6 +248,7 @@ def resolve(db: DB, who: dict | None, req: WfRequest | None) -> list[str]:
         out.add(req.requester)
     if who and not who.get("all"):
         out |= {x.lower() for x in who.get("users") or []}
+        out |= {x for x in who.get("keepers") or {} if _keeps(who, x, req.division if req else "")}
         if req is not None:
             out |= {str((req.data or {}).get(f) or "").lower() for f in who.get("fields") or []} - {""}
         names = {g.lower() for g in who.get("groups") or []}
@@ -728,7 +737,7 @@ def _save_files(db: DB, rid: int, files, by):
 
 @router.post("/requests")
 def create(b: NewReq, req: Request, p=Depends(current), db: DB = Depends(get_db)):
-    d = db.get(WfDefinition, b.def_key)
+    d = db.get(WfDefinition, b.def_key, with_for_update=True, populate_existing=True)          # two people at once must not get the same number
     if not d or not d.enabled:
         raise HTTPException(404, "That workflow is not available.")
     spec = d.spec or {}
@@ -923,7 +932,16 @@ def comment(rid: int, b: dict, p=Depends(current), db: DB = Depends(get_db)):
 @router.post("/requests/{rid}/watch")
 def watch(rid: int, b: dict, p=Depends(current), db: DB = Depends(get_db)):
     r = _get(db, rid, p)
-    u = str(b.get("username") or p.username).lower()
+    from . import divs
+    u = str(b.get("username") or p.username).strip().lower()
+    if u != p.username.lower():
+        if b.get("off") and not (_is_admin(p) or r.requester == p.username.lower()):
+            raise HTTPException(403, "Only the person who raised this can take somebody else off the list.")
+        if not b.get("off"):
+            divs.check_people(db, p, [u])
+            who = _principal_for(db, u)
+            if not who or not covers(who, r.division):
+                raise HTTPException(403, "That person can't follow a request of this division.")
     w = set(r.watchers or [])
     (w.discard if b.get("off") else w.add)(u)
     r.watchers = sorted(w)[:30]

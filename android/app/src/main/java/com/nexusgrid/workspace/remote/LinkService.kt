@@ -122,7 +122,7 @@ class LinkService : Service() {
             "cmd.lock" -> {
                 val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
                 if (dpm.isAdminActive(ComponentName(this, NexusDeviceAdminReceiver::class.java))) { runCatching { dpm.lockNow() }; reply(id, true, "Locked") }
-                else reply(id, false, "NEXUS-GRID is not a device admin on this phone")
+                else reply(id, false, "KILO-Workspace is not a device admin on this phone")
             }
             "cmd.reboot" -> {
                 val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager

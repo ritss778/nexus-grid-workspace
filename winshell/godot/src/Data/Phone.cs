@@ -94,7 +94,7 @@ public static class Phone
     static string Msg(string method, string uri, string branch, string from, string to, string callId, int seq, string body, params string[] more)
     {
         var s = new StringBuilder($"{method} {uri} SIP/2.0\r\nVia: SIP/2.0/WSS {_host};branch={branch}\r\nMax-Forwards: 69\r\nFrom: {from}\r\nTo: {to}\r\nCall-ID: {callId}\r\nCSeq: {seq} {method}\r\n"); foreach (var x in more) if (x != "") s.Append(x).Append("\r\n");
-        if (body != "") s.Append("Content-Type: application/sdp\r\n"); return s.Append($"User-Agent: NEXUS Shell {Env.Version}\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n{body}").ToString();
+        if (body != "") s.Append("Content-Type: application/sdp\r\n"); return s.Append($"User-Agent: KILO-Shell {Env.Version}\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n{body}").ToString();
     }
     static string Md5(string s) => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
     static string Auth(SipMsg r, string method, string uri)
@@ -187,7 +187,7 @@ public static class Phone
         if (m["contact"] != "") c.Target = SipMsg.Uri(m["contact"]); if (m.Body == "" && m.Method == "UPDATE") { Reply(m, 200, "OK", c); return; } if (m.Body == "") { Reply(m, 200, "OK", c, Ours(c, c.Held ? "sendonly" : "sendrecv", true)); return; }
         if (Ufrag(m.Body) != "" && Ufrag(m.Body) != c.Ufrag)        // the phone system moved the call to a new connection
         {
-            var (id, sdp) = await PhoneSound.Open(Tidy(m.Body)); if (id < 0) { Reply(m, 488, "Not Acceptable Here", c); return; } int old = c.Sound; c.Sound = id; c.Sdp = sdp; c.Version = 1; c.Role = Regex.Match(sdp, @"a=setup:(\w+)").Groups[1].Value; c.Ufrag = Ufrag(m.Body); PhoneSound.Mute(id, c.Muted); PhoneSound.Hold(id, c.Held); Reply(m, 200, "OK", c, sdp); PhoneSound.Close(old); return;
+            var (id, sdp) = await PhoneSound.Open(Tidy(m.Body)); if (id < 0) { Reply(m, 488, "Not Acceptable Here", c); return; } if (!c.Live) { PhoneSound.Close(id); return; } int old = c.Sound; c.Sound = id; c.Sdp = sdp; c.Version = 1; c.Role = Regex.Match(sdp, @"a=setup:(\w+)").Groups[1].Value; c.Ufrag = Ufrag(m.Body); PhoneSound.Mute(id, c.Muted); PhoneSound.Hold(id, c.Held); Reply(m, 200, "OK", c, sdp); PhoneSound.Close(old); return;
         }
         var way = Way(m.Body); c.Far = way is "sendonly" or "inactive"; Reply(m, 200, "OK", c, Ours(c, way switch { "sendonly" => c.Held ? "inactive" : "recvonly", "inactive" => "inactive", _ => c.Held ? "sendonly" : "sendrecv" }, false)); Changed?.Invoke();
     }

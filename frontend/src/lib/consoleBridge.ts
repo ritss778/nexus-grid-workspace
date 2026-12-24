@@ -2,7 +2,7 @@
 // The ~30 IT consoles are described by code in consoles/specs.ts (functions decide titles, statuses, actions…). Instead of copying that
 // logic into Kotlin, the native screen asks THIS page (loaded underneath it) to run the very same spec and hand back plain, ready-to-draw data.
 // So a console changed in specs.ts changes on the web and in the app at once. Server-side permission checks are unchanged (same API calls).
-// Only installed inside the NEXUS-GRID app; the specs load on first use. Results go back through the bridge op "res".
+// Only installed inside the KILO-Workspace app; the specs load on first use. Results go back through the bridge op "res".
 import { api, ApiError } from "../api";
 import type { Action, Field, Item, Spec, View } from "../consoles/types";
 import { launcher } from "./launcher";

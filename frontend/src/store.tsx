@@ -123,7 +123,7 @@ function pollFetch(path: string, entry: PollEntry, force = false) {
       entry.error = msg;
       entry.subs.forEach(s => s.notify(entry.data, msg));
     })
-    .finally(() => { entry.inflight = false; if (entry.again) { entry.again = false; pollFetch(path, entry, true); } });
+    .finally(() => { entry.inflight = false; if (entry.again) { entry.again = false; if (entry.subs.size > 0) pollFetch(path, entry, true); } });
 }
 
 function syncPollSchedule(path: string, entry: PollEntry) {

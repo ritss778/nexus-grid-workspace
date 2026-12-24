@@ -1,6 +1,6 @@
 // Consoles → Assets — Snipe-IT inside the dashboard (route /consoles/assets; /it-assets redirects here). The server (backend/app/assets.py) limits everything to the companies
 // the person manages (from AD); this page only shows what it is given and offers the actions their level allows.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { EmptyState, Icon } from "../components/bits";
 import { Drawer, KpiStrip, Modal, PageHeader, Skeleton, uiConfirm } from "../components/ui";
@@ -25,11 +25,13 @@ const CAT_TYPE: Record<string, string> = { hardware: "asset", accessories: "acce
 const MAINT = ["Maintenance", "Repair", "Upgrade", "Calibration", "Software Support", "Hardware Support", "PAT Test"];
 
 // ------------------------------------------------------------------ form pieces
-type Field = { key: string; label: string; type?: "text" | "number" | "date" | "textarea" | "pick" | "check"; opts?: Opt[]; required?: boolean; hint?: string; init?: any };
+type Field = { key: string; label: string; type?: "text" | "number" | "date" | "textarea" | "pick" | "check"; opts?: Opt[]; optsKey?: "people" | "hardware"; required?: boolean; hint?: string; init?: any };
 
 function Pick({ value, onChange, opts, placeholder }: { value: string; onChange: (v: string) => void; opts: Opt[]; placeholder?: string }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const blurTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (blurTimer.current !== null) clearTimeout(blurTimer.current); }, []);
   const cur = opts.find(o => String(o.id) === String(value));
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -38,7 +40,9 @@ function Pick({ value, onChange, opts, placeholder }: { value: string; onChange:
   return (
     <div className="ia-pick">
       <input className="input" value={open ? q : cur ? cur.name : ""} placeholder={placeholder || "Type to search…"}
-        onFocus={() => { setOpen(true); setQ(""); }} onBlur={() => setTimeout(() => setOpen(false), 160)} onChange={e => setQ(e.target.value)} />
+        onFocus={() => { if (blurTimer.current !== null) { clearTimeout(blurTimer.current); blurTimer.current = null; } setOpen(true); setQ(""); }}
+        onBlur={() => { if (blurTimer.current !== null) clearTimeout(blurTimer.current); blurTimer.current = window.setTimeout(() => { setOpen(false); blurTimer.current = null; }, 160); }}
+        onChange={e => setQ(e.target.value)} />
       {cur && !open && <button type="button" className="ia-pick-x" aria-label="Clear" onClick={() => onChange("")}><Icon name="x" size={14} /></button>}
       {open && (
         <div className="ia-pick-list" role="listbox">
@@ -53,7 +57,7 @@ function Pick({ value, onChange, opts, placeholder }: { value: string; onChange:
   );
 }
 
-function FormModal({ title, fields, submit, onClose, onDone, label = "Save" }: { title: string; fields: Field[]; submit: (v: Row) => Promise<unknown>; onClose: () => void; onDone: () => void; label?: string }) {
+function FormModal({ title, fields, submit, onClose, onDone, label = "Save", dynOpts }: { title: string; fields: Field[]; submit: (v: Row) => Promise<unknown>; onClose: () => void; onDone: () => void; label?: string; dynOpts?: Record<string, Opt[]> }) {
   const [v, setV] = useState<Row>(() => Object.fromEntries(fields.map(f => [f.key, f.init ?? (f.type === "check" ? false : "")])));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,7 +74,7 @@ function FormModal({ title, fields, submit, onClose, onDone, label = "Save" }: {
         {fields.map(f => (
           <label key={f.key} className={`ia-field${f.type === "textarea" ? " wide" : ""}${f.type === "check" ? " check" : ""}`}>
             {f.type !== "check" && <span>{f.label}{f.required && <i> *</i>}</span>}
-            {f.type === "pick" ? <Pick value={v[f.key]} opts={f.opts || []} onChange={x => setV(s => ({ ...s, [f.key]: x }))} />
+            {f.type === "pick" ? <Pick value={v[f.key]} opts={(f.optsKey ? dynOpts?.[f.optsKey] : f.opts) || []} onChange={x => setV(s => ({ ...s, [f.key]: x }))} />
               : f.type === "textarea" ? <textarea className="input" rows={3} value={v[f.key]} onChange={e => setV(s => ({ ...s, [f.key]: e.target.value }))} />
               : f.type === "check" ? <><input type="checkbox" checked={!!v[f.key]} onChange={e => setV(s => ({ ...s, [f.key]: e.target.checked }))} /> <span>{f.label}</span></>
               : <input className="input" type={f.type || "text"} value={v[f.key]} onChange={e => setV(s => ({ ...s, [f.key]: e.target.value }))} />}
@@ -118,7 +122,8 @@ function AssetsPage() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState<{ title: string; fields: Field[]; submit: (v: Row) => Promise<unknown>; label?: string } | null>(null);
-  const [open, setOpen] = useState<{ kind: string; row: Row } | null>(null);
+  const [open, setOpen] = useState<{ kind: string; row: Row; rev?: number } | null>(null);
+  const [auditing, setAuditing] = useState(false);
 
   const loadMeta = useCallback(async () => {
     try { setMeta(await api.get<Meta>("/api/assets/meta")); setErr(""); } catch (e) { setErr((e as Error).message); }
@@ -147,7 +152,7 @@ function AssetsPage() {
     const aid = Number(qs0.get("asset")), pid = Number(qs0.get("person")), give = Number(qs0.get("give"));
     if (aid) setOpen({ kind: "hardware", row: { id: aid } });
     else if (pid) setOpen({ kind: "people", row: { id: pid, name: "" } });
-    else if (give) void load("people").then(() => void load("hardware")).then(() => setGiveTo(give));
+    else if (give) void Promise.all([load("people"), load("hardware")]).then(() => setGiveTo(give));
     if (admin && qs0.get("link") === "1") setLinkOpen(true);
   }, [meta, admin]); // eslint-disable-line react-hooks/exhaustive-deps
   const [giveTo, setGiveTo] = useState<number | null>(null);
@@ -193,7 +198,7 @@ function AssetsPage() {
     { key: "serial", label: "Serial number" }, { key: "rtd_location_id", label: "Location", type: "pick", opts: locOpts },
     { key: "supplier_id", label: "Supplier", type: "pick", opts: supOpts }, { key: "order_number", label: "Order / invoice no." },
     { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Cost", type: "number" },
-    { key: "warranty_months", label: "Warranty (months)", type: "number" }, { key: "assign_to", label: "Assign to (optional)", type: "pick", opts: personOpts },
+    { key: "warranty_months", label: "Warranty (months)", type: "number" }, { key: "assign_to", label: "Assign to (optional)", type: "pick", optsKey: "people", opts: personOpts },
     { key: "count", label: "How many identical", type: "number", init: 1, hint: "More than 1: tags are numbered automatically, no serial" },
     { key: "notes", label: "Notes", type: "textarea" },
   ], v => api.post("/api/assets/hardware", v).then(r => { toast("Asset added"); void reload("hardware", "overview"); return r; }), "Add asset"); };
@@ -210,7 +215,7 @@ function AssetsPage() {
   ], v => api.post(`/api/assets/hardware/${a.id}`, v).then(() => { toast("Saved"); void reload("hardware"); setOpen(null); }));
 
   const assign = (a: Row) => { void load("people"); void load("hardware"); ask(a.assigned ? `Move ${a.tag} (now with ${a.assigned})` : `Assign ${a.tag}`, [
-    { key: "user_id", label: "To a person", type: "pick", opts: personOpts, hint: "Or pick a location / asset below instead" },
+    { key: "user_id", label: "To a person", type: "pick", optsKey: "people", opts: personOpts, hint: "Or pick a location / asset below instead" },
     { key: "location_id", label: "…or to a location", type: "pick", opts: locOpts }, { key: "asset_id", label: "…or to another asset", type: "pick", opts: assetOpts.filter(o => o.id !== a.id) },
     { key: "expected_checkin", label: "Expected back (optional)", type: "date" }, { key: "note", label: "Note" },
   ], v => {
@@ -225,11 +230,17 @@ function AssetsPage() {
 
   const maint = (a: Row) => ask(`Maintenance on ${a.tag}`, [
     { key: "title", label: "What was done", required: true }, { key: "type", label: "Type", type: "pick", opts: MAINT.map((m, i) => ({ id: i, name: m })), init: 0 },
-    { key: "supplier_id", label: "Supplier / repairer", type: "pick", opts: supOpts }, { key: "start", label: "Started", type: "date", init: new Date().toISOString().slice(0, 10) },
+    { key: "supplier_id", label: "Supplier / repairer", type: "pick", opts: supOpts }, { key: "start", label: "Started", type: "date", init: new Date().toLocaleDateString("en-CA") },
     { key: "done", label: "Finished", type: "date" }, { key: "cost", label: "Cost", type: "number" }, { key: "warranty", label: "Covered by warranty", type: "check" }, { key: "note", label: "Notes", type: "textarea" },
-  ], v => api.post(`/api/assets/hardware/${a.id}/maintenance`, { ...v, type: MAINT[Number(v.type) || 0] }).then(() => { toast("Logged"); setOpen(o => (o ? { ...o } : o)); }));
+  ], v => api.post(`/api/assets/hardware/${a.id}/maintenance`, { ...v, type: MAINT[Number(v.type) || 0] }).then(() => { toast("Logged"); setOpen(o => (o ? { ...o, rev: (o.rev || 0) + 1 } : o)); }));
 
-  const auditOne = async (a: Row) => { await api.post("/api/assets/audit", { ids: [a.id] }).then(() => toast("Marked audited")).catch(e => toast((e as Error).message)); void reload("hardware"); };
+  const auditOne = async (a: Row) => {
+    if (auditing) return;
+    setAuditing(true);
+    try { await api.post("/api/assets/audit", { ids: [a.id] }); toast("Marked audited"); void reload("hardware"); }
+    catch (e) { toast((e as Error).message); }
+    finally { setAuditing(false); }
+  };
   const delAsset = async (a: Row) => {
     if (!(await uiConfirm({ title: `Delete ${a.tag}?`, text: "It is removed from Snipe-IT (Snipe-IT keeps it in its deleted list).", danger: true, confirmLabel: "Delete" }))) return;
     await api.post(`/api/assets/hardware/${a.id}/delete`).then(() => { toast("Deleted"); setOpen(null); void reload("hardware", "overview"); }).catch(e => toast((e as Error).message));
@@ -252,8 +263,8 @@ function AssetsPage() {
   const newStock = (kind: string) => ask(`New ${STOCK_LABEL[kind]}`, stockFields(kind), v => api.post(`/api/assets/stock/${kind}`, v).then(() => { toast("Added"); void reload(kind, "overview"); }), "Add");
   const editStock = (kind: string, x: Row) => ask(`Edit ${x.name}`, stockFields(kind, x), v => api.post(`/api/assets/stock/${kind}/${x.id}`, v).then(() => { toast("Saved"); void reload(kind); setOpen(null); }));
   const handOut = (kind: string, x: Row) => { void load("people"); void load("hardware"); ask(kind === "licenses" ? `Give a seat of ${x.name}` : kind === "components" ? `Fit ${x.name} into an asset` : `Hand out ${x.name}`,
-    kind === "components" ? [{ key: "asset_id", label: "Asset", type: "pick", opts: assetOpts, required: true }, { key: "qty", label: "How many", type: "number", init: 1 }, { key: "note", label: "Note" }]
-      : [{ key: "user_id", label: "To person", type: "pick", opts: personOpts, required: true }, ...(kind === "licenses" ? [] : [{ key: "qty", label: "How many", type: "number" as const, init: 1 }]), { key: "note", label: "Note" }],
+    kind === "components" ? [{ key: "asset_id", label: "Asset", type: "pick", optsKey: "hardware", opts: assetOpts, required: true }, { key: "qty", label: "How many", type: "number", init: 1 }, { key: "note", label: "Note" }]
+      : [{ key: "user_id", label: "To person", type: "pick", optsKey: "people", opts: personOpts, required: true }, ...(kind === "licenses" ? [] : [{ key: "qty", label: "How many", type: "number" as const, init: 1 }]), { key: "note", label: "Note" }],
     v => api.post(`/api/assets/stock/${kind}/${x.id}/checkout`, v).then(() => { toast("Done"); void reload(kind, "people"); }), kind === "licenses" ? "Give seat" : "Hand out"); };
   const delStock = async (kind: string, x: Row) => {
     if (!(await uiConfirm({ title: `Delete ${x.name}?`, text: "It is removed from Snipe-IT.", danger: true, confirmLabel: "Delete" }))) return;
@@ -313,7 +324,7 @@ function AssetsPage() {
           <b>{sel.length} selected</b>
           <button className="btn sm" onClick={() => { const all = (tab === "sims" ? scoped(lists.sims) : scoped(lists.hardware)).map(r => r.id); setSel(sel.length === all.length ? [] : all); }}>All / none</button>
           {tab === "hardware" && <button className="btn sm primary" disabled={!sel.length} onClick={() => setLabelIds(sel)}><Icon name="printer" size={14} /> Print labels</button>}
-          {can.write && <button className="btn sm" disabled={!sel.length} onClick={async () => { await api.post("/api/assets/audit", { ids: sel }).then((r: any) => toast(`${r.audited} marked audited`)).catch(e => toast((e as Error).message)); void reload(tab); }}><Icon name="check" size={14} /> Mark audited</button>}
+          {can.write && <button className="btn sm" disabled={!sel.length || auditing} onClick={async () => { if (auditing) return; setAuditing(true); try { const r = await api.post<{ audited: number }>("/api/assets/audit", { ids: sel }); toast(`${r.audited} marked audited`); void reload(tab); } catch (e) { toast((e as Error).message); } finally { setAuditing(false); } }}><Icon name="check" size={14} /> Mark audited</button>}
           <button className="btn sm" onClick={() => setSel(null)}>Done</button>
         </div>
       )}
@@ -370,7 +381,7 @@ function AssetsPage() {
 
       {tab === "catalogue" && <Catalogue meta={meta} can={can} ask={ask} done={() => reload("meta")} toast={toast} catOpts={catOpts} makerOpts={makerOpts} locOpts={locOpts} />}
 
-      {open?.kind === "hardware" && <AssetDrawer a={open.row} can={can} onClose={() => setOpen(null)} edit={editAsset} assign={assign} giveBack={giveBack} maint={maint} audit={auditOne} del={delAsset} label={id => setLabelIds([id])} />}
+      {open?.kind === "hardware" && <AssetDrawer a={open.row} rev={open.rev || 0} can={can} onClose={() => setOpen(null)} edit={editAsset} assign={assign} giveBack={giveBack} maint={maint} audit={auditOne} del={delAsset} label={id => setLabelIds([id])} />}
       {open?.kind === "sims" && <SimDrawer x={open.row} can={can} canBill={simMeta.can_bill} seesCosts={simMeta.sees_costs} onClose={() => setOpen(null)}
         assign={() => { void load("people"); assign({ id: open.row.id, tag: open.row.number || open.row.asset_tag, assigned: open.row.assigned_name || open.row.device }); }}
         giveBack={() => giveBack({ id: open.row.id, tag: open.row.number || open.row.asset_tag, assigned: open.row.assigned_name || open.row.device })}
@@ -396,7 +407,7 @@ function AssetsPage() {
         <StockDrawer kind={open.kind} x={open.row} can={can} onClose={() => setOpen(null)} edit={editStock} handOut={handOut} del={delStock} toast={toast} reload={() => reload(open.kind, "people")} />
       )}
       {open?.kind === "people" && <PersonDrawer p={open.row} onClose={() => setOpen(null)} give={can.write ? id => { setOpen(null); void load("people"); void load("hardware"); setGiveTo(id); } : undefined} />}
-      {form && <FormModal title={form.title} fields={form.fields} submit={form.submit} label={form.label} onClose={() => setForm(null)} onDone={() => setForm(null)} />}
+      {form && <FormModal title={form.title} fields={form.fields} submit={form.submit} label={form.label} dynOpts={{ people: personOpts, hardware: assetOpts }} onClose={() => setForm(null)} onDone={() => setForm(null)} />}
     </div>
   );
 }
@@ -458,10 +469,15 @@ function Kv({ rows }: { rows: [string, any][] }) {
   return <div className="ia-kvs">{rows.filter(([, v]) => v != null && v !== "" && v !== "—").map(([k, v]) => <div key={k} className="ia-kv"><span>{k}</span><b>{v}</b></div>)}</div>;
 }
 
-function AssetDrawer({ a, can, onClose, edit, assign, giveBack, maint, audit, del, label }: { a: Row; can: Meta["can"]; onClose: () => void; edit: (a: Row) => void; assign: (a: Row) => void; giveBack: (a: Row) => void; maint: (a: Row) => void; audit: (a: Row) => void; del: (a: Row) => void; label: (id: number) => void }) {
+function AssetDrawer({ a, rev = 0, can, onClose, edit, assign, giveBack, maint, audit, del, label }: { a: Row; rev?: number; can: Meta["can"]; onClose: () => void; edit: (a: Row) => void; assign: (a: Row) => void; giveBack: (a: Row) => void; maint: (a: Row) => void; audit: (a: Row) => void; del: (a: Row) => void; label: (id: number) => void }) {
   const [d, setD] = useState<Row | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { api.get<Row>(`/api/assets/hardware/${a.id}`).then(setD).catch(e => setErr((e as Error).message)); }, [a.id]);
+  useEffect(() => {
+    let alive = true;
+    setD(null); setErr("");
+    api.get<Row>(`/api/assets/hardware/${a.id}`).then(res => { if (alive) setD(res); }).catch(e => { if (alive) setErr((e as Error).message); });
+    return () => { alive = false; };
+  }, [a.id, rev]);
   const x = d?.asset || a;
   return (
     <Drawer title={x.name || x.model || (d ? "" : "Loading…")} sub={[x.tag, x.model].filter(Boolean).join(" · ")} onClose={onClose} wide
@@ -471,7 +487,7 @@ function AssetDrawer({ a, can, onClose, edit, assign, giveBack, maint, audit, de
         <button className="btn" onClick={() => edit(x)}><Icon name="pencil" size={14} /> Edit</button>
         <button className="btn" onClick={() => audit(x)}><Icon name="check" size={14} /> Audited</button>
         <button className="btn" onClick={() => maint(x)}><Icon name="wrench" size={14} /> Maintenance</button>
-        {can.delete && <button className="btn danger" onClick={() => del(x)}><Icon name="trash" size={14} /></button>}
+        {can.delete && <button className="btn danger" aria-label={`Delete ${x.tag || x.name}`} onClick={() => del(x)}><Icon name="trash" size={14} /></button>}
       </div> : undefined}>
       <div className="ia-status"><span className={`ia-badge ${tone(x.status_meta)}`}>{x.status}</span>{x.assigned && <span>with <b>{x.assigned}</b>{x.last_checkout && <small className="faint"> since {day(x.last_checkout)}</small>}</span>}</div>
       <Kv rows={[["Company", x.company], ["Asset tag", x.tag], ["Serial", x.serial], ["Model", [x.manufacturer, x.model, x.model_number].filter(Boolean).join(" ")], ["Category", x.category],
@@ -489,7 +505,16 @@ function AssetDrawer({ a, can, onClose, edit, assign, giveBack, maint, audit, de
 
 function StockDrawer({ kind, x, can, onClose, edit, handOut, del, toast, reload }: { kind: string; x: Row; can: Meta["can"]; onClose: () => void; edit: (k: string, x: Row) => void; handOut: (k: string, x: Row) => void; del: (k: string, x: Row) => void; toast: (m: string) => void; reload: () => void }) {
   const [seats, setSeats] = useState<Row[] | null>(null);
-  const loadSeats = useCallback(() => { if (kind === "licenses") api.get<{ items: Row[] }>(`/api/assets/license/${x.id}/seats`).then(r => setSeats(r.items)).catch(e => toast((e as Error).message)); }, [kind, x.id, toast]);
+  const [seatErr, setSeatErr] = useState("");
+  const seatSeq = useRef(0);
+  const loadSeats = useCallback(() => {
+    if (kind !== "licenses") return;
+    const seq = ++seatSeq.current;
+    setSeats(null); setSeatErr("");
+    api.get<{ items: Row[] }>(`/api/assets/license/${x.id}/seats`)
+      .then(r => { if (seq === seatSeq.current) setSeats(r.items || []); })
+      .catch(e => { if (seq === seatSeq.current) { const m = (e as Error).message; setSeatErr(m); toast(m); } });
+  }, [kind, x.id, toast]);
   useEffect(loadSeats, [loadSeats]);
   const free = async (s: Row) => {
     if (!(await uiConfirm({ title: "Free this seat?", text: `${s.user || s.asset} loses this licence seat.`, confirmLabel: "Free seat" }))) return;
@@ -501,12 +526,12 @@ function StockDrawer({ kind, x, can, onClose, edit, handOut, del, toast, reload 
       footer={can.write ? <div className="ia-acts">
         <button className="btn primary" disabled={lic ? !x.free : !x.remaining} onClick={() => handOut(kind, x)}><Icon name="upload" size={14} /> {lic ? "Give a seat" : kind === "components" ? "Fit into asset" : "Hand out"}</button>
         <button className="btn" onClick={() => edit(kind, x)}><Icon name="pencil" size={14} /> Edit</button>
-        {can.delete && <button className="btn danger" onClick={() => del(kind, x)}><Icon name="trash" size={14} /></button>}
+        {can.delete && <button className="btn danger" aria-label={`Delete ${x.tag || x.name}`} onClick={() => del(kind, x)}><Icon name="trash" size={14} /></button>}
       </div> : undefined}>
       <Kv rows={lic ? [["Company", x.company], ["Seats", `${x.free} free of ${x.seats}`], ["Expires", day(x.expires)], ["Licensed to", x.licensed_to], ["E-mail", x.license_email], ["Supplier", x.supplier], ["Order no.", x.order], ["Bought", day(x.purchase_date)], ["Cost", x.purchase_cost]]
         : [["Company", x.company], ["In stock", `${x.remaining} of ${x.qty}`], ["Warn below", x.min || ""], ["Location", x.location], ["Model no.", x.model_number], ["Item no.", x.item_no], ["Serial", x.serial], ["Supplier", x.supplier], ["Order no.", x.order], ["Bought", day(x.purchase_date)], ["Cost each", x.purchase_cost]]} />
       {x.notes && <p className="ia-notes">{x.notes}</p>}
-      {lic && <><h4 className="ia-h">Seats</h4>{!seats ? <Skeleton rows={3} /> : seats.map(s => (
+      {lic && <><h4 className="ia-h">Seats</h4>{seatErr ? <p className="ia-err">{seatErr}</p> : !seats ? <Skeleton rows={3} /> : seats.map(s => (
         <div key={s.id} className="ia-hist ia-seat"><div><b>{s.free ? "Free" : s.user || s.asset}</b><small>{s.name}</small></div>{!s.free && can.write && <button className="btn sm" onClick={() => free(s)}>Free</button>}</div>
       ))}</>}
     </Drawer>
@@ -537,7 +562,12 @@ function SimDrawer({ x, can, canBill, seesCosts, onClose, assign, giveBack, edit
 function PersonDrawer({ p: p0, onClose, give }: { p: Row; onClose: () => void; give?: (id: number) => void }) {
   const [d, setD] = useState<Row | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { api.get<Row>(`/api/assets/person/${p0.id}`).then(setD).catch(e => setErr((e as Error).message)); }, [p0.id]);
+  useEffect(() => {
+    let alive = true;
+    setD(null); setErr("");
+    api.get<Row>(`/api/assets/person/${p0.id}`).then(res => { if (alive) setD(res); }).catch(e => { if (alive) setErr((e as Error).message); });
+    return () => { alive = false; };
+  }, [p0.id]);
   const p = d?.person || p0;
   return (
     <Drawer title={p.name || "…"} sub={[p.username, p.title, p.department].filter(Boolean).join(" · ")} onClose={onClose}

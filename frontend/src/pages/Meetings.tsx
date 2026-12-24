@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { EmptyState, Icon } from "../components/bits";
@@ -61,6 +61,7 @@ interface MeetingsResp {
 }
 
 interface DraftActionRow {
+  clientKey: string;
   id?: number;
   title: string;
   owner: string;
@@ -68,6 +69,9 @@ interface DraftActionRow {
   status: ActionStatus;
   note: string;
 }
+
+let draftActSeq = 0;
+const nextDraftActKey = () => `ma-${++draftActSeq}`;
 
 function fmtMeetingTime(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -166,8 +170,12 @@ export default function Meetings() {
   const [mSaving, setMSaving] = useState(false);
   const [mPublishing, setMPublishing] = useState(false);
   const [mDeleteConfirm, setMDeleteConfirm] = useState(false);
+  const actsReqRef = useRef(0);
+  const meetingsReqRef = useRef(0);
+  const mOpenReqRef = useRef(0);
 
   const loadActions = useCallback(async () => {
+    const req = ++actsReqRef.current;
     setActsLoading(true);
     try {
       const qs = new URLSearchParams({
@@ -175,28 +183,33 @@ export default function Meetings() {
         done: showDone ? "true" : "false",
       });
       const res = await api.get<ActionsResp>(`/api/meetings/actions?${qs.toString()}`);
+      if (req !== actsReqRef.current) return;
       setActsResp(res);
       setActsErr("");
     } catch (ex) {
+      if (req !== actsReqRef.current) return;
       setActsErr((ex as Error).message || "Failed to load actions.");
     } finally {
-      setActsLoading(false);
+      if (req === actsReqRef.current) setActsLoading(false);
     }
   }, [box, showDone]);
 
   const loadMeetings = useCallback(async () => {
+    const req = ++meetingsReqRef.current;
     setMeetingsLoading(true);
     try {
       const qs = new URLSearchParams();
       if (mQuery.trim()) qs.set("q", mQuery.trim());
       if (mDays) qs.set("days", mDays);
       const res = await api.get<MeetingsResp>(`/api/meetings?${qs.toString()}`);
+      if (req !== meetingsReqRef.current) return;
       setMeetings(Array.isArray(res?.items) ? res.items : []);
       setMeetingsErr("");
     } catch (ex) {
+      if (req !== meetingsReqRef.current) return;
       setMeetingsErr((ex as Error).message || "Failed to load meetings.");
     } finally {
-      setMeetingsLoading(false);
+      if (req === meetingsReqRef.current) setMeetingsLoading(false);
     }
   }, [mQuery, mDays]);
 
@@ -215,19 +228,23 @@ export default function Meetings() {
   const toggleActionDone = async (a: Act) => {
     if (toggleBusyId !== null) return;
     const nextStatus: ActionStatus = a.status === "done" ? "open" : "done";
-    const prevResp = actsResp;
+    const openDelta = (nextStatus === "open" ? 1 : 0) - (a.status === "open" ? 1 : 0);
     setToggleBusyId(a.id);
     setActsResp(cur => cur ? {
       ...cur,
       items: cur.items.map(x => (x.id === a.id ? { ...x, status: nextStatus } : x)),
-      open: Math.max(0, cur.open + (nextStatus === "done" ? -1 : 1)),
+      open: Math.max(0, cur.open + openDelta),
     } : cur);
     try {
       await api.patch(`/api/meetings/actions/${a.id}`, { status: nextStatus });
       toast(nextStatus === "done" ? "Action completed" : "Action reopened");
       await loadActions();
     } catch (ex) {
-      setActsResp(prevResp);
+      setActsResp(cur => cur ? {
+        ...cur,
+        items: cur.items.map(x => (x.id === a.id ? { ...x, status: a.status } : x)),
+        open: Math.max(0, cur.open - openDelta),
+      } : cur);
       toast((ex as Error).message || "Could not update action.");
     } finally {
       setToggleBusyId(null);
@@ -317,6 +334,7 @@ export default function Meetings() {
     setMDecisions(d.decisions || "");
     setMActions(
       (d.actions || []).map(a => ({
+        clientKey: a.id ? `id-${a.id}` : nextDraftActKey(),
         id: a.id,
         title: a.title || "",
         owner: a.owner || "",
@@ -328,6 +346,7 @@ export default function Meetings() {
   };
 
   const openNewMeeting = () => {
+    mOpenReqRef.current += 1;
     setMDetail(null);
     setMEditId(null);
     setMTitle("");
@@ -346,18 +365,21 @@ export default function Meetings() {
   };
 
   const openMeetingById = async (id: number) => {
+    const req = ++mOpenReqRef.current;
     setMDrawerOpen(true);
     setMLoading(true);
     setMDetail(null);
     setMEditId(id);
     try {
       const res = await api.get<MeetingDetail>(`/api/meetings/${id}`);
+      if (req !== mOpenReqRef.current) return;
       populateMeetingForm(res);
     } catch (ex) {
+      if (req !== mOpenReqRef.current) return;
       toast((ex as Error).message || "Could not load meeting.");
       setMDrawerOpen(false);
     } finally {
-      setMLoading(false);
+      if (req === mOpenReqRef.current) setMLoading(false);
     }
   };
 
@@ -574,7 +596,7 @@ export default function Meetings() {
                           borderRadius: 10,
                           border: "1.5px solid var(--st-line-hi, var(--st-line))",
                           background: isDone ? "var(--st-ok)" : "var(--st-bg-2)",
-                          color: isDone ? "#fff" : "var(--st-text-2)",
+                          color: isDone ? "var(--st-on-ok, #0b1020)" : "var(--st-text-2)",
                           flex: "none",
                         }}
                         aria-label={isDone ? `Reopen ${a.title}` : `Complete ${a.title}`}
@@ -684,9 +706,12 @@ export default function Meetings() {
               {meetings.map(m => (
                 <article
                   key={m.id}
+                  role="button"
+                  tabIndex={0}
                   className="fl-trip-card"
                   style={{ cursor: "pointer" }}
                   onClick={() => void openMeetingById(m.id)}
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openMeetingById(m.id); } }}
                 >
                   <div className="fl-trip-top">
                     <div className="row-flex" style={{ gap: 7, flexWrap: "wrap" }}>
@@ -1069,7 +1094,7 @@ export default function Meetings() {
                     onClick={() =>
                       setMActions(prev => [
                         ...prev,
-                        { title: "", owner: "", due: "", status: "open", note: "" },
+                        { clientKey: nextDraftActKey(), title: "", owner: "", due: "", status: "open", note: "" },
                       ])
                     }
                   >
@@ -1083,7 +1108,7 @@ export default function Meetings() {
                 ) : (
                   <div style={{ display: "grid", gap: 10 }}>
                     {mActions.map((row, idx) => (
-                      <div key={row.id ?? `new-${idx}`} className="wf-step-card">
+                      <div key={row.clientKey} className="wf-step-card">
                         <div className="row-flex" style={{ gap: 8 }}>
                           <input
                             type="text"
@@ -1122,9 +1147,9 @@ export default function Meetings() {
                             />
                           </div>
                           <div className="wf-field">
-                            <label className="wf-field-lbl" htmlFor={`mt-act-due-${idx}`}>Due date</label>
+                            <label className="wf-field-lbl" htmlFor={`mt-act-due-${row.clientKey}`}>Due date</label>
                             <input
-                              id={`mt-act-due-${idx}`}
+                              id={`mt-act-due-${row.clientKey}`}
                               type="date"
                               className="input"
                               value={row.due}
@@ -1136,9 +1161,9 @@ export default function Meetings() {
                             />
                           </div>
                           <div className="wf-field">
-                            <label className="wf-field-lbl" htmlFor={`mt-act-st-${idx}`}>Status</label>
+                            <label className="wf-field-lbl" htmlFor={`mt-act-st-${row.clientKey}`}>Status</label>
                             <select
-                              id={`mt-act-st-${idx}`}
+                              id={`mt-act-st-${row.clientKey}`}
                               className="input"
                               value={row.status}
                               onChange={e =>
@@ -1301,14 +1326,15 @@ function MeetingChat({ m }: { m: MeetingDetail }) {
   const [busy, setBusy] = useState(false);
   const key = `nexus-mtg-room:${m.id}`;
   const open = async (video: boolean) => {
+    if (busy) return;
     setBusy(true);
     try {
       let rid = "";
       try { rid = localStorage.getItem(key) || ""; } catch { /* private mode */ }
       if (!rid) {
         const mine = (me?.user?.username || "").toLowerCase();
-        const members = m.attendees.map(u => u.toLowerCase()).filter(u => u && u !== mine);
-        const r = await api.post<{ room: string }>("/api/im/group", { name: m.title.slice(0, 80), members });
+        const members = (m.attendees || []).map(u => u.toLowerCase()).filter(u => u && u !== mine);
+        const r = await api.post<{ room: string }>("/api/im/group", { name: (m.title || "Meeting").slice(0, 80), members });
         rid = r.room;
         try { localStorage.setItem(key, rid); } catch { /* */ }
       }

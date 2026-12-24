@@ -28,13 +28,13 @@
             <intent-filter><action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
         <!-- remote taps/keys during a screen share; switched on by the person in Accessibility settings -->
-        <service android:name=".remote.NexusControlService" android:exported="false" android:label="NEXUS-GRID remote support"
+        <service android:name=".remote.NexusControlService" android:exported="false" android:label="KILO-Workspace remote support"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/nexus_control" />
         </service>
         <!-- the phone's notifications inside NEXUS-GRID's control centre (so Android's own shade can be switched off) -->
-        <service android:name=".remote.PhoneNotifications" android:exported="false" android:label="NEXUS-GRID notifications"
+        <service android:name=".remote.PhoneNotifications" android:exported="false" android:label="KILO-Workspace notifications"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>

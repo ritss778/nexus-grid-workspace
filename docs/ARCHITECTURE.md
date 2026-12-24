@@ -54,6 +54,14 @@ team names HR, Accounts, Admin, IT, Management, Purchasing, Stores, Operations, 
 `roles.junior_admins` (administrators who cannot change permissions), `roles.manager_group_prefix` (groups named
 `<prefix><Division>…` mark a division's managers), `org.currencies` (request forms), `org.timezone` (reminders, digests).
 
+## Status of release 0.13.0
+
+- `backend/app/notifyhub.py` is the one place that decides who is told what: web push (worker `/nexus-sw.js`), a live link to the Android app and the Windows shell, and the call cards. The push key is made on first use and stored encrypted.
+- `backend/app/appstore.py` and `tools/repo/`: KILO Store and the update server. Both are optional; without them the store is empty and nothing updates itself.
+- `backend/app/kilopeople.py` answers questions about colleagues by fixed rules; the language model takes no part in it.
+- New optional settings: `store`, `vpn` and `test_ous` in `settings.json`, `NEXUS_REPO_URL` for the application. See [GUIDES.md](GUIDES.md#kilo-store-updates-and-the-vpn-on-pcs).
+- The CCTV page needs a recorder service at `/svc/cctv` (snapshots, MJPEG, HLS), which is not in the package yet.
+
 ## Status of release 0.12.0
 
 - New source folders: `winshell/`, `filecore/`, `phonecore/` (see [WINDOWS.md](WINDOWS.md)) and `phone/` (call relay, service `nexus-phone`, off by default). The Debian package holds the server side only; Windows installers are built and signed by each organisation.

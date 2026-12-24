@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api/hr")
 ACCESS = os.environ.get("NEXUS_TIMECLOCK_URL", "http://127.0.0.1:8093/access/api")     # optional time-clock bridge
 _http = httpx.Client(timeout=20)
 SELF_FIELDS = ("phone", "personal_email", "emergency_name", "emergency_phone", "emergency_relation", "address", "blood_group")
-HR_FIELDS = ("emp_no", "line_manager", "join_date", "nationality", "site", "annual_days", "carry_over", "probation_months", "bank_name", "iban", "notes")
+HR_FIELDS = ("emp_no", "line_manager", "join_date", "nationality", "site", "annual_days", "sick_days", "carry_over", "probation_months", "bank_name", "iban", "notes")
 
 
 class HrProfile(Base):
@@ -42,6 +42,7 @@ class HrProfile(Base):
     nationality: Mapped[str] = mapped_column(String(64), default="")
     site: Mapped[str] = mapped_column(String(32), default="")
     annual_days: Mapped[float] = mapped_column(Float, default=30)
+    sick_days: Mapped[float] = mapped_column(Float, default=15, server_default="15")
     carry_over: Mapped[float] = mapped_column(Float, default=0)
     probation_months: Mapped[int] = mapped_column(Integer, default=6)
     phone: Mapped[str] = mapped_column(EncText, default="")
@@ -223,18 +224,45 @@ def _att_summary(rows):
 
 
 # ================================================================== leave balance
-def leave_balance(db, username):
-    pr = db.get(HrProfile, username.lower())
-    year = date.today().year
-    rows = db.scalars(select(LeaveRequest).where(LeaveRequest.username == username.lower(), LeaveRequest.status.in_(["approved", "pending"]))).all()
-    used = sum(r.days for r in rows if r.status == "approved" and r.kind == "annual" and r.start.year == year)
-    pend = sum(r.days for r in rows if r.status == "pending" and r.kind == "annual" and r.start.year == year)
-    ent = (pr.annual_days if pr else 30) + (pr.carry_over if pr else 0)
-    by = {}
+PAID_DAYS, SICK_DAYS = 30.0, 15.0            # what somebody gets a year until HR sets something else
+
+
+def days_in_year(r, year) -> float:
+    """Working days of one leave that fall in this year (a leave over New Year counts in both)."""
+    from .extras import _workdays
+    if r.start.year == r.end.year:
+        return r.days if r.start.year == year else 0
+    a, b = max(r.start, date(year, 1, 1)), min(r.end, date(year, 12, 31))
+    return float(_workdays(a, b)) if a <= b else 0
+
+
+def leave_numbers(pr, rows, year=None) -> dict:
+    """Entitled, used, pending and left for paid (annual) and sick leave, from the person's HR record and their leave requests."""
+    this = date.today().year
+    year = year or this
+    out, by = {}, {}
     for r in rows:
-        if r.status == "approved" and r.start.year == year:
-            by[r.kind] = by.get(r.kind, 0) + r.days
-    return {"entitled": ent, "used": used, "pending": pend, "left": round(ent - used - pend, 1), "by_kind": by,
+        if r.status == "approved" and (n := days_in_year(r, year)):
+            by[r.kind] = by.get(r.kind, 0) + n
+    for kind, ent in (("annual", (pr.annual_days if pr else PAID_DAYS) + ((pr.carry_over or 0) if pr and year == this else 0)),
+                      ("sick", pr.sick_days if pr and pr.sick_days is not None else SICK_DAYS)):
+        used = by.get(kind, 0)
+        pend = sum(days_in_year(r, year) for r in rows if r.status == "pending" and r.kind == kind)
+        out[kind] = {"entitled": ent, "used": used, "pending": pend, "left": round(ent - used - pend, 1)}
+    return {**out["annual"], "sick": out["sick"], "by_kind": by, "year": year}
+
+
+def leave_rows(db, usernames):
+    out = {u: [] for u in usernames}
+    for r in db.scalars(select(LeaveRequest).where(LeaveRequest.username.in_(list(out)), LeaveRequest.status.in_(["approved", "pending"]))):
+        out[r.username].append(r)
+    return out
+
+
+def leave_balance(db, username, year=None):
+    u = username.lower()
+    rows = leave_rows(db, [u])[u]
+    return {**leave_numbers(db.get(HrProfile, u), rows, year),
             "upcoming": [{"start": r.start.isoformat(), "end": r.end.isoformat(), "days": r.days, "kind": r.kind, "status": r.status}
                          for r in rows if r.end >= date.today()]}
 
@@ -257,7 +285,7 @@ def _profile(db, u: User, pr: HrProfile | None, hr_view=False):
            **{k: (getattr(pr, k) if pr else "") for k in SELF_FIELDS},
            "bank_name": pr.bank_name if pr else "", "iban": (pr.iban if hr_view else _mask(pr.iban)) if pr else ""}
     if hr_view and pr:
-        out.update(annual_days=pr.annual_days, carry_over=pr.carry_over, probation_months=pr.probation_months, notes=pr.notes)
+        out.update(annual_days=pr.annual_days, sick_days=pr.sick_days, carry_over=pr.carry_over, probation_months=pr.probation_months, notes=pr.notes)
     return out
 
 
@@ -421,6 +449,7 @@ def upload_payslips(b: SlipsIn, req: Request, p=Depends(current), db: DB = Depen
         s = db.scalar(select(Payslip).where(Payslip.username == who, Payslip.month == b.month, Payslip.kind == b.kind)) or Payslip(username=who, month=b.month, kind=b.kind)
         s.name, s.content, s.uploaded_by, s.at, s.viewed_at = name[:250], raw, p.username, now(), None
         db.add(s)
+        db.flush()                                                  # a second file for the same person replaces the first, it does not break the batch
     if not b.dry_run and matched:
         if b.notify:
             from .personal import notify
@@ -505,6 +534,7 @@ class HrIn(BaseModel):
     nationality: str = Field("", max_length=64)
     site: str = Field("", max_length=32)
     annual_days: float = Field(30, ge=0, le=60)
+    sick_days: float | None = Field(None, ge=0, le=365)      # None: an older app that does not know it yet, keep what is stored
     carry_over: float = Field(0, ge=-30, le=60)
     probation_months: int = Field(6, ge=0, le=12)
     bank_name: str = Field("", max_length=128)
@@ -528,12 +558,17 @@ def _save_hr(db, p, b: HrIn):
     new_bank = (b.bank_name.strip(), re.sub(r"\s+", "", b.iban).upper())
     if new_bank != old_bank and not p.superadmin:
         raise HTTPException(403, "Bank details change only through the employee's \"Change my bank details\" request (HR + Accounts approve it).")
-    changes = {k: [str(getattr(pr, k) or ""), str(getattr(b, k) or "")] for k in ("line_manager", "annual_days", "carry_over", "join_date", "emp_no")
-               if str(getattr(pr, k) or "") != str(getattr(b, k) or "")}
+    changes = {k: [str(getattr(pr, k) or ""), str(getattr(b, k) or "")] for k in ("line_manager", "annual_days", "sick_days", "carry_over", "join_date", "emp_no")
+               if not (k == "sick_days" and b.sick_days is None) and str(getattr(pr, k) or "") != str(getattr(b, k) or "")}
     for k in HR_FIELDS:
         v = getattr(b, k)
+        if k == "sick_days" and v is None:
+            continue
         if k == "join_date":
-            v = date.fromisoformat(v[:10]) if v else None
+            try:
+                v = date.fromisoformat(v[:10]) if v else None
+            except ValueError:
+                raise HTTPException(400, "The joining date is not a valid date.")
         elif k == "line_manager":
             v = v.strip().lower()
         elif k == "iban":
@@ -564,7 +599,7 @@ def put_profile(b: HrIn, req: Request, p=Depends(current), db: DB = Depends(get_
 
 @router.post("/profiles/import")
 def import_profiles(body: dict, req: Request, p=Depends(current), db: DB = Depends(get_db)):
-    """CSV with a header row: username plus any of emp_no, line_manager, join_date (YYYY-MM-DD), nationality, site, annual_days, carry_over, probation_months."""
+    """CSV with a header row: username plus any of emp_no, line_manager, join_date (YYYY-MM-DD), nationality, site, annual_days, sick_days, carry_over, probation_months."""
     if not is_hr(p):
         raise HTTPException(403, "HR only.")
     text = str(body.get("csv") or "")
@@ -627,9 +662,10 @@ def analytics(days: int = Query(30, ge=7, le=92), p=Depends(current), db: DB = D
             if today - timedelta(days=7) <= end <= today + timedelta(days=45):
                 probation.append({"username": x.username, "name": us[x.username].display_name, "ends": end.isoformat()})
     hr_open = db.scalar(select(func.count()).select_from(wf.WfRequest).where(wf.WfRequest.status.in_(["open", "returned"]), wf.WfRequest.def_key.in_(
-        [k for k, d in [(d.key, d) for d in db.scalars(select(wf.WfDefinition))] if (d.spec or {}).get("category") == "HR"]))) or 0
+        [k for k, d in [(d.key, d) for d in db.scalars(select(wf.WfDefinition))] if (d.spec or {}).get("category") == "HR"]),
+        *([func.lower(wf.WfRequest.requester).in_(list(us))] if sc is not None else []))) or 0
     last_month = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-    slips = db.execute(select(Payslip.viewed_at).where(Payslip.month == last_month)).all()
+    slips = db.execute(select(Payslip.viewed_at).where(Payslip.month == last_month, *([Payslip.username.in_(list(us))] if sc is not None else []))).all()
     return {"headcount": len(us), "by_division": [{"division": d, "department": dep, "count": n} for (d, dep), n in sorted(head.items())],
             "attendance": {"days": days, **s, "rate": round(s["present"] / (s["present"] + s["absent"]) * 100, 1) if (s["present"] + s["absent"]) else None,
                            "most_late": sorted(per.values(), key=lambda x: -x["late"])[:10], "most_absent": sorted(per.values(), key=lambda x: -x["absent"])[:10]},

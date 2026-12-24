@@ -77,7 +77,7 @@ object AppControl {
         if (com.nexusgrid.workspace.BuildConfig.HMDM || !owner(ctx)) return@withContext      // Headwind build: Headwind installs/removes apps
         val d = dpm(ctx); val a = admin(ctx)
         val needInstall = s.required.any { !installed(ctx, it.pkg) && it.url.startsWith("https://") }
-        val needRemove = s.appRules.filterValues { it == "remove" }.keys.any { installed(ctx, it) }
+        val gone = s.appRules.filterValues { it == "remove" }.keys.filter { it != ctx.packageName && installed(ctx, it) }; val needRemove = gone.isNotEmpty()
         busy = needInstall || needRemove
         if (busy) {
             runCatching { d.clearUserRestriction(a, android.os.UserManager.DISALLOW_INSTALL_APPS) }
@@ -95,30 +95,45 @@ object AppControl {
         // required apps can't be uninstalled; missing ones with an APK link are installed silently
         s.required.forEach { r ->
             if (installed(ctx, r.pkg)) runCatching { d.setUninstallBlocked(a, r.pkg, true) }
-            else if (r.url.startsWith("https://")) runCatching { silentInstall(ctx, r.url) }
+            else if (r.url.startsWith("https://")) runCatching { silentInstall(ctx, r.url, r.pkg) }.onFailure { busy = false; android.util.Log.w("NexusApps", "${r.pkg}: ${it.message}") }
         }
         // apps IT removed
-        s.appRules.filterValues { it == "remove" }.keys.filter { installed(ctx, it) }.forEach { pkg ->
-            runCatching { d.setUninstallBlocked(a, pkg, false); pm(ctx).packageInstaller.uninstall(pkg, statusIntent(ctx).intentSender) }
+        gone.forEach { pkg ->
+            runCatching { d.setUninstallBlocked(a, pkg, false); pm(ctx).packageInstaller.uninstall(pkg, statusIntent(ctx).intentSender) }.onFailure { busy = false }
         }
+    }
+
+    /** our own update on a managed phone: the "no new apps" rule waits until it is in (the next policy sync closes the door again). */
+    fun openDoor(ctx: Context) {
+        if (!owner(ctx)) return
+        busy = true; runCatching { dpm(ctx).clearUserRestriction(admin(ctx), android.os.UserManager.DISALLOW_INSTALL_APPS) }
     }
 
     private fun statusIntent(ctx: Context) = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, InstallStatusReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
 
-    private suspend fun silentInstall(ctx: Context, url: String) = withContext(Dispatchers.IO) {
-        val body = Net.client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) error("download ${r.code}"); r.body.bytes() }
-        val inst = pm(ctx).packageInstaller
-        val id = inst.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
-        inst.openSession(id).use { s ->
-            s.openWrite("app.apk", 0, body.size.toLong()).use { out -> out.write(body); s.fsync(out) }
-            s.commit(statusIntent(ctx).intentSender)
-        }
+    /** The download goes to a file (never whole in memory) and must be the app IT named. */
+    private suspend fun silentInstall(ctx: Context, url: String, pkg: String) = withContext(Dispatchers.IO) {
+        val f = java.io.File(ctx.cacheDir, "it-${pkg.hashCode()}.apk")
+        try {
+            Net.client.newBuilder().followRedirects(true).followSslRedirects(false).build().newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (!r.isSuccessful) error("download ${r.code}")
+                f.outputStream().use { out -> r.body.byteStream().use { i -> val b = ByteArray(1 shl 16); var n = 0L; while (true) { val k = i.read(b); if (k < 0) break; n += k; if (n > MAX_APK) error("too large"); out.write(b, 0, k) } } }
+            }
+            if (pm(ctx).getPackageArchiveInfo(f.path, 0)?.packageName != pkg) error("the file behind the link is not $pkg")
+            val inst = pm(ctx).packageInstaller
+            val id = inst.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(pkg); setSize(f.length()) })
+            runCatching { inst.openSession(id).use { s ->
+                s.openWrite("app.apk", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out, 1 shl 16) }; s.fsync(out) }
+                s.commit(statusIntent(ctx).intentSender)
+            } }.onFailure { runCatching { inst.abandonSession(id) }; throw it }
+        } finally { f.delete() }
     }
+    private const val MAX_APK = 1_500_000_000L
 
     /** "Install" asked from the dashboard page: silent on a managed device, otherwise the APK link or the Play Store page. */
     suspend fun install(ctx: Context, pkg: String, url: String) {
-        if (owner(ctx) && url.startsWith("https://")) { silentInstall(ctx, url); return }
+        if (owner(ctx) && url.startsWith("https://")) { silentInstall(ctx, url, pkg); return }
         val target = if (url.startsWith("https://")) Uri.parse(url) else Uri.parse("market://details?id=$pkg")
         withContext(Dispatchers.Main) {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -126,8 +141,12 @@ object AppControl {
         }
     }
 
-    fun uninstall(ctx: Context, pkg: String) {
-        if (owner(ctx)) runCatching { dpm(ctx).setUninstallBlocked(admin(ctx), pkg, false); pm(ctx).packageInstaller.uninstall(pkg, statusIntent(ctx).intentSender); return }
+    fun uninstall(ctx: Context, pkg: String, store: String = "") {
+        if (owner(ctx)) runCatching {
+            dpm(ctx).setUninstallBlocked(admin(ctx), pkg, false)
+            if (store != "") { busy = true; dpm(ctx).clearUserRestriction(admin(ctx), android.os.UserManager.DISALLOW_UNINSTALL_APPS) }
+            val answer = if (store == "") statusIntent(ctx) else PendingIntent.getBroadcast(ctx, pkg.hashCode(), Intent(ctx, InstallStatusReceiver::class.java).putExtra("store", pkg).putExtra("name", store).putExtra("removed", true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            pm(ctx).packageInstaller.uninstall(pkg, answer.intentSender); return }.onFailure { busy = false }
         ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
@@ -135,6 +154,10 @@ object AppControl {
 /** Install/uninstall results. If Android still wants the person to confirm (not Device Owner), show that screen. */
 class InstallStatusReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        val st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+        if (st != PackageInstaller.STATUS_PENDING_USER_ACTION) AppControl.busy = false          // done or failed: the next policy sync closes the door again
+        if (i.getBooleanExtra("self", false)) com.nexusgrid.workspace.data.Updater.result(i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999))
+        i.getStringExtra("store")?.let { com.nexusgrid.workspace.data.KiloStore.result(c.applicationContext, it, i.getStringExtra("name") ?: it, i.getBooleanExtra("removed", false), i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) }
         if (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION") val confirm = if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else i.getParcelableExtra(Intent.EXTRA_INTENT)
             confirm?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

@@ -1,0 +1,29 @@
+#!/usr/bin/python3 -I
+"""nexus-repo list | publish APP FILE VERSION [NOTES] | hold APP | release APP
+The organisation's update server. APP: nexus-shell, nexus-app, nexus-mdm, nexus-mdm-full.
+"hold" stops an update at once (devices that have it already keep it); the next publish or "release" offers it again."""
+import hashlib, json, os, subprocess, sys
+HOST = os.environ.get("NEXUS_REPO_SSH") or sys.exit("Set NEXUS_REPO_SSH, for example nexus-repo@updates.example.com"); KEY = os.environ.get("NEXUS_REPO_KEY", "/root/.ssh/nexus-repo")
+def call(req, f=None):
+    p = subprocess.Popen(["ssh", "-T", "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        p.stdin.write(json.dumps(req).encode() + b"\n")
+        if f:
+            while b := f.read(1 << 20): p.stdin.write(b)
+        p.stdin.close()
+    except BrokenPipeError: pass
+    out = p.stdout.read(); p.wait(); r = json.loads(out or b'{"ok":false,"error":"no answer from the update server"}')
+    if not r.get("ok"): sys.exit("refused: " + r.get("error", "?"))
+    return r
+a = sys.argv[1:]
+if a[:1] == ["list"]:
+    for c, d in call({"cmd": "list"})["channels"].items():
+        for n, e in sorted(d["apps"].items()): print(f"{c:8} {n:16} {e['version']:10} {e['size'] / 1e6:7.1f} MB  {'ON HOLD' if e.get('hold') else 'offered'}  {e['file']}")
+elif len(a) == 2 and a[0] in ("hold", "release"): print(call({"cmd": a[0], "app": a[1]}))
+elif len(a) in (4, 5) and a[0] == "publish":
+    with open(a[2], "rb") as f:
+        h = hashlib.sha256()
+        while b := f.read(1 << 20): h.update(b)
+        f.seek(0); r = call({"app": a[1], "version": a[3], "notes": a[4] if len(a) > 4 else "", "size": os.path.getsize(a[2]), "sha256": h.hexdigest()}, f)
+    print("published", r["file"], r["sha256"][:16])
+else: sys.exit(__doc__)

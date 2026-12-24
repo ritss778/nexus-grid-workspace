@@ -54,7 +54,7 @@ def _apk_version(path: str) -> str:
 
 
 def _apk_name(path: str, base: str) -> str:
-    """NexusLauncher-2.31.2.apk: every version gets its own name, so phones don't pile up "NexusLauncher2 (3).apk" copies."""
+    """KILO-Workspace-MDM-2.38.0.apk: every version gets its own name, so phones don't pile up "launcher (3).apk" copies."""
     v = re.sub(r"-(headwind|full)$", "", _apk_version(path))
     return f"{base}-{v}.apk" if v else f"{base}.apk"
 
@@ -317,7 +317,7 @@ MAX_DEVICES = 1000
 def register_device(req: RegisterReq):
     """Retired 28 Nov 2026: the 1.x launcher registered without signing in and got the kiosk PIN back in clear.
     Every device now enrols with /v2/enrol (signed-in person, per-device token, PIN only as a salted hash)."""
-    raise HTTPException(410, "This launcher version is retired. Install the current NEXUS-GRID app from the dashboard (Android apps page).")
+    raise HTTPException(410, "This launcher version is retired. Install the current KILO-Workspace from the dashboard (Android apps page).")
 
 
 # ---------------------------------------------------------------- v2: session-authenticated enrolment + per-device token
@@ -447,8 +447,8 @@ def list_devices(p: authz.Principal = Depends(_viewer), db: DB = Depends(get_db)
         "apk_ready": os.path.isfile(APK_V2_PATH),
         "apk_hmdm_ready": os.path.isfile(APK_HMDM_PATH),
         "apk_version": _apk_version(APK_V2_PATH),
-        "apk_name": _apk_name(APK_V2_PATH, "NexusLauncher"),
-        "apk_hmdm_name": _apk_name(APK_HMDM_PATH, "NexusLauncher-Headwind"),
+        "apk_name": _apk_name(APK_V2_PATH, "KILO-Workspace-MDM"),
+        "apk_hmdm_name": _apk_name(APK_HMDM_PATH, "KILO-Workspace-MDM-Headwind"),
     }
 
 
@@ -550,7 +550,7 @@ def download_apk_v2():
     """The native Compose launcher (2.x). The 1.x WebView launcher stays at /apk until this one has been tried on a device."""
     if not os.path.isfile(APK_V2_PATH):
         raise HTTPException(404, "Launcher 2 APK not built yet")
-    return FileResponse(APK_V2_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_V2_PATH, "NexusLauncher"), headers={"Cache-Control": "no-cache"})
+    return FileResponse(APK_V2_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_V2_PATH, "KILO-Workspace-MDM"), headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/devices/{device_id}/locations")
@@ -582,7 +582,7 @@ def download_apk_full():
     phones where Play Protect scanning is switched off; the normal APK and the QR use the standard build."""
     if not os.path.isfile(APK_FULL_PATH):
         raise HTTPException(404, "The Full build is not ready yet")
-    return FileResponse(APK_FULL_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_FULL_PATH, "NexusLauncher-Full"), headers={"Cache-Control": "no-cache"})
+    return FileResponse(APK_FULL_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_FULL_PATH, "KILO-Workspace-MDM-Full"), headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/apk/hmdm")
@@ -590,7 +590,7 @@ def download_apk_hmdm():
     """NEXUS-GRID for phones managed by Headwind MDM (package com.nexusgrid.workspace.hmdm; upload it to Headwind > Applications)."""
     if not os.path.isfile(APK_HMDM_PATH):
         raise HTTPException(404, "The Headwind build is not ready yet")
-    return FileResponse(APK_HMDM_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_HMDM_PATH, "NexusLauncher-Headwind"), headers={"Cache-Control": "no-cache"})
+    return FileResponse(APK_HMDM_PATH, media_type="application/vnd.android.package-archive", filename=_apk_name(APK_HMDM_PATH, "KILO-Workspace-MDM-Headwind"), headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/showcase/{item}")

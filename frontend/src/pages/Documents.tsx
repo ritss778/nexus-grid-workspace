@@ -21,7 +21,7 @@ const appOf = (n: string) => ["xls", "xlsx", "xlsm", "ods", "csv"].includes(extO
 export default function Documents() {
   const nav = useNavigate(), [sp, setSp] = useSearchParams();
   const [places, setPlaces] = useState<Place[]>([]), [recent, setRecent] = useState<Rec[]>([]), [dlg, setDlg] = useState<(typeof APPS)[number] | null>(null);
-  const [name, setName] = useState(""), [place, setPlace] = useState(""), [folder, setFolder] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [name, setName] = useState(""), [place, setPlace] = useState(""), [folder, setFolder] = useState(""), [err, setErr] = useState(""), [placesErr, setPlacesErr] = useState(""), [busy, setBusy] = useState(false);
   const dlgRef = useRef<HTMLFormElement>(null);
   const newParam = sp.get("new");
   const docParam = sp.get("doc");
@@ -41,6 +41,7 @@ export default function Documents() {
     if (sp.get("new")) {
       setSp(prev => {
         const p = new URLSearchParams(prev);
+        if (!p.get("tab")) p.set("tab", "office");
         p.delete("new");
         return p;
       });
@@ -58,8 +59,8 @@ export default function Documents() {
         if (!r.ok) throw new Error(r.statusText);
         return r.json();
       })
-      .then(d => { if (!alive) return; const w = (d.places || []).filter((p: Place) => p.writable); setPlaces(w); setPlace(w[0]?.key || ""); })
-      .catch(e => { if (alive) setErr((e as Error).message); });
+      .then(d => { if (!alive) return; const w = (d.places || []).filter((p: Place) => p.writable); setPlaces(w); setPlace(w[0]?.key || ""); setPlacesErr(""); })
+      .catch(e => { if (alive) setPlacesErr((e as Error).message); });
     try { setRecent(JSON.parse(localStorage.getItem("ga-office-recent") || "[]")); } catch { /* none */ }
     return () => { alive = false; };
   }, []);
@@ -89,7 +90,7 @@ export default function Documents() {
         <label>Name<input autoFocus value={name} maxLength={100} placeholder={`e.g. Monthly report.${dlg.ext}`} onChange={e => setName(e.target.value)} /></label>
         <label>Where<select value={place} onChange={e => setPlace(e.target.value)}>{places.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
         <label>Folder <small>(optional, e.g. Reports/2026)</small><input value={folder} maxLength={200} onChange={e => setFolder(e.target.value)} /></label>
-        {!places.length && <p className="bad">You have no folder you can save to.</p>}{err && <p className="bad">{err}</p>}
+        {!places.length && <p className="bad">{placesErr || "You have no folder you can save to."}</p>}{err && <p className="bad">{err}</p>}
         <div className="ql-row"><span style={{ flex: 1 }} /><button type="button" className="btn" onClick={close}>Cancel</button><button type="submit" className="btn primary" disabled={busy || !place}>{busy ? "Creating…" : "Create and open"}</button></div></form></div>}
     </div>
   );

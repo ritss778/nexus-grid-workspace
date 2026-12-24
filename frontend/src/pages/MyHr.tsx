@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { fmt, Icon, initials } from "../components/bits";
@@ -88,6 +88,7 @@ export interface HrLeaveInfo {
   used: number;
   pending: number;
   left: number;
+  sick?: { entitled: number; used: number; pending: number; left: number };
   by_kind?: Record<string, number>;
   upcoming?: { start: string; end: string; days: number; kind: string; status: string }[];
 }
@@ -116,7 +117,7 @@ type TabKey = "attendance" | "payslips" | "leave" | "details" | "docs" | "holida
 const VALID_TABS = new Set<string>(["attendance", "payslips", "leave", "details", "docs", "holidays"]);
 const BLOOD_GROUPS = ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const LEAVE_LABELS: Record<string, string> = {
-  annual: "Annual leave",
+  annual: "Paid leave",
   sick: "Sick leave",
   unpaid: "Unpaid leave",
   other: "Other",
@@ -139,7 +140,7 @@ export function attStatusTone(status?: string): "ok" | "warn" | "crit" | "info" 
 
 export function fmtDateShort(iso?: string | null): string {
   if (!iso) return "—";
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  const d = /[T ]/.test(iso) ? new Date(iso) : new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(d.getTime())) return String(iso);
   return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 }
@@ -208,9 +209,14 @@ export default function MyHr() {
 
   const profile = data?.profile;
   const currentMonth = data?.attendance?.month || todayIso().slice(0, 7);
+  const seededUserRef = useRef<string | null>(null);
+  const formDirtyRef = useRef(false);
 
   useEffect(() => {
     if (!profile) return;
+    if (seededUserRef.current === profile.username && formDirtyRef.current) return;
+    seededUserRef.current = profile.username;
+    formDirtyRef.current = false;
     setForm({
       phone: profile.phone || "",
       personal_email: profile.personal_email || "",
@@ -233,6 +239,7 @@ export default function MyHr() {
       setAttRows(null);
       setAttSum(null);
       setAttErr("");
+      setAttLoading(false);
       return;
     }
     let alive = true;
@@ -275,6 +282,7 @@ export default function MyHr() {
     setSaving(true);
     try {
       await api.put("/api/hr/me", form);
+      formDirtyRef.current = false;
       toast("Personal details updated");
       refresh();
     } catch (ex) {
@@ -402,13 +410,13 @@ export default function MyHr() {
       <div className="hr-tiles">
         <div className="hr-tile">
           <div className="hr-tile-top">
-            <span className="hr-tile-lbl">Annual leave left</span>
+            <span className="hr-tile-lbl">Paid leave left</span>
             <Icon name="calendar" size={16} />
           </div>
           <div className="hr-tile-val ok">{leave.left ?? 0} d</div>
           <div className="hr-tile-foot">
             <span className="hr-tile-sub">
-              {leave.entitled ?? 0} entitled · {leave.used ?? 0} used · {leave.pending ?? 0} pending
+              {leave.entitled ?? 0} entitled · {leave.used ?? 0} used · {leave.pending ?? 0} pending{leave.sick ? ` · sick leave ${leave.sick.left} d left` : ""}
             </span>
             <Link to="/leave" className="btn sm primary">
               Request leave
@@ -645,6 +653,7 @@ export default function MyHr() {
               <span className="hr-stat-chip">Used <b>{leave.used ?? 0} d</b></span>
               <span className="hr-stat-chip warn">Pending <b>{leave.pending ?? 0} d</b></span>
               <span className="hr-stat-chip ok">Left <b>{leave.left ?? 0} d</b></span>
+              {leave.sick && <span className="hr-stat-chip">Sick leave left <b>{leave.sick.left} of {leave.sick.entitled} d</b></span>}
             </div>
             <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "var(--st-muted)" }}>Approved days by kind</h3>
             {Object.keys(leave.by_kind || {}).length === 0 ? (
@@ -709,7 +718,7 @@ export default function MyHr() {
                     className="input"
                     maxLength={40}
                     value={form.phone}
-                    onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
+                    onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, phone: e.target.value })); }}
                     placeholder={profile.ad_mobile || "+971 50 …"}
                   />
                 </label>
@@ -720,7 +729,7 @@ export default function MyHr() {
                     className="input"
                     maxLength={200}
                     value={form.personal_email}
-                    onChange={e => setForm(f => ({ ...f, personal_email: e.target.value }))}
+                    onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, personal_email: e.target.value })); }}
                     placeholder="name@example.com"
                   />
                 </label>
@@ -733,7 +742,7 @@ export default function MyHr() {
                     className="input"
                     maxLength={200}
                     value={form.emergency_name}
-                    onChange={e => setForm(f => ({ ...f, emergency_name: e.target.value }))}
+                    onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, emergency_name: e.target.value })); }}
                   />
                 </label>
                 <label className="wf-field">
@@ -742,7 +751,7 @@ export default function MyHr() {
                     className="input"
                     maxLength={40}
                     value={form.emergency_phone}
-                    onChange={e => setForm(f => ({ ...f, emergency_phone: e.target.value }))}
+                    onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, emergency_phone: e.target.value })); }}
                   />
                 </label>
               </div>
@@ -754,7 +763,7 @@ export default function MyHr() {
                     className="input"
                     maxLength={64}
                     value={form.emergency_relation}
-                    onChange={e => setForm(f => ({ ...f, emergency_relation: e.target.value }))}
+                    onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, emergency_relation: e.target.value })); }}
                     placeholder="Spouse, Parent, Sibling…"
                   />
                 </label>
@@ -763,7 +772,7 @@ export default function MyHr() {
                   <select
                     className="input"
                     value={form.blood_group}
-                    onChange={e => setForm(f => ({ ...f, blood_group: e.target.value }))}
+                    onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, blood_group: e.target.value })); }}
                   >
                     {BLOOD_GROUPS.map(bg => (
                       <option key={bg || "none"} value={bg}>
@@ -781,7 +790,7 @@ export default function MyHr() {
                   rows={3}
                   maxLength={2000}
                   value={form.address}
-                  onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
+                  onChange={e => { formDirtyRef.current = true; setForm(f => ({ ...f, address: e.target.value })); }}
                 />
               </label>
 
@@ -919,7 +928,7 @@ export default function MyHr() {
                       <small>{h}</small>
                     </div>
                     <span className={`hr-pill ${diff === 0 ? "ok" : "info"}`}>
-                      {diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : `In ${diff} days`}
+                      {diff < 0 ? `${Math.abs(diff)} day${diff === -1 ? "" : "s"} ago` : diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : `In ${diff} days`}
                     </span>
                   </div>
                 );

@@ -177,7 +177,7 @@ export function WindowHost({ children }: { children: ReactNode }) {
     const same = abs.origin === location.origin;
     setWin({ url: abs.href, title: title || abs.hostname, frame: same ? true : null });
     setMax(/[?&](viewmode|node|login)=|\/tty\b|\/guacamole\//.test(abs.href) || innerWidth < 900);   // remote desktop, terminal and phones: use the whole screen
-    if (!same) api.get<{ frame: boolean; access?: boolean }>(`/api/frameable?url=${encodeURIComponent(abs.href)}`).then(r => setWin(w => (w && w.url === abs.href ? { ...w, frame: r.frame, access: r.access } : w))).catch(() => setWin(w => w && { ...w, frame: false }));
+    if (!same) api.get<{ frame: boolean; access?: boolean }>(`/api/frameable?url=${encodeURIComponent(abs.href)}`).then(r => setWin(w => (w && w.url === abs.href ? { ...w, frame: r.frame, access: r.access } : w))).catch(() => setWin(w => (w && w.url === abs.href ? { ...w, frame: false } : w)));
   }, []);
   // any link with data-win opens here
   useEffect(() => {

@@ -134,7 +134,7 @@ object QuickActions {
             "nfc" -> open(ctx, Settings.ACTION_NFC_SETTINGS)
             "display" -> open(ctx, Settings.ACTION_DISPLAY_SETTINGS)
             "settings" -> if (!allowed("allow_settings")) return "Not allowed on this device." else open(ctx, Settings.ACTION_SETTINGS)
-            "lock" -> runCatching { (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow() }.onFailure { return "Lock screen needs NEXUS-GRID as device admin." }
+            "lock" -> runCatching { (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow() }.onFailure { return "Lock screen needs KILO-Workspace as device admin." }
             "write" -> needWrite(ctx)
             else -> return "Unknown switch"
         }
@@ -147,7 +147,7 @@ object QuickActions {
         when (key) {
             "brightness" -> {
                 if (!Policy.state.value.allows("allow_brightness")) return "Not allowed on this device."
-                if (!Settings.System.canWrite(ctx)) { needWrite(ctx); return "Allow NEXUS-GRID to change system settings, then try again." }
+                if (!Settings.System.canWrite(ctx)) { needWrite(ctx); return "Allow KILO-Workspace to change system settings, then try again." }
                 Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
                 Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (x * 255).toInt().coerceIn(8, 255))
             }

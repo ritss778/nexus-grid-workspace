@@ -387,7 +387,8 @@ public partial class DocumentsPage
     {
         bool isAdmin = _meta.IsOn("admin");
         var typeOpts = new List<(string id, string label)> { ("", "—") };
-        foreach (var t in _meta.Rows("types")) typeOpts.Add((t.Txt("name"), t.Txt("name")));
+        foreach (var t in _meta.Rows("types")) typeOpts.Add((t.Txt("id"), t.Txt("name")));
+        var typeNow = _meta.Rows("types").FirstOrDefault(t => t.Txt("name") == doc.Txt("type")).Txt("id");
         var divOpts = new List<(string id, string label)> { ("", "Without a label") };
         foreach (var d in _meta.Rows("divisions")) divOpts.Add((d.Txt("key"), d.Txt("name")));
         var audOpts = _meta.Rows("audiences").Select(a => (a.Txt("key"), a.Txt("name"))).ToList();
@@ -397,7 +398,7 @@ public partial class DocumentsPage
         {
             F.Text("title", "Title", doc.Txt("title")).Req(),
             F.Row(
-                F.Select("type", "Type", typeOpts, doc.Txt("type")),
+                F.Select("type", "Type", typeOpts, typeNow),
                 F.Date("created", "Date", doc.Txt("created").Length >= 10 ? doc.Txt("created")[..10] : doc.Txt("created"))),
         };
         if (isAdmin) fields.Add(F.Select("division", "Division", divOpts, doc.Txt("division")));
@@ -415,16 +416,17 @@ public partial class DocumentsPage
                 var payload = new JsonObject
                 {
                     ["title"] = v.Txt("title").Trim() is { Length: > 0 } tt ? tt : doc.Txt("title"),
-                    ["type"] = v.Txt("type"),
-                    ["created"] = v.Txt("created"),
+                    ["type"] = int.TryParse(v.Txt("type"), out var ty) ? ty : 0,
+                    ["created"] = v.Txt("created") is { Length: > 0 } cd ? cd : null,
                     ["audience"] = nextAud,
                 };
-                if (isAdmin) payload["division"] = nextDiv;
-                var (res, err, _) = await Api.Call("PUT", $"/api/documents/{doc.Num("id")}", payload);
+                if (isAdmin && (divChanged || nextDiv != "")) payload["division"] = nextDiv;
+                var (_, err, _) = await Api.Call("PUT", $"/api/documents/{doc.Num("id")}", payload);
                 if (err != "") return err;
                 var merged = doc.DeepClone() as JsonObject ?? new JsonObject();
-                if (res is JsonObject ro)
-                    foreach (var kv in ro) merged[kv.Key] = kv.Value?.DeepClone();
+                merged["title"] = v.Txt("title").Trim() is { Length: > 0 } nt ? nt : doc.Txt("title"); merged["type"] = v.Txt("type") == "" ? "" : typeOpts.FirstOrDefault(o => o.id == v.Txt("type")).label;
+                if (v.Txt("created") != "") merged["created"] = v.Txt("created");
+                merged["division"] = nextDiv; merged["audience"] = nextDiv == "" ? "" : nextAud;
                 updated(merged);
                 Overlay.I.Toast("Saved");
                 _ = Reload();

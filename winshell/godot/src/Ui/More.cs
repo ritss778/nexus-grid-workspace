@@ -100,7 +100,7 @@ public sealed partial class U
         void Start() { foreach (var c in v.GetChildren()) c.QueueFree(); var r = K.H(6); r.AddChild(Small("Translate", () => Run(Local.Get("tr-lang", "en")), "lucide:languages")); v.AddChild(r); }
         async void Run(string to)
         {
-            Local.Set("tr-lang", to); foreach (var c in v.GetChildren()) c.QueueFree(); v.AddChild(M("Translating…")); var (d, err, _) = await Api.Call("POST", "/api/translate", new JsonObject { ["text"] = text.Length > 20000 ? text[..20000] : text, ["target"] = to }); if (!GodotObject.IsInstanceValid(v)) return; foreach (var c in v.GetChildren()) c.QueueFree();
+            Local.Set("tr-lang", to); foreach (var c in v.GetChildren()) c.QueueFree(); v.AddChild(M("Translating…")); var (d, err, _) = await Api.Call("POST", "/api/translate", new JsonObject { ["q"] = text.Length > 20000 ? text[..20000] : text, ["source"] = "auto", ["target"] = to }); if (!GodotObject.IsInstanceValid(v)) return; foreach (var c in v.GetChildren()) c.QueueFree();
             var h = K.H(6); h.AddChild(Select(to, langs, Run, 130)); h.AddChild(Small("Hide", Start)); if (d.Txt("detected") is { Length: > 0 } de) h.AddChild(M("from " + de)); v.AddChild(h); v.AddChild(err != "" ? Wrap(err, 13, P.Crit) : K.Panel(K.Box(Tokens.With(P.Accent, 0.06f), 10, P.Line, 1, 12, 9), Wrap(d.Txt("text"), 13.5f, P.Text)));
         }
         Start();

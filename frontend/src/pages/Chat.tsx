@@ -166,8 +166,8 @@ export default function Chat() {
           <span className="im-me"><Avatar name={me?.user?.name || chat.me} username={chat.me} photo="c" size={34} round /><MyStatusButton size={12} /></span>
           <h1>Chat</h1>
           <span className="sp" />
-          <button className={"ib" + (side === "saved" ? " on" : "")} onClick={() => setSide(s => s === "saved" ? "" : "saved")} title="Saved messages"><Icon name="bookmark" size={17} /></button>
-          <button className={"ib" + (side === "scheduled" ? " on" : "")} onClick={() => setSide(s => s === "scheduled" ? "" : "scheduled")} title="Scheduled messages"><Icon name="clock" size={17} /></button>
+          <button className={"ib" + (side === "saved" ? " on" : "")} onClick={() => setSide(s => s === "saved" ? "" : "saved")} title="Saved messages" aria-label="Saved messages"><Icon name="bookmark" size={17} /></button>
+          <button className={"ib" + (side === "scheduled" ? " on" : "")} onClick={() => setSide(s => s === "scheduled" ? "" : "scheduled")} title="Scheduled messages" aria-label="Scheduled messages"><Icon name="clock" size={17} /></button>
           <span className="im-prefs-w" onClick={e => e.stopPropagation()}>
             <button className="ib" onClick={() => setPrefs(v => !v)} title="Chat settings" aria-label="Chat settings" aria-expanded={prefs}><Icon name="settings" size={17} /></button>
             {prefs && <div className="im-prefs">
@@ -182,7 +182,7 @@ export default function Chat() {
         </div>
         <label className="im-search"><Icon name="search" size={15} />
           <input value={q} onChange={e => { setQ(e.target.value); setHits(null); }} onKeyDown={e => { if (e.key === "Enter" && q.trim().length > 1) searchMsgs(); }} placeholder="Search chats, people or messages" />
-          {q && <button className="ib xs" onClick={() => { setQ(""); setHits(null); }} title="Clear"><Icon name="x" size={13} /></button>}
+          {q && <button className="ib xs" onClick={() => { setQ(""); setHits(null); }} title="Clear" aria-label="Clear search"><Icon name="x" size={13} /></button>}
         </label>
         <div className="im-filters">
           {(["all", "unread", "people", "groups"] as const).map(f => <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f[0].toUpperCase() + f.slice(1)}</button>)}
@@ -263,7 +263,19 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
   const [pins, setPins] = useState<Ev[]>([]), [saved, setSaved] = useState<Set<string>>(new Set()), [tr, setTr] = useState<Record<string, { text: string; from: string } | "…">>({});
   const { tallies, merge: mergeTally } = usePolls(id, room.events);
   const box = useRef<HTMLDivElement>(null), ta = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
-  const stick = useRef(true), typingAt = useRef(0);
+  const stick = useRef(true), typingAt = useRef(0), recRef = useRef<MediaRecorder | null>(null), aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      const mr = recRef.current;
+      if (mr && mr.state !== "inactive") {
+        (mr as unknown as { cancelled?: boolean }).cancelled = true;
+        mr.stop();
+      }
+      recRef.current = null;
+    };
+  }, []);
   const firstUnread = useRef<string | null>(null);
   const partner = room.dm ? people.find(p => p.u === room.dm) : undefined;
   const pres = room.dm ? chat.presence[room.dm] : undefined;
@@ -390,6 +402,7 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
   const startRec = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!aliveRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
       const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find(t => (window.MediaRecorder as typeof MediaRecorder)?.isTypeSupported?.(t)) || "";
       const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
       const chunks: Blob[] = [];
@@ -401,10 +414,11 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
         const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
         upload([new File(chunks, `Voice message ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.${ext}`, { type: mime })]);
       };
+      recRef.current = mr;
       mr.start(); setRec({ start: Date.now(), mr }); setRecT(0);
     } catch { toast("Microphone blocked — allow it in the browser (padlock in the address bar)."); }
   };
-  const stopRec = (cancel?: boolean) => { if (!rec) return; if (cancel) (rec.mr as unknown as { cancelled?: boolean }).cancelled = true; rec.mr.stop(); setRec(null); };
+  const stopRec = (cancel?: boolean) => { if (!rec) return; if (cancel) (rec.mr as unknown as { cancelled?: boolean }).cancelled = true; rec.mr.stop(); recRef.current = null; setRec(null); };
 
   const react = async (e: Ev, key: string) => {
     setEmoji(""); setSel("");
@@ -478,7 +492,7 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
   return (
     <section className="im-conv" onDragOver={e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }} onDragLeave={e => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={onDrop}>
       <header className="im-conv-h">
-        <button className="ib im-back" onClick={() => chat.setCurrent("")} title="Back to chats"><Icon name="arrow-left" size={18} /></button>
+        <button className="ib im-back" onClick={() => chat.setCurrent("")} title="Back to chats" aria-label="Back to chats"><Icon name="arrow-left" size={18} /></button>
         <button className="im-conv-who" onClick={onInfo} title="Chat info">
           <RoomAvatar r={room} size={38} p={pres} />
           <span className="im-conv-t">
@@ -488,12 +502,12 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
         </button>
         <span className="sp" />
         {inCall.length > 0 && !inThisCall && <button className="btn im-join" onClick={onJoin}><Icon name="phone" size={15} /> Join<span className="im-hide-s"> call</span> ({inCall.length})</button>}
-        <button className="ib" onClick={() => call("voice")} disabled={!!chat.active} title={room.dm ? "Voice call" : "Start a voice meeting"}><Icon name="phone" size={18} /></button>
-        <button className="ib" onClick={() => call("video")} disabled={!!chat.active} title={room.dm ? "Video call" : "Start a video meeting"}><Icon name="video" size={18} /></button>
-        <button className="ib im-hide-s" onClick={() => call("screen")} disabled={!!chat.active} title="Share your screen"><Icon name="monitor" size={18} /></button>
-        <button className="ib im-hide-s" onClick={onInfo} title="Chat info, files, members"><Icon name="info" size={18} /></button>
+        <button className="ib" onClick={() => call("voice")} disabled={!!chat.active} title={room.dm ? "Voice call" : "Start a voice meeting"} aria-label={room.dm ? "Voice call" : "Start a voice meeting"}><Icon name="phone" size={18} /></button>
+        <button className="ib" onClick={() => call("video")} disabled={!!chat.active} title={room.dm ? "Video call" : "Start a video meeting"} aria-label={room.dm ? "Video call" : "Start a video meeting"}><Icon name="video" size={18} /></button>
+        <button className="ib im-hide-s" onClick={() => call("screen")} disabled={!!chat.active} title="Share your screen" aria-label="Share your screen"><Icon name="monitor" size={18} /></button>
+        <button className="ib im-hide-s" onClick={onInfo} title="Chat info, files, members" aria-label="Chat info, files, members"><Icon name="info" size={18} /></button>
         <span className="im-more-w">
-          <button className="ib" onClick={e => { e.stopPropagation(); setHdr(v => !v); }} title="More"><Icon name="more" size={18} /></button>
+          <button className="ib" onClick={e => { e.stopPropagation(); setHdr(v => !v); }} title="More" aria-label="More options"><Icon name="more" size={18} /></button>
           {hdr && <div className="im-menu" onClick={() => setHdr(false)}>
             <button onClick={onInfo}><Icon name="info" size={15} /> Chat info, files, members</button>
             <button onClick={() => setSumm(true)}><Icon name="sparkles" size={15} /> Summarise with KILO AI</button>
@@ -562,7 +576,7 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
                 <button onClick={() => setMore(m => m === e.id ? "" : e.id)} title="More"><Icon name="more" size={14} /></button>
                 {emoji === e.id && <EmojiGrid onPick={k => react(e, k)} onClose={() => setEmoji("")} />}
                 {more === e.id && <div className="im-menu im-msg-menu">
-                  {e.msgtype === "m.text" && <button onClick={() => { navigator.clipboard?.writeText(e.body || "").then(() => toast("Copied")); setMore(""); setSel(""); }}><Icon name="copy" size={14} /> Copy text</button>}
+                  {e.msgtype === "m.text" && <button onClick={() => { navigator.clipboard?.writeText(e.body || "").then(() => toast("Copied"), () => toast("Copy failed")); setMore(""); setSel(""); }}><Icon name="copy" size={14} /> Copy text</button>}
                   <button onClick={() => pinIt(e, !pinnedIds.has(e.id))}><Icon name={pinnedIds.has(e.id) ? "pin-off" : "pushpin"} size={14} /> {pinnedIds.has(e.id) ? "Unpin" : "Pin for everyone"}</button>
                   <button onClick={() => saveIt(e, !saved.has(e.id))}><Icon name={saved.has(e.id) ? "bookmark-check" : "bookmark"} size={14} /> {saved.has(e.id) ? "Unsave" : "Save for later"}</button>
                   {e.msgtype === "m.text" && !e.poll && <button onClick={() => trIt(e)}><Icon name="languages" size={14} /> {tx ? "Hide translation" : "Translate"}</button>}
@@ -580,13 +594,13 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
       {!atBottom && <button className="im-tobottom" onClick={toBottom} title="Latest messages"><Icon name="chevron-down" size={18} />{unreadBelow > 0 && <em>{unreadBelow}</em>}</button>}
       {drag && <div className="im-drop"><Icon name="upload" size={34} /><b>Drop to send</b></div>}
       {(reply || edit) && <div className="im-ctx"><Icon name={edit ? "pencil" : "corner-up-left"} size={14} /><span><b>{edit ? "Editing" : `Reply to ${reply!.name}`}</b> {preview(edit || reply!).slice(0, 120)}</span>
-        <button className="ib" onClick={() => { setReply(null); if (edit) { setEdit(null); setText(""); } }} title="Cancel"><Icon name="x" size={14} /></button></div>}
+        <button className="ib" onClick={() => { setReply(null); if (edit) { setEdit(null); setText(""); } }} title="Cancel" aria-label="Cancel"><Icon name="x" size={14} /></button></div>}
       {mention && mentionList.length > 0 && <div className="im-mentions">{mentionList.map(m => <button key={m.u} onClick={() => pickMention(m)}><PAv name={m.name} u={m.u} size={24} p={chat.presence[m.u]} /> {m.name}{statusLabel(chat.presence[m.u]) && <small className="im-faint-s"> · {statusLabel(chat.presence[m.u])}</small>}</button>)}</div>}
       {fmt && !touch && <div className="im-fmt"><b>**bold**</b> <i>_italic_</i> <s>~~strike~~</s> <code>`code`</code> <code>```block```</code> <span>&gt; quote</span> <span>- list</span> <span>Ctrl+B / Ctrl+I</span></div>}
       <footer className="im-comp">
         <input ref={file} type="file" multiple hidden onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = ""; }} />
         {rec ? <>
-          <button className="ib" onClick={() => stopRec(true)} title="Cancel recording"><Icon name="trash" size={18} /></button>
+          <button className="ib" onClick={() => stopRec(true)} title="Cancel recording" aria-label="Cancel recording"><Icon name="trash" size={18} /></button>
           <div className="im-rec"><i />Recording {Math.floor(recT / 60)}:{String(recT % 60).padStart(2, "0")}</div>
           <button className="im-send" onClick={() => stopRec()} title="Send voice message"><Icon name="send" size={17} /></button>
         </> : <>
@@ -603,7 +617,7 @@ function Conversation({ room, people, myName, jump, onJumped, onInfo, onJoin, on
           <div className="im-ta-w">
             <textarea ref={ta} rows={1} value={text} onChange={e => onType(e.target.value, e.target.selectionStart)} onKeyDown={onKey} onPaste={onPaste}
               placeholder={`Message ${room.name}`} enterKeyHint={touch ? "enter" : "send"} style={{ height: Math.min(160, 22 + 20 * Math.min(6, text.split("\n").length)) }} />
-            <button className="ib im-emo" onClick={() => setEmoji(emoji === "composer" ? "" : "composer")} title="Emoji"><Icon name="smile" size={18} /></button>
+            <button className="ib im-emo" onClick={() => setEmoji(emoji === "composer" ? "" : "composer")} title="Emoji" aria-label="Emoji"><Icon name="smile" size={18} /></button>
             {emoji === "composer" && <EmojiGrid onPick={k => { setText(t => t + k); ta.current?.focus(); }} onClose={() => setEmoji("")} up />}
           </div>
           {text.trim() ? <button className="im-send" onClick={send} disabled={busy} title="Send (Enter)"><Icon name="send" size={17} /></button>
@@ -661,9 +675,9 @@ function NewChat({ people, onClose, onPick, onGroup }: { people: Person[]; onClo
                 <PAv name={p.name} u={p.u} size={40} p={chat.presence[p.u]} />
                 <span><b>{p.name}</b><small>{p.title || p.u}{statusLabel(chat.presence[p.u]) ? ` · ${statusLabel(chat.presence[p.u])}` : ""}</small></span>
               </button>
-              <button className="ib" onClick={() => onPick(p.u)} title={`Message ${p.name}`}><Icon name="message" size={17} /></button>
-              <button className="ib" onClick={() => onPick(p.u, "voice")} title={`Call ${p.name}`}><Icon name="phone" size={17} /></button>
-              <button className="ib" onClick={() => onPick(p.u, "video")} title={`Video call ${p.name}`}><Icon name="video" size={17} /></button>
+              <button className="ib" onClick={() => onPick(p.u)} title={`Message ${p.name}`} aria-label={`Message ${p.name}`}><Icon name="message" size={17} /></button>
+              <button className="ib" onClick={() => onPick(p.u, "voice")} title={`Call ${p.name}`} aria-label={`Call ${p.name}`}><Icon name="phone" size={17} /></button>
+              <button className="ib" onClick={() => onPick(p.u, "video")} title={`Video call ${p.name}`} aria-label={`Video call ${p.name}`}><Icon name="video" size={17} /></button>
             </div>))}
         </div>)}
         {!shown.length && <p className="im-faint">Nobody found.</p>}
@@ -757,7 +771,7 @@ function InfoPanel({ room, people, onClose, onJump }: { room: Room; people: Pers
   const partner = room.dm ? people.find(p => p.u === room.dm) : undefined;
   return (
     <aside className="im-info">
-      <header><b>Chat info</b><span className="sp" /><button className="ib" onClick={onClose} title="Close"><Icon name="x" size={16} /></button></header>
+      <header><b>Chat info</b><span className="sp" /><button className="ib" onClick={onClose} title="Close" aria-label="Close"><Icon name="x" size={16} /></button></header>
       <div className="im-info-top">
         <RoomAvatar r={room} size={72} p={room.dm ? chat.presence[room.dm] : undefined} />
         {edit ? <div className="im-info-edit">
@@ -777,7 +791,7 @@ function InfoPanel({ room, people, onClose, onJump }: { room: Room; people: Pers
         <button onClick={() => tag("fav", !room.fav)}><Icon name="pushpin" size={18} /><span>{room.fav ? "Unpin" : "Pin"}</span></button>
         <button onClick={() => tag("mute", !room.muted)}><Icon name={room.muted ? "bell" : "bell-off"} size={18} /><span>{room.muted ? "Unmute" : "Mute"}</span></button>
         <button onClick={() => tag("archive", !room.archived)}><Icon name="archive" size={18} /><span>{room.archived ? "Unarchive" : "Archive"}</span></button>
-        {!room.dm && <button onClick={() => navigator.clipboard?.writeText(link).then(() => toast("Meeting link copied — anyone in this group can open it to join the call."))}><Icon name="link" size={18} /><span>Meeting link</span></button>}
+        {!room.dm && <button onClick={() => navigator.clipboard?.writeText(link).then(() => toast("Meeting link copied — anyone in this group can open it to join the call."), () => toast("Copy failed"))}><Icon name="link" size={18} /><span>Meeting link</span></button>}
       </div>
       <div className="im-tabs">
         {(["about", "files", "pinned", ...(room.dm ? [] : ["members"]), "stats"] as const).map(t => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t as typeof tab)}>
@@ -810,8 +824,8 @@ function InfoPanel({ room, people, onClose, onJump }: { room: Room; people: Pers
           {members.map(m => <div key={m.u} className="im-mem">
             <PAv name={m.name} u={m.u} size={32} p={m.u === chat.me ? undefined : chat.presence[m.u]} />
             <span><b>{m.name}{m.u === chat.me ? " (you)" : ""}</b><small>{(m.u !== chat.me && statusLabel(chat.presence[m.u])) || m.title}</small></span>
-            {m.u !== chat.me && <button className="ib" onClick={() => api.post<{ room: string }>("/api/im/dm", { with: m.u }).then(r => chat.setCurrent(r.room)).catch(e => toast((e as Error).message))} title="Message"><Icon name="message" size={15} /></button>}
-            {meta.admin && !meta.fixed && m.u !== chat.me && <button className="ib" onClick={() => remove(m)} title="Remove from group"><Icon name="user-minus" size={15} /></button>}
+            {m.u !== chat.me && <button className="ib" onClick={() => api.post<{ room: string }>("/api/im/dm", { with: m.u }).then(r => chat.setCurrent(r.room)).catch(e => toast((e as Error).message))} title="Message" aria-label={`Message ${m.name}`}><Icon name="message" size={15} /></button>}
+            {meta.admin && !meta.fixed && m.u !== chat.me && <button className="ib" onClick={() => remove(m)} title="Remove from group" aria-label={`Remove ${m.name} from group`}><Icon name="user-minus" size={15} /></button>}
           </div>)}
         </div>}
       </div>

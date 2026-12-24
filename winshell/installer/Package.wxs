@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- NEXUS Shell for Windows: the Godot shell, NEXUS Agent (Windows service, LocalSystem), licences, Group Policy templates,
-     and the optional NEXUS-GRID sign-in screen.
-     msiexec /i NexusShell-1.1.0.msi ENROLLTOKEN=<token from the dashboard> /qn
+<!-- KILO-Shell for Windows: the Godot shell, NEXUS Agent (Windows service, LocalSystem), licences, Group Policy templates,
+     and the optional KILO-Shell sign-in screen.
+     msiexec /i KILO-Shell-1.4.0.msi ENROLLTOKEN=<token from the dashboard> /qn
      Optional: SERVERURL=https://home.example.com  SERVERSPKI=<base64 SHA-256 of the server's public key>  SIGNIN=1 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Package Name="NEXUS Shell" Manufacturer="NEXUS-GRIDS" Version="$(var.Version)" UpgradeCode="05385FA5-42DC-5F23-9982-C532B836A9DC"
+  <Package Name="KILO-Shell" Manufacturer="NEXUS-GRIDS" Version="$(var.Version)" UpgradeCode="05385FA5-42DC-5F23-9982-C532B836A9DC"
            Scope="perMachine" Compressed="yes" InstallerVersion="500">
-    <SummaryInformation Description="NEXUS Shell and NEXUS Agent" />
+    <SummaryInformation Description="KILO-Shell and its agent" />
     <!-- Clean major upgrade from 1.0.x (including 1.0.6): removes old files before installing the new shell. -->
-    <MajorUpgrade DowngradeErrorMessage="A newer version of NEXUS Shell is already installed." Schedule="afterInstallInitialize" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of KILO-Shell is already installed." Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
-    <Launch Condition="Installed OR VersionNT64" Message="NEXUS Shell needs 64-bit Windows 10 or 11." />
+    <Launch Condition="Installed OR VersionNT64" Message="KILO-Shell needs 64-bit Windows 10 or 11." />
 
     <Property Id="SERVERURL" Value="https://home.example.com" Secure="yes" />
     <Property Id="SERVERSPKI" Secure="yes" />
@@ -21,6 +21,9 @@
     <Property Id="LANPIN" Secure="yes" />
     <Property Id="ENROLLTOKEN" Secure="yes" Hidden="yes" />
     <Property Id="SIGNIN" Secure="yes" />
+    <!-- Always write every file, whatever version number the old one carries. Up to 1.3.1 NexusShell.exe had the engine's number (4.8), higher than
+         ours: Windows Installer kept that "newer" file and then removed it together with the old product, which left a PC without its desktop. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPCONTACT" Value="NEXUS-GRIDS" />
     <Icon Id="nexus.ico" SourceFile="$(var.RepoDir)\src\NexusShell\Assets\nexus.ico" />
@@ -38,7 +41,7 @@
       </Directory>
     </StandardDirectory>
 
-    <Feature Id="Main" Title="NEXUS Shell" Level="1">
+    <Feature Id="Main" Title="KILO-Shell" Level="1">
       <Files Directory="SHELLDIR" Include="$(var.ShellDir)\**">
         <Exclude Files="$(var.ShellDir)\**\*.pdb" />
       </Files>
@@ -49,8 +52,8 @@
       <ComponentRef Id="PolicyAdml" />
     </Feature>
 
-    <!-- Optional NEXUS-GRID sign-in screen (OFF by default; enable with SIGNIN=1). -->
-    <Feature Id="SignIn" Title="NEXUS-GRID sign-in screen" Description="Shows the KILO sign-in screen alongside Windows sign-in." Level="1">
+    <!-- Optional KILO-Shell sign-in screen (OFF by default; enable with SIGNIN=1). -->
+    <Feature Id="SignIn" Title="KILO-Shell sign-in screen" Description="Shows the KILO sign-in screen alongside Windows sign-in." Level="1">
       <Level Value="0" Condition="NOT Installed AND SIGNIN &lt;&gt; &quot;1&quot;" />
       <?if $(var.HasSignIn) = "1" ?>
       <ComponentRef Id="SignInDll" />
@@ -61,8 +64,8 @@
 
     <Component Id="AgentService" Directory="AGENTDIR" Guid="F687D19B-B3BA-508D-B6E6-47EE33E07B47">
       <File Id="NexusAgentExe" Source="$(var.AgentDir)\NexusAgent.exe" KeyPath="yes" />
-      <ServiceInstall Id="NexusAgentSvc" Name="NexusAgent" DisplayName="NEXUS Agent"
-                      Description="Connects this PC to the NEXUS-GRID dashboard: device policy, NEXUS Shell, IT support."
+      <ServiceInstall Id="NexusAgentSvc" Name="NexusAgent" DisplayName="KILO-Shell Agent"
+                      Description="Connects this PC to the NEXUS-GRID dashboard: device policy, KILO-Shell, KILO Store, IT support."
                       Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
         <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
                             RestartServiceDelayInSeconds="10" ResetPeriodInDays="1" />
@@ -110,10 +113,10 @@
     <!-- Credential Provider V2 registration (matches signin/Register-NexusSignIn.ps1). Never registers a credential provider filter. -->
     <Component Id="SignInRegistry" Directory="SIGNINDIR" Guid="189056D9-6EAC-5EED-8CA1-C306867F0B10">
       <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{CE1E8581-B9B5-5A6C-9708-FA76213D443E}">
-        <RegistryValue Type="string" Value="NEXUS-GRID sign-in" KeyPath="yes" />
+        <RegistryValue Type="string" Value="KILO-Shell sign-in" KeyPath="yes" />
       </RegistryKey>
       <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{CE1E8581-B9B5-5A6C-9708-FA76213D443E}">
-        <RegistryValue Type="string" Value="NEXUS-GRID sign-in" />
+        <RegistryValue Type="string" Value="KILO-Shell sign-in" />
       </RegistryKey>
       <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{CE1E8581-B9B5-5A6C-9708-FA76213D443E}\InprocServer32">
         <RegistryValue Type="string" Value="[SIGNINDIR]NexusSignIn.dll" />
@@ -121,6 +124,7 @@
       </RegistryKey>
       <RegistryKey Root="HKLM" Key="SOFTWARE\NexusGrid\SignIn" ForceCreateOnInstall="yes">
         <RegistryValue Name="Fails" Type="integer" Value="0" />
+        <RegistryValue Name="AskFails" Type="integer" Value="0" />
       </RegistryKey>
     </Component>
     <?endif?>

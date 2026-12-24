@@ -42,7 +42,7 @@ data class PolicyState(
     fun appState(pkg: String): String {
         val r = appRules[pkg]
         if (r != null) return r
-        return if (appMode == "allowlist") "hide" else "show"
+        return if (appMode == "allowlist" && pkg !in com.nexusgrid.workspace.data.KiloStore.mine) "hide" else "show"     // IT offers the store's apps itself
     }
 
     companion object {
@@ -108,6 +108,7 @@ object Policy {
 
     /** Called on start, after sign-in, every few minutes and from the background worker. Never throws. */
     suspend fun sync(location: JSONObject? = null) {
+        if (BuildConfig.PLAIN) return          // the normal app is not a managed device: nothing is registered or reported
         runCatching {
             if (store.get("token") == null && store.get("enrol") != null) finishEnrol()
             val token = store.get("token")
@@ -186,13 +187,16 @@ object Policy {
     fun checkPin(pin: String): Boolean {
         if (managedPinOk(pin)) return true
         val salt = store.get("pin_salt") ?: return pin == "2468"      // not enrolled yet: factory default
-        val iter = store.get("pin_iter")?.toIntOrNull() ?: 120000
-        val h = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pin.toCharArray(), salt.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), iter, 256)).encoded
-        return h.joinToString("") { "%02x".format(it) } == store.get("pin_hash")
+        val want = store.get("pin_hash").orEmpty(); if (salt.isBlank() || want.isBlank()) return false      // enrolled, but IT set no PIN: nothing opens it
+        return runCatching {
+            val iter = store.get("pin_iter")?.toIntOrNull() ?: 120000
+            val h = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pin.toCharArray(), salt.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), iter, 256)).encoded
+            java.security.MessageDigest.isEqual(h.joinToString("") { "%02x".format(it) }.toByteArray(), want.toByteArray())
+        }.getOrDefault(false)
     }
 
     // ---- kiosk (lock task) ---------------------------------------------------------------------------------------------------
-    fun isDeviceOwner(): Boolean = !BuildConfig.HMDM && (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isDeviceOwnerApp(ctx.packageName)
+    fun isDeviceOwner(): Boolean = !BuildConfig.HMDM && !BuildConfig.PLAIN && (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isDeviceOwnerApp(ctx.packageName)
 
     /** Packages allowed while locked: NEXUS-GRID, the browser used for sign-in, two-factor apps, and the apps IT shows on this device. */
     private fun lockTaskPackages(): Array<String> {
@@ -205,7 +209,7 @@ object Policy {
     }
 
     fun applyKiosk(activity: Activity) {
-        if (BuildConfig.HMDM) return            // Headwind MDM owns the device: it does kiosk, status bar and restrictions
+        if (BuildConfig.HMDM || BuildConfig.PLAIN) return            // Headwind MDM owns the device: it does kiosk, status bar and restrictions
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = ComponentName(ctx, NexusDeviceAdminReceiver::class.java)
         val owner = isDeviceOwner()

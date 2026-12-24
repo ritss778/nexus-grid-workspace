@@ -1,5 +1,5 @@
 // Tabs for a page family (core/navigation.ts `kids`): related pages share one sidebar entry and switch here, at the top of each page.
-// Remembers the last page used in each family, so the sidebar entry reopens it. Same tabs in both dashboards and in the NEXUS-GRID app.
+// Remembers the last page used in each family, so the sidebar entry reopens it. Same tabs in both dashboards and in the KILO-Workspace app.
 import { Link } from "react-router-dom";
 import type { NavEntry } from "../core/navigation";
 import { safeHref } from "../lib/safe";

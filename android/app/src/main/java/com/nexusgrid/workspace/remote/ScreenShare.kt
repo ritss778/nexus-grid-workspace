@@ -51,7 +51,7 @@ class ScreenConsentActivity : Activity() {
     }
 
     companion object {
-        const val NOTE_ASK = 43
+        const val NOTE_ASK = 51          // 43 and 44 belong to NotifyService
         fun ask(ctx: Context, by: String, control: Boolean) {
             if (ScreenShareService.running) { LinkService.send(JSONObject().put("op", "screen.state").put("state", "sharing")); return }
             val i = Intent(ctx, ScreenConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("by", by).putExtra("control", control)
@@ -84,10 +84,11 @@ class ScreenShareService : Service() {
         val n = NotificationCompat.Builder(this, LinkService.CH_MSG).setSmallIcon(R.drawable.ic_stat_location)
             .setContentTitle("$by is viewing your screen").setContentText("Tap Stop to end it at any time").setOngoing(true)
             .addAction(0, "Stop", stop).setPriority(NotificationCompat.PRIORITY_HIGH).build()
-        ServiceCompat.startForeground(this, 44, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+        ServiceCompat.startForeground(this, 52, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
         val code = intent?.getIntExtra("code", 0) ?: 0
         @Suppress("DEPRECATION") val data: Intent? = intent?.getParcelableExtra("data")
-        if (data == null || projection != null) return START_NOT_STICKY
+        if (projection != null) return START_NOT_STICKY
+        if (data == null) { stopSelf(); return START_NOT_STICKY }
         val mpm = getSystemService(MediaProjectionManager::class.java)
         projection = runCatching { mpm.getMediaProjection(code, data) }.getOrNull() ?: run { stopSelf(); return START_NOT_STICKY }
         thread = HandlerThread("nexus-screen").also { it.start() }
@@ -104,7 +105,7 @@ class ScreenShareService : Service() {
         val big = maxOf(dm.widthPixels, dm.heightPixels).toFloat()
         val scale = (maxSide / big).coerceAtMost(1f)
         val w = (dm.widthPixels * scale).toInt() / 2 * 2; val hgt = (dm.heightPixels * scale).toInt() / 2 * 2
-        reader?.close(); display?.release()
+        display?.release(); reader?.close()
         reader = ImageReader.newInstance(w, hgt, PixelFormat.RGBA_8888, 2)
         display = projection!!.createVirtualDisplay("nexus-screen", w, hgt, dm.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, h)
         LinkService.send(JSONObject().put("op", "screen.info").put("w", w).put("h", hgt))

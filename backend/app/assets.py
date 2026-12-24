@@ -311,8 +311,8 @@ def _locations(ids):
                 out.append(l)
             continue
         f = _fold(l["name"] + " " + l["parent"])
-        div = next((d for d, pre in DIV_PREFIX.items() if ("nexus " + pre) in f or f.startswith(pre)), None)
-        if div is None or div in mydivs:
+        ofs = {d for d, pre in DIV_PREFIX.items() if re.search(rf"\b{re.escape(pre)}\b", f)}
+        if not ofs or ofs & mydivs:
             out.append(l)
     return out
 
@@ -477,7 +477,8 @@ def hw_create(body: dict, req: Request, p: authz.Principal = Depends(current), d
     for k, label in (("model_id", "Model"), ("status_id", "Status")):
         if k not in b:
             raise HTTPException(400, f"{label} is required.")
-    n = max(1, min(int(body.get("count") or 1), 50))
+    n = max(1, min(_int(body.get("count") or 1, "The number of assets"), 50))
+    u = _person_ok(ids, body["assign_to"]) if body.get("assign_to") else None          # before anything is made
     made = []
     for i in range(n):
         bb = dict(b)
@@ -486,8 +487,7 @@ def hw_create(body: dict, req: Request, p: authz.Principal = Depends(current), d
             bb.pop("serial", None)
         r = sn("POST", "hardware", bb)
         made.append((r.get("payload") or {}).get("id"))
-    if body.get("assign_to"):
-        u = _person_ok(ids, body["assign_to"])
+    if u:
         for aid in made:
             sn("POST", f"hardware/{aid}/checkout", {"checkout_to_type": "user", "assigned_user": u["id"], "note": _note(p, body)})
     _drop("hardware", "people")
@@ -578,7 +578,7 @@ def hw_audit(body: dict, req: Request, p: authz.Principal = Depends(current), db
     ids = _need(p, "modify")
     mine = {a["id"]: a for a in _mine(ids, _rows("hardware"))}
     done = 0
-    for i in [int(x) for x in (body.get("ids") or [])][:200]:
+    for i in [_int(x, "The asset") for x in (body.get("ids") or [])][:200]:
         if i in mine:
             b = {"asset_tag": mine[i]["tag"], "note": _note(p, body)}
             if body.get("location_id"):

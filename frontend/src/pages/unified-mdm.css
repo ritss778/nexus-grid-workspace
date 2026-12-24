@@ -74,3 +74,6 @@
 @media (max-width: 640px) {
   .umdm-stale-card .btn, .umdm-stale-row .btn, .umdm-stale-err .btn { min-height: 44px; }
 }
+
+.map-split { display: grid; gap: 12px; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+@media (max-width: 820px) { .map-split { grid-template-columns: minmax(0, 1fr); } }

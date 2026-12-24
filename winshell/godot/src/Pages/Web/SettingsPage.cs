@@ -18,6 +18,7 @@ public partial class SettingsPage : Live
     protected override string HeadIcon => "lucide:settings";
 
     string _tab = "account", _query = "";
+    static string _last = "";               // the open section stays open when a new theme or text size draws the page again
     bool _quietEditing;
     readonly JsonObject _quietForm = new();
 
@@ -59,77 +60,32 @@ public partial class SettingsPage : Live
         ("message", "Message", "Gentle two-note blip for incoming chat messages", 110),
     };
 
-    static readonly (string id, string label, string sub)[] DeviceModes =
-    {
-        ("auto", "Auto", "Detect screen"),
-        ("phone", "Phone", "Compact touch"),
-        ("foldable", "Foldable", "Dual / square"),
-        ("tablet", "Tablet", "Touch slate"),
-        ("laptop", "Laptop", "720p–1080p"),
-        ("desktop", "Desktop", "1080p–1440p"),
-        ("ultrawide", "4K / Wide", "21:9 & UHD"),
-        ("display", "Smart Display", "Counter / Wall"),
-        ("tv", "Smart TV", "10-ft D-pad"),
-        ("kiosk", "Kiosk", "Public terminal"),
-    };
-
-    static readonly (string id, string label)[] PerfModes =
-    {
-        ("auto", "Auto"), ("60", "60 Hz"), ("90", "90 Hz"), ("120", "120 Hz+"), ("lite", "Lite"),
-    };
-
-    static readonly (string key, string label)[] OvPanels =
-    {
-        ("status", "System status"), ("tasks", "My tasks"), ("alerts", "Active alerts"),
-        ("pulse", "Estate pulse"), ("backups", "Backups"), ("switches", "Switches"),
-        ("clock", "World clocks"), ("weather", "Weather"), ("recent", "Recent places"), ("notes", "Quick notes"),
-    };
-
-    static readonly (string id, string label, string icon, string hue)[] IconSamples =
-    {
-        ("/tickets", "Tickets", "lucide:ticket", "#ff375f"),
-        ("/t/vault", "Vault", "lucide:lock", "#30b0c7"),
-        ("/consoles/servers", "Servers", "lucide:server", "#5e5ce6"),
-        ("ext:grafana", "Grafana", "lucide:chart-column", "#ff9f0a"),
-        ("/calendar", "Calendar", "lucide:calendar", "#34c759"),
-        ("/people", "People", "lucide:users", "#0a84ff"),
-    };
-
     static readonly (string tab, string title, string desc, string kw, bool adminOnly)[] SearchIndex =
     {
         ("appearance", "Theme (Light / Dark)", "Switch between Light and Dark studio themes", "mode night day color", false),
         ("appearance", "Accent colour", "Choose a preset or custom accent colour", "palette highlight", false),
-        ("appearance", "Icons & logos", "Icon pack, brand logos and tile colours", "3d line brand", false),
         ("appearance", "Wallpaper", "Studio matte, living sky, aurora, waves, mesh or stars", "background image", false),
-        ("appearance", "Display brightness, dim & panel opacity", "Tune legibility over wallpapers", "contrast glass transparency", false),
+        ("appearance", "Brightness and dimming", "Easier to read over a wallpaper", "contrast glass transparency", false),
         ("appearance", "Reset appearance defaults", "Restore default theme, wallpaper and spacing", "restore", false),
         ("sound", "Master sound On / Off", "Turn all synthesized interface sounds on or off", "audio mute volume", false),
         ("sound", "Master volume", "Adjust interface sound loudness (0–100%)", "loudness level audio", false),
         ("sound", "Sound test buttons", "Preview notify, alert, success, toggle, kilo and message tones", "beep chime preview", false),
         ("sound", "Critical alert chime", "Play a tone when critical alerts arrive", "notify bell", false),
         ("sound", "Chat message sounds", "Soft two-note blip for new incoming messages", "im chat blip", false),
-        ("notifications", "Desktop browser notifications", "Allow system pop-ups from NEXUS-GRID", "browser permission popup", false),
+        ("notifications", "Notifications on this PC", "Send a test message or a test call", "test call message popup", false),
         ("notifications", "Alert severities", "Show or hide critical, warning, info and task alerts", "filter bell", false),
         ("notifications", "Phone push alerts (ntfy)", "Configure mobile push notifications", "mobile android iphone", false),
         ("quiet", "Do Not Disturb (DND)", "Pause pop-ups and sounds for 1h, 4h, until 8:00 or indefinitely", "mute silence pause", false),
         ("quiet", "Daily quiet hours", "Automatically silence alerts between two times every day", "schedule sleep night", false),
         ("quiet", "Critical alert breakthrough", "Allow critical alerts even during Quiet mode", "urgent override", false),
         ("quiet", "KILO quiet mode", "Pause KILO pop-up bubbles and idle skits", "assistant robot", false),
-        ("accessibility", "Text & spacing size", "Compact, Studio, Comfortable, Large or Huge", "font scale zoom readable", false),
-        ("accessibility", "Compact card spacing", "Tighter density for information-heavy views", "density layout", false),
-        ("accessibility", "Animation level & reduced motion", "Full, Balanced or Light effects; honours OS reduced-motion", "motion vestibular", false),
-        ("accessibility", "Smoothness / refresh rate", "Auto, 60 Hz, 90 Hz, 120 Hz+ or Lite battery saver", "fps performance", false),
-        ("accessibility", "Card tilt & glass blur", "Disable 3D tilt or translucent blur for clarity", "transparency contrast", false),
-        ("accessibility", "Touch haptics", "Gentle vibration feedback on phones and tablets", "vibrate", false),
-        ("accessibility", "Screen type override", "Auto, Phone, Tablet, Laptop, Desktop, TV or Kiosk", "device responsive", false),
-        ("privacy", "Browser notification permission", "Check current desktop notification access", "permissions", false),
+        ("accessibility", "Text and control size", "Small, Normal, Large or Very large", "font scale zoom readable", false),
+        ("accessibility", "Animation level & reduced motion", "Full, Balanced or Light effects; for calmer motion", "motion vestibular", false),
         ("privacy", "Chat presence & Do Not Disturb", "Control visibility and silence in Chat", "status online", false),
         ("privacy", "Clear recent places", "Remove locally saved navigation history", "history local data", false),
-        ("privacy", "Clear overview quick notes", "Erase scratch notes stored on this browser", "delete local storage", false),
         ("home", "Arrange Home cards", "Reorder cards on your personal Home dashboard", "layout widgets", false),
         ("home", "Reset Home layout", "Return to the company or standard Home layout", "default restore", false),
-        ("home", "Sidebar default state", "Start with the navigation sidebar expanded or collapsed", "menu rail", false),
-        ("home", "Overview drawer panels", "Choose which panels show when you press ]", "telemetry drawer", false),
+        ("home", "Menu on the left", "Keep the menu open or closed", "menu rail", false),
         ("home", "Language & translation", "Interface language info and private Translate tool", "arabic french hindi english", false),
         ("alerts", "Alert recipients (Phone & WhatsApp)", "Manage who gets Phone app (ntfy) and WhatsApp alerts", "ntfy whatsapp push callmebot", true),
         ("admin", "People & effective access", "AD users and what each person can access", "users directory", true),
@@ -152,49 +108,10 @@ public partial class SettingsPage : Live
     static JsonObject ThemeObj => Prefs["theme"] as JsonObject ?? new JsonObject();
     static bool LockedAccent => Api.Me?["layout"]?["theme"].IsOn("lock") ?? false;
 
-    static string GetPresetId() => Local.Get("ga-studio-preset", Tokens.P.Dark ? "dark" : "light");
-    static double GetDbl(string key, double dflt) => double.TryParse(Local.Get(key, ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : dflt;
-    static void SetDbl(string key, double v) => Local.Set(key, v.ToString(System.Globalization.CultureInfo.InvariantCulture));
     static bool GetBool(string key, bool dflt) => Local.Get(key, dflt ? "1" : "0") != "0";
     static void SetBool(string key, bool v) => Local.Set(key, v ? "1" : "0");
 
-    static long DndVal => long.TryParse(Local.Get("ga-notify-dnd", "0"), out var n) ? n : 0;
-    static bool QuietOn => GetBool("ga-notify-quiet-on", false);
-    static string QuietFrom => Local.Get("ga-notify-quiet-from", "22:00");
-    static string QuietTo => Local.Get("ga-notify-quiet-to", "07:00");
-    static bool CritThrough => GetBool("ga-notify-crit-through", true);
-    static long NowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-    static int ToMins(string t)
-    {
-        var p = (t ?? "0:0").Split(':');
-        int h = p.Length > 0 && int.TryParse(p[0], out var hh) ? hh : 0;
-        int m = p.Length > 1 && int.TryParse(p[1], out var mm) ? mm : 0;
-        return h * 60 + m;
-    }
-
-    static bool InQuietHours()
-    {
-        if (!QuietOn) return false;
-        var now = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
-        int a = ToMins(QuietFrom), b = ToMins(QuietTo);
-        return a <= b ? now >= a && now < b : now >= a || now < b;
-    }
-
-    static bool IsMutedNow() => DndVal == -1 || DndVal > NowMs || InQuietHours();
-
-    static string DndSummary()
-    {
-        var dnd = DndVal;
-        if (dnd == -1) return "until turned back on";
-        if (dnd > NowMs)
-        {
-            var dt = DateTimeOffset.FromUnixTimeMilliseconds(dnd).LocalDateTime;
-            var t = dt.ToString("HH:mm");
-            return dt.Date == DateTime.Today ? $"until {t}" : $"until tomorrow {t}";
-        }
-        return InQuietHours() ? $"quiet hours until {QuietTo}" : "";
-    }
+    static string DndSummary() => Mute.Summary;
 
     static string TabLabel(string id) => id switch
     {
@@ -206,7 +123,8 @@ public partial class SettingsPage : Live
     public override void Build()
     {
         var qTab = Q("tab");
-        if (qTab != "") _tab = ValidTab(qTab);
+        if (Shell.ShellView.Redrawing && _last != "") _tab = _last; else if (qTab != "") _tab = ValidTab(qTab);
+        _last = _tab;
         base.Build();
     }
 
@@ -226,7 +144,7 @@ public partial class SettingsPage : Live
 
     void SetTab(string t)
     {
-        _tab = ValidTab(t);
+        _last = _tab = ValidTab(t);
         Redraw();
     }
 
@@ -389,19 +307,17 @@ public partial class SettingsPage : Live
 
     void DrawAppearance(U u)
     {
-        var presetId = GetPresetId();
+        var presetId = Look.Dark ? "dark" : "light";
         var activeAccent = ThemeObj.Txt("accent");
         var activeWall = ThemeObj.Txt("wallpaper", "off");
-        var bright = GetDbl("ga-vis-bright", 1.0);
-        var dim = GetDbl("ga-vis-dim", 0.0);
-        var glass = GetDbl("ga-vis-glass", 0.78);
+        var bright = (double)Look.Bright;
+        var dim = (double)Look.Dim;
         int brightPct = (int)Math.Round((bright - 0.35) / 0.65 * 100);
         int dimPct = (int)Math.Round(dim / 0.8 * 100);
-        int glassPct = (int)Math.Round((glass - 0.25) / 0.7 * 100);
 
         u.Panel("Appearance", "", p =>
         {
-            p.Faint("Visual preferences save to this device and match Control Centre instantly.");
+            p.Faint("Light or dark, brightness and dimming belong to this PC. The accent colour and the wallpaper follow you on the web too.");
 
             p.Add(CapsHead("Theme"));
             p.Grid(220, ThemePresets.Select(t =>
@@ -439,28 +355,6 @@ public partial class SettingsPage : Live
             }
             p.Add(swRow);
 
-            // Icons & logos (web: icons/IconMenu.tsx)
-            var icPack = Local.Get("ga-icon-pack", "line");
-            var icLogos = Local.Get("ga-icon-logos", "theme");
-            var icTint = Local.Get("ga-icon-tint", "app");
-            p.Add(CapsHead("Icons & logos"));
-            var sampleRow = new HFlowContainer();
-            sampleRow.AddThemeConstantOverride("h_separation", 10);
-            sampleRow.AddThemeConstantOverride("v_separation", 8);
-            foreach (var (_, lbl, ic, hue) in IconSamples)
-            {
-                var tile = K.Panel(K.Box(icTint == "mono" ? P.Bg2 : Tokens.With(icTint == "accent" ? P.Accent : Tokens.Hex(hue), 0.16f), 10, P.Line), new CenterContainer());
-                tile.CustomMinimumSize = new Vector2(40, 40);
-                tile.GetChild(0).AddChild(Icons.Rect(ic, 18, icTint == "mono" ? P.Muted : icTint == "accent" ? P.Accent : Tokens.Hex(hue)));
-                tile.TooltipText = lbl;
-                sampleRow.AddChild(tile);
-            }
-            p.Add(sampleRow);
-            p.Setting("lucide:shapes", "Icon pack", "Line, 3D or automatic icon style", U.Seg(icPack, v => { Local.Set("ga-icon-pack", v); Redraw(); }, ("line", "Line"), ("3d", "3D"), ("auto", "Auto")));
-            p.Setting("lucide:badge-check", "Product logos", "Theme colour, brand colours or hidden", U.Seg(icLogos, v => { Local.Set("ga-icon-logos", v); Redraw(); }, ("theme", "Theme colour"), ("brand", "Brand colours"), ("off", "No logos")));
-            p.Setting("lucide:palette", "Tile colour", "Each app's colour, theme accent or neutral", U.Seg(icTint, v => { Local.Set("ga-icon-tint", v); Redraw(); }, ("app", "Each app's colour"), ("accent", "Theme accent"), ("mono", "Neutral")));
-            p.Faint("Change one app's icon: Apps → Edit icons → tap the app.");
-
             p.Add(CapsHead("Wallpaper"));
             p.Grid(190, Wallpapers.Select(w =>
             {
@@ -471,12 +365,11 @@ public partial class SettingsPage : Live
                     c.Faint(w.sub);
                 }, () => SaveThemePatch(new JsonObject { ["wallpaper"] = w.id }), on ? "accent" : "");
             }));
-            p.Faint("To upload your own image/video wallpaper or run a slideshow, open Control Centre (Ctrl+Shift+C).");
+            p.Faint("For your own picture or video as wallpaper, open Appearance from the top bar.");
 
             p.Add(CapsHead("Display legibility"));
-            AddSlider(p, "lucide:sun", "Brightness", bright * 100, 35, 100, $"{brightPct}%", v => { SetDbl("ga-vis-bright", v / 100.0); Redraw(); });
-            AddSlider(p, "lucide:moon", "Dim wallpaper", dim * 100, 0, 80, $"{dimPct}%", v => { SetDbl("ga-vis-dim", v / 100.0); Redraw(); });
-            AddSlider(p, "lucide:eye", "Panel opacity", glass * 100, 25, 95, $"{glassPct}%", v => { SetDbl("ga-vis-glass", v / 100.0); Redraw(); });
+            AddSlider(p, "lucide:sun", "Brightness", bright * 100, 35, 100, $"{brightPct}%", v => { Look.Bright = (float)(v / 100); Look.Save(); ShellView.I?.ApplyLive(); }, true, v => $"{(int)Math.Round((v / 100.0 - 0.35) / 0.65 * 100)}%");
+            AddSlider(p, "lucide:moon", "Dim wallpaper", dim * 100, 0, 80, $"{dimPct}%", v => { Look.Dim = (float)(v / 100); Look.Save(); ShellView.I?.ApplyLive(); }, true, v => $"{(int)Math.Round(v / 100.0 / 0.8 * 100)}%");
         }, U.Small("Reset defaults", ResetAppearance));
     }
 
@@ -494,7 +387,7 @@ public partial class SettingsPage : Live
         return h;
     }
 
-    static void AddSlider(U p, string icon, string label, double val, double min, double max, string rightText, Action<double> changed, bool enabled = true)
+    static void AddSlider(U p, string icon, string label, double val, double min, double max, string rightText, Action<double> changed, bool enabled = true, Func<double, string>? format = null)
     {
         var h = K.H(10);
         h.AddChild(Icons.Rect(icon, 15, P.Muted));
@@ -505,7 +398,7 @@ public partial class SettingsPage : Live
         var em = K.Text(rightText, 12.5f, P.Muted, 600);
         em.CustomMinimumSize = new Vector2(44, 0);
         em.HorizontalAlignment = HorizontalAlignment.Right;
-        sl.ValueChanged += v => { changed(v); };
+        sl.ValueChanged += v => { if (format != null) em.Text = format(v); changed(v); };
         h.AddChild(sl);
         h.AddChild(em);
         p.Add(K.Pad(2, 4, 2, 4, h));
@@ -513,10 +406,11 @@ public partial class SettingsPage : Live
 
     void ApplyPreset(string id)
     {
-        Local.Set("ga-studio-preset", id);
-        Tokens.Apply(id == "dark", ThemeObj.Txt("accent") is { Length: > 0 } a ? a : null, ThemeObj.Txt("accent2") is { Length: > 0 } b ? b : null);
-        Redraw();
+        if (Look.Dark == (id == "dark")) return;
+        Look.Dark = id == "dark"; Look.Save(); Shown();
     }
+    /// <summary>The whole desktop takes the new colours and wallpaper; this page is drawn again with it.</summary>
+    static void Shown() { ShellView.I?.Redraw(); Look.Notify(); }
 
     void SaveThemePatch(JsonObject patch)
     {
@@ -524,149 +418,72 @@ public partial class SettingsPage : Live
         {
             if (prefs["theme"] is not JsonObject t) prefs["theme"] = t = new JsonObject();
             foreach (var kv in patch) t[kv.Key] = kv.Value?.DeepClone();
-        }).ContinueWith(_ => Callable.From(() =>
-        {
-            if (!IsInstanceValid(this)) return;
-            var a1 = ThemeObj.Txt("accent"); var a2 = ThemeObj.Txt("accent2");
-            Tokens.Apply(GetPresetId() == "dark", a1 != "" ? a1 : null, a2 != "" ? a2 : null);
-            Redraw();
-        }).CallDeferred());
-        Redraw();
+        }).ContinueWith(_ => Callable.From(Shown).CallDeferred());
     }
 
-    void ResetAppearance() => Ask("Reset appearance", "Reset theme, wallpaper, sliders and display overrides to defaults?", "Reset", async () =>
+    void ResetAppearance() => Ask("Reset appearance", "Set the theme, accent colour, wallpaper, brightness and text size back to the start?", "Reset", async () =>
     {
-        Local.Set("ga-studio-preset", "light");
-        SetDbl("ga-vis-bright", 1.0);
-        SetDbl("ga-vis-dim", 0.0);
-        SetDbl("ga-vis-glass", 0.78);
-        SetBool("ga-vis-tilt", true);
-        SetBool("ga-vis-blur", true);
-        Local.Set("ga-density", "studio");
-        Local.Set("ga-compact", "");
-        Local.Set("ga-device-override", "auto");
-        Local.Set("ga-perf", "auto");
+        Look.Bright = 1; Look.Dim = 0; Look.Size = 1; Look.Save(); Screens.Again();
         await Api.EditPrefs(p =>
         {
-            p["compact"] = false;
             if (p["theme"] is not JsonObject t) p["theme"] = t = new JsonObject();
             t["accent"] = null; t["accent2"] = null; t["wallpaper"] = "off"; t["effects"] = "full";
         });
-        Tokens.Apply(false, null, null);
         Overlay.I.Toast("Appearance reset to defaults");
-        Redraw();
+        Shown();
     });
 
     void DrawSound(U u)
     {
-        bool muted = IsMutedNow();
-        bool on = GetBool("ga-sound-on", true);
-        double vol = GetDbl("ga-sound-vol", 70);
-        var style = Local.Get("ga-sound-style", "chime");
-        bool alertChime = GetBool("ga-notify-sound", false);
-        bool imSound = GetBool("nexus-im-sound", true);
+        bool muted = Mute.Quiet;
+        bool on = Tone.On, alertChime = Tone.Chime, imSound = Chat.Sound;
+        double vol = Tone.Volume;
+        var style = Tone.Style;
         bool kiloQuiet = GetBool("kilo-quiet", false);
 
         u.Panel("Sound", "", p =>
         {
-            p.Faint("Short synthesized tones — no audio files needed, and silent during Quiet mode / Do Not Disturb.");
+            p.Faint("Short sounds for messages, notices and alerts. They stay silent in quiet mode.");
             if (muted) p.Note($"Quiet mode is active ({DndSummary()}). Regular sounds stay silent until it ends. Test buttons below still preview.", "warn",
-                DndVal != 0 ? U.Small("Turn off", () => SetDndHours(0)) : null);
+                Mute.Dnd != 0 ? U.Small("Turn off", () => SetDndHours(0)) : null);
 
-            p.Setting("lucide:volume-2", "Master sound", "Turn all NEXUS-GRID dashboard sounds on or off on this device", U.Switch(on, v => { SetBool("ga-sound-on", v); if (v) PlayPreview("toggle", style, vol); Redraw(); }));
+            p.Setting("lucide:volume-2", "Master sound", "All short sounds on this PC. Calls still ring.", U.Switch(on, v => { Tone.On = v; if (v) Tone.Cue("toggle"); Redraw(); }));
             p.Setting("lucide:music", "Sound style", "Choose the tone used for notifications and cues",
-                U.Seg(style, s => { Local.Set("ga-sound-style", s); PlayPreview("notify", s, vol); Redraw(); },
+                U.Seg(style, s => { Tone.Style = s; Tone.Cue("notify"); Redraw(); },
                     ("chime", "Soft chime"), ("bell", "Classic bell"), ("minimal", "Minimal")));
-            AddSlider(p, "lucide:volume", "Master volume", vol, 0, 100, $"{(int)Math.Round(vol)}%", v => { SetDbl("ga-sound-vol", v); Redraw(); }, on);
+            AddSlider(p, "lucide:volume", "Master volume", vol, 0, 100, $"{(int)Math.Round(vol)}%", v => Tone.Volume = v, on, v => $"{(int)Math.Round(v)}%");
 
             p.Add(CapsHead("Preview sounds"));
             p.Grid(240, SoundCatalog.Select(s => p.Card(c =>
             {
-                c.Bar(U.T(s.label, 13.5f, 650), U.Small("Test", () => PlayPreview(s.id, style, vol), "lucide:volume"));
+                c.Bar(U.T(s.label, 13.5f, 650), U.Small("Test", () => Tone.Cue(s.id), "lucide:volume"));
                 c.Faint($"{s.desc} · {s.ms} ms");
             })));
 
             p.Add(CapsHead("Channel sounds"));
-            p.Setting("lucide:bell", "Critical alert chime", "Play a chime when critical monitoring alerts arrive", U.Switch(alertChime, v => { SetBool("ga-notify-sound", v); if (v) PlayPreview("alert", style, vol); Redraw(); }));
-            p.Setting("lucide:message-circle", "Chat message sounds", "Play a soft blip when a new chat message arrives", U.Switch(imSound, v => { SetBool("nexus-im-sound", v); if (v) PlayPreview("message", style, vol); Redraw(); }));
+            p.Setting("lucide:bell", "Critical alert chime", "Play a chime when critical monitoring alerts arrive", U.Switch(alertChime, v => { Tone.Chime = v; if (v) Tone.Cue("alert"); Redraw(); }));
+            p.Setting("lucide:message-circle", "Messages and notices", "A soft sound when a chat message or a notice arrives", U.Switch(imSound, v => { Chat.Sound = v; if (v) Tone.Cue("message"); Redraw(); }));
             p.Setting("lucide:bot", "KILO quiet mode", "Silence KILO pop-up bubbles and idle skits", U.Switch(kiloQuiet, ToggleKiloQuiet));
+            p.Setting("lucide:phone-incoming", "KILO says who is calling", "Out loud on this PC, for calls and meetings; silent in Do Not Disturb", U.Switch(Native.Say.On, v => { Native.Say.On = v; if (v) _ = Native.Say.Out("I will tell you who is calling."); Redraw(); }));
         }, U.Small(muted ? "Quiet mode is on" : "Quiet mode", () => SetTab("quiet"), muted ? "lucide:bell-off" : "lucide:bell"));
-    }
-
-    void PlayPreview(string id, string style, double volPct)
-    {
-        try
-        {
-            const int rate = 44100;
-            double f1 = id switch
-            {
-                "alert" => 880, "success" => 523.25, "toggle" => 440,
-                "kilo" => 659.25, "message" => 587.33, _ => 523.25,
-            };
-            double f2 = id switch
-            {
-                "alert" => 659.25, "success" => 783.99, "toggle" => 440,
-                "kilo" => 987.77, "message" => 880, _ => 659.25,
-            };
-            double pitchMul = style switch { "bell" => 1.2, "minimal" => 0.85, _ => 1.0 };
-            int ms = style == "minimal" ? 65 : id == "toggle" ? 45 : 135;
-            int samples = Math.Max(1, rate * ms / 1000);
-            var pcm = new byte[samples * 2];
-            double amp = Math.Clamp(volPct / 100.0, 0.05, 1.0) * (style == "minimal" ? 0.18 : 0.28);
-            int half = samples / 2;
-
-            for (int i = 0; i < samples; i++)
-            {
-                double t = (double)i / rate;
-                double freq = (i < half ? f1 : f2) * pitchMul;
-                double env = Math.Sin(Math.PI * i / samples);
-                double wave = style == "bell"
-                    ? (Math.Sin(2 * Math.PI * freq * t) + 0.35 * Math.Sin(4 * Math.PI * freq * t)) * 0.75
-                    : Math.Sin(2 * Math.PI * freq * t);
-                short s = (short)Math.Clamp(wave * env * amp * 32767.0, short.MinValue, short.MaxValue);
-                pcm[i * 2] = (byte)(s & 0xff);
-                pcm[i * 2 + 1] = (byte)((s >> 8) & 0xff);
-            }
-
-            var wav = new AudioStreamWav
-            {
-                Format = AudioStreamWav.FormatEnum.Format16Bits,
-                MixRate = rate,
-                Stereo = false,
-                LoopMode = AudioStreamWav.LoopModeEnum.Disabled,
-                Data = pcm,
-            };
-            var player = new AudioStreamPlayer { Stream = wav, VolumeDb = 0f, Autoplay = false };
-            player.Finished += player.QueueFree;
-            AddChild(player);
-            player.Play();
-        }
-        catch (Exception ex)
-        {
-            Log.W("sound preview: " + ex.Message);
-            Overlay.I.Toast($"Sound preview ({id}) could not play on this device.", true);
-        }
     }
 
     void DrawNotifications(U u)
     {
-        bool desktop = GetBool("ga-notify-desktop", false);
         u.Panel("Notifications", "", p =>
         {
-            p.Faint("Choose which alerts appear on this browser and send a test desktop alert.");
-            p.Setting("lucide:monitor", "Desktop browser notifications", "Status: Managed in the web browser / desktop notifications",
-                U.RowOf(U.Switch(desktop, v => { SetBool("ga-notify-desktop", v); Redraw(); }),
-                    U.Small("Send test", () => Overlay.I.Toast("Desktop notifications are working."))));
+            p.Faint("KILO shows messages, calls and meetings on this PC and says who is calling. Quiet mode stops the voice and the sound.");
+            p.Setting("lucide:monitor", "Notifications on this PC", "Send yourself a test message, or a test call that KILO announces. Nobody else sees it.",
+                U.RowOf(U.Small("Test message", () => _ = SendTest(false), "lucide:bell"), U.Small("Test call", () => _ = SendTest(true), "lucide:phone")));
 
             p.Add(CapsHead("Alert severities"));
-            p.Faint("Control which alert levels show inside the notification bell.");
+            p.Faint("Which alerts show in the bell and as cards on this PC.");
             var sevs = new[] { "critical", "warning", "info", "task" };
             p.Row(sevs.Select(sev =>
             {
-                var key = "ga-notify-sev-" + sev;
-                bool active = GetBool(key, true);
+                bool active = Mute.Sev(sev);
                 var label = char.ToUpperInvariant(sev[0]) + sev[1..];
-                return U.Small(label, () => { SetBool(key, !active); Redraw(); }, "", active ? "primary" : "");
+                return U.Small(label, () => { Mute.SetSev(sev, !active); Redraw(); }, "", active ? "primary" : "");
             }).ToArray());
 
             p.Setting("lucide:smartphone", "Phone push notifications", "Receive personal notices and estate alerts on Android or iPhone via our self-hosted ntfy server.",
@@ -674,20 +491,18 @@ public partial class SettingsPage : Live
         }, U.Small("Phone alerts (ntfy)", () => Go?.Invoke("/push"), "lucide:smartphone"));
     }
 
-    void SetDndHours(double hours)
+    static async Task SendTest(bool call)
     {
-        long next = hours == 0 ? 0 : hours < 0 ? -1 : NowMs + (long)(hours * 3600_000);
-        Local.Set("ga-notify-dnd", next.ToString());
-        Overlay.I.Toast(hours == 0 ? "Quiet mode turned off" : $"Muted {DndSummary()}");
-        Redraw();
+        var (_, err, _) = await Api.Call("POST", $"/api/notify/test?call={(call ? "true" : "false")}");
+        if (err != "") Overlay.I.Toast(err, true);
+        else if (!call && Mute.Quiet) Overlay.I.Toast("Sent. Quiet mode is on, so no card is shown.");
     }
 
-    static double ToMorningHours()
+    void SetDndHours(double hours)
     {
-        var now = DateTime.Now;
-        var target = now.Date.AddHours(8);
-        if (target <= now) target = target.AddDays(1);
-        return Math.Max(0.5, (target - now).TotalHours);
+        Mute.Hours(hours);
+        Overlay.I.Toast(hours == 0 ? "Quiet mode turned off" : $"Muted {DndSummary()}");
+        Redraw();
     }
 
     void ToggleKiloQuiet(bool on)
@@ -699,14 +514,14 @@ public partial class SettingsPage : Live
 
     void DrawQuiet(U u)
     {
-        bool muted = IsMutedNow();
-        var dnd = DndVal;
+        bool muted = Mute.Quiet;
+        var dnd = Mute.Dnd;
         bool kiloQuiet = GetBool("kilo-quiet", false);
 
         u.Panel("Quiet mode & Do Not Disturb", "", p =>
         {
-            p.Faint("Pause pop-ups, desktop alerts and dashboard sounds. Shortcut: Shift + M.");
-            p.Note(muted ? $"Muted — {DndSummary()}{(CritThrough ? " · critical alerts break through" : "")}" : "Active — notifications and sounds follow your normal preferences.",
+            p.Faint("Pause pop-ups, sounds and KILO's voice on this PC. Calls still show.");
+            p.Note(muted ? $"Muted — {DndSummary()}{(Mute.Critical ? " · critical alerts break through" : "")}" : "Active — notifications and sounds follow your normal preferences.",
                 muted ? "warn" : "ok", dnd != 0 ? U.Small("Resume now", () => SetDndHours(0)) : null);
 
             p.Add(CapsHead("Quick mute"));
@@ -714,26 +529,26 @@ public partial class SettingsPage : Live
                 U.Small("Off", () => SetDndHours(0), "", dnd == 0 ? "primary" : ""),
                 U.Small("1 hour", () => SetDndHours(1)),
                 U.Small("4 hours", () => SetDndHours(4)),
-                U.Small("Until 8:00", () => SetDndHours(ToMorningHours())),
+                U.Small("Until 8:00", () => SetDndHours(Mute.UntilMorning)),
                 U.Small("Until turned on", () => SetDndHours(-1), "", dnd == -1 ? "primary" : ""));
 
-            p.Setting("lucide:clock", "Daily quiet hours", $"Automatically silence alerts and sounds every day between these times ({QuietFrom} – {QuietTo})",
-                U.RowOf(U.Switch(QuietOn, v => { SetBool("ga-notify-quiet-on", v); Redraw(); }),
+            p.Setting("lucide:clock", "Daily quiet hours", $"Automatically silence alerts and sounds every day between these times ({Mute.From} – {Mute.To})",
+                U.RowOf(U.Switch(Mute.HoursOn, v => { Mute.HoursOn = v; Redraw(); }),
                     U.Small(_quietEditing ? "Close" : "Set times", () =>
                     {
                         _quietEditing = !_quietEditing;
-                        _quietForm["from"] = QuietFrom;
-                        _quietForm["to"] = QuietTo;
+                        _quietForm["from"] = Mute.From;
+                        _quietForm["to"] = Mute.To;
                         Redraw();
                     })));
 
             if (_quietEditing)
             {
-                p.Fields(_quietForm, F.Row(F.Time("from", "Quiet hours start", QuietFrom), F.Time("to", "Quiet hours end", QuietTo)));
+                p.Fields(_quietForm, F.Row(F.Time("from", "Quiet hours start", Mute.From), F.Time("to", "Quiet hours end", Mute.To)));
                 p.Row(U.Primary("Save times", () =>
                 {
-                    if (_quietForm.Txt("from") != "") Local.Set("ga-notify-quiet-from", _quietForm.Txt("from"));
-                    if (_quietForm.Txt("to") != "") Local.Set("ga-notify-quiet-to", _quietForm.Txt("to"));
+                    if (_quietForm.Txt("from") != "") Mute.From = _quietForm.Txt("from");
+                    if (_quietForm.Txt("to") != "") Mute.To = _quietForm.Txt("to");
                     _quietEditing = false;
                     Overlay.I.Toast("Quiet hours updated");
                     Redraw();
@@ -741,7 +556,7 @@ public partial class SettingsPage : Live
             }
 
             p.Setting("lucide:triangle-alert", "Let critical alerts break through", "Urgent critical outages still alert you during Quiet mode",
-                U.Switch(CritThrough, v => { SetBool("ga-notify-crit-through", v); Redraw(); }));
+                U.Switch(Mute.Critical, v => { Mute.Critical = v; Redraw(); }));
             p.Setting("lucide:bot", "KILO quiet mode", "Stop idle KILO pop-up bubbles and animations",
                 U.Switch(kiloQuiet, ToggleKiloQuiet));
         });
@@ -749,62 +564,15 @@ public partial class SettingsPage : Live
 
     void DrawAccessibility(U u)
     {
-        var size = Local.Get("ga-density", "studio");
-        bool compact = Prefs.IsOn("compact");
-        var effects = ThemeObj.Txt("effects", "full");
-        var perf = Local.Get("ga-perf", "auto");
-        bool blur = GetBool("ga-vis-blur", true);
-        bool tilt = GetBool("ga-vis-tilt", true);
-        bool hap = GetBool("ga-haptics", true);
-        var dev = Local.Get("ga-device-override", "auto");
-        var win = DisplayServer.WindowGetSize();
-
+        var size = Look.Size; var effects = ThemeObj.Txt("effects", "full");
         u.Panel("Accessibility & Display", "", p =>
         {
-            p.Faint("Scale text, calm motion, disable blur/tilt for higher contrast, and tune touch feedback.");
-
-            p.Add(CapsHead("Text & spacing size"));
-            p.Add(U.Seg(size, v => { Local.Set("ga-density", v); Redraw(); },
-                ("compact", "Compact"), ("studio", "Studio"), ("comfortable", "Comfortable"), ("large", "Large"), ("huge", "Huge")));
-
-            p.Setting("lucide:minimize-2", "Compact card spacing", "Fit more items on screen with tighter padding",
-                U.Switch(compact, on =>
-                {
-                    Local.Set("ga-compact", on ? "1" : "");
-                    _ = Api.EditPrefs(pr => pr["compact"] = on);
-                    Redraw();
-                }));
-
-            p.Setting("lucide:sparkles", "Animation level", "Reduce decorative motion and transitions across the dashboard",
-                U.Seg(effects, e => SaveThemePatch(new JsonObject { ["effects"] = e }),
-                    ("full", "Full"), ("balanced", "Balanced"), ("light", "Light")));
-
-            p.Setting("lucide:gauge", "Smoothness / refresh target", "Lite saves battery on older devices",
-                U.Seg(perf, m => { Local.Set("ga-perf", m); Redraw(); }, PerfModes));
-
-            p.Setting("lucide:eye", "Glass blur", "Turn off for crisper solid surfaces and higher readability",
-                U.Switch(blur, v => { SetBool("ga-vis-blur", v); Redraw(); }));
-            p.Setting("lucide:layers", "Card tilt", "Subtle pointer tilt on dashboard tiles (desktop only)",
-                U.Switch(tilt, v => { SetBool("ga-vis-tilt", v); Redraw(); }));
-            p.Setting("lucide:vibrate", "Touch haptics", "Gentle vibration feedback on phones and tablets",
-                U.Switch(hap, v => { SetBool("ga-haptics", v); Redraw(); }));
-
-            p.Add(CapsHead("Screen type override"));
-            p.Faint($"Active: desktop · {win.X}×{win.Y}");
-            p.Grid(170, DeviceModes.Select(m =>
-            {
-                bool on = dev == m.id;
-                return p.Card(c =>
-                {
-                    c.Bar(U.T(m.label, 13.5f, 650), on ? U.Badge("On", "accent") : null);
-                    c.Faint(m.sub);
-                }, () =>
-                {
-                    Local.Set("ga-device-override", m.id);
-                    Overlay.I.Toast(m.id == "auto" ? "Screen type: Auto" : $"Screen type: {m.label}");
-                    Redraw();
-                }, on ? "accent" : "");
-            }));
+            p.Faint("Larger text and calmer motion.");
+            p.Setting("lucide:a-large-small", "Text and control size", "On top of the scale that Windows uses for this display",
+                U.Seg(size < 0.95f ? "s" : size < 1.08f ? "m" : size < 1.22f ? "l" : "x", v => { Look.Size = v switch { "s" => 0.9f, "l" => 1.15f, "x" => 1.3f, _ => 1 }; Look.Save(); Screens.Again(); Redraw(); },
+                    ("s", "Small"), ("m", "Normal"), ("l", "Large"), ("x", "Very large")));
+            p.Setting("lucide:sparkles", "Animation level", "Light turns off decorative motion on this PC and on the web",
+                U.Seg(effects, e => SaveThemePatch(new JsonObject { ["effects"] = e }), ("full", "Full"), ("balanced", "Balanced"), ("light", "Light")));
         });
     }
 
@@ -812,17 +580,13 @@ public partial class SettingsPage : Live
     {
         u.Panel("Privacy & Local Data", "", p =>
         {
-            p.Faint("Control what this browser stores and review notification/chat privacy controls.");
-            p.Setting("lucide:bell", "Browser notification access", "Manage site permissions via the padlock icon in your browser address bar.",
-                U.Small("Manage alerts", () => SetTab("notifications")));
-            p.Setting("lucide:message-circle", "Chat presence & Do Not Disturb", "Change your online/away/DND status from your avatar menu or inside Chat.",
+            p.Faint("What this PC remembers for you.");
+            p.Setting("lucide:message-circle", "Chat status", "Set yourself online, away or do not disturb in Chat.",
                 U.Small("Open Chat", () => Go?.Invoke("/chat")));
-            p.Setting("lucide:history", "Recent places history", "Pages visited recently stored only locally (ga-recent).",
-                U.Small("Clear history", () => Ask("Clear recent places", "Remove your locally saved navigation history?", "Clear", () => { Local.Set("ga-recent", ""); Overlay.I.Toast("Recent places cleared"); return Task.CompletedTask; }), "", "danger"));
-            p.Setting("lucide:sticky-note", "Overview drawer quick notes", "Scratchpad text stored only locally (ga-notes).",
-                U.Small("Clear notes", () => Ask("Clear quick notes", "Erase the overview drawer scratch notes saved on this browser?", "Clear", () => { Local.Set("ga-notes", ""); Overlay.I.Toast("Quick notes cleared"); return Task.CompletedTask; }), "", "danger"));
-            p.Setting("lucide:rotate-ccw", "Reset visual preferences", "Restore default theme, wallpaper, opacity and display overrides.",
-                U.Small("Reset defaults", ResetAppearance));
+            p.Setting("lucide:history", "Recent places", "The pages and programs you opened last, kept only on this PC.",
+                U.Small("Clear history", () => Ask("Clear recent places", "Remove the list of pages and programs you opened last?", "Clear", () => { Local.Set("launcher-recent", ""); Overlay.I.Toast("Recent places cleared"); return Task.CompletedTask; }), "", "danger"));
+            p.Setting("lucide:rotate-ccw", "Reset the look", "The theme, wallpaper, brightness and text size as they were at the start.",
+                U.Small("Reset", ResetAppearance));
         });
     }
 
@@ -830,13 +594,9 @@ public partial class SettingsPage : Live
     {
         bool hasPersonal = Prefs["home_layout"] != null;
         bool hasDefault = Api.Me?["home_layout_default"] != null;
-        bool sideOpen = GetBool("ga-st-side", true);
-        var savedOv = Local.Get("ga-ov-panels", "");
-        var ovSet = savedOv == "" ? OvPanels.Select(x => x.key).ToHashSet() : savedOv.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-
         u.Panel("Home Layout & Language", "", p =>
         {
-            p.Faint("Personalize your Home dashboard cards, sidebar behavior, and Overview drawer panels.");
+            p.Faint("Your Home cards and the menu.");
             p.Setting("lucide:home", "Home dashboard cards",
                 hasPersonal ? "Using your personal card arrangement." : hasDefault ? "Using the company default layout." : "Using the standard layout.",
                 U.RowOf(U.Small("Open Home", () => Go?.Invoke("/"), "", "primary"),
@@ -847,27 +607,8 @@ public partial class SettingsPage : Live
                         Redraw();
                     })) : null));
 
-            p.Setting("lucide:panel-left", "Sidebar expanded by default", "Remember whether the left navigation rail starts open (shortcut: [).",
-                U.Switch(sideOpen, on =>
-                {
-                    SetBool("ga-st-side", on);
-                    Overlay.I.Toast("Saved — applies next time you reload");
-                    Redraw();
-                }));
-
-            p.Add(CapsHead("Overview drawer panels"));
-            p.Faint("Pick which panels appear when you open the Overview drawer (]).");
-            p.Grid(210, OvPanels.Select(op =>
-            {
-                bool on = ovSet.Contains(op.key);
-                return p.Card(c => c.Bar(U.T(op.label, 13, 600), U.Switch(on, _ =>
-                {
-                    if (ovSet.Contains(op.key) && ovSet.Count > 1) ovSet.Remove(op.key);
-                    else ovSet.Add(op.key);
-                    Local.Set("ga-ov-panels", string.Join(",", ovSet));
-                    Redraw();
-                })));
-            }));
+            p.Setting("lucide:panel-left", "Menu on the left", "Keep the menu open beside every page.",
+                U.Switch(ShellView.I?.SideOpen ?? true, on => { if (ShellView.I != null) ShellView.I.SideOpen = on; }));
 
             p.Add(CapsHead("Language"));
             p.Setting("lucide:languages", "Interface language", "The NEXUS-GRID dashboard interface is currently in English. Use Translate for documents and messages.",

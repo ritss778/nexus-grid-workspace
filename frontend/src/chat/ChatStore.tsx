@@ -1,5 +1,7 @@
 // NEXUS-GRID Chat — live state for the whole dashboard (21 Dec 2026). One long-poll to /api/im/sync keeps rooms, messages,
 // unread counts and calls current on every page, so calls ring wherever you are in NEXUS-GRID. Backend: chatapp.py (Synapse + LiveKit).
+import { pushOn } from "../lib/notifyDevice";
+import { showDesktopNotification } from "../lib/notifyState";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 
@@ -29,7 +31,7 @@ type Ctx = {
   openRoom: (id: string) => Promise<void>; older: (id: string) => Promise<void>; markRead: (id: string) => void;
   current: string; setCurrent: (id: string) => void;
   active: ActiveCall | null; incoming: Incoming | null;
-  startCall: (room: string, media: Media) => Promise<void>; accept: () => Promise<void>; decline: () => Promise<void>;
+  startCall: (room: string, media: Media) => Promise<void>; answer: (room: string, callId: string, media: Media, ask?: boolean) => Promise<void>; accept: () => Promise<void>; decline: () => Promise<void>;
   hangUp: (missed?: boolean) => Promise<void>; setActive: (a: ActiveCall | null) => void;
   onCallEvent: (cb: (room: string, e: Ev) => void) => () => void;
   myStatus: MyStatus; setMyStatus: (s: MyStatus) => Promise<void>;
@@ -82,12 +84,8 @@ function blip() {                                     // soft two-note "new mess
   } catch { /* audio not allowed yet */ }
 }
 function notifyDesktop(title: string, body: string) {
-  try {
-    if (dndOn) return;
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-    const n = new Notification(title, { body: body.slice(0, 140), tag: "nexus-chat", silent: false });
-    n.onclick = () => { window.focus(); n.close(); };
-  } catch { /* not allowed here */ }
+  if (dndOn || pushOn() || !document.hidden) return;    // the worker shows it (nexus-sw.js), or the page is in front
+  void showDesktopNotification(title, body.slice(0, 140), "nexus-chat", "/chat");
 }
 
 export function ChatProvider({ children }: { children: ReactNode }) {
@@ -102,7 +100,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [myStatus, setStatusState] = useState<MyStatus>({ state: "available", text: "" });
   useEffect(() => { api.get<MyStatus>("/api/im/status").then(s => { dndOn = s.state === "dnd"; setStatusState(s); }).catch(() => undefined); }, []);
   const setMyStatus = useCallback(async (s: MyStatus) => { await api.post("/api/im/status", s); dndOn = s.state === "dnd"; setStatusState(s); }, []);
-  const cur = useRef(""), act = useRef<ActiveCall | null>(null), inc = useRef<Incoming | null>(null), roomsRef = useRef(rooms);
+  const cur = useRef(""), act = useRef<ActiveCall | null>(null), inc = useRef<Incoming | null>(null), roomsRef = useRef(rooms), callBusy = useRef(false);
   const subs = useRef(new Set<(room: string, e: Ev) => void>());
   cur.current = current; act.current = active; inc.current = incoming; roomsRef.current = rooms;
 
@@ -136,18 +134,32 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
     setReady(true); setError("");
     const now = Date.now();
+    const incomingRooms = new Map<string, SyncRoom>();
+    for (const r of s.rooms) incomingRooms.set(r.id, r);
+    const roomOf = (id: string) => {
+      const o = roomsRef.current[id];
+      const nr = incomingRooms.get(id);
+      if (!nr) return o;
+      return {
+        ...o,
+        name: nr.name || o?.name || "Chat",
+        dm: nr.dm ?? o?.dm,
+        muted: nr.muted ?? o?.muted,
+        archived: nr.archived ?? o?.archived,
+      };
+    };
     for (const { room, e } of fresh) {
       subs.current.forEach(cb => cb(room, e));
       if (e.kind === "call" && now - e.ts < 90_000) {
         if (e.action === "ring" && e.sender !== s.me && !act.current && !inc.current) {
-          const r = roomsRef.current[room];
+          const r = roomOf(room);
           setIncoming({ room, call_id: e.call_id || "", media: (e.media as Media) || "voice", from: e.sender, name: e.name, title: r?.dm ? e.name : r?.name || e.name, at: now });
           notifyDesktop(`${e.name} is calling`, r?.dm ? "NEXUS-GRID Chat" : `in ${r?.name || "a group"}`);
         }
         if ((e.action === "end" || e.action === "decline") && inc.current && inc.current.call_id === e.call_id && (e.sender === inc.current.from || e.action === "end")) setIncoming(null);
       }
       if (isMsg(e) && e.sender !== s.me && (document.hidden || cur.current !== room)) {
-        const r = roomsRef.current[room];
+        const r = roomOf(room);
         if (r?.muted || r?.archived) continue;
         blip();
         if (!dndOn) setLastIncoming({ room, e, at: now });
@@ -198,18 +210,48 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startCall = useCallback(async (room: string, media: Media) => {
-    if (act.current) return;
-    const r = roomsRef.current[room];
-    const j = await api.post<{ url: string; token: string; call_id: string }>(`/api/im/rooms/${encodeURIComponent(room)}/call`, { action: "start", media });
-    setActive({ room, call_id: j.call_id, media, url: j.url, token: j.token, outgoing: true, title: r?.name || "Call", dm: r?.dm, started: Date.now() });
+    if (act.current || callBusy.current) return;
+    callBusy.current = true;
+    try {
+      const r = roomsRef.current[room];
+      const j = await api.post<{ url: string; token: string; call_id: string }>(`/api/im/rooms/${encodeURIComponent(room)}/call`, { action: "start", media });
+      setActive({ room, call_id: j.call_id, media, url: j.url, token: j.token, outgoing: true, title: r?.name || "Call", dm: r?.dm, started: Date.now() });
+    } finally {
+      callBusy.current = false;
+    }
   }, []);
   const accept = useCallback(async () => {
     const i = inc.current;
-    if (!i) return;
+    if (!i || callBusy.current) return;
+    callBusy.current = true;
     setIncoming(null);
-    const j = await api.post<{ url: string; token: string; call_id: string }>(`/api/im/rooms/${encodeURIComponent(i.room)}/call`, { action: "join", media: i.media, call_id: i.call_id });
-    const r = roomsRef.current[i.room];
-    setActive({ room: i.room, call_id: j.call_id, media: i.media, url: j.url, token: j.token, outgoing: false, title: i.title, dm: r?.dm, started: Date.now() });
+    try {
+      const j = await api.post<{ url: string; token: string; call_id: string }>(`/api/im/rooms/${encodeURIComponent(i.room)}/call`, { action: "join", media: i.media, call_id: i.call_id });
+      const r = roomsRef.current[i.room];
+      setActive({ room: i.room, call_id: j.call_id, media: i.media, url: j.url, token: j.token, outgoing: false, title: i.title, dm: r?.dm, started: Date.now() });
+    } finally {
+      callBusy.current = false;
+    }
+  }, []);
+  /** Answered from a notification: join without the ringing card (the page may just have been opened). */
+  const answer = useCallback(async (room: string, callId: string, media: Media, ask = false) => {
+    if (act.current || callBusy.current) return;
+    callBusy.current = true;
+    try {
+      if (!ask) setIncoming(null);
+      const st = await api.get<{ in_call: { u: string; name: string }[] }>(`/api/im/rooms/${encodeURIComponent(room)}/call`);
+      if (!st.in_call.length) throw new Error("This call has already ended.");
+      if (ask) {       // opened by a link: a link alone never switches on a microphone, the person taps Answer (which the browser needs for sound, too)
+        const g = roomsRef.current[room], who = st.in_call[0];
+        setIncoming({ room, call_id: callId, media, from: who.u, name: who.name, title: g && !g.dm ? g.name : who.name, at: Date.now() });
+        return;
+      }
+      const j = await api.post<{ url: string; token: string; call_id: string }>(`/api/im/rooms/${encodeURIComponent(room)}/call`, { action: "join", media, call_id: callId });
+      const r = roomsRef.current[room];
+      setActive({ room, call_id: j.call_id, media, url: j.url, token: j.token, outgoing: false, title: r?.name || st.in_call[0].name, dm: r?.dm, started: Date.now() });
+    } finally {
+      callBusy.current = false;
+    }
   }, []);
   const decline = useCallback(async () => {
     const i = inc.current;
@@ -232,7 +274,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [incoming]);
 
   const unread = useMemo(() => Object.values(rooms).reduce((n, r) => n + (r.muted || r.archived ? 0 : r.unread || 0), 0), [rooms]);
-  const v = useMemo<Ctx>(() => ({ ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, setCurrent, active, incoming, startCall, accept, decline, hangUp, setActive, onCallEvent, myStatus, setMyStatus, lastIncoming, clearIncoming }),
-    [ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, active, incoming, startCall, accept, decline, hangUp, onCallEvent, myStatus, setMyStatus, lastIncoming, clearIncoming]);
+  const v = useMemo<Ctx>(() => ({ ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, setCurrent, active, incoming, startCall, answer, accept, decline, hangUp, setActive, onCallEvent, myStatus, setMyStatus, lastIncoming, clearIncoming }),
+    [ready, error, me, rooms, unread, presence, openRoom, older, markRead, current, active, incoming, startCall, answer, accept, decline, hangUp, onCallEvent, myStatus, setMyStatus, lastIncoming, clearIncoming]);
   return <C.Provider value={v}>{children}</C.Provider>;
 }

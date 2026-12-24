@@ -104,7 +104,7 @@ object RemoteOps {
 
     /** Returns the answer's data; throws with a readable message on refusal. */
     fun files(ctx: Context, o: JSONObject): JSONObject {
-        require(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()) { "Allow \"All files access\" for NEXUS-GRID on the phone (Settings → Apps → NEXUS-GRID)" }
+        require(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()) { "Allow \"All files access\" for KILO-Workspace on the phone (Settings → Apps → KILO-Workspace)" }
         val f = resolve(o.optString("path"))
         val out = JSONObject()
         when (o.optString("op").removePrefix("files.")) {

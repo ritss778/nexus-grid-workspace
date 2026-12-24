@@ -41,7 +41,7 @@ public partial class StoresPage : Live
     List<JsonNode> _items = new();
 
     // Move stock tab state
-    string _moveKind = "issue", _moveDir = "in", _moveRef = "", _movePerson = "", _moveNote = "", _moveErr = "";
+    string _moveKind = "issue", _moveDir = "in", _moveRef = "", _moveNote = "", _moveErr = "";
     int _moveStoreId, _moveToStoreId;
     bool _moveBusy;
     sealed class MoveLineDraft

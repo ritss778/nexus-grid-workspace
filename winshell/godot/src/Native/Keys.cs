@@ -32,6 +32,8 @@ public static class Keys
     public static void Install() { if (Env.Windows && _hook == IntPtr.Zero) { _hook = SetWindowsHookEx(13, Fn, GetModuleHandle(null), 0); if (_hook == IntPtr.Zero) Data.Log.W("keyboard hook not installed: " + Marshal.GetLastWin32Error()); } }
     public static void Remove() { if (_hook != IntPtr.Zero) { UnhookWindowsHookEx(_hook); _hook = IntPtr.Zero; } }
     static bool _snip;
+    /// <summary>Keys that Windows keeps, but shows nothing for without Explorer: the shell shows the new volume or Caps Lock.</summary>
+    static string? Shown(uint vk) => vk is 0xAD or 0xAE or 0xAF ? "volume" : vk == 0x14 ? "caps" : null;
     /// <summary>The snipping overlay is up: Esc closes it, whichever window has the focus.</summary>
     public static volatile bool Modal;
     static string? Snip(uint vk)
@@ -48,6 +50,7 @@ public static class Keys
         if (down && k.vk == 0x45 && Down(0xA2) && Down(0xA4) && !Down(0xA5) && Down(0x10)) { Pressed?.Invoke("emergency"); return 1; }
         if (Modal && k.vk == 0x1B) { if (down) Pressed?.Invoke("Esc"); return 1; }
         if (Snip(k.vk) is { } snip) { if (down && !_snip) Pressed?.Invoke(snip); _snip = down; _alone = false; return 1; }
+        if (Shown(k.vk) is { } show) { if (!down) Pressed?.Invoke(show); return CallNextHookEx(_hook, code, w, l); }
         if (!Locked) { _win = false; return CallNextHookEx(_hook, code, w, l); }
         if (k.vk is 0x5B or 0x5C)
         {
@@ -60,8 +63,9 @@ public static class Keys
             _alone = false; bool more = Down(0x10) || Down(0x11) || Down(0x12);
             if (!more && Answer.TryGetValue(k.vk, out var name)) { Pressed?.Invoke(name); return 1; }
             if (!more && Off.Contains(k.vk)) return 1;
+            if (!more && k.vk is >= 0x31 and <= 0x39) { Pressed?.Invoke("app:" + (k.vk - 0x30)); return 1; }        // Win+1 to Win+9: the apps of the dock, as on the taskbar
         }
-        if (_win && !down && (Answer.ContainsKey(k.vk) || Off.Contains(k.vk)) && !Down(0x10) && !Down(0x11)) return 1;
+        if (_win && !down && (Answer.ContainsKey(k.vk) || Off.Contains(k.vk) || k.vk is >= 0x31 and <= 0x39) && !Down(0x10) && !Down(0x11)) return 1;
         return CallNextHookEx(_hook, code, w, l);
     }
 }

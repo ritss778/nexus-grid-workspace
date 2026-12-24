@@ -21,6 +21,19 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
 - **Who can use it:** Every signed-in user. Without a model server it still offers search, tasks and tickets.
 - **Main screens:** the robot in the bottom corner (`/api/kilo`).
 
+### Asking KILO about colleagues
+- **What it does:** "Who is …", "what is the number of …", "which car does … drive": job title, department, division, company number, company equipment and company car, put together by fixed rules without the language model.
+- **Privacy:** only people of the reader's own division and the head office. Passport, salary, bank, home address, personal numbers, health and leave are never read here, for nobody.
+
+### Notifications
+- **What it does:** one hub for messages, calls, meetings, personal notices and alerts on the web (also when closed), the Android app and the Windows shell. A caller is announced by name.
+- **Main screens:** the bell, **Preferences → Notifications** (`/api/notify`).
+
+### KILO Store
+- **What it does:** company apps for Android phones and Windows PCs. The files come from one folder that IT fills; phones and PCs install them, the PC's agent without administrator rights for the person.
+- **Who can use it:** everyone; an app may be limited to divisions. Owners (`store.owners`) set names, silent switches and visibility. Set-up: [tools/repo](../tools/repo/README.md).
+- **Main screens:** `/store`.
+
 ### Chat & calls (module `chat`)
 - **What it does:** The workspace's own chat on Matrix Synapse with LiveKit calls: direct and group chats, one room per team plus "Everyone" and "IT Help", files, photos and voice notes, reactions, replies, edits, forwarding, search, "seen", online status, pinned and muted chats, chat info with shared files and members, voice and video calls, screen sharing and group meetings with links. Incoming calls ring on every page. `!ticket` / `!task` in IT Help, and any message can become a ticket or task. Chat / Call / Video buttons on every profile.
 - **Teams kept apart:** people only see and join the rooms of their own team(s); administrators and the `EVERYONE_USERS` list see all. The same rule is enforced inside Synapse by `tools/chat/nexus_divisions.py`.
@@ -125,6 +138,7 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
 - **What it does:** Vehicle register (plate, type, site, odometer, insurance/registration/permit/service dates, optional Traccar GPS ID), driver register (licence details and expiry), trip scheduling and driver execution (start/end odometer, 15-point pre-trip safety check), fuel logs, and defect tracking. Integrates with `vehicle_trip`, `fuel_request`, and `vehicle_defect` workflows and alerts on expiring documents or due services.
 - **Who can use it:**
   - **Transport desk:** Superadmins and anyone granted `feature:fleet_admin` (`full`).
+  - **Driver register:** people whose job title is Driver are added by themselves and switched off when they leave; the desk can overrule both.
   - **Drivers:** Registered drivers can see and run their own trips, pre-trip checks, fuel logs, and defect reports.
 - **Main screens:** `/fleet`.
 
@@ -236,5 +250,5 @@ Unless noted otherwise, **superadmins** have `full` access to every enabled modu
 - **Main screens:** `/manage/users`, `/manage/rules`, `/manage/access`, `/manage/layouts`, `/manage/launcher`, `/manage/workflows`, `/manage/system`, `/automations`, `/gateway`.
 
 ### Companion Android App (`android/`)
-- **What it does:** Native Kotlin + Jetpack Compose companion app and managed launcher/kiosk (`com.nexusgrid.workspace`) with four build flavours (`standard` Device Owner launcher, `full` with remote control and phone notifications for NEXUS-GRID-MDM, `hmdm` Headwind MDM work/kiosk app, and `demo` offline showcase). Version 2.33: native screens for requests & approvals, workflows, My HR, HR desk, team, attendance, shift, expiry, fleet, stores, training, meetings, travel, data explorer, access groups, 3D infrastructure and CCTV; movable Home cards; native files, wallpapers and appearance. Signs in via browser Custom Tab with encrypted ECDH handoff (`appauth.py`).
+- **What it does:** Native Kotlin + Jetpack Compose companion app and managed launcher/kiosk (`com.nexusgrid.workspace`) with five build flavours (`app` normal staff app `com.nexusgrid.app` without launcher or administrator rights, `standard` Device Owner launcher, `full` with remote control and phone notifications for NEXUS-GRID-MDM, `hmdm` Headwind MDM work/kiosk app, and `demo` offline showcase). Version 2.33: native screens for requests & approvals, workflows, My HR, HR desk, team, attendance, shift, expiry, fleet, stores, training, meetings, travel, data explorer, access groups, 3D infrastructure and CCTV; movable Home cards; native files, wallpapers and appearance. Signs in via browser Custom Tab with encrypted ECDH handoff (`appauth.py`).
 - **Who can use it:** Any workspace user; managed device registration and kiosk controls are governed by `backend/app/launcher.py` (`admin` / `siteadmin` / `superadmin`).

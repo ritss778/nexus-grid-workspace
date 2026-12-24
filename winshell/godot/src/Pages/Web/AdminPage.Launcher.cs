@@ -110,7 +110,7 @@ public partial class AdminPage
             actions.Add(U.Small("Download NEXUS-GRID for Headwind MDM", () => _ = Download("/api/launcher/apk/hmdm", "NexusLauncher-hmdm.apk"), "lucide:download"));
 
         u.Header("Android Launcher & Kiosk",
-            "Control which devices can use Wi-Fi, Bluetooth, Brightness, Volume, App Drawer & System Settings inside NEXUS-GRID Launcher",
+            "Control which devices can use Wi-Fi, Bluetooth, Brightness, Volume, App Drawer & System Settings inside KILO-Workspace",
             "lucide:smartphone",
             actions.ToArray());
 
@@ -122,7 +122,7 @@ public partial class AdminPage
             var def = _lDefaults;
             bool busy = _lBusy == "defaults";
             var defPerms = def["permissions"] as JsonObject ?? new JsonObject();
-            u.Panel("Default policy for new devices", "Applied automatically when a phone or tablet first opens NEXUS-GRID Launcher", p =>
+            u.Panel("Default policy for new devices", "Applied automatically when a phone or tablet first opens KILO-Workspace", p =>
             {
                 p.Row(
                     U.Btn(def.IsOn("kiosk_mode") ? "Kiosk mode: on" : "Kiosk mode: off",
@@ -487,7 +487,7 @@ public partial class AdminPage
                 ("Build", d.Txt("build", "—")),
                 ("Serial", d.Txt("serial", "—")),
                 ("Android ID", d.Txt("android_id", "—")),
-                ("NEXUS-GRID app", d.Txt("nexus_version", "—")),
+                ("KILO-Workspace", d.Txt("nexus_version", "—")),
                 ("Managed (device owner)", Yes("device_owner")),
                 ("Kiosk on", Yes("kiosk")),
                 ("Remote control service", Yes("control_service")),

@@ -161,7 +161,7 @@ html[data-device="tv"] :is(.st-nav-item, .st-qact, .st-kpi-card, .tm-m-pill, .tm
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--st-accent) 28%, transparent) !important;
 }
 /* the big TV scroll buttons get their own gutter so they never sit on top of a card */
-html.ga-tvscroll .st-main { padding-right: 120px !important; }
+html.ga-tvscroll :is(.st-main, .nx-main) { padding-right: 120px !important; }
 html.ga-tvscroll #tv-scroll button { width: 68px; height: 68px; }
 
 /* ---------- 8. Small layout fixes found on real viewports ---------- */

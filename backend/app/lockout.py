@@ -18,7 +18,7 @@ import httpx
 from anyio import from_thread
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, DateTime, String, Text, func, select
+from sqlalchemy import JSON, DateTime, String, Text, delete as sa_delete, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
 from . import authz, config
@@ -295,6 +295,8 @@ def _block(db, x, u, p, pw, vpn):
         rows = db.scalars(select(Session).where(Session.user_id == u.id)).all()
         for s in rows:
             db.delete(s)
+        from .notifyhub import NotifyDevice
+        db.execute(sa_delete(NotifyDevice).where(NotifyDevice.username == u.username.lower()))       # no more notifications on their browsers and phones
         u.enabled = False
         return f"signed out of {len(rows)} session(s)"
 

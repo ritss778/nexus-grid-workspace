@@ -1,4 +1,4 @@
-// Which product logo, 3D picture and colour belong to an app. No React here: NEXUS-GRID Shell uses it too (shell/navEntry.ts).
+// Which product logo, 3D picture and colour belong to an app. No React here: KILO-Shell uses it too (shell/navEntry.ts).
 import BRANDS from "./brands.json";
 import MAP3D from "./map3d.json";
 

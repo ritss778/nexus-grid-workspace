@@ -1,3 +1,4 @@
+import { useAnnounce } from "../lib/useAnnounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
@@ -296,6 +297,8 @@ export default function Softphone({ open, onClose }: { open: boolean; onClose: (
       : null;
 
   useTone(toneKind);
+  const caller = incomingCalls[0];
+  useAnnounce(caller ? `${caller.name || caller.peer} is calling you` : "");
 
   // Single 1-second timer only while at least one call is active
   useEffect(() => {

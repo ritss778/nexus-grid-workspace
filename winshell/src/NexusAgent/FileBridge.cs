@@ -41,13 +41,15 @@ static class FileBridge
         }
         // IT: the profile's own folder on this PC (not network-redirected copies)
         using var pl = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
+        // Windows names a second profile "name.DOMAIN"; a person whose own name has a dot ("ali.smith") is not "ali"
+        var other = profile + "." + Environment.UserDomainName.ToLowerInvariant(); var machine = profile + "." + Environment.MachineName.ToLowerInvariant();
         foreach (var sid in pl?.GetSubKeyNames() ?? Array.Empty<string>())
         {
             if (!sid.StartsWith("S-1-5-21-")) continue;
             using var k = pl!.OpenSubKey(sid);
             var img = Environment.ExpandEnvironmentVariables(k?.GetValue("ProfileImagePath") as string ?? "");
             var folder = Path.GetFileName(img.TrimEnd('\\')).ToLowerInvariant();
-            if (folder != profile && !folder.StartsWith(profile + ".")) continue;
+            if (folder != profile && folder != other && folder != machine && !System.Text.RegularExpressions.Regex.IsMatch(folder, "^" + System.Text.RegularExpressions.Regex.Escape(profile) + @"\.(nexus[a-z0-9-]*|corp|\d{3})$")) continue;
             var users = Norm(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Users"));
             if (!Norm(img).StartsWith(users + "\\", StringComparison.OrdinalIgnoreCase)) continue;
             var sub = root switch { "documents" => "Documents", "downloads" => "Downloads", "pictures" => "Pictures", "music" => "Music", "videos" => "Videos", _ => "Desktop" };
@@ -109,7 +111,7 @@ static class FileBridge
     {
         lock (Uploads)
             foreach (var k in Uploads.Where(u => DateTime.UtcNow - u.Value.At > TimeSpan.FromMinutes(15)).Select(u => u.Key).ToList())
-            { try { Uploads[k].Stream.Dispose(); File.Delete(Uploads[k].Temp); } catch { } Uploads.Remove(k); }
+            { try { Uploads[k].Stream.Dispose(); File.Delete(Uploads[k].Temp); } catch { } Uploads[k].Token?.Dispose(); Uploads.Remove(k); }
 
         if (op is "fs.write_chunk" or "fs.write_end") return Continue(op, a);
         var c = Open(a);

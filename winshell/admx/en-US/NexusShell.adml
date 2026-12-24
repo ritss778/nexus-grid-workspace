@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
-  <displayName>NEXUS Shell</displayName>
-  <description>Settings for NEXUS Shell and NEXUS Agent.</description>
+  <displayName>KILO-Shell</displayName>
+  <description>Settings for KILO-Shell and KILO-Shell Agent.</description>
   <resources>
     <stringTable>
-      <string id="SUPPORTED_Win10">Windows 10 or later, with NEXUS Shell installed</string>
-      <string id="NexusShell">NEXUS Shell</string>
+      <string id="SUPPORTED_Win10">Windows 10 or later, with KILO-Shell installed</string>
+      <string id="NexusShell">KILO-Shell</string>
       <string id="ServerUrl">Dashboard address</string>
-      <string id="ServerUrl_Help">The address NEXUS Agent uses to reach the NEXUS-GRID dashboard on the office network or VPN, for example https://home.example.com. Must start with https://.</string>
+      <string id="ServerUrl_Help">The address KILO-Shell Agent uses to reach the NEXUS-GRID dashboard on the office network or VPN, for example https://home.example.com. Must start with https://.</string>
       <string id="ServerPin">Dashboard key pin</string>
-      <string id="ServerPin_Help">Base64 SHA-256 of the dashboard's TLS public key (SPKI). NEXUS Agent refuses any server whose key does not match. Separate several pins with commas when the certificate is being replaced.</string>
-      <string id="UseNexusShell">Use NEXUS Shell as the desktop</string>
-      <string id="UseNexusShell_Help">Starts NEXUS Shell instead of Windows Explorer when the person signs in. IT administrators should not be in the scope of this policy.</string>
+      <string id="ServerPin_Help">Base64 SHA-256 of the dashboard's TLS public key (SPKI). KILO-Shell Agent refuses any server whose key does not match. Separate several pins with commas when the certificate is being replaced.</string>
+<string id="AutoUpdate">Install new versions of KILO-Shell automatically</string>
+      <string id="AutoUpdate_Help">Enabled or not configured: the KILO-Shell Agent downloads new versions from NEXUS-GRID's update server, checks the checksum and NEXUS-GRID's signature, and installs them while the PC is locked or nobody is signed in. Disabled: new versions are only installed when somebody asks for it.</string>
+      <string id="UseNexusShell">Use KILO-Shell as the desktop</string>
+      <string id="UseNexusShell_Help">Starts KILO-Shell instead of Windows Explorer when the person signs in. IT administrators should not be in the scope of this policy.</string>
     </stringTable>
     <presentationTable>
       <presentation id="ServerUrl"><textBox refId="ServerUrl_Text"><label>Address:</label><defaultValue>https://home.example.com</defaultValue></textBox></presentation>

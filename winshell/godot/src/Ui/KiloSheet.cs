@@ -33,4 +33,14 @@ public sealed partial class KiloBake : Control
         GD.Print("[bake] done"); GetTree().Quit();
     }
 }
+/// <summary>The picture for the KILO Store icon (KILO with shopping bags, see-through background): --click=kiloicon.</summary>
+public sealed partial class KiloIcon(string mood = "shop", int frames = 44) : Control
+{
+    public override async void _Ready()
+    {
+        const int W = 1400, H = 1750; var b = new KiloBot { AlwaysMoves = true, Shadow = false, BagUp = mood == "shop", Size = new(W, H), ProcessMode = ProcessModeEnum.Disabled }; AddChild(b); b.SetMood(mood); for (int i = 0; i < frames; i++) b.Bake(1 / 20f);
+        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        b.Picture.SavePng("/work/run/kiloicon.png"); GD.Print("[icon] done"); GetTree().Quit();
+    }
+}
 #endif

@@ -562,12 +562,6 @@ export function Palette({ onClose, initialQuery = "" }: { onClose: () => void; i
     openKilo("chat", query || undefined);
   };
 
-  const cycleFilter = (dir: 1 | -1) => {
-    const cur = FILTER_TABS.indexOf(catFilter);
-    const next = (cur + dir + FILTER_TABS.length) % FILTER_TABS.length;
-    setCatFilter(FILTER_TABS[next]);
-  };
-
   return (
     <div className="scrim" onClick={onClose}>
       <div
@@ -596,17 +590,10 @@ export function Palette({ onClose, initialQuery = "" }: { onClose: () => void; i
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setIdx(v => Math.max(0, v - 1));
-              } else if (e.key === "Tab") {
+              } else if (e.key === "Tab" && isSlash && combined[idx]?.cmd) {
                 e.preventDefault();
-                if (isSlash) {
-                  const chosen = combined[idx];
-                  if (chosen?.cmd) {
-                    const name = chosen.cmd.split(" ")[0];
-                    setQ(`${name} `);
-                  }
-                } else {
-                  cycleFilter(e.shiftKey ? -1 : 1);
-                }
+                const name = combined[idx].cmd!.split(" ")[0];
+                setQ(`${name} `);
               } else if (e.key === "Enter" && combined[idx]) {
                 e.preventDefault();
                 launch(combined[idx]);
@@ -662,7 +649,7 @@ export function Palette({ onClose, initialQuery = "" }: { onClose: () => void; i
           )}
           {combined.map((it, n) => (
             <button
-              key={`${it.kind}-${it.to}-${it.label}-${n}`}
+              key={`${it.kind}-${it.to || it.cmd || it.status || it.label}-${it.label}`}
               id={`pal-opt-${n}`}
               data-pal-idx={n}
               type="button"

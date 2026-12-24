@@ -20,7 +20,7 @@ export type NextCtx = {
   sideOpen: boolean; mobNav: boolean; setMobNav: (v: boolean) => void; toggleSide: () => void;
   closedSecs: string[]; toggleSec: (id: string) => void;
   create: CreateItem[]; famId: string; famCur: string; personal: NavEntry[];
-  openPalette: (q?: string) => void; openLauncher: () => void; openQuick: () => void; openBell: () => void; openOverview: () => void;
+  openPalette: (q?: string) => void; openLauncher: () => void; openQuick: () => void; lookLabel: string; openBell: () => void; openOverview: () => void;
   flipMode: () => void; startTour: () => void; signOut: () => void;
   notice: ReactNode; musicPill: ReactNode; phoneBtn: ReactNode; pullDown: Record<string, (e: RTouch) => void>;
   children: ReactNode;
@@ -119,7 +119,7 @@ export default function NextChrome(c: NextCtx) {
   // Smooth 1:1 touch drag-to-close on mobile drawer (no React re-renders per frame)
   const dragRef = useRef<{ id: number; x0: number; y0: number; locked: "" | "h" | "v"; hist: [number, number][] } | null>(null);
   const onDrawerTouchStart = (e: RTouch<HTMLElement>) => {
-    if (!c.mobNav || window.innerWidth >= 1024) return;
+    if (!c.mobNav || window.innerWidth >= 1024 || !e.touches.length) return;
     const t = e.touches[0];
     dragRef.current = { id: t.identifier, x0: t.clientX, y0: t.clientY, locked: "", hist: [[t.clientX, performance.now()]] };
   };
@@ -287,8 +287,8 @@ export default function NextChrome(c: NextCtx) {
               <Link role="menuitem" to="/chat?view=scheduled" onClick={() => um.setOpen(false)}><Icon name="clock" size={15} />Scheduled messages</Link>
               {c.personal.some(x => x.to === "/billing") && <Link role="menuitem" to="/billing" onClick={() => um.setOpen(false)}><Icon name="phone" size={15} />My phone bill</Link>}
               <Link role="menuitem" to="/settings" onClick={() => um.setOpen(false)}><Icon name="settings" size={15} />Settings</Link>
-              <Link role="menuitem" to="/push" onClick={() => um.setOpen(false)}><Icon name="send" size={15} />Phone alerts</Link>
-              <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.openQuick(); }}><Icon name="sliders" size={15} />Appearance &amp; quick settings</button>
+              <Link role="menuitem" to="/push" onClick={() => um.setOpen(false)}><Icon name="bell" size={15} />Notifications</Link>
+              <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.openQuick(); }}><Icon name="sliders" size={15} />{c.lookLabel}</button>
               <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.openOverview(); }}><Icon name="activity" size={15} />Overview drawer</button>
               <button type="button" role="menuitem" onClick={() => { um.setOpen(false); c.startTour(); }}><Icon name="help" size={15} />Take the tour</button>
               <Link role="menuitem" to={`/bugs?from=${encodeURIComponent(location.pathname + location.search)}`} onClick={() => um.setOpen(false)}><Icon name="alert" size={15} />Report a bug</Link>
@@ -328,7 +328,7 @@ export default function NextChrome(c: NextCtx) {
               <Icon name={c.muted ? "bell-off" : "bell"} size={17} />{c.bellCount > 0 && <em>{c.bellCount > 99 ? "99+" : c.bellCount}</em>}
             </button>
             <button type="button" className="nx-ib" onClick={c.flipMode} aria-label="Toggle Light/Dark Mode" title={c.dark ? "Light mode" : "Dark mode"}><Icon name={c.dark ? "sun" : "moon"} size={17} /></button>
-            <button type="button" className="nx-ib" data-tour="theme" onClick={c.openQuick} aria-label="Appearance and quick settings" title="Appearance & quick settings (Ctrl Shift C)"><Icon name="sliders" size={17} /></button>
+            <button type="button" className="nx-ib" data-tour="theme" onClick={c.openQuick} aria-label={c.lookLabel.replace("&", "and")} title={`${c.lookLabel} (Ctrl Shift C)`}><Icon name="sliders" size={17} /></button>
           </div>
         </header>
         {c.notice}

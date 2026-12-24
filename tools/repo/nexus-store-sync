@@ -1,0 +1,245 @@
+#!/opt/nexus-grid/venv/bin/python
+"""KILO Store: watches the store folder (a normal folder on this server; mount a file share there if you like) and publishes what is put in it.
+A new or changed .apk/.msi/.exe that has stopped growing is copied, examined (name, version, publisher, picture, kind of installer),
+stored on the update server under its checksum and written to store_apps. A file that is taken out withdraws its app.
+Files are only read, never started. "nexus-store-sync once" = one round, then stop. Settings: tools/repo/README.md."""
+import base64, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
+sys.path.insert(0, os.path.join(os.environ.get("NEXUS_SHARE", "/opt/nexus-grid"), "backend"))
+FOLDER = os.environ.get("NEXUS_STORE_FOLDER", "/srv/nexus-store"); WORK = os.environ.get("STATE_DIRECTORY", "/var/lib/nexus-store"); STATE = WORK + "/state.json"
+REPO = ["ssh", "-T", "-i", os.environ.get("NEXUS_REPO_KEY", WORK + "/id_ed25519"), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", f"UserKnownHostsFile={WORK}/known_hosts",
+        "-o", "ConnectTimeout=10", os.environ.get("NEXUS_REPO_SSH", "")]
+TOOLS = os.environ.get("NEXUS_BUILD_TOOLS", "/opt/android-sdk/build-tools/36.0.0").rstrip("/") + "/"; MAX = 4 << 30
+def log(*a): print(time.strftime("%F %T"), *a, flush=True)
+
+
+def folder():
+    """{relative name: [size, mtime]} of the files in the folder, or None when it is not there (a share that is away withdraws nothing)."""
+    if not os.path.isdir(FOLDER) or (os.environ.get("NEXUS_STORE_MOUNTED") == "1" and not os.path.ismount(FOLDER)): return None
+    out = {}
+    try:
+        for d, ds, fs in os.walk(FOLDER, onerror=lambda e: (_ for _ in ()).throw(e)):
+            ds[:] = [x for x in ds if not x.startswith(".")] if os.path.relpath(d, FOLDER).count(os.sep) < 1 else []
+            for f in fs:
+                p = os.path.join(d, f)
+                if f.lower().endswith((".apk", ".msi", ".exe")) and not f.startswith((".", "~")) and not os.path.islink(p): st = os.stat(p); out[os.path.relpath(p, FOLDER)] = [st.st_size, int(st.st_mtime)]
+    except OSError: return None
+    return out
+
+
+def run(*cmd, t=180): return subprocess.run(cmd, capture_output=True, timeout=t, cwd=WORK, env={"PATH": "/usr/bin:/bin", "HOME": WORK, "LANG": "C.UTF-8"})
+def png(data, px=192):
+    from PIL import Image
+    im = Image.open(io.BytesIO(data))
+    if getattr(im, "size", (0, 0))[0] > 4096: return ""
+    im = im.convert("RGBA"); im.thumbnail((px, px)); b = io.BytesIO(); im.save(b, "PNG", optimize=True); return base64.b64encode(b.getvalue()).decode()
+def nice(fn): return re.sub(r"\s+", " ", re.sub(r"[_+]|(?<=[a-z])-(?=\w)", " ", re.sub(r"(?i)[ _.-]*(setup|installer|install|x64|x86|win64|win32|amd64|64-?bit|32-?bit|v?\d+(\.\d+)+.*)", " ", os.path.basename(fn).rsplit(".", 1)[0]))).strip(" -._")[:120] or os.path.basename(fn)
+
+
+def apk(f, fn):
+    b = run(TOOLS + "aapt2", "dump", "badging", f).stdout.decode("utf-8", "replace")
+    m = re.search(r"package: name='([^']+)' versionCode='(\d*)' versionName='([^']*)'", b)
+    if not m: raise ValueError("This APK can't be read. It may be damaged or only a part of an app (split APK).")
+    if re.search(r"package: .* split='", b): raise ValueError("This is only a part of an app (split APK). Put the complete, universal APK here.")
+    s = run(TOOLS + "apksigner", "verify", "--print-certs", f); cert = re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", s.stdout.decode())
+    if s.returncode or not cert: raise ValueError("This APK is not signed, so phones refuse it.")
+    if "application-debuggable" in b: raise ValueError("This is a test build of the app (debuggable). Use the release APK.")
+    lab = re.search(r"application-label(?:-en[^:]*)?:'((?:[^'\\]|\\.)*)'", b); sdk = re.search(r"(?:sdkVersion|minSdkVersion):'(\d+)'", b); abi = re.search(r"native-code: (.*)", b); icon = ""
+    with zipfile.ZipFile(f) as z:
+        names = {n: z.getinfo(n).file_size for n in z.namelist()}
+        pics = [p for _, p in sorted(((int(d), p) for d, p in re.findall(r"application-icon-(\d+):'([^']+)'", b) if int(d) < 60000), reverse=True)]
+        stem = {os.path.basename(p).rsplit(".", 1)[0] for p in pics if p.endswith(".xml")}
+        more = sorted((n for n in names if n.endswith((".png", ".webp")) and os.path.basename(n).rsplit(".", 1)[0] in stem | {x + "_round" for x in stem}), key=lambda n: -names[n])
+        if not more and stem:                                        # shortened file names: the resource table knows which pictures belong to the icon
+            block = []
+            for line in run(TOOLS + "aapt2", "dump", "resources", f).stdout.decode("utf-8", "replace").splitlines():
+                if line.lstrip().startswith("resource "):
+                    if any(p in x for x in block for p in pics): break
+                    block = []
+                block.append(line)
+            more = sorted((n for n in re.findall(r"\(file\) (\S+)", "\n".join(block)) if n.endswith((".png", ".webp")) and n in names), key=lambda n: -names[n])
+        for n in [p for p in pics if p.endswith((".png", ".webp"))] + more:
+            if 0 < names.get(n, 0) < 4_000_000:
+                try: icon = png(z.read(n)); break
+                except Exception: pass
+    return {"key": "android:" + m[1], "platform": "android", "package": m[1], "name": (lab[1] if lab else "")[:120] or m[1], "version": m[3][:60], "version_code": int(m[2] or 0), "min_sdk": int(sdk[1]) if sdk else 0,
+            "abis": " ".join(re.findall(r"'([^']+)'", abi[1])) if abi else "", "kind": "apk", "scope": "pc", "signer": cert[0], "icon": icon, "publisher": ""}
+
+
+def msi(f, fn):
+    r = run("msiinfo", "export", f, "Property")
+    if r.returncode: raise ValueError("This MSI can't be read. It may be damaged.")
+    p = dict(x.split("\t", 1) for x in r.stdout.decode("utf-8", "replace").replace("\r", "").split("\n")[3:] if "\t" in x); icon = ""
+    for n in ([p["ARPPRODUCTICON"]] if p.get("ARPPRODUCTICON") else []):
+        try: icon = picture(run("msiinfo", "extract", f, "Icon." + n).stdout)
+        except Exception: pass
+    name = p.get("ProductName", "")[:120] or nice(fn); base = (p.get("UpgradeCode") or name).lower()
+    return {"key": "windows:" + base[:180], "platform": "windows", "package": p.get("ProductCode", ""), "name": name, "version": p.get("ProductVersion", "")[:60], "kind": "msi",
+            "scope": "user" if p.get("ALLUSERS", "1") == "" else "pc", "publisher": p.get("Manufacturer", "")[:160], "icon": icon, "signer": ""}
+
+
+def picture(data):
+    """The largest picture of an .ico file or of a program."""
+    if data[:4] == b"\0\0\1\0":
+        from PIL import Image
+        im = Image.open(io.BytesIO(data)); im.size = max(im.info["sizes"]); b = io.BytesIO(); im.save(b, "PNG"); return png(b.getvalue())
+    import pefile
+    pe = pefile.PE(data=data, fast_load=True); pe.parse_data_directories([pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]); return pe_icon(pe)
+
+
+def pe_icon(pe):
+    import struct
+    res = {e.id: e for e in getattr(getattr(pe, "DIRECTORY_ENTRY_RESOURCE", None), "entries", [])}
+    if 14 not in res or 3 not in res: return ""
+    def data(e): d = e.directory.entries[0].data.struct; return pe.get_data(d.OffsetToData, d.Size)
+    pics = {e.id: e for e in res[3].directory.entries}; g = data(res[14].directory.entries[0]); n = struct.unpack_from("<H", g, 4)[0]; best = None
+    for i in range(min(n, 40)):
+        w, h, c, _, pl, bits, size, idx = struct.unpack_from("<BBBBHHIH", g, 6 + i * 14)
+        if idx in pics and (best is None or ((w or 256), bits) > best[0]): best = (((w or 256), bits), (w, h, c, 0, pl, bits), idx)
+    if not best: return ""
+    raw = data(pics[best[2]])
+    return png(raw) if raw[:4] == b"\x89PNG" else png(struct.pack("<HHH", 0, 1, 1) + struct.pack("<BBBBHHII", *best[1], len(raw), 22) + raw)
+
+
+def exe(f, fn):
+    import mmap, pefile
+    with open(f, "rb") as h, mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+        if mm[:2] != b"MZ": raise ValueError("This is not a Windows program.")
+        pe = pefile.PE(data=mm, fast_load=True)
+        try:
+            pe.parse_data_directories([pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"], pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_SECURITY"]]); info = {}
+            for fi in getattr(pe, "FileInfo", []) or []:
+                for x in fi:
+                    for st in getattr(x, "StringTable", []):
+                        for k, v in st.entries.items(): info.setdefault(k.decode("utf-8", "replace"), v.decode("utf-8", "replace").strip("\0 ").strip())
+            try: icon = pe_icon(pe)
+            except Exception: icon = ""
+            sec = pe.OPTIONAL_HEADER.DATA_DIRECTORY[4]; signer = ""
+            if sec.Size > 8 and sec.VirtualAddress + sec.Size <= len(mm):
+                try:
+                    from cryptography.hazmat.primitives.serialization import pkcs7
+                    from cryptography.x509.oid import NameOID
+                    cs = pkcs7.load_der_pkcs7_certificates(bytes(mm[sec.VirtualAddress + 8:sec.VirtualAddress + sec.Size]).rstrip(b"\0")); issuers = {c.issuer for c in cs}
+                    leaf = [c for c in cs if c.subject not in issuers and not re.search(r"(?i)time.?stamp|\bCA\b|root", c.subject.rfc4514_string())]; signer = "; ".join(sorted({a.value for c in leaf for a in c.subject.get_attributes_for_oid(NameOID.COMMON_NAME)} - {""}))[:160]
+                except Exception: signer = "signed"
+            has = lambda *t: any(mm.find(x) >= 0 for x in t)
+            admin = has(b'level="requireAdministrator"', b"level='requireAdministrator'"); scope = "pc"
+            if has(b"Inno Setup"): kind = "inno"
+            elif has(b".wixburn"): kind = "burn"
+            elif has(b"SquirrelTemp", b"Squirrel.Windows", b"S\0q\0u\0i\0r\0r\0e\0l\0T\0e\0m\0p"): kind, scope = "squirrel", "user"
+            elif has(b"Nullsoft", b"NullsoftInst"):
+                kind = "nsis"; ls = run("7z", "l", "-ba", "--", f).stdout
+                if not admin and (b"app-64.7z" in ls or b"app-32.7z" in ls): scope = "user"       # Electron apps install into the person's own profile
+            elif has(b"InstallShield"): kind = "installshield"
+            elif has(b"G\0o\0o\0g\0l\0e\0 \0U\0p\0d\0a\0t\0e", b"GoogleUpdate", b"BraveUpdate", b"MicrosoftEdgeUpdate"): kind = "online"
+            else: kind = "other"
+        finally: pe.close()
+    name = next((x for x in (info.get("ProductName", ""), info.get("FileDescription", "")) if x and not re.fullmatch(r"(?i)(setup|installer|inno setup|installshield.*|.*bootstrapper.*)", x)), "") or nice(fn)
+    name = re.sub(r"(?i)\s+(setup|installer)$", "", name).strip()[:120]; ver = info.get("ProductVersion") or info.get("FileVersion") or ""
+    if not re.search(r"\d", ver): m = re.search(r"\d+(\.\d+)+", os.path.basename(fn)); ver = m[0] if m else ""
+    return {"key": "windows:" + re.sub(r"[^a-z0-9]+", "-", re.sub(r"(?i)\b(version\s*)?v?\d+(\.\d+)+\b", "", name).lower()).strip("-")[:180], "platform": "windows", "package": "", "name": name, "version": ver.replace(", ", ".")[:60].strip(), "kind": kind, "scope": scope,
+            "publisher": info.get("CompanyName", "")[:160], "icon": icon, "signer": signer}
+
+
+def put(path, name):
+    """The file onto the update server (which checks the checksum itself)."""
+    p = subprocess.Popen(REPO, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        p.stdin.write(json.dumps({"cmd": "store-put", "name": name, "size": os.path.getsize(path)}).encode() + b"\n")
+        with open(path, "rb") as f:
+            while b := f.read(1 << 20): p.stdin.write(b)
+        p.stdin.close()
+    except BrokenPipeError: pass
+    r = json.loads(p.stdout.read() or b"{}"); p.wait()
+    if not r.get("ok"): raise RuntimeError(r.get("error", "no answer from the update server"))
+
+
+def ver(v): return [int(x) for x in re.findall(r"\d+", v or "")][:6]
+
+
+def take(db, A, name, meta):
+    """One file of the folder: copy, examine, publish, write the row. Returns what to remember about it."""
+    fd, tmp = tempfile.mkstemp(dir=WORK, prefix="in-", suffix="." + name.rsplit(".", 1)[1].lower())
+    try:
+        with os.fdopen(fd, "wb") as f, open(os.path.join(FOLDER, name), "rb") as src: shutil.copyfileobj(src, f, 1 << 20)
+        if os.path.getsize(tmp) != meta[0]: return None                                    # still being copied, or gone again
+        h = hashlib.sha256()
+        with open(tmp, "rb") as f:
+            while b := f.read(1 << 20): h.update(b)
+        sha, ext = h.hexdigest(), tmp.rsplit(".", 1)[1]; m = {"apk": apk, "msi": msi, "exe": exe}[ext](tmp, name)
+        put(tmp, f"{sha}.{ext}")
+        return {**m, "sha256": sha, "size": meta[0]}
+    finally: os.path.exists(tmp) and os.remove(tmp)
+
+
+def publish(db, A, files):
+    """store_apps from everything known about the files: per app the highest version wins; an owner's own settings stay."""
+    from sqlalchemy import select
+    from app.models import now
+    best = {}
+    for n, f in files.items():
+        m = f.get("m")
+        if m and (m["key"] not in best or (m.get("version_code", 0), ver(m["version"]), f["meta"][1]) > (best[m["key"]][1].get("version_code", 0), ver(best[m["key"]][1]["version"]), files[best[m["key"]][0]]["meta"][1])): best[m["key"]] = (n, m)
+    rows = {a.key: a for a in db.scalars(select(A))}
+    bad = {"file:" + hashlib.sha256(n.encode()).hexdigest()[:40]: (n, f["problem"]) for n, f in files.items() if f.get("problem")}
+    for k, (n, m) in best.items():
+        a = rows.get(k); fresh = a is None or a.gone; a = a or A(key=k, title="", about="", args="", divisions=[], hidden=False, added_at=now())
+        if a.sha256 != m["sha256"] or fresh or a.icon != m["icon"]:
+            old_signer = a.signer if a.platform == "android" and not fresh else ""; keep_kind = a.kind if a.id and m["kind"] == "other" and a.kind else ""; keep_scope = a.scope if a.id and a.kind == m["kind"] else ""
+            for f in ("platform", "name", "publisher", "package", "version", "kind", "scope", "size", "sha256", "signer", "icon"): setattr(a, f, m[f])
+            a.version_code, a.min_sdk, a.abis = m.get("version_code", 0), m.get("min_sdk", 0), m.get("abis", ""); a.updated_at = now()
+            if keep_kind: a.kind = keep_kind
+            if keep_scope: a.scope = keep_scope
+            a.problem = "Signed with another key than the version before: phones that have the app will refuse it." if old_signer and old_signer != m["signer"] else ""
+            db.add(a); log("offered", m["platform"], m["name"], m["version"], m["kind"])
+        a.gone, a.src = False, n[:400]
+    for k, (n, why) in bad.items():
+        a = rows.get(k) or A(key=k, platform="android" if n.lower().endswith(".apk") else "windows", name=os.path.basename(n)[:120], divisions=[])
+        a.problem, a.gone, a.src = why[:300], False, n[:400]; db.add(a)
+    for k, a in rows.items():
+        if k in best or k in bad: continue
+        if k.startswith("file:"): db.delete(a)
+        elif not a.gone: a.gone = True; log("withdrawn", a.platform, a.name)
+    db.commit()
+    keep = sorted({f"{m['sha256']}.{'apk' if m['platform'] == 'android' else 'msi' if m['kind'] == 'msi' else 'exe'}" for _, m in best.values()})
+    r = subprocess.run(REPO, input=json.dumps({"cmd": "store-keep", "files": keep}).encode() + b"\n", capture_output=True, timeout=60); have = json.loads(r.stdout or b"{}").get("have")
+    return None if have is None else set(keep) - set(have)
+
+
+def main():
+    from app import main as _all                      # noqa: F401  registers every table, so the rows' keys resolve
+    from app.appstore import StoreApp
+    from app.db import SessionLocal
+    os.makedirs(WORK, 0o700, exist_ok=True)
+    for x in os.listdir(WORK):
+        if x.startswith("in-"): os.remove(f"{WORK}/{x}")
+    try: files = json.load(open(STATE))
+    except (OSError, ValueError): files = {}
+    seen, once, first, quiet = {}, "once" in sys.argv, True, False
+    while True:
+        try:
+            now_ = folder()
+            if now_ is None: quiet or log("the store folder is not there"); quiet = True
+            else:
+                quiet = False; changed = first
+                for n in [x for x in files if x not in now_]: del files[n]; changed = True
+                for n, meta in now_.items():
+                    if files.get(n, {}).get("meta") == meta or (seen.get(n) != meta and not once): continue        # known, or still growing
+                    try:
+                        if meta[0] > MAX: raise ValueError("Files over 4 GB are not offered.")
+                        m = take(None, StoreApp, n, meta)
+                        if m is None: continue
+                        files[n] = {"meta": meta, "m": m}
+                    except (ValueError, zipfile.BadZipFile) as e: files[n] = {"meta": meta, "problem": str(e)[:300]}; log("refused", n, e)
+                    except Exception as e: log("failed, trying again:", n, type(e).__name__, e); time.sleep(5); continue          # e.g. the update server is away
+                    changed = True
+                seen = now_
+                if changed:
+                    with SessionLocal() as db: lost = publish(db, StoreApp, files)
+                    for n in [n for n, f in files.items() if lost and f.get("m") and any(x.startswith(f["m"]["sha256"]) for x in lost)]: del files[n]     # not on the server any more: fetch again
+                    t = STATE + ".new"; json.dump(files, open(t, "w")); os.replace(t, STATE); first = lost is None
+        except Exception as e: log("round failed:", type(e).__name__, str(e)[:300])
+        if once: return
+        time.sleep(20)
+
+
+main()

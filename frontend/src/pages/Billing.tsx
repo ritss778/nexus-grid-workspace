@@ -54,7 +54,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
   const [q, setQ] = useState(""), [op, setOp] = useState("all"), [only, setOnly] = useState("all");
   const [lineEd, setLineEd] = useState<Line | "new" | null>(null), [upload, setUpload] = useState(false), [pub, setPub] = useState(false), [busy, setBusy] = useState(false);
   const [hist, setHist] = useState<Line | null>(null);
-  useEffect(() => { setDraft(JSON.parse(JSON.stringify(cur.entries))); }, [month, d]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDraft(JSON.parse(JSON.stringify(cur.entries || {}))); }, [month, d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const amt = (m: Month | undefined, l: Line) => m?.entries?.[String(l.id)]?.amount ?? null;
   const tot = (m: Month | undefined, o?: string) => linesList.filter(l => !o || l.operator === o).reduce((s, l) => s + (amt(m, l) || 0), 0);
@@ -84,7 +84,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
     return { ...x, [id]: { ...(x[id] || { amount: null, usage: "", remark: "" }), [k]: val } };
   });
   const fillPlans = () => setDraft(x => { const n = { ...x }; for (const l of d.lines) if (l.active && n[l.id]?.amount == null) n[l.id] = { ...(n[l.id] || { usage: "", remark: "" }), amount: l.price_vat }; return n; });
-  const copyPrev = () => prev && setDraft(x => { const n = { ...x }; for (const l of d.lines) if (n[l.id]?.amount == null && prev.entries[l.id]?.amount != null) n[l.id] = { amount: prev.entries[l.id].amount, usage: "", remark: "" }; return n; });
+  const copyPrev = () => prev && setDraft(x => { const n = { ...x }; const pe = prev.entries || {}; for (const l of d.lines) if (n[l.id]?.amount == null && pe[l.id]?.amount != null) n[l.id] = { amount: pe[l.id].amount, usage: "", remark: "" }; return n; });
   const csv = () => {
     const rows = [["Number", "Operator", "Name", "Person", "Plan", "Plan incl VAT", ...chartMonths.map(m => mlabel(m))]];
     for (const l of d.lines) rows.push([l.number, l.operator, l.label, l.username, l.plan, l.price_vat.toFixed(2), ...chartMonths.map(m => String(amt(d.months.find(x => x.month === m), l) ?? ""))]);
@@ -105,7 +105,7 @@ function Admin({ d, reload }: { d: Summary; reload: () => void }) {
           {d.can_edit && <>
             {d.whole_bill !== false && <button className="btn sm" onClick={() => setUpload(true)}><Icon name="file-up" size={14} />Upload bill</button>}
             {!edit ? <button className="btn sm" onClick={() => setEdit(true)}><Icon name="pencil" size={14} />Enter amounts</button>
-              : <><button className="btn sm" onClick={() => { setEdit(false); setDraft(JSON.parse(JSON.stringify(cur.entries))); }}>Cancel</button><button className="btn sm primary" disabled={busy} onClick={save}><Icon name="check" size={14} />Save</button></>}
+              : <><button className="btn sm" onClick={() => { setEdit(false); setDraft(JSON.parse(JSON.stringify(cur.entries || {}))); }}>Cancel</button><button className="btn sm primary" disabled={busy} onClick={save}><Icon name="check" size={14} />Save</button></>}
             {d.whole_bill !== false && <button className="btn sm primary" disabled={edit || !Object.values(cur.entries).some(e => e.amount != null)} onClick={() => setPub(true)}><Icon name="send" size={14} />{cur.status === "published" ? "Send again" : "Publish & notify"}</button>}
           </>}
           {!d.can_edit && <Badge>read-only</Badge>}
@@ -258,7 +258,14 @@ function Upload({ month, lines, onClose, onApply, onImported }: { month: string;
 
 function Files({ month }: { month: string; canEdit?: boolean }) {
   const [f, setF] = useState<Item[] | null>(null);
-  useEffect(() => { api.get<{ files: Item[] }>(`/api/billing/month/${month}/files`).then(x => setF(x.files)).catch(() => setF([])); }, [month]);
+  useEffect(() => {
+    let alive = true;
+    setF(null);
+    api.get<{ files: Item[] }>(`/api/billing/month/${month}/files`)
+      .then(x => { if (alive) setF(x.files || []); })
+      .catch(() => { if (alive) setF([]); });
+    return () => { alive = false; };
+  }, [month]);
   if (!f || !f.length) return null;
   return (
     <section className="glass bill-files"><h3><Icon name="receipt" size={15} /> Bills on file · {mlabel(month, true)}</h3>

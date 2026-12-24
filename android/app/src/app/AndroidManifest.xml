@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The normal KILO-Workspace for staff phones: the dashboard and nothing else. No launcher, no device admin, no kiosk, no MDM link, no quick settings.
+     Everything the launcher builds need is taken out here, so a new permission in main must be listed below too (tools/check-app-permissions.sh fails otherwise).
+     Left: internet, network state, vibrate, location (asked only when someone taps Check in on Attendance), and what calls and messages need
+    : notifications, the ringing screen, a quiet connection that starts with the phone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:node="remove" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" tools:node="remove" />
+    <!-- REQUEST_INSTALL_PACKAGES stays: NEXUS-GRID updates itself from our own update server (data/Updater.kt); the person allows it once -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.REORDER_TASKS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.GET_ACCOUNTS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" tools:node="remove" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <application tools:remove="android:requestLegacyExternalStorage">
+        <meta-data android:name="android.content.APP_RESTRICTIONS" tools:node="remove" />
+        <activity android:name=".MainActivity" tools:remove="android:stateNotNeeded" />
+        <activity-alias android:name=".AddToCompanyDevices" tools:node="remove" />
+        <!-- KILO Store has an icon of its own next to NEXUS-GRID's; it opens NEXUS-GRID on the store -->
+        <activity-alias android:name=".KiloStoreIcon" android:targetActivity=".MainActivity" android:label="KILO Store" android:icon="@mipmap/ic_kilo_store" android:roundIcon="@mipmap/ic_kilo_store" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity android:name=".remote.ScreenConsentActivity" tools:node="remove" />
+        <service android:name=".remote.ScreenShareService" tools:node="remove" />
+        <service android:name=".remote.LinkService" tools:node="remove" />
+        <service android:name=".policy.LocationTracker" tools:node="remove" />
+        <receiver android:name=".policy.BootReceiver" tools:node="remove" />
+        <!-- background work is only used for location reports on managed phones -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
+        </provider>
+    </application>
+</manifest>

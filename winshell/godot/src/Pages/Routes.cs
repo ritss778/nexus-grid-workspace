@@ -24,7 +24,7 @@ public static class Routes
         return () => Allowed(m.rule) ? (Page)Activator.CreateInstance(m.type)! : new NoAccessPage();
     }
     /// <summary>Names of the shell's own pages (settings of this computer).</summary>
-    public static string PcTitle(string path) => path.Split('?')[0] switch { "/pc/settings" => "Settings", "/pc/displays" => "Displays", "/pc/sound" => "Sound", "/pc/network" => "Network", "/pc/bluetooth" => "Bluetooth", "/pc/printers" => "Printers", "/pc/files" => "Files", "/pc/updates" => "Drivers & updates", _ => "Settings" };
+    public static string PcTitle(string path) => path.Split('?')[0] switch { "/pc/settings" => "Settings", "/pc/displays" => "Displays", "/pc/sound" => "Sound", "/pc/network" => "Network", "/pc/bluetooth" => "Bluetooth", "/pc/printers" => "Printers", "/pc/files" => "Files", "/pc/dock" => "Dock", "/pc/snipping" => "Snipping tool", "/pc/shortcuts" => "Keyboard shortcuts", "/pc/updates" => "Drivers & updates", _ => "Settings" };
     public static bool Allowed(RouteAttribute r)
     {
         if (r.Area == "" && !r.Staff && !r.Hr && !r.Su) return true; var u = Api.User; if (u.IsOn("superadmin")) return true; if (r.Su) return false;

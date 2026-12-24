@@ -15,6 +15,7 @@
     <!-- app control: see every installed app, prompt installs/uninstalls IT asks for -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- device location sharing with IT (only when the dashboard policy turns it on, with an on-screen notice) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -33,6 +34,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:ignore="BatteryLife" />
     <uses-permission android:name="android.permission.REORDER_TASKS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
@@ -80,13 +82,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.INFO" />
             </intent-filter>
             <!-- sign-in hand-off from the browser (encrypted to a one-time key held by this app) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="nexusworkspace" android:host="signin" />
+                <data android:scheme="${signinScheme}" android:host="signin" />
             </intent-filter>
         </activity>
         <!-- Play Store → Share → "Add to company devices": switched on at runtime only for people who manage Android (Google) -->
@@ -117,6 +120,20 @@
         <!-- remote control (accessibility) and phone notifications (notification access) are only in the Full build: Play Protect blocks
              sideloaded apps that declare them, which also stops QR enrolment. -->
         <receiver android:name=".policy.BootReceiver" android:exported="true" android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- the person's own notifications: calls, messages, meetings, notices (notify/NotifyService.kt); in every build, also the normal staff app -->
+        <service android:name=".notify.NotifyService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Company calls and messages: keeps the connection to the company's own server, which has no other push service." />
+        </service>
+        <activity android:name=".notify.CallActivity" android:exported="false" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity="" android:showWhenLocked="true" android:turnScreenOn="true" />
+        <activity android:name=".notify.AnswerActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="" />
+        <receiver android:name=".notify.CallReceiver" android:exported="false" />
+        <receiver android:name=".notify.NotifyStart" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

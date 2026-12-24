@@ -132,6 +132,7 @@ fun StoresScreen(n: NativeNav) {
     val categories = remember(meta) { storesStrList(meta?.optJSONArray("categories")) }
     val units = remember(meta) { storesStrList(meta?.optJSONArray("units")) }
     val sites = remember(meta) { storesStrList(meta?.optJSONArray("sites")) }
+    val divs = remember(meta) { meta?.optJSONArray("divisions")?.objs().orEmpty().map { it.storesStr("key") to it.storesStr("name") } }
     val kindsObj = remember(meta) { meta?.optJSONObject("kinds") ?: JSONObject() }
     val isAdmin = meta?.optBoolean("admin") == true
     val isKeeper = meta?.optBoolean("keeper") == true || mineStores.isNotEmpty()
@@ -831,6 +832,7 @@ fun StoresScreen(n: NativeNav) {
     if (itemFormOpen) {
         StoresItemFormDialog(
             existing = itemEditTarget,
+            divs = divs,
             categories = categories.ifEmpty { listOf("Other") },
             units = units.ifEmpty { listOf("pcs") },
             onDismiss = { itemFormOpen = false },
@@ -847,6 +849,7 @@ fun StoresScreen(n: NativeNav) {
     if (importOpen) {
         StoresCsvImportDialog(
             stores = stores,
+            divs = divs,
             categories = categories,
             onDismiss = { importOpen = false },
             onImported = {
@@ -932,6 +935,7 @@ fun StoresScreen(n: NativeNav) {
     if (storeFormOpen) {
         StoresStoreFormDialog(
             existing = storeEditTarget,
+            divs = divs,
             sites = sites,
             onDismiss = { storeFormOpen = false },
             onSaved = {
@@ -1993,6 +1997,7 @@ private fun StoresItemDetailDialog(
 @Composable
 private fun StoresItemFormDialog(
     existing: JSONObject?,
+    divs: List<Pair<String, String>>,
     categories: List<String>,
     units: List<String>,
     onDismiss: () -> Unit,
@@ -2001,6 +2006,7 @@ private fun StoresItemFormDialog(
     val scope = rememberCoroutineScope()
     val isEdit = existing != null
     var name by remember(existing) { mutableStateOf(existing?.storesStr("name") ?: "") }
+    var division by remember(existing) { mutableStateOf(existing?.storesStr("division").orEmpty().ifBlank { divs.singleOrNull()?.first.orEmpty() }) }
     var sku by remember(existing) { mutableStateOf(existing?.storesStr("sku") ?: "") }
     var category by remember(existing) { mutableStateOf(existing?.storesStr("category").orEmpty().ifBlank { categories.first() }) }
     var unit by remember(existing) { mutableStateOf(existing?.storesStr("unit").orEmpty().ifBlank { units.first() }) }
@@ -2019,6 +2025,10 @@ private fun StoresItemFormDialog(
         GButton("Cancel", onClick = onDismiss)
         GButton(if (busy) "Saving…" else "Save item", primary = true) {
             if (name.trim().isEmpty() || busy) return@GButton
+            if (division.isEmpty()) {
+                GToast.show("Choose the division this belongs to.")
+                return@GButton
+            }
             val cur = currency.trim().uppercase()
             if (!Regex("^[A-Z]{3}$").matches(cur)) {
                 GToast.show("Currency must be a 3-letter code (e.g. AED).")
@@ -2028,6 +2038,7 @@ private fun StoresItemFormDialog(
             scope.launch {
                 val body = JSONObject()
                     .put("id", existing?.optInt("id") ?: JSONObject.NULL)
+                    .put("division", division)
                     .put("sku", sku.trim())
                     .put("name", name.trim())
                     .put("category", category)
@@ -2053,6 +2064,7 @@ private fun StoresItemFormDialog(
             }
         }
     }) {
+        if (divs.size > 1) GChoice("Division *", divs, division) { division = it }
         GField("Name *", name, { name = it.take(256) })
         GField("SKU (auto if blank)", sku, { sku = it.take(48) }, "Auto-generated")
         GChoice("Category", categories.map { it to it }, category) { category = it }
@@ -2077,6 +2089,7 @@ private fun StoresItemFormDialog(
 @Composable
 private fun StoresCsvImportDialog(
     stores: List<JSONObject>,
+    divs: List<Pair<String, String>>,
     categories: List<String>,
     onDismiss: () -> Unit,
     onImported: () -> Unit,
@@ -2095,7 +2108,7 @@ private fun StoresCsvImportDialog(
                     val name = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "import.csv"
                     val bytes = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                    require(bytes.size <= 10 * 1024 * 1024) { "CSV file is too large (max 10 MB)." }
+                    require(bytes.size <= 4 * 1024 * 1024) { "CSV file is too large (max 4 MB)." }
                     name to bytes.toString(Charsets.UTF_8)
                 }
             }.onSuccess { (nm, text) ->
@@ -2107,10 +2120,10 @@ private fun StoresCsvImportDialog(
 
     GDialog("Import items (CSV)", onDismiss, footer = {
         GButton("Template", small = true, icon = Icons.Outlined.Download) {
-            val baseCols = listOf("sku", "name", "category", "unit", "barcode", "min_qty", "reorder_qty", "unit_cost", "currency", "supplier", "critical")
+            val baseCols = listOf("division", "sku", "name", "category", "unit", "barcode", "min_qty", "reorder_qty", "unit_cost", "currency", "supplier", "critical")
             val storeCols = stores.map { "qty_${it.storesStr("code")}" }
             val cat = if ("PPE" in categories) "PPE" else categories.firstOrNull() ?: "Other"
-            val sample = listOf("", "Safety Helmet White", cat, "pcs", "", "10", "20", "25", "AED", "Safety Co", "no") + stores.map { "0" }
+            val sample = listOf(divs.firstOrNull()?.first ?: "", "", "Safety Helmet White", cat, "pcs", "", "10", "20", "25", "USD", "Safety Co", "no") + stores.map { "0" }
             val csv = (baseCols + storeCols).joinToString(",") + "\n" + sample.joinToString(",") + "\n"
             val b64 = Base64.encodeToString(csv.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
             Downloads.save(ctx, "stock_import_template.csv", "text/csv", b64)?.let { GToast.show(it) }
@@ -2121,7 +2134,7 @@ private fun StoresCsvImportDialog(
             busy = true
             result = null
             scope.launch {
-                runCatching { Net.post("/app/api/stock/items/import", JSONObject().put("csv", csvText)) }
+                runCatching { Net.post("/app/api/stock/items/import", JSONObject().put("csv", csvText).put("division", divs.singleOrNull()?.first.orEmpty())) }
                     .onSuccess { res ->
                         val ok = res.optInt("ok")
                         val errs = storesStrList(res.optJSONArray("errors"))
@@ -2277,12 +2290,14 @@ private fun StoresPrDialog(
 @Composable
 private fun StoresStoreFormDialog(
     existing: JSONObject?,
+    divs: List<Pair<String, String>>,
     sites: List<String>,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val isEdit = existing != null
+    var division by remember(existing) { mutableStateOf(existing?.storesStr("division").orEmpty().ifBlank { divs.singleOrNull()?.first.orEmpty() }) }
     var code by remember(existing) { mutableStateOf(existing?.storesStr("code") ?: "") }
     var name by remember(existing) { mutableStateOf(existing?.storesStr("name") ?: "") }
     var site by remember(existing) { mutableStateOf(existing?.storesStr("site") ?: sites.firstOrNull().orEmpty()) }
@@ -2299,10 +2314,15 @@ private fun StoresStoreFormDialog(
         GButton("Cancel", onClick = onDismiss)
         GButton(if (busy) "Saving…" else "Save store", primary = true) {
             if (code.trim().isEmpty() || name.trim().isEmpty() || busy) return@GButton
+            if (division.isEmpty()) {
+                GToast.show("Choose the division this belongs to.")
+                return@GButton
+            }
             busy = true
             scope.launch {
                 val body = JSONObject()
                     .put("id", existing?.optInt("id") ?: JSONObject.NULL)
+                    .put("division", division)
                     .put("code", code.trim().uppercase())
                     .put("name", name.trim())
                     .put("site", site.trim())
@@ -2321,6 +2341,7 @@ private fun StoresStoreFormDialog(
             }
         }
     }) {
+        if (divs.size > 1) GChoice("Division *", divs, division) { division = it }
         GField("Code *", code, { code = it.uppercase().take(16) }, "e.g. SHJ-MAIN")
         GChoice("Site", listOf("" to "— Any / None —") + sites.map { it to it }, site) { site = it }
         GField("Store name *", name, { name = it.take(128) }, "e.g. Main Warehouse")

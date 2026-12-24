@@ -93,7 +93,11 @@ def add(b: LogIn, req: Request, p=Depends(current), db: DB = Depends(get_db)):
     divs.check_people(db, p, [to])
     if b.safety != "ok" and not b.safety_note.strip():
         raise HTTPException(400, "Describe the near miss or incident.")
-    s = ShiftLog(day=date.fromisoformat(b.day) if b.day else date.today(), site=b.site, area=b.area, shift=b.shift, author=p.username.lower(),
+    try:
+        day = date.fromisoformat(b.day) if b.day else date.today()
+    except ValueError:
+        raise HTTPException(400, "The date is not valid.")
+    s = ShiftLog(day=day, site=b.site, area=b.area, shift=b.shift, author=p.username.lower(),
                  author_name=p.name, summary=b.summary, issues=b.issues, safety=b.safety, safety_note=b.safety_note, numbers=nums,
                  staff_present=b.staff_present, handed_to=to)
     db.add(s)

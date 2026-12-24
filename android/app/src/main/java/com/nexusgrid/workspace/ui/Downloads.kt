@@ -32,7 +32,7 @@ object Downloads {
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS); put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no uri")
-                ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+                runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) } }.onFailure { runCatching { ctx.contentResolver.delete(uri, null, null) }; throw it }
                 ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                 "Downloads"
             } else {
@@ -55,7 +55,7 @@ object Downloads {
             val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
                 .addRequestHeader("Cookie", android.webkit.CookieManager.getInstance().getCookie(url) ?: "")
                 .setTitle(name).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                .apply { if (Build.VERSION.SDK_INT >= 29 || !com.nexusgrid.workspace.BuildConfig.PLAIN) setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name) else setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, name) }
             (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
             android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(ctx, "Downloading $name…", Toast.LENGTH_SHORT).show() }
             null

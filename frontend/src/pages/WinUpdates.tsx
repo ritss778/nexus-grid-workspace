@@ -1,6 +1,6 @@
 // Windows Updates & Drivers ("our WSUS"): admin-only console for managing software updates, drivers, rings (Test, Early, Everyone),
-// approvals, deadlines and install history across managed NEXUS-GRID Agent PCs. Non-agent PCs from Fleet appear as read only.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// approvals, deadlines and install history across managed KILO-Shell Agent PCs. Non-agent PCs from Fleet appear as read only.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Drawer, Modal, Skeleton, Tile, uiConfirm } from "../components/ui";
@@ -114,19 +114,23 @@ export default function WinUpdates() {
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [fail, setFail] = useState("");
 
+  const loadSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const [ov, up, hi] = await Promise.all([
         api.get<Overview>("/api/winupdates"),
         api.get<{ updates: MergedUpdate[] }>("/api/winupdates/updates"),
         api.get<{ history: HistoryRow[] }>("/api/winupdates/history"),
       ]);
+      if (seq !== loadSeqRef.current) return;
       setO(ov);
       setUpdates(up.updates || []);
       setHistory(hi.history || []);
       setFail("");
     } catch (e) {
-      setFail(err(e));
+      if (seq === loadSeqRef.current) setFail(err(e));
     }
   }, []);
 
@@ -136,7 +140,7 @@ export default function WinUpdates() {
     return () => clearInterval(t);
   }, [load]);
 
-  if (fail) {
+  if (fail && (!o || !updates || !history)) {
     return (
       <div className="glass ws-note" role="alert">
         <Icon name="alert-triangle" size={15} /> {fail}
@@ -154,6 +158,12 @@ export default function WinUpdates() {
 
   return (
     <div className="ws">
+      {fail && (
+        <div className="glass ws-note" role="alert">
+          <Icon name="alert-triangle" size={15} /> {fail}
+          <button className="btn sm" onClick={load}><Icon name="refresh" size={14} /> Try again</button>
+        </div>
+      )}
       <div className="ws-tiles">
         <Tile label="Managed PCs" value={o.managed_count} hint={`${o.online_count} online now`} />
         <Tile label="Read only (Fleet)" value={o.readonly_count} tone={o.readonly_count ? "info" : undefined} />
@@ -243,6 +253,7 @@ function UpdatesTab({ o, updates, reload }: { o: Overview; updates: MergedUpdate
           <p className="faint">Scan a managed PC in the PCs &amp; rings tab to see available Windows and driver updates.</p>
         </div>
       ) : (
+        <div className="ws-table-wrap">
         <table className="t ws-table">
           <thead>
             <tr>
@@ -294,6 +305,7 @@ function UpdatesTab({ o, updates, reload }: { o: Overview; updates: MergedUpdate
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {editing && (
@@ -332,15 +344,20 @@ function PcsTab({ o, reload }: { o: Overview; reload: () => void }) {
   const { toast } = useApp();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const [ringBusyId, setRingBusyId] = useState<string | null>(null);
   const shown = o.devices.filter(d => !q || `${d.hostname} ${d.user} ${d.os}`.toLowerCase().includes(q.toLowerCase()));
 
   const changeRing = async (d: DeviceRow, ring: Ring) => {
+    if (ringBusyId) return;
+    setRingBusyId(d.device_id);
     try {
       await api.put(`/api/winupdates/devices/${d.device_id}/ring`, { ring });
       toast(`${d.hostname} moved to ${RING_LABEL[ring]}.`);
       reload();
     } catch (e) {
       toast(err(e));
+    } finally {
+      setRingBusyId(null);
     }
   };
 
@@ -353,9 +370,10 @@ function PcsTab({ o, reload }: { o: Overview; reload: () => void }) {
         <div className="ws-empty">
           <Icon name="monitor" size={28} />
           <h3>No PCs found</h3>
-          <p className="faint">Install NEXUS-GRID Agent on Windows PCs to manage updates and drivers here.</p>
+          <p className="faint">Install KILO-Shell Agent on Windows PCs to manage updates and drivers here.</p>
         </div>
       ) : (
+        <div className="ws-table-wrap">
         <table className="t ws-table">
           <thead>
             <tr>
@@ -384,7 +402,7 @@ function PcsTab({ o, reload }: { o: Overview; reload: () => void }) {
                 <td>{d.managed ? <Badge tone="ok">Managed</Badge> : <Badge tone="info">Read only (Fleet)</Badge>}</td>
                 <td onClick={e => e.stopPropagation()}>
                   {d.managed && o.may_edit ? (
-                    <select className="input" aria-label={`Ring for ${d.hostname}`} value={d.ring || "everyone"} onChange={e => changeRing(d, e.target.value as Ring)}>
+                    <select className="input" disabled={ringBusyId === d.device_id} aria-label={`Ring for ${d.hostname}`} value={d.ring || "everyone"} onChange={e => changeRing(d, e.target.value as Ring)}>
                       {(["test", "early", "everyone"] as Ring[]).map(r => <option key={r} value={r}>{RING_LABEL[r]}</option>)}
                     </select>
                   ) : (
@@ -401,6 +419,7 @@ function PcsTab({ o, reload }: { o: Overview; reload: () => void }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {sel && <DeviceUpdateDrawer id={sel} mayEdit={o.may_edit} onClose={() => setSel(null)} reload={reload} />}
     </div>
@@ -410,11 +429,20 @@ function PcsTab({ o, reload }: { o: Overview; reload: () => void }) {
 function DeviceUpdateDrawer({ id, mayEdit, onClose, reload }: { id: string; mayEdit: boolean; onClose: () => void; reload: () => void }) {
   const { toast } = useApp();
   const [d, setD] = useState<DeviceFull | null>(null);
+  const [loadErr, setLoadErr] = useState("");
   const [busy, setBusy] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const reqRef = useRef(0);
 
-  const load = useCallback(() => api.get<DeviceFull>(`/api/winupdates/devices/${id}`).then(setD, e => toast(err(e))), [id, toast]);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => {
+    const seq = ++reqRef.current;
+    setLoadErr("");
+    return api.get<DeviceFull>(`/api/winupdates/devices/${id}`).then(
+      res => { if (seq === reqRef.current) setD(res); },
+      e => { if (seq === reqRef.current) { const m = err(e); setLoadErr(m); toast(m); } },
+    );
+  }, [id, toast]);
+  useEffect(() => { setD(null); setPicked([]); setLoadErr(""); void load(); }, [load]);
 
   const run = async (what: "scan" | "install" | "drivers" | "drivers_install") => {
     setBusy(what);
@@ -445,7 +473,7 @@ function DeviceUpdateDrawer({ id, mayEdit, onClose, reload }: { id: string; mayE
 
   return (
     <Drawer title={d?.hostname || "PC updates"} sub={d ? `${DIV[d.division] ?? d.division} · ${d.online ? "online" : "offline"}` : ""} onClose={onClose} wide>
-      {!d ? <Skeleton rows={6} /> : (
+      {loadErr && !d ? <div className="ws-note" role="alert"><Icon name="alert-triangle" size={15} /> {loadErr} <button className="btn sm" onClick={() => void load()}><Icon name="refresh" size={14} /> Try again</button></div> : !d ? <Skeleton rows={6} /> : (
         <div className="ws-drawer">
           <section>
             <h4>Actions</h4>
@@ -465,6 +493,7 @@ function DeviceUpdateDrawer({ id, mayEdit, onClose, reload }: { id: string; mayE
           <section>
             <h4>Waiting updates ({d.pending_updates.length})</h4>
             {d.pending_updates.length === 0 ? <p className="faint">No waiting updates reported yet.</p> : (
+              <div className="ws-table-wrap">
               <table className="t ws-table">
                 <thead><tr>{mayEdit && <th />}<th>Title</th><th>Type</th><th>Size</th></tr></thead>
                 <tbody>
@@ -490,6 +519,7 @@ function DeviceUpdateDrawer({ id, mayEdit, onClose, reload }: { id: string; mayE
                   })}
                 </tbody>
               </table>
+              </div>
             )}
           </section>
 
@@ -558,6 +588,7 @@ function HistoryTab({ history }: { history: HistoryRow[] }) {
   }
   return (
     <div className="glass ws-card">
+      <div className="ws-table-wrap">
       <table className="t ws-table">
         <thead><tr><th>PC</th><th>Update</th><th>Result</th><th>When</th></tr></thead>
         <tbody>
@@ -575,6 +606,7 @@ function HistoryTab({ history }: { history: HistoryRow[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

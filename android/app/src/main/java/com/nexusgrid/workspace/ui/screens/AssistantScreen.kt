@@ -58,11 +58,14 @@ fun AssistantScreen(nav: NativeNav) {
     fun ask(text: String) {
         val question = text.trim(); if (question.length < 2 || busy) return
         val history = JSONArray(msgs.filter { !it.pending }.map { JSONObject().put("role", it.role).put("content", it.content) })
-        msgs.add(Msg("user", question)); msgs.add(Msg("assistant", "Looking it up…", pending = true)); q = ""; busy = true
+        val pending = Msg("assistant", "Looking it up…", pending = true)
+        val reqMode = mode
+        msgs.add(Msg("user", question)); msgs.add(pending); q = ""; busy = true
         scope.launch {
-            val r = runCatching { Net.post(if (mode == "docs") "/app/api/knowledge/ask-docs" else "/app/api/knowledge/ask", JSONObject().put("question", question).put("history", history)) }
-            msgs.removeAt(msgs.lastIndex)
-            r.onSuccess { msgs.add(Msg("assistant", it.optString("answer"), it.optJSONArray("sources")?.objs().orEmpty())) }.onFailure { msgs.add(Msg("assistant", it.message ?: "Failed")) }
+            val r = runCatching { Net.post(if (reqMode == "docs") "/app/api/knowledge/ask-docs" else "/app/api/knowledge/ask", JSONObject().put("question", question).put("history", history)) }
+            if (msgs.remove(pending) && mode == reqMode) {
+                r.onSuccess { msgs.add(Msg("assistant", it.optString("answer"), it.optJSONArray("sources")?.objs().orEmpty())) }.onFailure { msgs.add(Msg("assistant", it.message ?: "Failed")) }
+            }
             busy = false
         }
     }

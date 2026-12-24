@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NEXUS Shell Group Policy template. Copy NexusShell.admx to PolicyDefinitions and en-US\NexusShell.adml to PolicyDefinitions\en-US. -->
+<!-- KILO-Shell Group Policy template. Copy NexusShell.admx to PolicyDefinitions and en-US\NexusShell.adml to PolicyDefinitions\en-US. -->
 <policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <policyNamespaces>
     <target prefix="nexusshell" namespace="NexusGrid.Policies.NexusShell" />
@@ -24,6 +24,12 @@
       <parentCategory ref="NexusShell" />
       <supportedOn ref="SUPPORTED_Win10" />
       <elements><text id="ServerPin_Text" valueName="ServerPin" required="true" maxLength="400" /></elements>
+    </policy>
+    <policy name="AutoUpdate" class="Machine" displayName="$(string.AutoUpdate)" explainText="$(string.AutoUpdate_Help)" key="Software\Policies\NexusGrid\Shell" valueName="AutoUpdate">
+      <parentCategory ref="NexusShell" />
+      <supportedOn ref="SUPPORTED_Win10" />
+      <enabledValue><string>1</string></enabledValue>
+      <disabledValue><string>0</string></disabledValue>
     </policy>
     <policy name="UseNexusShell" class="User" displayName="$(string.UseNexusShell)" explainText="$(string.UseNexusShell_Help)" key="Software\Microsoft\Windows\CurrentVersion\Policies\System" valueName="Shell">
       <parentCategory ref="NexusShell" />

@@ -28,7 +28,7 @@ import {
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const T = (p: string) => `/svc/tickets/api/${p}`;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString("en-CA");
 
 const SOURCE_KIND_LABEL: Record<string, string> = {
   guide: "Guide",
@@ -430,7 +430,8 @@ function Chat({
             buf = parts.pop() || "";
             for (const p of parts) {
               if (!p.startsWith("data: ")) continue;
-              const j = JSON.parse(p.slice(6));
+              let j: Item;
+              try { j = JSON.parse(p.slice(6)); } catch { continue; }
               if (j.t) {
                 started = true;
                 finalAnswer += j.t;

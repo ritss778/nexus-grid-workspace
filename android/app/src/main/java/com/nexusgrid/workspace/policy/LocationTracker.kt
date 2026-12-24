@@ -59,7 +59,8 @@ class LocationTracker : Service() {
     override fun onCreate() {
         super.onCreate()
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        startAsForeground()
+        // without the permission Android refuses this kind of service (it was taken away, then the phone restarted us)
+        if (!DeviceLocation.permitted(this) || runCatching { startAsForeground() }.isFailure) stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

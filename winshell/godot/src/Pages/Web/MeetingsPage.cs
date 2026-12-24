@@ -220,7 +220,7 @@ public partial class MeetingsPage : Live
             var body = new JsonObject
             {
                 ["status"] = v.Txt("status", "open"),
-                ["due"] = due == "" ? null : due,
+                ["due"] = due,
                 ["note"] = v.Txt("note").Trim(),
             };
             return Send($"/api/meetings/actions/{id}", body, "Action updated", "PATCH");

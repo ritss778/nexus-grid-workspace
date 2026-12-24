@@ -1,0 +1,24 @@
+[Unit]
+Description=KILO Store: offers the apps put into the repository folder
+After=network-online.target postgresql.service
+[Service]
+ExecStart=/opt/nexus-grid/tools/repo/nexus-store-sync
+User=nexus
+Group=nexus
+Environment=NEXUS_ETC=/etc/nexus-grid NEXUS_SHARE=/opt/nexus-grid PYTHONPATH=/opt/nexus-grid/common
+EnvironmentFile=/etc/nexus-grid/repo.env
+Restart=always
+RestartSec=30
+Nice=10
+StateDirectory=nexus-store
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nexus-store
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+MemoryMax=2G
+[Install]
+WantedBy=multi-user.target

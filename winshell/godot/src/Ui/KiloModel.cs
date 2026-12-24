@@ -11,7 +11,7 @@ namespace Nexus.Shell.Ui;
 public sealed class KiloModel
 {
     public sealed class Arm { public int Side; public Node3D Sh = null!, Up = null!, El = null!, Fo = null!, Wr = null!, Thumb = null!, ThumbB = null!, Grip = null!; public (Node3D a, Node3D b)[] Fingers = null!; }
-    public readonly Node3D Root = new() { Name = "root" }, Body = new() { Name = "body" }, Head = new() { Name = "head" }, Antenna = new() { Name = "antenna" }, Hat = new() { Name = "hat" }, Glasses = new() { Name = "glasses" }, Clipboard = new() { Name = "clipboard" }, Tablet = new() { Name = "tablet" }, Bubble = new() { Name = "bubble" };
+    public readonly Node3D Root = new() { Name = "root" }, Body = new() { Name = "body" }, Head = new() { Name = "head" }, Antenna = new() { Name = "antenna" }, Hat = new() { Name = "hat" }, Glasses = new() { Name = "glasses" }, Clipboard = new() { Name = "clipboard" }, Tablet = new() { Name = "tablet" }, Bag = new() { Name = "bag" }, Bubble = new() { Name = "bubble" };
     public readonly Arm[] Arms = new Arm[2]; public readonly ShaderMaterial Led, Thruster; public ShaderMaterial TabletMat = null!; public Node3D AntennaTip = null!;
 
     const float U = 190f; public const float NeckY = 0.60f, HeadY = 0.76f;                       // the head turns at the neck; its middle lies HeadY above it
@@ -129,6 +129,15 @@ public sealed class KiloModel
         Put(Glasses, Grid(14, 10, (u, v) => { float x = (u - 0.5f) * 0.22f, b = v * Mathf.Tau; return new(x, 0.06f + 0.035f * Mathf.Cos(x * 14) + 0.02f * Mathf.Cos(b), Gz(x) + 0.02f * Mathf.Sin(b)); }, null, new(0, 0.07f, 0.9f), false), gl); Glasses.Visible = false;
         // clipboard
         Put(Clipboard, Box(0.30f, 0.38f, 0.02f, 9, 18), dark); Put(Clipboard, new QuadMesh { Size = new(0.52f, 0.64f) }, Mat(Sheet), new(0, -0.025f, 0.0225f)); Put(Clipboard, Box(0.11f, 0.045f, 0.03f, 5, 12), steel, new(0, 0.365f, 0.015f)); Put(Clipboard, new TorusMesh { InnerRadius = 0.026f, OuterRadius = 0.044f }, steel, new(0, 0.43f, 0.01f), new(Mathf.Pi / 2, 0, 0)); Body.AddChild(Clipboard); Clipboard.Visible = false;
+        // shopping bags for KILO Store: a green one with a smile in front, a gold one behind; the origin is where the hand holds the cords
+        Material Paper(string c) => new StandardMaterial3D { AlbedoColor = Tokens.Hex(c), Roughness = 0.42f, Metallic = 0.05f, ClearcoatEnabled = true, Clearcoat = 0.35f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        void OneBag(Vector3 at, float turn, float k, string paper, string fold, string cord, bool smile)
+        {
+            var b = Sub(Bag, at.X, at.Y, at.Z); b.Rotation = new(0, turn, 0); b.Scale = Vector3.One * k; Put(b, new BoxMesh { Size = new(0.86f, 0.90f, 0.36f) }, Paper(paper), new(0, -0.80f, 0)); Put(b, new BoxMesh { Size = new(0.875f, 0.10f, 0.375f) }, Paper(fold), new(0, -0.40f, 0));
+            foreach (float z in new[] { -0.13f, 0.13f }) Put(b, Grid(40, 10, (u, v) => { float a = u * Mathf.Pi, t = v * Mathf.Tau, rr = 1 + 0.12f * Mathf.Cos(t); return new(Mathf.Cos(a) * 0.20f * rr, -0.40f + Mathf.Sin(a) * 0.40f * rr, z * (1 - 0.75f * Mathf.Sin(a)) + 0.024f * Mathf.Sin(t)); }, null, new(0, -0.3f, z), false), Paper(cord));
+            if (smile) Put(b, new QuadMesh { Size = new(0.62f, 0.62f) }, Mat(Smile), new(0, -0.84f, 0.1835f));
+        }
+        OneBag(new(0.30f, 0.04f, -0.22f), -0.22f, 0.96f, "#e08a12", "#b96a06", "#fff4dc", false); OneBag(new(-0.02f, 0, 0.10f), 0.14f, 1.0f, "#047a52", "#035c3d", "#ffffff", true); Body.AddChild(Bag); Bag.Visible = false;
         // hologram tablet and speech bubble
         TabletMat = Mat(Holo, ("list", 0f)); Put(Tablet, new QuadMesh { Size = new(0.86f, 0.74f) }, TabletMat); Body.AddChild(Tablet); Tablet.Visible = false; Put(Bubble, new QuadMesh { Size = new(0.62f, 0.56f) }, Mat(Speech)); Root.AddChild(Bubble); Bubble.Visible = false;
     }
@@ -141,6 +150,8 @@ float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(p
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
 ";
+    static readonly Shader Smile = new() { Code = "shader_type spatial;\nrender_mode blend_mix;\n" + Lib + @"
+void fragment() { vec2 p = (UV - 0.5) * 2.0; float e = min(rbox(p - vec2(-0.40, -0.26), vec2(0.115, 0.17), 0.11), rbox(p - vec2(0.40, -0.26), vec2(0.115, 0.17), 0.11)); vec2 q = p - vec2(0.0, 0.02); float a = clamp(atan(q.y, q.x), 0.42, 2.72); float m = length(q - vec2(cos(a), sin(a)) * 0.50) - 0.085; float d = min(e, m); ALBEDO = vec3(1.0); ALPHA = 1.0 - smoothstep(-0.012, 0.012, d); ROUGHNESS = 0.5; }" };
     /// <summary>Brushed steel with drawn seams. part: 0 plain, 1 helmet, 2 torso, 3 smooth metal, 4 lower bowl, 5 visor frame. Seam positions are the picture points of the reference sheet.</summary>
     static readonly Shader Steel = new() { Code = "shader_type spatial;\nuniform int part = 0; uniform vec4 base : source_color = vec4(0.655, 0.67, 0.695, 1.0); uniform float rough = 0.34; uniform float metal = 0.86; uniform float rim = 1.0;\nvarying vec3 op;\n" + Lib + @"
 void vertex() { op = VERTEX; }

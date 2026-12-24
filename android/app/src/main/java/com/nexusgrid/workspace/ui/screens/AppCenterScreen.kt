@@ -63,7 +63,7 @@ fun AppCenterScreen(nav: NativeNav) {
                         GRow(a.optString("title"), a.optString("desc"), onClick = { val u = a.optString("url"); openLink(ctx, nav, if (u.startsWith("/")) Net.BASE + u else u) },
                             leading = { AppIcon(a.optString("url"), a.optString("title"), a.optString("icon").ifBlank { "app" }, hexColor(cs.getOrNull(0)), 34) }) } } }
                 }
-                item { GFaint("“app” = opens as a native screen in the NEXUS-GRID app. Web apps open in the browser.") }
+                item { GFaint("“app” = opens as a native screen in the KILO-Workspace app. Web apps open in the browser.") }
                 item { Spacer(Modifier.height(80.dp)) }
             }
         }

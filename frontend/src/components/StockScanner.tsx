@@ -220,7 +220,7 @@ export function StockScanButton({
 
   return (
     <>
-      <button type="button" className={className} title={title} onClick={() => setOpen(true)}>
+      <button type="button" className={className} title={title} aria-label={label || title} onClick={() => setOpen(true)}>
         <Icon name="barcode" size={16} />
         {label && <span>{label}</span>}
       </button>

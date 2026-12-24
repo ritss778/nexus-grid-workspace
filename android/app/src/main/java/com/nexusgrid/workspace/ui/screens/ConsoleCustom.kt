@@ -301,7 +301,7 @@ private fun AndroidEnrol(area: String, onLocked: () -> Unit) {
                     Steps("Optional: add the device first (Devices → Add device) to choose its name. Otherwise it registers with its own ID.",
                         "Factory-reset the device. On the first welcome screen, tap six times on the same spot to open the QR scanner.",
                         "Connect to Wi-Fi when asked, then scan the QR code of the configuration it should get (below).",
-                        "The device downloads the NEXUS-GRID launcher and shows under Devices within a few minutes.")
+                        "The device downloads KILO-Workspace and shows under Devices within a few minutes.")
                 } }
                 items(qr) { x -> EnrolCard(x.optString("name"), "${x.optInt("devices")} device(s) · " + (listOfNotNull("kiosk".takeIf { x.optBoolean("kioskMode") }, "GPS".takeIf { x.optBoolean("gps") },
                         "auto-update".takeIf { x.optBoolean("autoUpdate") }).joinToString(" · ").ifBlank { x.optString("description") }), Icons.Outlined.QrCode2, Color(0xFF5CF08A), Color(0xFF00A86B)) {

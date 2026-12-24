@@ -1,4 +1,4 @@
-// Screen brightness and night light. A laptop panel goes through NEXUS Agent (WMI); monitors on a cable through DDC/CI, the
+// Screen brightness and night light. A laptop panel goes through KILO-Shell Agent (WMI); monitors on a cable through DDC/CI, the
 // monitor's own control channel. Night light warms the colours with the graphics card's gamma table, on every display.
 using System;
 using System.Collections.Generic;

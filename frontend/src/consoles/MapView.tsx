@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/bits";
 import { Badge } from "../components/ui";
 import { escHtml } from "../core/sanitize";
+import { downloadLocations } from "../lib/locationXlsx";
 import { useApp } from "../store";
 import type { Item, View } from "./types";
 
@@ -36,6 +37,7 @@ export default function MapView({ items, view, onOpen, track }: { items: Item[];
   const [tr, setTr] = useState<Track | null>(null);
   const [busy, setBusy] = useState(false);
   const [hours, setHours] = useState(24);
+  const trackSeq = useRef(0);
   const geo = view.map!;
   const placed = useMemo(() => items.filter(it => Number.isFinite(Number(geo.lat(it))) && Number.isFinite(Number(geo.lon(it))) && Number(geo.lat(it)) !== 0), [items, geo]);
 
@@ -71,32 +73,34 @@ export default function MapView({ items, view, onOpen, track }: { items: Item[];
   }, [placed, view, geo, tr]);
   const showTrack = async (it: Item, h = hours) => {
     if (!track || !trackLayer.current || !map.current) return;
+    const seq = ++trackSeq.current;
     setBusy(true);
     try {
       const t = await track(it, h);
+      if (seq !== trackSeq.current || !trackLayer.current || !map.current) return;
       setTr(t);
       trackLayer.current.clearLayers();
-      const line = t.points.map(p => [p[0], p[1]] as L.LatLngTuple);
+      const line = (t.points || []).map(p => [p[0], p[1]] as L.LatLngTuple);
       if (line.length) {
         L.polyline(line, { color: "#64d2ff", weight: 4, opacity: .9 }).addTo(trackLayer.current);
         L.circleMarker(line[0], { radius: 6, color: "#30d158", fillOpacity: 1 }).bindTooltip("Start").addTo(trackLayer.current);
         L.circleMarker(line[line.length - 1], { radius: 7, color: "#ff453a", fillOpacity: 1 }).bindTooltip("Latest").addTo(trackLayer.current);
         map.current.fitBounds(L.latLngBounds(line).pad(0.15));
       }
-      for (const s of t.stops) L.circleMarker([s.lat, s.lon], { radius: 5, color: "#ffd60a", fillOpacity: .9 }).bindTooltip(`Stopped ${Math.round(s.duration_s / 60)} min${s.address ? `<br>${escHtml(s.address)}` : ""}`).addTo(trackLayer.current);
-    } catch (e) { toast((e as Error).message || "Could not load route"); }
-    finally { setBusy(false); }
+      for (const s of t.stops || []) L.circleMarker([s.lat, s.lon], { radius: 5, color: "#ffd60a", fillOpacity: .9 }).bindTooltip(`Stopped ${Math.round(s.duration_s / 60)} min${s.address ? `<br>${escHtml(s.address)}` : ""}`).addTo(trackLayer.current);
+    } catch (e) { if (seq === trackSeq.current) toast((e as Error).message || "Could not load route"); }
+    finally { if (seq === trackSeq.current) setBusy(false); }
   };
   return (
     <div className="mapwrap">
       <div className="map glass" ref={el} />
       <aside className="maplist glass">
         <div className="seg" style={{ margin: 8 }}>{Object.keys(LAYERS).map(l => <button key={l} className={layer === l ? "on" : ""} onClick={() => setLayer(l)}>{l}</button>)}</div>
-        <div className="faint" style={{ fontSize: 12, padding: "0 10px 6px" }}>{placed.length} of {items.length} have a position</div>
-        {tr && <div className="maptrack"><b>Route · last {RANGES.find(r => r[1] === hours)?.[0]}</b><span>{((tr.stats.distance_m || 0) / 1000).toFixed(1)} km · moving {Math.round((tr.stats.moving_s || 0) / 60)} min · max {tr.stats.max_kmh || 0} km/h · {tr.stops.length} stops</span>
+        <div className="faint" style={{ fontSize: 12, padding: "0 10px 6px" }}>{placed.length} of {items.length} have a position{placed.length > 0 && <button className="btn xs" style={{ float: "right" }} title="Newest positions with latitude and longitude" onClick={() => downloadLocations({ live: placed.map(it => ({ name: view.title(it), number: String(it.number || view.id(it)), model: it.model, lat: Number(geo.lat(it)), lon: Number(geo.lon(it)), fix: it.fix, speed: it.speed, battery: it.battery, accuracy: it.accuracy, address: it.address, state: it.state })) }).then(() => toast("Excel file ready"), e => toast((e as Error).message))}><Icon name="download" size={12} /> Excel</button>}</div>
+        {tr && <div className="maptrack"><b>Route · last {RANGES.find(r => r[1] === hours)?.[0]}</b><span>{((tr.stats?.distance_m || 0) / 1000).toFixed(1)} km · moving {Math.round((tr.stats?.moving_s || 0) / 60)} min · max {tr.stats?.max_kmh || 0} km/h · {(tr.stops || []).length} stops</span>
           <div className="seg">{RANGES.map(([l, h]) => <button key={l} className={hours === h ? "on" : ""} onClick={() => { setHours(h); if (sel) showTrack(sel, h); }}>{l}</button>)}</div>
           {(tr.trips || []).length > 0 && <details><summary>{(tr.trips || []).length} trips</summary>{(tr.trips || []).map((x, i) => <div key={i} className="faint" style={{ fontSize: 11.5 }}>{new Date(x.start).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} → {new Date(x.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {(x.distance_m / 1000).toFixed(1)} km · max {x.max_kmh} km/h</div>)}</details>}
-          {tr.stops.length > 0 && <details><summary>{tr.stops.length} stops</summary>{tr.stops.map((x, i) => <div key={i} className="faint" style={{ fontSize: 11.5, cursor: "pointer" }} onClick={() => map.current?.setView([x.lat, x.lon], 17)}>{new Date(x.start).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {Math.round(x.duration_s / 60)} min{x.address ? ` · ${x.address}` : ""}</div>)}</details>}
+          {(tr.stops || []).length > 0 && <details><summary>{(tr.stops || []).length} stops</summary>{(tr.stops || []).map((x, i) => <div key={i} className="faint" style={{ fontSize: 11.5, cursor: "pointer" }} onClick={() => map.current?.setView([x.lat, x.lon], 17)}>{new Date(x.start).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {Math.round(x.duration_s / 60)} min{x.address ? ` · ${x.address}` : ""}</div>)}</details>}
           <button className="btn sm" onClick={() => { setTr(null); trackLayer.current?.clearLayers(); }}>Clear route</button></div>}
         <div className="maprows">
           {items.map(it => {

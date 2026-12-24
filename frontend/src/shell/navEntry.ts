@@ -1,4 +1,4 @@
-// The dashboard's navigation for NEXUS-GRID Shell (the Windows desktop). scripts/build-shell-nav.mjs bundles this file to
+// The dashboard's navigation for KILO-Shell (the Windows desktop). scripts/build-shell-nav.mjs bundles this file to
 // dist/shell-nav.js; the shell runs it with the signed-in person's /api/me, so its menu follows the same permissions as here.
 import { breadcrumbFor, buildNavigation, familyFor } from "../core/navigation";
 import { CONSOLE_META } from "../consoles/meta";

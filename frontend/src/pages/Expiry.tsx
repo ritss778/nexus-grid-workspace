@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { downloadCsv } from "../lib/safe";
@@ -85,7 +85,10 @@ export default function Expiry() {
   const [existingFileName, setExistingFileName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const loadSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const qs = new URLSearchParams({
@@ -95,13 +98,15 @@ export default function Expiry() {
       if (fKind) qs.set("kind", fKind);
       if (fWithin && fWithin !== "0") qs.set("within", fWithin);
       const res = await api.get<ExpiryResp>(`/api/expiry/items?${qs.toString()}`);
+      if (seq !== loadSeqRef.current) return;
       setData(res);
       setErr("");
       if (!res.manager && scope === "all") setScope("mine");
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       setErr((e as Error).message || "Failed to load expiry register.");
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [scope, fKind, fWithin, fArchived]);
 
@@ -112,13 +117,21 @@ export default function Expiry() {
   const isManager = Boolean(data?.manager);
   const kinds = useMemo(() => data?.kinds || [], [data]);
   const teams = useMemo(() => data?.teams || [], [data]);
-  const counts: ExpiryCounts = data?.counts || { expired: 0, due: 0, soon: 0, ok: 0 };
 
   const visibleItems = useMemo(() => {
     const raw = data?.items || [];
     if (!fTeam) return raw;
     return raw.filter(it => it.team === fTeam);
   }, [data, fTeam]);
+
+  const counts: ExpiryCounts = useMemo(() => {
+    if (!fTeam) return data?.counts || { expired: 0, due: 0, soon: 0, ok: 0 };
+    const out: ExpiryCounts = { expired: 0, due: 0, soon: 0, ok: 0 };
+    for (const it of visibleItems) {
+      if (it.state in out) out[it.state] += 1;
+    }
+    return out;
+  }, [data, fTeam, visibleItems]);
 
   const openAddSheet = () => {
     setEditId(null);
@@ -430,7 +443,7 @@ export default function Expiry() {
                 <button
                   type="button"
                   className="btn sm primary"
-                  disabled={renewBusyId === item.id}
+                  disabled={renewBusyId !== null}
                   onClick={() => void startRenewal(item)}
                 >
                   <Icon name="refresh" size={14} />
@@ -452,7 +465,7 @@ export default function Expiry() {
         <Drawer
           title={editId ? "Edit document" : "Add document"}
           sub="Track expiry dates and schedule automatic reminders."
-          onClose={() => setSheetOpen(false)}
+          onClose={() => { if (!saving) setSheetOpen(false); }}
           footer={
             <>
               <button type="button" className="btn" onClick={() => setSheetOpen(false)} disabled={saving}>

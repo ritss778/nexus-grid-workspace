@@ -7,6 +7,8 @@ import { Icon } from "../components/bits";
 import { escHtml } from "../core/sanitize";
 import { Badge, Skeleton } from "../components/ui";
 import { Slider } from "../motion";
+import { downloadLocations, historyDevice, type HistoryDevice } from "../lib/locationXlsx";
+import { useApp } from "../store";
 import type { Item } from "./types";
 
 type Call = <T>(m: "GET" | "POST", r: string, b?: Item) => Promise<T>;
@@ -48,7 +50,11 @@ export default function Playback({ call }: { call: Call }) {
     return document.documentElement.dataset.appearance === "light" ? "Streets" : "Dark";
   });
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>(), base = useRef<L.LayerGroup>(), lay = useRef<L.LayerGroup>(), dot = useRef<L.CircleMarker>(), done = useRef<L.Polyline>();
-  const simT = useRef(0);
+  const simT = useRef(0), iRef = useRef(0);
+  iRef.current = i;
+  const hasDevs = !!devs;
+  const { toast } = useApp();
+  const [xls, setXls] = useState("");
 
   useEffect(() => {
     call<{ rows: Item[] }>("GET", "locations").then(r => {
@@ -65,24 +71,50 @@ export default function Playback({ call }: { call: Call }) {
     base.current = L.layerGroup().addTo(map.current); lay.current = L.layerGroup().addTo(map.current);
     const ro = new ResizeObserver(() => map.current?.invalidateSize()); ro.observe(el.current);
     return () => { ro.disconnect(); map.current?.remove(); map.current = undefined; };
-  }, [devs]);
+  }, [hasDevs]);
   useEffect(() => {
     if (!base.current) return;
     base.current.clearLayers(); LAYERS[layer].forEach(u => L.tileLayer(u, { maxZoom: 19 }).addTo(base.current!));
     try { localStorage.setItem("nexus-map-layer", layer); } catch { /* private window */ }
-  }, [layer, devs]);
+  }, [layer, hasDevs]);
 
   const loadSeq = useRef(0);
+  const query = (n: string) => {
+    let qs = `number=${encodeURIComponent(n)}`;
+    if (from && to) {
+      const fd = new Date(from), td = new Date(to);
+      if (Number.isNaN(fd.getTime()) || Number.isNaN(td.getTime())) throw new Error("Choose valid start and end dates.");
+      qs += `&from=${fd.toISOString()}&to=${td.toISOString()}`;
+    } else if (range === -1) { const d = new Date(); d.setHours(0, 0, 0, 0); qs += `&from=${d.toISOString()}&to=${new Date().toISOString()}`; }
+    else qs += `&hours=${range}`;
+    return `track?${qs}`;
+  };
+  // Excel: this phone as shown, or the same time range for every phone (one after the other, so the tracking server is not flooded)
+  const excel = async (all: boolean) => {
+    if (xls) return;
+    try {
+      const out: HistoryDevice[] = [];
+      let failed = 0;
+      if (!all) { if (tr) out.push(historyDevice(dev?.name || num, num, tr)); }
+      else {
+        const list = (devs || []).filter(d => d.fix || d.lat);
+        for (const [k, d] of list.entries()) {
+          setXls(`${k + 1} of ${list.length}`);
+          try { const t = await call<Track>("GET", query(d.number)); if (t.points.length) out.push(historyDevice(d.name || d.number, d.number, t)); } catch { failed++; }
+        }
+      }
+      if (!out.length) { toast(failed ? `The history of ${failed} phone(s) could not be loaded` : "No positions in this time range"); return; }
+      setXls("Writing");
+      await downloadLocations({ devices: out });
+      toast(failed ? `Excel file ready. ${failed} phone(s) could not be loaded and are missing in it.` : `Excel file ready: ${out.length} phone(s)`);
+    } catch (e) { toast((e as Error).message); } finally { setXls(""); }
+  };
   const load = async () => {
     if (!num) return;
     const seq = ++loadSeq.current;
     setBusy(true); setErr(""); setPlaying(false);
     try {
-      let qs = `number=${encodeURIComponent(num)}`;
-      if (from && to) qs += `&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`;
-      else if (range === -1) { const d = new Date(); d.setHours(0, 0, 0, 0); qs += `&from=${d.toISOString()}&to=${new Date().toISOString()}`; }
-      else qs += `&hours=${range}`;
-      const t = await call<Track>("GET", `track?${qs}`);
+      const t = await call<Track>("GET", query(num));
       if (seq !== loadSeq.current) return;
       setTr(t); setI(0); simT.current = t.points[0]?.[2] || 0;
     } catch (e) { if (seq === loadSeq.current) { setErr((e as Error).message); setTr(null); } } finally { if (seq === loadSeq.current) setBusy(false); }
@@ -131,34 +163,34 @@ export default function Playback({ call }: { call: Call }) {
 
   // the clock: simulated time advances speed× real time; the dot follows the last point before it
   useEffect(() => {
-    if (!playing || !tr) return;
+    if (!playing || !tr || !tr.points.length) return;
     let last = performance.now(), raf = 0;
     const tick = (now: number) => {
       simT.current += (now - last) * speed; last = now;
-      let k = i;
+      let k = iRef.current;
       while (k < tr.points.length - 1 && tr.points[k + 1][2] <= simT.current) k++;
-      if (k >= tr.points.length - 1) { setI(tr.points.length - 1); setPlaying(false); return; }
-      if (k !== i) setI(k);
+      if (k >= tr.points.length - 1) { iRef.current = tr.points.length - 1; setI(tr.points.length - 1); setPlaying(false); return; }
+      if (k !== iRef.current) { iRef.current = k; setI(k); }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, tr, i]);
+  }, [playing, speed, tr]);
 
   const idxAt = (t: number) => { if (!tr) return 0; let k = 0; while (k < tr.points.length - 1 && tr.points[k + 1][2] <= t) k++; return k; };
-  const jumpTo = (t: number) => { simT.current = t; setI(idxAt(t)); };
+  const jumpTo = (t: number) => { simT.current = t; const k = idxAt(t); iRef.current = k; setI(k); };
   const stopTimes = useMemo(() => (tr?.stops || []).map(s => s.start).sort((a, b) => a - b), [tr]);
   const cur = tr?.points[Math.min(i, (tr?.points.length || 1) - 1)];
   const curT = cur?.[2] || 0;
-  const prevStop = () => { const t = [...stopTimes].reverse().find(s => s < curT - 1000); jumpTo(t ?? tr?.points[0][2] ?? 0); };
-  const nextStop = () => { const t = stopTimes.find(s => s > curT + 1000); if (t) jumpTo(t); else if (tr) jumpTo(tr.points[tr.points.length - 1][2]); };
-  const step = (sec: number) => jumpTo(Math.max(tr?.points[0][2] || 0, curT + sec * 1000));
-  const stopAll = () => { setPlaying(false); if (tr) jumpTo(tr.points[0][2]); };
+  const prevStop = () => { const t = [...stopTimes].reverse().find(s => s < curT - 1000); jumpTo(t ?? tr?.points[0]?.[2] ?? 0); };
+  const nextStop = () => { const t = stopTimes.find(s => s > curT + 1000); if (t !== undefined) jumpTo(t); else if (tr?.points.length) jumpTo(tr.points[tr.points.length - 1][2]); };
+  const step = (sec: number) => jumpTo(Math.max(tr?.points[0]?.[2] || 0, curT + sec * 1000));
+  const stopAll = () => { setPlaying(false); if (tr?.points.length) jumpTo(tr.points[0][2]); };
   const t0 = tr?.points[0]?.[2] || 0, t1 = tr?.points[tr.points.length - 1]?.[2] || 1;
   const dev = devs?.find(d => d.number === num);
   const nearStop = tr?.stops.find(s => curT >= s.start && curT <= (s.end || s.start + s.duration_s * 1000));
 
-  if (err && !devs) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => { setErr(""); call<Item>("GET", "devices").then(d => setDevs((d.devices || d) as Item[])).catch(e => setErr(e.message)); }}>Retry</button></div>;
+  if (err && !devs) return <div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={() => { setErr(""); call<{ rows: Item[] }>("GET", "locations").then(r => { const rows = (r.rows || []).filter(x => x.state !== "unlinked"); setDevs(rows); rows.sort((a, b) => (b.fix || 0) - (a.fix || 0)); if (!num && rows.length) setNum((rows.find(x => x.lat && x.state !== "nogps") || rows[0]).number); }).catch(e => setErr(e.message)); }}>Retry</button></div>;
   if (!devs) return <Skeleton rows={8} />;
   return (
     <div className="pb">
@@ -173,6 +205,7 @@ export default function Playback({ call }: { call: Call }) {
             <label>To<input className="input" type="datetime-local" value={to} max={local(new Date())} onChange={e => setTo(e.target.value)} /></label>
             <button className="btn sm primary" disabled={!from || !to || busy} onClick={load}>Show</button><small className="faint">At most 31 days.</small>
           </div></details>
+        <button className="btn sm" disabled={!!xls} title="Location history of every phone in this time range, with latitude and longitude" onClick={() => void excel(true)}><Icon name="download" size={14} />{xls ? `Excel · ${xls}…` : "Excel · all phones"}</button>
         <span className="spacer" />
         <div className="seg">{Object.keys(LAYERS).map(l => <button key={l} className={layer === l ? "on" : ""} onClick={() => setLayer(l)}>{l}</button>)}</div>
       </div>
@@ -197,6 +230,7 @@ export default function Playback({ call }: { call: Call }) {
             <div><span>Avg speed</span><b>{tr.stats.avg_kmh ?? (tr.stats.moving_s ? Math.round((tr.stats.distance_m || 0) / 1000 / (tr.stats.moving_s / 3600)) : 0)} km/h</b></div>
           </div>}
           {tr && tr.points.length > 0 && <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+            <button className="btn xs primary" disabled={!!xls} onClick={() => void excel(false)}><Icon name="download" size={13} /> Excel</button>
             <button className="btn xs" onClick={() => exportTrack(tr, dev?.name || num, "csv")}><Icon name="download" size={13} /> CSV</button>
             <button className="btn xs" onClick={() => exportTrack(tr, dev?.name || num, "gpx")}><Icon name="download" size={13} /> GPX</button>
           </div>}

@@ -233,7 +233,7 @@ public sealed class Rtc
     {
         if (_local == 0 || _closed) return Task.FromResult(false); var b = System.Text.Encoding.UTF8.GetBytes(json); var m = Marshal.AllocHGlobal(b.Length); Marshal.Copy(b, 0, m, b.Length); var id = Id();
         var r = new FfiRequest { PublishData = new PublishDataRequest { LocalParticipantHandle = _local, DataPtr = (ulong)m, DataLen = (ulong)b.Length, Reliable = true, RequestAsyncId = id } }; return Done(Ask(id, r, 8), m);
-        static async Task<bool> Done(Task<FfiEvent?> t, IntPtr m) { try { var e = await t; return e != null && !(e.PublishData.HasError && e.PublishData.Error != ""); } finally { Marshal.FreeHGlobal(m); } }
+        static async Task<bool> Done(Task<FfiEvent?> t, IntPtr m) { FfiEvent? e = null; try { e = await t; return e != null && !(e.PublishData.HasError && e.PublishData.Error != ""); } finally { if (e != null) Marshal.FreeHGlobal(m); }  /* no answer: LiveKit may still read it, a few bytes are left behind */ }
     }
     /// <summary>Leaves the room and lets go of microphone, camera and screen.</summary>
     public void Close()

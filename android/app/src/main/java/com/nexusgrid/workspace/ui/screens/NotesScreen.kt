@@ -95,7 +95,7 @@ fun NotesScreen(nav: NativeNav) {
     }
     edit?.let { n ->
         NoteEditor(n, onSave = { save(it) { edit = null } }, onDelete = if (n.optInt("id") > 0) ({
-            scope.launch { runCatching { Net.delete("/app/api/notes/${n.optInt("id")}") }.onSuccess { GToast.show("Note deleted") }; edit = null; data.reload() }
+            scope.launch { runCatching { Net.delete("/app/api/notes/${n.optInt("id")}") }.onSuccess { GToast.show("Note deleted"); edit = null; data.reload() }.onFailure { GToast.show(it.message ?: "Failed") } }
         }) else null, onDismiss = { save(it) { edit = null } })
     }
 }
@@ -178,7 +178,11 @@ private fun FocusTimer() {
         if (end > 0 && left <= 0) {
             end = 0; left0 = total; prefs.edit().remove("end").apply()
             if (mode == "Focus") { done++; prefs.edit().putInt("done", done).apply() }
-            runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80).startTone(ToneGenerator.TONE_PROP_BEEP2, 600) }
+            runCatching {
+                val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 600)
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { tg.release() } }, 800)
+            }
             runCatching { (ctx.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 120, 80, 120), -1)) }
             GToast.show(if (mode == "Focus") "Focus session finished — take a break" else "Break is over")
         }

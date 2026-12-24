@@ -1,4 +1,4 @@
-# Builds NEXUS Agent and the WiX v5 MSI for the exported Godot NEXUS Shell folder.
+# Builds NEXUS Agent and the WiX v5 MSI for the exported Godot KILO-Shell folder.
 #   powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Version 1.1.0 -ShellDir C:\build\shell
 param(
   [string]$Version = "1.1.5",

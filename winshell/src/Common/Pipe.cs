@@ -1,4 +1,4 @@
-// NEXUS Shell <-> NEXUS Agent: one JSON object per line over a local named pipe (never over the network).
+// KILO-Shell <-> NEXUS Agent: one JSON object per line over a local named pipe (never over the network).
 using System;
 using System.Collections.Generic;
 using System.IO;

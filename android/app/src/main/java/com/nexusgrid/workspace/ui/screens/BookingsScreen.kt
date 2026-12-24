@@ -226,14 +226,16 @@ private fun ResForm(r: JSONObject, onDone: () -> Unit, onDismiss: () -> Unit) {
     var features by remember { mutableStateOf(r.optString("features")) }
     var color by remember { mutableStateOf(r.optString("color").ifBlank { "#0a84ff" }) }
     var approval by remember { mutableStateOf(r.optBoolean("needs_approval")) }; var active by remember { mutableStateOf(if (r.has("active")) r.optBoolean("active") else true) }
+    var busy by remember { mutableStateOf(false) }
     GDialog(if (r.optInt("id") > 0) "Edit ${r.optString("name")}" else "Add a room or item", onDismiss, footer = {
         GButton("Cancel", onClick = onDismiss)
-        GButton("Save", primary = true) {
-            if (name.isBlank()) return@GButton
+        GButton(if (busy) "Saving…" else "Save", primary = true) {
+            if (busy || name.isBlank()) return@GButton
+            busy = true
             scope.launch {
                 runCatching { Net.post("/app/api/bookings/resources?id=${r.optInt("id")}", JSONObject().put("name", name).put("kind", kind).put("site", site).put("capacity", cap.toIntOrNull() ?: 0)
                     .put("features", features).put("color", color).put("needs_approval", approval).put("active", active)) }
-                    .onSuccess { GToast.show("Saved"); onDone() }.onFailure { GToast.show(it.message ?: "Failed") }
+                    .onSuccess { GToast.show("Saved"); onDone() }.onFailure { GToast.show(it.message ?: "Failed"); busy = false }
             }
         }
     }) {

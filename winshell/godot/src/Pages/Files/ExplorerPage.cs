@@ -1,4 +1,4 @@
-// Files: the file manager of the NEXUS Shell (web: Explorer.tsx). Tabs, two panes, archives that open like folders, a preview, a shelf,
+// Files: the file manager of the KILO-Shell (web: Explorer.tsx). Tabs, two panes, archives that open like folders, a preview, a shelf,
 // colour tags, undo and quick look. It shows only this person's folders and data drives (Data/Places.cs); the Windows drive never appears.
 // Layout and many features follow rustyfiles (MIT, © 2026 Özer Güzel); the engine under it is a fork of rustyfiles' own crates.
 using System.IO;

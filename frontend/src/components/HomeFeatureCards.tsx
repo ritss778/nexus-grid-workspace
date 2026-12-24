@@ -76,7 +76,7 @@ export function MyHrHomeCard() {
       <div className="hr-home-grid">
         <Link to="/leave" className="hr-home-stat">
           <b>{leaveLeft != null ? `${leaveLeft} d` : "—"}</b>
-          <span>Annual leave left</span>
+          <span>Paid leave left</span>
         </Link>
         <Link to="/my-hr" className="hr-home-stat">
           <b>
@@ -237,7 +237,7 @@ export function MyTripsHomeCard() {
   const unassigned = data.unassigned ?? 0;
   const offRoad = data.by_status?.off_road ?? 0;
   const urgent = Array.isArray(data.expiring) && data.expiring.length > 0 ? data.expiring[0] : null;
-  const urgentTone = urgent ? (urgent.days !== null ? fleetExpiryTone(urgent.days) : "warn") : "";
+  const urgentTone = urgent ? (urgent.days != null ? fleetExpiryTone(urgent.days) : "warn") : "";
 
   return (
     <Card title="My trips" icon="car" to="/fleet" action="Transport desk">
@@ -255,7 +255,7 @@ export function MyTripsHomeCard() {
         <Link to="/fleet" className={`fl-exp-row ${urgentTone}`} style={{ marginTop: 8, textDecoration: "none", color: "inherit" }}>
           <span style={{ fontSize: 12.5, fontWeight: 600 }}>{urgent.what}</span>
           <span className={`fl-pill ${urgentTone || "warn"}`}>
-            {urgent.days !== null ? (urgent.days < 0 ? `${Math.abs(urgent.days)}d overdue` : urgent.days === 0 ? "Today" : `${urgent.days}d left`) : `${urgent.km_left ?? 0} km`}
+            {urgent.days != null ? (urgent.days < 0 ? `${Math.abs(urgent.days)}d overdue` : urgent.days === 0 ? "Today" : `${urgent.days}d left`) : `${urgent.km_left ?? 0} km`}
           </span>
         </Link>
       ) : (

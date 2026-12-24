@@ -89,9 +89,7 @@ public partial class StoresPage
 
             if (_moveKind is "issue" or "return")
             {
-                _movePersonState["person"] = _movePerson;
-                p.Fields(_movePersonState, F.Person("person", _moveKind == "issue" ? "Issued to" : "Returned by", _movePerson, "Search colleague…"));
-                _movePerson = _movePersonState.Txt("person");
+                p.Fields(_movePersonState, F.Person("person", _moveKind == "issue" ? "Issued to" : "Returned by", _movePersonState.Txt("person"), "Search colleague…"));
             }
 
             var noteLbl = _moveKind == "adjust" ? "Reason (required) *" : "Note (optional)";
@@ -199,6 +197,13 @@ public partial class StoresPage
             return;
         }
 
+        if (_moveKind == "receive" && _moveLines.FirstOrDefault(l => l.UnitCost.Trim() != "" && !(double.TryParse(l.UnitCost.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var c) && c >= 0)) is { } bad)
+        {
+            _moveErr = $"{bad.Name}: the unit cost must be a number.";
+            Redraw();
+            return;
+        }
+
         _moveBusy = true;
         Redraw();
 
@@ -239,7 +244,7 @@ public partial class StoresPage
         _moveLines.Clear();
         _moveRef = "";
         _moveNote = "";
-        _movePerson = "";
+        _movePersonState["person"] = "";
         _movePersonState.Clear();
         await LoadOverview();
         Redraw();

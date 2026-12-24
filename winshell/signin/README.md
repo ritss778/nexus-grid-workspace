@@ -56,3 +56,16 @@ To remove it completely:
 
 - Field descriptors use `GUID_NULL` for `guidFieldType` so the build does not depend on missing `CPFG_*` symbols in mingw-w64. If you want Windows to associate specific field types, you can add the exact `CPFG_LOGON_USERNAME` and `CPFG_LOGON_PASSWORD` GUIDs from the Windows SDK.
 - Because this build was written without running the compiler, compile once with `./build.sh` and check for any mingw-w64 header differences before deploying.
+
+## KILO asks for administrator permission (UAC)
+
+When a program needs administrator rights, Windows starts `consent.exe` on its protected desktop and loads credential providers into it.
+In that process the DLL shows KILO's card instead of offering a sign-in tile (`uac.cpp`, `StartAsk` in `overlay.cpp`):
+
+- The card shows the program, its publisher (green when the signature is good, red when unknown) and where the file is. Esc or "Don't allow" refuses.
+- The name and password are typed into Windows' own fields through UI Automation, and Windows checks them. The DLL never checks, keeps or logs them. The password is never given to another name than the one on the card.
+- "Use the Windows window" closes KILO's card. KILO also steps aside by itself when it cannot read the window, in Remote Desktop sessions and in safe mode.
+- `HKLM\SOFTWARE\NexusGrid\SignIn\AskOff` = 1 switches only this part off. `AskFails` works like `Fails`: after three broken starts in a row KILO stays away.
+- Administrators see the plain Yes/No question of Windows (no credential provider is loaded) unless the policy `ConsentPromptBehaviorAdmin` is 1. The policy "KILO-Shell (Test) - Deploy and Shell" sets it.
+
+`build.sh` with `XF=-DUAC_TRACE` writes a trace (never the password) to `C:\Windows\Temp\nexus-uac.log`; never ship that build.

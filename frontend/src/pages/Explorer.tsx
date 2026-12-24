@@ -141,15 +141,17 @@ export default function Explorer({
   const theme = useMemo(() => dashboardTheme(), [themeTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const themeStyle = useMemo(() => themeVarsStyle(theme), [theme]);
 
-  const [view, setView] = useState<ViewMode>(
-    () => (localStorage.getItem(LS_VIEW) as ViewMode) || "details"
-  );
-  const [groupBy, setGroupBy] = useState<GroupBy>(
-    () => (localStorage.getItem(LS_GROUP) as GroupBy) || "none"
-  );
+  const [view, setView] = useState<ViewMode>(() => {
+    try { return (localStorage.getItem(LS_VIEW) as ViewMode) || "details"; } catch { return "details"; }
+  });
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => {
+    try { return (localStorage.getItem(LS_GROUP) as GroupBy) || "none"; } catch { return "none"; }
+  });
   const [sort, setSort] = useState<[SortKey, boolean]>(["name", true]);
   const [filter, setFilter] = useState("");
-  const [showPreview, setShowPreview] = useState(() => localStorage.getItem(LS_PREVIEW) === "1");
+  const [showPreview, setShowPreview] = useState(() => {
+    try { return localStorage.getItem(LS_PREVIEW) === "1"; } catch { return false; }
+  });
   const [showShelf, setShowShelf] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [mobileSide, setMobileSide] = useState(false);
@@ -167,21 +169,30 @@ export default function Explorer({
   // Persistent collections
   const [favs, setFavs] = useState<Fav[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(LS_FAVS) || "[]");
+      const raw = JSON.parse(localStorage.getItem(LS_FAVS) || "[]");
+      return Array.isArray(raw)
+        ? raw.filter((x): x is Fav => !!x && typeof x.place === "string" && typeof x.path === "string")
+        : [];
     } catch {
       return [];
     }
   });
   const [nets, setNets] = useState<NetLoc[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(LS_NET) || "[]");
+      const raw = JSON.parse(localStorage.getItem(LS_NET) || "[]");
+      return Array.isArray(raw)
+        ? raw.filter((x): x is NetLoc => !!x && typeof x.label === "string" && typeof x.addr === "string")
+        : [];
     } catch {
       return [];
     }
   });
   const [recent, setRecent] = useState<Fav[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(LS_RECENT) || "[]");
+      const raw = JSON.parse(localStorage.getItem(LS_RECENT) || "[]");
+      return Array.isArray(raw)
+        ? raw.filter((x): x is Fav => !!x && typeof x.place === "string" && typeof x.path === "string")
+        : [];
     } catch {
       return [];
     }
@@ -322,7 +333,7 @@ export default function Explorer({
     } catch {
       /* ignore */
     }
-  }, [tabs, activeTabId, dualPane, secondPane.place, secondPane.path, places]);
+  }, [tabs, activeTabId, dualPane, secondPane.place, secondPane.path, places, embedded]);
 
   // Helper to update either pane 0 (active tab) or pane 1 (secondPane), or a specific tab by id
   const updPane = useCallback(
@@ -384,22 +395,65 @@ export default function Explorer({
     }
   }, []);
 
+  const trashSeqRef = useRef(0);
+  const tabLoadSeqRef = useRef<Map<string, number>>(new Map());
+  const pane1LoadSeqRef = useRef(0);
+  const archiveSeqRef = useRef<[number, number]>([0, 0]);
+  const searchSeqRef = useRef<[number, number]>([0, 0]);
+  const [dlgBusy, setDlgBusy] = useState(false);
+  const [restoringIds, setRestoringIds] = useState<Set<string>>(() => new Set());
+  const [searchDrafts, setSearchDrafts] = useState<[string, string]>(["", ""]);
+  const undoBusyRef = useRef(false);
+  const undoStackRef = useRef<UndoOp[]>([]);
+  const redoStackRef = useRef<UndoOp[]>([]);
+  const replaceQueueRef = useRef<{ pane: 0 | 1; name: string; resolve: (ok: boolean) => void }[]>([]);
+  const showNextReplace = useCallback(() => {
+    const next = replaceQueueRef.current[0];
+    if (next) {
+      setDlg({
+        kind: "replace",
+        pane: next.pane,
+        names: [next.name],
+        resolve: (ok: boolean) => {
+          replaceQueueRef.current.shift();
+          next.resolve(ok);
+          if (replaceQueueRef.current.length > 0) showNextReplace();
+          else setDlg(null);
+        },
+      });
+    }
+  }, []);
+  const askReplace = useCallback(
+    (pane: 0 | 1, name: string) =>
+      new Promise<boolean>((resolve) => {
+        replaceQueueRef.current.push({ pane, name, resolve });
+        if (replaceQueueRef.current.length === 1) showNextReplace();
+      }),
+    [showNextReplace]
+  );
+
   const loadTrash = useCallback(async () => {
+    const seq = ++trashSeqRef.current;
     setTrashLoading(true);
     try {
       const r = await jget<{ items: TrashItem[]; days?: number }>("/trash");
+      if (seq !== trashSeqRef.current) return;
       setTrashItems(r.items || []);
       if (r.days) setTrashDays(r.days);
       setTrashSel((prev) => new Set([...prev].filter((id) => (r.items || []).some((x) => x.id === id))));
     } catch (e) {
+      if (seq !== trashSeqRef.current) return;
       toast((e as Error).message);
     } finally {
-      setTrashLoading(false);
+      if (seq === trashSeqRef.current) setTrashLoading(false);
     }
   }, [toast]);
 
   const loadDirIntoTab = useCallback(
     async (tabId: string, place: string, path: string) => {
+      const seq = (tabLoadSeqRef.current.get(tabId) || 0) + 1;
+      tabLoadSeqRef.current.set(tabId, seq);
+      if (tabId === activeTabId) setSearchDrafts((d) => ["", d[1]]);
       updTabPane(tabId, (p) => ({
         ...p,
         place,
@@ -416,6 +470,7 @@ export default function Explorer({
         const r = await jget<{ items: Entry[]; writable: boolean; free: number }>(
           `/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`
         );
+        if (tabLoadSeqRef.current.get(tabId) !== seq) return;
         const ms = Math.max(1, Math.round(performance.now() - t0));
         const clean = r.items.filter((e) => !e.name.startsWith("."));
         updTabPane(tabId, (p) =>
@@ -431,10 +486,11 @@ export default function Explorer({
             : p
         );
       } catch (e) {
+        if (tabLoadSeqRef.current.get(tabId) !== seq) return;
         updTabPane(tabId, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
       }
     },
-    [updTabPane]
+    [updTabPane, activeTabId]
   );
 
   const loadDir = useCallback(
@@ -442,6 +498,8 @@ export default function Explorer({
       if (i === 0) {
         return loadDirIntoTab(activeTabId, place, path);
       }
+      const seq = ++pane1LoadSeqRef.current;
+      setSearchDrafts((d) => [d[0], ""]);
       updPane(1, (p) => ({
         ...p,
         place,
@@ -458,6 +516,7 @@ export default function Explorer({
         const r = await jget<{ items: Entry[]; writable: boolean; free: number }>(
           `/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`
         );
+        if (seq !== pane1LoadSeqRef.current) return;
         const ms = Math.max(1, Math.round(performance.now() - t0));
         const clean = r.items.filter((e) => !e.name.startsWith("."));
         updPane(1, (p) =>
@@ -473,6 +532,7 @@ export default function Explorer({
             : p
         );
       } catch (e) {
+        if (seq !== pane1LoadSeqRef.current) return;
         updPane(1, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
       }
     },
@@ -486,6 +546,8 @@ export default function Explorer({
         toast("Only .zip files open like folders on a PC. Copy it to the NAS to open it.");
         return;
       }
+      const seq = ++archiveSeqRef.current[i];
+      setSearchDrafts((d) => (i === 0 ? ["", d[1]] : [d[0], ""]));
       const cKey = tagKey(place, archivePath);
       updPane(i, (p) => ({
         ...p,
@@ -506,6 +568,7 @@ export default function Explorer({
           const r = await jget<{ entries: ArchiveEntry[]; truncated: boolean }>(
             `/archive/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(archivePath)}`
           );
+          if (seq !== archiveSeqRef.current[i]) return;
           index = buildArchiveIndex(r.entries || [], !!r.truncated);
           archiveCache.current.set(cKey, index);
         }
@@ -526,12 +589,13 @@ export default function Explorer({
             : p
         );
       } catch (e) {
+        if (seq !== archiveSeqRef.current[i]) return;
         updPane(i, (p) => ({ ...p, items: [], err: (e as Error).message, loadMs: null }));
         const need = (e as FileError).password;
         if (need) setPwDlg({ place, path: archivePath, wrong: need === "wrong", then: () => void loadArchiveRef.current(i, place, archivePath, innerPath) });
       }
     },
-    [updPane]
+    [updPane, toast]
   );
   loadArchiveRef.current = loadArchive;
 
@@ -653,7 +717,7 @@ export default function Explorer({
       }
       return n;
     });
-  }, [cur.place, cur.path, cur.special, cur.archive]);
+  }, [cur.place, cur.path, cur.special, cur.archive, embedded]);
 
   useEffect(() => {
     if (cur.place && !cur.special && active && !embedded) {
@@ -663,7 +727,7 @@ export default function Explorer({
         `/explorer?place=${encodeURIComponent(cur.place)}${cur.path ? `&path=${encodeURIComponent(cur.path)}` : ""}`
       );
     }
-  }, [cur.place, cur.path, cur.special, active]);
+  }, [cur.place, cur.path, cur.special, active, embedded]);
 
   useEffect(() => {
     if (cur.place && places && !cur.special) {
@@ -813,25 +877,24 @@ export default function Explorer({
 
   const closeTab = useCallback(
     (id: string) => {
-      setTabs((ts) => {
-        if (ts.length <= 1) {
-          const pl = places?.[0]?.key || cur.place || "";
-          const freshId = makeId();
-          const fresh: TabSession = { id: freshId, label: placeLabel(pl) || "Files", pane: newPane(pl, "") };
-          setActiveTabId(freshId);
-          if (pl) loadDirIntoTab(freshId, pl, "");
-          return [fresh];
-        }
-        const idx = ts.findIndex((t) => t.id === id);
-        const next = ts.filter((t) => t.id !== id);
-        if (id === activeTabId) {
-          const pick = next[Math.max(0, idx - 1)];
-          setActiveTabId(pick.id);
-        }
-        return next;
-      });
+      if (tabs.length <= 1) {
+        const pl = places?.[0]?.key || cur.place || "";
+        const freshId = makeId();
+        const fresh: TabSession = { id: freshId, label: placeLabel(pl) || "Files", pane: newPane(pl, "") };
+        setTabs([fresh]);
+        setActiveTabId(freshId);
+        if (pl) loadDirIntoTab(freshId, pl, "");
+        return;
+      }
+      const idx = tabs.findIndex((t) => t.id === id);
+      const next = tabs.filter((t) => t.id !== id);
+      setTabs(next);
+      if (id === activeTabId) {
+        const pick = next[Math.max(0, idx - 1)];
+        setActiveTabId(pick.id);
+      }
     },
-    [activeTabId, places, cur.place, placeLabel, loadDirIntoTab]
+    [tabs, activeTabId, places, cur.place, placeLabel, loadDirIntoTab]
   );
 
   const openSpecialTags = useCallback(
@@ -1019,6 +1082,9 @@ export default function Explorer({
   const undoRef = useRef<() => void>(() => undefined);
   const redoRef = useRef<() => void>(() => undefined);
 
+  undoStackRef.current = undoStack;
+  redoStackRef.current = redoStack;
+
   const pushUndo = useCallback(
     (op: UndoOp, message: string) => {
       setUndoStack((s) => [...s.slice(-29), op]);
@@ -1029,19 +1095,31 @@ export default function Explorer({
   );
 
   undoRef.current = async () => {
-    const top = undoStack[undoStack.length - 1];
+    if (undoBusyRef.current) return;
+    const top = undoStackRef.current[undoStackRef.current.length - 1];
     if (!top) return;
-    setUndoStack((s) => s.slice(0, -1));
-    const ok = await runUndoOp(top, "undo");
-    if (ok) setRedoStack((s) => [...s.slice(-29), top]);
+    undoBusyRef.current = true;
+    try {
+      setUndoStack((s) => s.slice(0, -1));
+      const ok = await runUndoOp(top, "undo");
+      if (ok) setRedoStack((s) => [...s.slice(-29), top]);
+    } finally {
+      undoBusyRef.current = false;
+    }
   };
 
   redoRef.current = async () => {
-    const top = redoStack[redoStack.length - 1];
+    if (undoBusyRef.current) return;
+    const top = redoStackRef.current[redoStackRef.current.length - 1];
     if (!top) return;
-    setRedoStack((s) => s.slice(0, -1));
-    const ok = await runUndoOp(top, "redo");
-    if (ok) setUndoStack((s) => [...s.slice(-29), top]);
+    undoBusyRef.current = true;
+    try {
+      setRedoStack((s) => s.slice(0, -1));
+      const ok = await runUndoOp(top, "redo");
+      if (ok) setUndoStack((s) => [...s.slice(-29), top]);
+    } finally {
+      undoBusyRef.current = false;
+    }
   };
 
   // ---------------------------------------------------------------- Actions
@@ -1127,16 +1205,18 @@ export default function Explorer({
       setMobileSide(false);
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setDlgBusy(false);
     }
   };
 
   // Between a Windows PC and the NAS (or two PCs): each file is read from one back end and uploaded to the other by the browser.
   const crossTransfer = useCallback(
-    async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string) => {
+    async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string): Promise<boolean> => {
       const target = places?.find((x) => x.key === toPlace);
       if (target && !target.writable) {
         toast("That folder is read-only for you.");
-        return;
+        return false;
       }
       const done: string[] = [];
       for (const src of paths) {
@@ -1163,7 +1243,7 @@ export default function Explorer({
             ).status;
           let st = await send(false);
           if (st === 409) {
-            const ok = await new Promise<boolean>((r) => setDlg({ kind: "replace", pane: actPane, names: [name], resolve: r }));
+            const ok = await askReplace(actPane, name);
             st = ok ? await send(true) : -2;
           }
           if (st === 200) {
@@ -1183,26 +1263,27 @@ export default function Explorer({
       }
       if (done.length) toast(`${op === "move" ? "Moved" : "Copied"} ${done.length} of ${paths.length} item${paths.length > 1 ? "s" : ""}`);
       refreshAllVisible();
+      return done.length > 0;
     },
     [places, toast, refreshAllVisible, actPane] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const transfer = useCallback(
-    async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string) => {
+    async (op: "move" | "copy", place: string, paths: string[], to: string, toPlace: string): Promise<boolean> => {
       if (place !== toPlace && (isPc(place) || isPc(toPlace))) {
-        await crossTransfer(op, place, paths, to, toPlace);
-        return;
+        return crossTransfer(op, place, paths, to, toPlace);
       }
       if (place !== toPlace) {
         toast("Copy and move only work within the same place — download and upload instead.");
-        return;
+        return false;
       }
       if (paths.some((x) => x === to || (to + "/").startsWith(x + "/"))) {
         toast("A folder can't go inside itself.");
-        return;
+        return false;
       }
-      if (op === "move" && paths.every((x) => parent(x) === to)) return;
+      if (op === "move" && paths.every((x) => parent(x) === to)) return false;
 
+      let ok = false;
       try {
         if (op === "copy") {
           const res = await jpost<{ created?: string[] }>("/copy", { place, paths, to });
@@ -1230,10 +1311,12 @@ export default function Explorer({
             `Moved ${paths.length} item${paths.length > 1 ? "s" : ""}`
           );
         }
+        ok = true;
       } catch (e) {
         toast((e as Error).message);
       }
       refreshAllVisible();
+      return ok;
     },
     [toast, pushUndo, refreshAllVisible, crossTransfer]
   );
@@ -1246,9 +1329,10 @@ export default function Explorer({
         toast("Destination is read-only.");
         return;
       }
-      transfer(clip.op === "cut" ? "move" : "copy", clip.place, clip.paths, to ?? p.path, p.place).then(
-        () => {
-          if (clip.op === "cut") setClip(null);
+      const activeClip = clip;
+      transfer(activeClip.op === "cut" ? "move" : "copy", activeClip.place, activeClip.paths, to ?? p.path, p.place).then(
+        (ok) => {
+          if (ok && activeClip.op === "cut") setClip((prev) => (prev === activeClip ? null : prev));
         }
       );
     },
@@ -1356,8 +1440,9 @@ export default function Explorer({
 
   // Uploads (files and dropped directories)
   const upload = useCallback(
-    async (i: 0 | 1, files: { file: File; rel: string }[]) => {
+    async (i: 0 | 1, files: { file: File; rel: string }[], destPath?: string) => {
       const p = i === 0 ? activeTab.pane : secondPane;
+      const basePath = destPath ?? p.path;
       if (!p.writable || p.archive || p.special) {
         toast("This folder is read-only for you.");
         return;
@@ -1379,7 +1464,7 @@ export default function Explorer({
       for (const d of dirs) {
         await jpost("/mkdir", {
           place: p.place,
-          path: join(p.path, parent(d)),
+          path: join(basePath, parent(d)),
           name: d.split("/").pop(),
         }).catch(() => undefined);
       }
@@ -1387,7 +1472,7 @@ export default function Explorer({
       for (const f of cleanFiles) {
         const id = ++xid.current;
         setXfers((x) => [...x, { id, name: f.rel, size: f.file.size, done: 0, state: "queued" }]);
-        const folder = join(p.path, parent(f.rel));
+        const folder = join(basePath, parent(f.rel));
         const name = f.rel.split("/").pop()!;
         const send = (replace: boolean) =>
           new Promise<number>((res) => {
@@ -1407,9 +1492,7 @@ export default function Explorer({
           });
         let st = await send(false);
         if (st === 409) {
-          const ok = await new Promise<boolean>((r) =>
-            setDlg({ kind: "replace", pane: i, names: [name], resolve: r })
-          );
+          const ok = await askReplace(i, name);
           st = ok ? await send(true) : -2;
         }
         setXfers((x) =>
@@ -1487,20 +1570,21 @@ export default function Explorer({
     const to = target ?? p.path;
     const raw = ev.dataTransfer.getData(DT);
     if (raw) {
-      const d = JSON.parse(raw) as { place: string; paths: string[] };
+      let d: { place: string; paths: string[] } | null = null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.place === "string" && Array.isArray(parsed.paths)) {
+          d = parsed as { place: string; paths: string[] };
+        }
+      } catch {
+        return;
+      }
+      if (!d) return;
       return transfer(ev.ctrlKey || ev.altKey ? "copy" : "move", d.place, d.paths, to, p.place);
     }
     if (ev.dataTransfer.files.length || ev.dataTransfer.items.length) {
       const files = await fromDrop(ev.dataTransfer);
-      if (target !== null && target !== p.path) {
-        const sub = target.slice(p.path ? p.path.length + 1 : 0);
-        upload(
-          i,
-          files.map((f) => ({ ...f, rel: join(sub, f.rel) }))
-        );
-      } else {
-        upload(i, files);
-      }
+      upload(i, files, to);
     }
   };
 
@@ -1555,8 +1639,9 @@ export default function Explorer({
 
   // Dialog confirm
   const doDialog = async () => {
-    if (!dlg) return;
+    if (!dlg || dlgBusy) return;
     const p = panes[dlg.pane];
+    setDlgBusy(true);
     try {
       if (dlg.kind === "mkdir") {
         const name = dlgText.trim();
@@ -1630,6 +1715,8 @@ export default function Explorer({
       if (dlg.kind !== "purge-sel" && dlg.kind !== "purge-all") refreshAllVisible();
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setDlgBusy(false);
     }
   };
 
@@ -1687,6 +1774,8 @@ export default function Explorer({
       refresh(i);
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setDlgBusy(false);
     }
   };
 
@@ -1742,6 +1831,8 @@ export default function Explorer({
   const runPaneSearch = async (i: 0 | 1, q: string) => {
     const p = panes[i];
     if (p.archive || p.special) return;
+    const seq = ++searchSeqRef.current[i];
+    setSearchDrafts((d) => (i === 0 ? [q, d[1]] : [d[0], q]));
     if (!q.trim()) {
       updPane(i, (x) => ({ ...x, search: "", results: null }));
       return;
@@ -1751,14 +1842,23 @@ export default function Explorer({
       const r = await jget<{ items: Entry[] }>(
         `/search?place=${encodeURIComponent(p.place)}&path=${encodeURIComponent(p.path)}&q=${encodeURIComponent(q)}`
       );
-      updPane(i, (x) => ({
-        ...x,
-        results: (r.items || []).filter((e) => !e.name.startsWith(".")),
-        sel: new Set(),
-      }));
+      if (seq !== searchSeqRef.current[i]) return;
+      updPane(i, (x) =>
+        x.place === p.place && x.path === p.path && x.search === q && !x.archive && !x.special
+          ? {
+              ...x,
+              results: (r.items || []).filter((e) => !e.name.startsWith(".")),
+              sel: new Set(),
+            }
+          : x
+      );
     } catch (e) {
+      if (seq !== searchSeqRef.current[i]) return;
       toast((e as Error).message);
-      updPane(i, (x) => ({ ...x, search: "" }));
+      setSearchDrafts((d) => (i === 0 ? ["", d[1]] : [d[0], ""]));
+      updPane(i, (x) =>
+        x.place === p.place && x.path === p.path && x.search === q ? { ...x, search: "" } : x
+      );
     }
   };
 
@@ -1787,6 +1887,7 @@ export default function Explorer({
   const longPress = useRef<number>();
   const touchProps = (i: 0 | 1, e: Entry | null) => ({
     onTouchStart: (ev: TouchEvent) => {
+      clearTimeout(longPress.current);
       const t = ev.touches[0];
       longPress.current = window.setTimeout(() => {
         openCtx(i, e, {
@@ -1824,6 +1925,10 @@ export default function Explorer({
   // Keyboard shortcuts + type-to-select
   const typeBuf = useRef("");
   const typeTimer = useRef<number>();
+  useEffect(() => () => {
+    clearTimeout(longPress.current);
+    clearTimeout(typeTimer.current);
+  }, []);
   const keyRef = useRef<(ev: KeyboardEvent) => void>(() => undefined);
 
   keyRef.current = (ev: KeyboardEvent) => {
@@ -2104,7 +2209,7 @@ export default function Explorer({
         ) : pcIt ? (
           <div className="glass rf-pc-empty">
             <h3>Windows PCs</h3>
-            <p className="faint">You don't have a NAS folder. As IT you can open the folders of any PC with NEXUS-GRID Shell — Desktop, Documents, Downloads, Pictures, Music and Videos of whoever is signed in there.</p>
+            <p className="faint">You don't have a NAS folder. As IT you can open the folders of any PC with KILO-Shell — Desktop, Documents, Downloads, Pictures, Music and Videos of whoever is signed in there.</p>
             <div className="rf-pc-cards">
               {pcs.map((pc) => (
                 <button key={pc.device} type="button" className="btn rf-pc-card" disabled={!pc.user} onClick={() => openPc(pc)}>
@@ -2113,7 +2218,7 @@ export default function Explorer({
                   <small className="faint">{pc.user ? `signed in: ${pc.user}` : "nobody signed in"}</small>
                 </button>
               ))}
-              {!pcs.length && <p className="faint">No PCs with NEXUS-GRID Shell yet.</p>}
+              {!pcs.length && <p className="faint">No PCs with KILO-Shell yet.</p>}
             </div>
           </div>
         ) : (
@@ -2311,13 +2416,15 @@ export default function Explorer({
               <Icon name="search" size={13} />
               <input
                 placeholder="Search…"
-                defaultValue={p.search}
-                key={`${i}:${p.place}:${p.path}`}
+                aria-label="Search folder"
+                value={searchDrafts[i]}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") runPaneSearch(i, e.currentTarget.value);
                 }}
                 onChange={(e) => {
-                  if (!e.target.value && p.search) runPaneSearch(i, "");
+                  const v = e.target.value;
+                  setSearchDrafts((d) => (i === 0 ? [v, d[1]] : [d[0], v]));
+                  if (!v && p.search) runPaneSearch(i, "");
                 }}
               />
             </div>
@@ -2367,8 +2474,11 @@ export default function Explorer({
                 <button
                   type="button"
                   className="rf-btn xs primary"
+                  disabled={[...trashSel].some((id) => restoringIds.has(id))}
                   onClick={async () => {
                     const ids = [...trashSel];
+                    if (!ids.length || ids.some((id) => restoringIds.has(id))) return;
+                    setRestoringIds((prev) => new Set([...prev, ...ids]));
                     try {
                       await jpost("/restore", { ids });
                       toast(`Restored ${ids.length} item${ids.length > 1 ? "s" : ""}`);
@@ -2376,6 +2486,12 @@ export default function Explorer({
                       refreshAllVisible();
                     } catch (e) {
                       toast((e as Error).message);
+                    } finally {
+                      setRestoringIds((prev) => {
+                        const n = new Set(prev);
+                        ids.forEach((id) => n.delete(id));
+                        return n;
+                      });
                     }
                   }}
                 >
@@ -2455,6 +2571,7 @@ export default function Explorer({
                       <th style={{ width: 28 }}>
                         <input
                           type="checkbox"
+                          aria-label="Select all deleted items"
                           checked={trashSel.size === trashItems.length && trashItems.length > 0}
                           onChange={(e) =>
                             setTrashSel(
@@ -2489,6 +2606,7 @@ export default function Explorer({
                           <td>
                             <input
                               type="checkbox"
+                              aria-label={`Select ${ti.name}`}
                               checked={isSel}
                               onChange={(ev) => {
                                 ev.stopPropagation();
@@ -2514,8 +2632,11 @@ export default function Explorer({
                               <button
                                 type="button"
                                 className="rf-btn xs"
+                                disabled={restoringIds.has(ti.id)}
                                 onClick={async (ev) => {
                                   ev.stopPropagation();
+                                  if (restoringIds.has(ti.id)) return;
+                                  setRestoringIds((prev) => new Set([...prev, ti.id]));
                                   try {
                                     await jpost("/restore", { ids: [ti.id] });
                                     toast(`Restored "${ti.name}"`);
@@ -2523,6 +2644,12 @@ export default function Explorer({
                                     refreshAllVisible();
                                   } catch (e) {
                                     toast((e as Error).message);
+                                  } finally {
+                                    setRestoringIds((prev) => {
+                                      const n = new Set(prev);
+                                      n.delete(ti.id);
+                                      return n;
+                                    });
                                   }
                                 }}
                               >
@@ -2883,7 +3010,7 @@ export default function Explorer({
             onChange={(e) => setFilter(e.target.value)}
           />
           {filter && (
-            <button type="button" className="rf-ib xs" onClick={() => setFilter("")}>
+            <button type="button" className="rf-ib xs" aria-label="Clear filter" title="Clear filter" onClick={() => setFilter("")}>
               <Icon name="x" size={11} />
             </button>
           )}
@@ -3017,10 +3144,12 @@ export default function Explorer({
               }}
               onDragOver={dragOverKey(`p:${pl.key}`)}
               onDrop={(ev) => {
-                if (pl.key === cur.place) onDropTarget(actPane, "", ev);
+                ev.preventDefault();
+                setDropOn("");
+                if (pl.key === cur.place) void onDropTarget(actPane, "", ev);
               }}
             >
-              <Icon name={pl.key === "me" ? "home" : pl.key === "nas" || pl.key === "all" ? "hard-drive" : "users"} size={15} />
+              <Icon name={pl.key === "me" ? "home" : pl.key === "store" ? "package" : pl.key === "nas" || pl.key === "all" ? "hard-drive" : "users"} size={15} />
               <span>{pl.label}</span>
               {!pl.writable && <small>RO</small>}
             </button>
@@ -3068,7 +3197,7 @@ export default function Explorer({
                             <small>{pc.user || "nobody"}</small>
                           </button>
                         ))}
-                      {!pcs.length && <small className="rf-faint rf-pc-none">No PCs with NEXUS-GRID Shell yet.</small>}
+                      {!pcs.length && <small className="rf-faint rf-pc-none">No PCs with KILO-Shell yet.</small>}
                     </div>
                   </div>
                 )}
@@ -3100,7 +3229,9 @@ export default function Explorer({
                           }}
                           onDragOver={dragOverKey(`p:${pl.key}`)}
                           onDrop={(ev) => {
-                            if (pl.key === cur.place) onDropTarget(actPane, "", ev);
+                            ev.preventDefault();
+                            setDropOn("");
+                            if (pl.key === cur.place) void onDropTarget(actPane, "", ev);
                           }}
                         >
                           <Icon name={PC_FOLDER_ICON[pl.folder || ""] || "folder"} size={15} />
@@ -3194,7 +3325,7 @@ export default function Explorer({
             </small>
           )}
           {favs.map((f, k) => (
-            <div key={`${f.place}|${f.path}|${k}`} className="rf-fav-row">
+            <div key={`${f.place}|${f.path}`} className="rf-fav-row">
               <button
                 type="button"
                 className={
@@ -3224,9 +3355,9 @@ export default function Explorer({
           {recent.length > 0 && (
             <>
               <div className="rf-side-sec">Recent</div>
-              {recent.slice(0, 6).map((f, k) => (
+              {recent.slice(0, 6).map((f) => (
                 <button
-                  key={`${f.place}|${f.path}|${k}`}
+                  key={`${f.place}|${f.path}`}
                   type="button"
                   className="rf-place"
                   title={`${placeLabel(f.place)} / ${f.path}`}
@@ -3268,7 +3399,7 @@ export default function Explorer({
               </button>
             ))}
           {nets.map((n, k) => (
-            <div key={"u:" + k} className="rf-fav-row">
+            <div key={`u:${n.label}|${n.addr}`} className="rf-fav-row">
               <button
                 type="button"
                 className="rf-place"
@@ -3945,11 +4076,11 @@ export default function Explorer({
                 "purge-all": "Empty Recycle bin",
               }[dlg.kind]
             }
-            onClose={() => setDlg(null)}
+            onClose={() => { if (!dlgBusy) setDlg(null); }}
             width={460}
             footer={
               <>
-                <button className="btn" onClick={() => setDlg(null)}>
+                <button className="btn" disabled={dlgBusy} onClick={() => setDlg(null)}>
                   Cancel
                 </button>
                 <button
@@ -3960,7 +4091,7 @@ export default function Explorer({
                       : "primary")
                   }
                   disabled={
-                    (dlg.kind === "rename" || dlg.kind === "mkdir") && !dlgText.trim()
+                    dlgBusy || ((dlg.kind === "rename" || dlg.kind === "mkdir") && !dlgText.trim())
                   }
                   onClick={doDialog}
                 >
@@ -4024,7 +4155,7 @@ export default function Explorer({
                   e.target.setSelectionRange(0, dlg.kind === "rename" && d > 0 ? d : v.length);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && dlgText.trim()) doDialog();
+                  if (e.key === "Enter" && dlgText.trim() && !dlgBusy) doDialog();
                 }}
               />
             )}
@@ -4036,7 +4167,6 @@ export default function Explorer({
           title="Already exists"
           onClose={() => {
             dlg.resolve?.(false);
-            setDlg(null);
           }}
           width={440}
           footer={
@@ -4045,7 +4175,6 @@ export default function Explorer({
                 className="btn"
                 onClick={() => {
                   dlg.resolve?.(false);
-                  setDlg(null);
                 }}
               >
                 Skip
@@ -4054,7 +4183,6 @@ export default function Explorer({
                 className="btn primary"
                 onClick={() => {
                   dlg.resolve?.(true);
-                  setDlg(null);
                 }}
               >
                 Replace

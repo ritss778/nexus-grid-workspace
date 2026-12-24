@@ -412,6 +412,8 @@ def put_store(b: StoreIn, req: Request, p=Depends(current), db: DB = Depends(get
     known = {u.lower() for (u,) in db.execute(select(User.username).where(func.lower(User.username).in_(keepers)))}
     if set(keepers) - known:
         raise HTTPException(400, "Unknown accounts: " + ", ".join(sorted(set(keepers) - known)))
+    from . import divs as _divs
+    _divs.check_people(db, p, keepers)
     s = db.get(Store, b.id) if b.id else Store()
     if b.id and not s:
         raise HTTPException(404)
@@ -540,8 +542,9 @@ class LevelIn(BaseModel):
 @router.put("/levels")
 def put_level(b: LevelIn, p=Depends(current), db: DB = Depends(get_db)):
     _need_keeper(db, p, b.store_id)
-    if not db.get(StockItem, b.item_id):
-        raise HTTPException(404, "Unknown item.")
+    it, st = db.get(StockItem, b.item_id), db.get(Store, b.store_id)
+    if not it or not st or (it.division or "") != (st.division or ""):
+        raise HTTPException(404, "Unknown item for this store.")
     lv = _level(db, b.store_id, b.item_id)
     lv.bin, lv.min_qty = b.bin.strip(), b.min_qty
     _check_low(db, db.get(Store, b.store_id), db.get(StockItem, b.item_id), lv)
@@ -662,12 +665,14 @@ def put_count(cid: int, body: dict, p=Depends(current), db: DB = Depends(get_db)
     lines = dict(c.lines or {})
     exp = dict(c.expected or {})
     for k, v in (body.get("lines") or {}).items():
-        k = str(int(k))
-        if v is None:
+        try:
+            k, n = str(int(k)), None if v is None else float(v)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "A count must be a number.")
+        if n is None:
             lines.pop(k, None)
             continue
-        n = float(v)
-        if n < 0:
+        if not 0 <= n < 1e12:
             raise HTTPException(400, "Counts cannot be negative.")
         if k not in exp:                                      # found something not on the list
             it = db.get(StockItem, int(k))
@@ -754,6 +759,8 @@ def raise_pr(b: ReorderIn, req: Request, p=Depends(current), db: DB = Depends(ge
         it = its.get(l.item_id)
         if not it:
             raise HTTPException(400, f"Unknown item {l.item_id}.")
+        if (it.division or "") != (st.division or ""):
+            raise HTTPException(400, f"{it.name} belongs to another division's stores.")
         cost = l.unit_cost if l.unit_cost is not None else it.unit_cost
         lines.append({"item_id": it.id, "qty": l.qty, "label": f"{it.name} ({it.sku})", "unit": it.unit, "unit_cost": cost})
         total += l.qty * (cost or 0)
@@ -852,7 +859,11 @@ LINES_FIELD = {"key": "lines", "label": "Items from the stores catalogue", "type
 
 def _sync_keepers(db):
     """Store keepers (and stores admins) become the approvers of the stores steps, next to the AD titles/groups."""
-    keepers = sorted({k.lower() for s in db.scalars(select(Store).where(Store.active.is_(True)).execution_options(stock_all=True)) for k in s.keepers or []})
+    keepers = {}                                              # each with the divisions of their own stores: a keeper never sees another division's requests
+    for s in db.scalars(select(Store).where(Store.active.is_(True)).execution_options(stock_all=True)):
+        for k in s.keepers or []:
+            keepers.setdefault(k.lower(), set()).add((s.division or "").lower())
+    keepers = {k: sorted(v) for k, v in sorted(keepers.items())}
     for key in ("stores_requisition", "ppe_request", "purchase_requisition"):
         d = db.get(wf.WfDefinition, key)
         if not d:
@@ -863,8 +874,8 @@ def _sync_keepers(db):
         for s in steps:
             if s.get("key") in ("issue", "grn"):
                 who = dict(s.get("who") or {})
-                if sorted(who.get("users") or []) != keepers or "feature:stores_admin" not in (who.get("areas") or []):
-                    who["users"], who["areas"] = keepers, sorted({*(who.get("areas") or []), "feature:stores_admin"})
+                if who.get("users") or (who.get("keepers") or {}) != keepers or "feature:stores_admin" not in (who.get("areas") or []):
+                    who["users"], who["keepers"], who["areas"] = [], keepers, sorted({*(who.get("areas") or []), "feature:stores_admin"})
                     s["who"], ch = who, True
         if ch:
             spec["steps"] = steps

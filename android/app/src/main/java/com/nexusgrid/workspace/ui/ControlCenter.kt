@@ -196,7 +196,7 @@ fun ControlCenter(onDismiss: () -> Unit, onExit: () -> Unit) {
                     }
                     PhoneNotesSection(ctx)
                     if (!canWrite && (pol.allows("allow_brightness") || pol.allows("allow_rotation")))
-                        TextButton(onClick = { needWrite() }) { Text("Allow NEXUS-GRID to change brightness and rotation") }
+                        TextButton(onClick = { needWrite() }) { Text("Allow KILO-Workspace to change brightness and rotation") }
                     // grab handle
                     Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.size(width = 40.dp, height = 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) }
                 }
@@ -267,7 +267,7 @@ private fun PhoneNotesSection(ctx: Context) {
                     open(if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                         .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, com.nexusgrid.workspace.remote.PhoneNotifications::class.java).flattenToString())
                     else Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                }) { Text("Turn on NEXUS-GRID notifications") }
+                }) { Text("Turn on KILO-Workspace notifications") }
             } else if (notes.isEmpty()) Text("No notifications", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             notes.take(30).forEach { n ->
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()
@@ -286,7 +286,7 @@ private fun PhoneNotesSection(ctx: Context) {
             if (pol.remoteControl && !control) {
                 HorizontalDivider()
                 Text("IT can help you on this phone during a screen share once remote support is on.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Turn on NEXUS-GRID remote support") }
+                TextButton(onClick = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Turn on KILO-Workspace remote support") }
             }
         }
     }

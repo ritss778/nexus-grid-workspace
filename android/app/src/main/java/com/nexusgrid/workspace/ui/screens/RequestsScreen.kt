@@ -922,8 +922,19 @@ private fun ReqFileInput(
                         val nm = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "file"
                         val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
-                        val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } ?: ByteArray(0)
-                        require(bytes.size <= REQ_MAX_FILE_BYTES) { "Files must be under ${REQ_MAX_FILE_BYTES / (1024 * 1024)} MB." }
+                        val bytes = ctx.contentResolver.openInputStream(u)?.use { inp ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val r = inp.read(buf)
+                                if (r < 0) break
+                                total += r
+                                require(total <= REQ_MAX_FILE_BYTES) { "Files must be under ${REQ_MAX_FILE_BYTES / (1024 * 1024)} MB." }
+                                out.write(buf, 0, r)
+                            }
+                            out.toByteArray()
+                        } ?: ByteArray(0)
                         ReqFileUpload(nm, mime, Base64.encodeToString(bytes, Base64.NO_WRAP), bytes.size.toLong())
                     }
                 }.onSuccess { next.add(it) }.onFailure { GToast.show(it.message ?: "Could not read file") }

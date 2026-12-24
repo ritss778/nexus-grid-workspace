@@ -210,11 +210,12 @@ public partial class PushPage : Live
                             e.MaxLength = 5;
                             e.TextChanged += s =>
                             {
-                                var nq = quiet.DeepClone() as JsonObject ?? new JsonObject();
+                                if (_st!["quiet"] is not JsonObject nq) _st["quiet"] = nq = quiet.DeepClone() as JsonObject ?? new JsonObject();
                                 nq["from"] = s;
-                                _st!["quiet"] = nq;
-                                _dirty = true;
+                                if (!_dirty) { _dirty = true; Keep("qh-from", e); Redraw(); }
                             };
+                            e.FocusExited += () => Unkeep("qh-from");
+                            Refocus("qh-from", e);
                         }),
                         U.M("To"),
                         Form.Box(new Field1("07:00", 13.5f, quiet.Txt("to", "07:00"))).Fixed(90, 36).Also(e =>
@@ -222,11 +223,12 @@ public partial class PushPage : Live
                             e.MaxLength = 5;
                             e.TextChanged += s =>
                             {
-                                var nq = quiet.DeepClone() as JsonObject ?? new JsonObject();
+                                if (_st!["quiet"] is not JsonObject nq) _st["quiet"] = nq = quiet.DeepClone() as JsonObject ?? new JsonObject();
                                 nq["to"] = s;
-                                _st!["quiet"] = nq;
-                                _dirty = true;
+                                if (!_dirty) { _dirty = true; Keep("qh-to", e); Redraw(); }
                             };
+                            e.FocusExited += () => Unkeep("qh-to");
+                            Refocus("qh-to", e);
                         }));
 
                     if (canAlerts)

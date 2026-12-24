@@ -31,7 +31,7 @@ function CodeBlock({ code }: { code: string }) {
   const [ok, setOk] = useState(false);
   return (
     <div className="im-pre">
-      <button className="ib xs" title="Copy code" onClick={e => { e.stopPropagation(); navigator.clipboard?.writeText(code).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); }); }}>
+      <button className="ib xs" aria-label="Copy code" title="Copy code" onClick={e => { e.stopPropagation(); navigator.clipboard?.writeText(code).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); }, () => undefined); }}>
         <Icon name={ok ? "check" : "copy"} size={12} /></button>
       <pre>{code}</pre>
     </div>

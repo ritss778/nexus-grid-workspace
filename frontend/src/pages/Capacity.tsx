@@ -6,7 +6,7 @@ import "./infra.css";
 
 type P = { name: string; size: number; used: number; pct: number | null; per_day: number | null; days_to_full: number | null; history: [number, number][] };
 const gb = (b?: number | null) => b == null ? "—" : b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(b >= 1e11 ? 0 : 1) + " GB";
-const when = (d: number) => d > 3650 ? "not in the foreseeable future" : d > 365 ? `in about ${(d / 365).toFixed(1)} years` : d > 60 ? `in about ${Math.round(d / 30)} months` : `in about ${d} days`;
+const when = (d: number) => d <= 0 ? "now (full)" : d > 3650 ? "not in the foreseeable future" : d > 365 ? `in about ${(d / 365).toFixed(1)} years` : d > 60 ? `in about ${Math.round(d / 30)} months` : d === 1 ? "in about 1 day" : `in about ${d} days`;
 function Spark({ h, tone }: { h: [number, number][]; tone: string }) {
   if (h.length < 2) return null;
   const v = h.map(p => p[1]), lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1, W = 320, H = 70;
@@ -24,11 +24,11 @@ export default function Capacity() {
     <div className="page im">
       <PageHeader title="Capacity planner" sub={first ? `${first.name} is the next to fill: ${when(first.days_to_full!)}.` : "No storage pool is on course to fill up."} icon="chart" color={["#ff9f0a", "#30d158"]} />
       <div className="au-grid">{pools.map(p => {
-        const tone = (p.pct ?? 0) > 90 || (p.days_to_full ?? 9999) < 14 ? "#ff453a" : (p.pct ?? 0) > 75 || (p.days_to_full ?? 9999) < 60 ? "#ff9f0a" : "#30d158";
+        const tone = (p.pct ?? 0) > 90 || (p.days_to_full ?? 9999) < 14 ? "var(--st-crit, #ff453a)" : (p.pct ?? 0) > 75 || (p.days_to_full ?? 9999) < 60 ? "var(--st-warn, #ff9f0a)" : "var(--st-ok, #30d158)";
         return <section key={p.name} className="panel glass cp-card" style={{ ["--t" as string]: tone }}>
           <header><h2>{p.name}</h2><b style={{ color: tone }}>{p.pct ?? "?"}%</b></header>
           <div className="im-bar" style={{ gridTemplateColumns: "1fr" }}><i style={{ height: 10 }}><b style={{ width: (p.pct || 0) + "%", background: tone }} /></i></div>
-          <p className="cp-n">{gb(p.used)} of {gb(p.size)} · {gb(p.size - p.used)} free</p>
+          <p className="cp-n">{gb(p.used)} of {gb(p.size)} · {gb(p.size != null && p.used != null ? p.size - p.used : null)} free</p>
           <Spark h={p.history} tone={tone} /><small className="faint">last 30 days</small>
           <p className="cp-f">{p.per_day == null ? "Not enough history yet." : p.per_day <= 1e6 ? "Not growing — stable." : <>Growing <b>{gb(p.per_day)}</b> a day. {p.days_to_full != null && <>Full <b>{when(p.days_to_full)}</b>.</>}</>}</p>
         </section>; })}</div>

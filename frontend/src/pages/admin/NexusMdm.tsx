@@ -167,7 +167,7 @@ function InfoModal({ id, name, onClose }: { id: string; name: string; onClose: (
   const yes = (k: string) => (v(k) === true ? "Yes" : v(k) === false ? "No" : "—");
   const rows: [string, string][] = d ? [
     ["Model", `${v("manufacturer")} ${v("model")}`], ["Android", `${v("android")} (SDK ${v("sdk")}) · patch ${v("security_patch")}`], ["Build", String(v("build") || "—")],
-    ["Serial", String(v("serial") || "—")], ["Android ID", String(v("android_id") || "—")], ["NEXUS-GRID app", String(v("nexus_version") || "—")],
+    ["Serial", String(v("serial") || "—")], ["Android ID", String(v("android_id") || "—")], ["KILO-Workspace", String(v("nexus_version") || "—")],
     ["Managed (device owner)", yes("device_owner")], ["Kiosk on", yes("kiosk")], ["Remote control service", yes("control_service")], ["All files access", yes("files_access")],
     ["Battery", `${v("battery_pct")}%${v("charging") ? " · charging" : ""} · ${v("battery_temp_c")} °C · ${v("battery_health")}`],
     ["Storage", `${bytes(v("storage_free") as number)} free of ${bytes(v("storage_total") as number)}`], ["Memory", `${bytes(v("ram_free") as number)} free of ${bytes(v("ram_total") as number)}`],

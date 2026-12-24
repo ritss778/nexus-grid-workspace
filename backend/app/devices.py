@@ -87,9 +87,12 @@ def _scoped(d, p, unplaced_ok=False):
         ids = A.scope(p)[0]
     except HTTPException:
         ids = set()
-    names = {c["id"]: A._fold(c["name"]) for c in A._companies()}
+    try:
+        names, hw = {c["id"]: A._fold(c["name"]) for c in A._companies()}, A._rows("hardware")
+    except HTTPException:                                          # Snipe-IT is away: only what a name or sign-in domain places
+        names, hw = {}, []
     divs = {k for k, pre in A.DIV_PREFIX.items() if any(names.get(i, "").startswith(pre) for i in ids or ())}
-    ok = {a["id"] for a in A._mine(ids, A._rows("hardware"))} if ids is None or ids else set()
+    ok = {a["id"] for a in A._mine(ids, hw)} if ids is None or ids else set()
     allinv = (d["inv"] or {}).get("assets") or []
     linked = {((a.get("device") or {}).get("kind"), str((a.get("device") or {}).get("key"))): a["id"] for a in allinv if a.get("device")}
     unplaced = 0

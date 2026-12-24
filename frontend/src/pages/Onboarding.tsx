@@ -1,6 +1,6 @@
 // Onboarding for HR and IT, inside the app: invite a joiner (they fill in a public form), review what they sent, add the
 // job details, and let the runner create the AD account, mailbox and access. Backed by the original onboard.py (via /portal/onboard/api).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Icon } from "../components/bits";
 import { SearchBar } from "../components/ViewMode";
@@ -120,9 +120,20 @@ function AccountsAndForms({ embedded = false }: { embedded?: boolean }) {
   const [d, setD] = useState<{ items: Item[]; lookups: Item; csrf: string; links?: Item[] } | null>(null), [err, setErr] = useState("");
   const [flt, setFlt] = useState("open"), [q, setQ] = useState("");
   const [sel, setSel] = useState<Item | null>(null), [newOpen, setNewOpen] = useState(false), [linksOpen, setLinksOpen] = useState(false), [directOpen, setDirectOpen] = useState(false), [importOpen, setImportOpen] = useState(false);
+  const loadSeqRef = useRef(0);
   const load = useCallback(() => {
     if (!allowed) return Promise.resolve();
-    return fetch(`${BASE}/list`, { credentials: "same-origin" }).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); setD(j); setErr(""); setSel(s => (s ? j.items.find((x: Item) => x.id === s.id) || null : s)); }).catch(e => setErr(e.message));
+    const seq = ++loadSeqRef.current;
+    return fetch(`${BASE}/list`, { credentials: "same-origin" }).then(async r => {
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      if (seq !== loadSeqRef.current) return;
+      setD(j); setErr("");
+      setSel(s => (s ? (j.items || []).find((x: Item) => x.id === s.id) || null : s));
+    }).catch(e => {
+      if (seq !== loadSeqRef.current) return;
+      setErr((e as Error).message);
+    });
   }, [allowed]);
   useEffect(() => {
     if (!allowed) return;
@@ -141,13 +152,14 @@ function AccountsAndForms({ embedded = false }: { embedded?: boolean }) {
     return j as Item;
   };
   const count = (s: string) => (d?.items || []).filter(r => (s === "open" ? !["done", "cancelled"].includes(r.status) : r.status === s)).length;
-  if (err) return embedded ? <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div> : <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div></div>;
+  if (err && !d) return embedded ? <div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div> : <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><div className="glass empty err">{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div></div>;
   if (!d) return embedded ? <Skeleton cards={6} /> : <div className="page"><PageHeader title="Onboarding" icon="user-plus" color={["#30d158", "#00a86b"]} /><Skeleton cards={6} /></div>;
   return (
     <div className={embedded ? undefined : "page"}>
       {!embedded && <PageHeader title="Onboarding" sub="New joiners — invite, review, approve; the account, mailbox and access are set up automatically" icon="user-plus" color={["#30d158", "#00a86b"]}
         actions={<><ProgressButton className="btn sm" title="Download every onboarding record as a spreadsheet" onAction={async () => { const rows = [["Name", "Company", "Department", "Job title", "Username", "Status", "Requested", "Start date", "Asked by", "Created by"], ...(d.items || []).map(r => [r.invite?.name, d.lookups.companies?.[r.hr?.company || r.invite?.company] || "", r.hr?.dept || "", r.hr?.title || "", r.hr?.username || "", r.status, day(r.created), r.hr?.start_date || r.joiner?.start_date || "", r.bypass?.requested_by || "", r.by_name])]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(x => x.map(csvCell).join(",")).join("\n")], { type: "text/csv" })); a.download = "onboarding.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; }} doneLabel="Exported"><Icon name="download" size={14} />Export</ProgressButton>{me.user.superadmin && <button className="btn sm" title="Paste a list of people — each becomes a request to review" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import list</button>}{me.user.superadmin && <button className="btn sm" title="For when a senior person asks for an account — no form, no second review" onClick={() => setDirectOpen(true)}><Icon name="zap" size={14} />Create account now</button>}<button className="btn sm" onClick={() => setLinksOpen(true)}><Icon name="link" size={14} />Sharable link{(d.links || []).filter(l => l.active).length ? ` · ${(d.links || []).filter(l => l.active).length}` : ""}</button><button className="btn sm primary" onClick={() => setNewOpen(true)}><Icon name="user-plus" size={14} />Invite a joiner</button></>} />}
       {embedded && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end", marginBottom: 12 }}><ProgressButton className="btn sm" title="Download every onboarding record as a spreadsheet" onAction={async () => { const rows = [["Name", "Company", "Department", "Job title", "Username", "Status", "Requested", "Start date", "Asked by", "Created by"], ...(d.items || []).map(r => [r.invite?.name, d.lookups.companies?.[r.hr?.company || r.invite?.company] || "", r.hr?.dept || "", r.hr?.title || "", r.hr?.username || "", r.status, day(r.created), r.hr?.start_date || r.joiner?.start_date || "", r.bypass?.requested_by || "", r.by_name])]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(x => x.map(csvCell).join(",")).join("\n")], { type: "text/csv" })); a.download = "onboarding.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; }} doneLabel="Exported"><Icon name="download" size={14} />Export</ProgressButton>{me.user.superadmin && <button className="btn sm" title="Paste a list of people — each becomes a request to review" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import list</button>}{me.user.superadmin && <button className="btn sm" title="For when a senior person asks for an account — no form, no second review" onClick={() => setDirectOpen(true)}><Icon name="zap" size={14} />Create account now</button>}<button className="btn sm" onClick={() => setLinksOpen(true)}><Icon name="link" size={14} />Sharable link{(d.links || []).filter(l => l.active).length ? ` · ${(d.links || []).filter(l => l.active).length}` : ""}</button><button className="btn sm primary" onClick={() => setNewOpen(true)}><Icon name="user-plus" size={14} />Invite a joiner</button></div>}
+      {err && <div className="glass empty err" style={{ marginBottom: 12 }}>{err} <button type="button" className="btn sm" onClick={() => void load()}>Retry</button></div>}
       <section className="tiles anim-stagger">
         {[["Open", count("open"), "", "open"], ["Waiting for joiner", count("invited"), "info", "invited"], ["Needs review", count("submitted"), count("submitted") ? "warn" : "", "submitted"], ["Setting up", count("running") + count("final"), "info", "running"], ["Ready", count("done"), "ok", "done"], ["Failed", count("failed"), count("failed") ? "crit" : "", "failed"], ["Avg. to ready", (() => { const t = (d.items || []).filter(r => r.status === "done" && r.job?.finished && r.created).map(r => (r.job.finished - r.created) / 3600); return t.length ? (t.reduce((a, b) => a + b, 0) / t.length < 48 ? Math.round(t.reduce((a, b) => a + b, 0) / t.length) + " h" : Math.round(t.reduce((a, b) => a + b, 0) / t.length / 24) + " d") : "—"; })(), "", "done"], ["Added this month", (d.items || []).filter(r => new Date(r.created * 1000).getMonth() === new Date().getMonth() && new Date(r.created * 1000).getFullYear() === new Date().getFullYear()).length, "", "all"]].map(([l, v, t, f]) => (
           <button key={String(l)} className={`tile2 ${t || ""}` + (flt === f ? " on" : "")} onClick={() => setFlt(String(f))}><b>{v}</b><span>{l}</span></button>))}
@@ -180,7 +192,7 @@ function AccountsAndForms({ embedded = false }: { embedded?: boolean }) {
       {directOpen && <DirectCreate lookups={d.lookups} onClose={() => setDirectOpen(false)} onDone={async b => { const r = await post("direct", b); setDirectOpen(false); load(); setSel(r); toast("Approved — the account is being set up"); }} />}
       {linksOpen && <ShareLinks links={d.links || []} lookups={d.lookups} post={post} reload={load} onClose={() => setLinksOpen(false)} />}
       {newOpen && <NewInvite lookups={d.lookups} onClose={() => setNewOpen(false)} onDone={async b => { const r = await post("new", b); setNewOpen(false); load(); setSel(r); toast("Invitation created — copy the link and send it"); }} />}
-      {sel && <Review r={sel} lookups={d.lookups} post={post} onClose={() => setSel(null)} onChanged={load} />}
+      {sel && <Review key={sel.id} r={sel} lookups={d.lookups} post={post} onClose={() => setSel(null)} onChanged={load} />}
     </div>
   );
 }
@@ -220,10 +232,17 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
   const [hr, setHr] = useState<Item>(() => ({ company: r.invite?.company || "", dept: "", title: r.joiner?.request_title || "", manager: "", employment: "Full time", start_date: r.joiner?.start_date || r.invite?.start_date || "", email: "corp", username: "", devices: [], access: [], software: [], extras: [], employee_id: "", location: "", shift: "", probation_end: "", cost_center: "", buddy: "", first_day_time: "09:00", notes: "", ou: "", dash: "general", groups: [], ...(r.hr || {}) }));
   const [names, setNames] = useState<string[]>([]), [mgr, setMgr] = useState<Item[]>([]), [mq, setMq] = useState(""), [busy, setBusy] = useState(""), [pw, setPw] = useState<Item | null>(null), [cancel, setCancel] = useState(false);
   const editable = ["submitted", "ready", "failed"].includes(r.status);
+  const mgrTimer = useRef(0), budTimer = useRef(0);
+  useEffect(() => () => { clearTimeout(mgrTimer.current); clearTimeout(budTimer.current); }, []);
   useEffect(() => {
     if (!r.joiner?.first_name) return;
-    fetch(`${BASE}/suggest?first=${encodeURIComponent(r.joiner.first_name)}&last=${encodeURIComponent(r.joiner.last_name || "")}`, { credentials: "same-origin" }).then(x => x.json()).then(j => { setNames(j.names || []); setHr(h => ({ ...h, username: h.username || (j.names || [])[0] || "" })); }).catch(() => undefined);
-  }, [r.id]); // eslint-disable-line
+    let alive = true;
+    fetch(`${BASE}/suggest?first=${encodeURIComponent(r.joiner.first_name)}&last=${encodeURIComponent(r.joiner.last_name || "")}`, { credentials: "same-origin" })
+      .then(x => x.json())
+      .then(j => { if (!alive) return; setNames(j.names || []); setHr(h => ({ ...h, username: h.username || (j.names || [])[0] || "" })); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [r.id, r.joiner?.first_name, r.joiner?.last_name]);
   useEffect(() => {
     if (!mq) { setMgr([]); return; }
     let alive = true;
@@ -231,7 +250,7 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
     return () => { alive = false; clearTimeout(t); };
   }, [mq]);
   const [dup, setDup] = useState("");
-  const act = async (a: string, body: Item, msg: string) => { setBusy(a); try { const x = await post(a, body); toast(msg); onChanged(); return x; } catch (e) { const m = (e as Error).message; if (m.startsWith("POSSIBLE_DUPLICATE")) setDup(m); else toast(m); return null; } finally { setBusy(""); } };
+  const act = async (a: string, body: Item, msg: string) => { if (busy) return null; setBusy(a); try { const x = await post(a, body); toast(msg); onChanged(); return x; } catch (e) { const m = (e as Error).message; if (m.startsWith("POSSIBLE_DUPLICATE")) setDup(m); else toast(m); return null; } finally { setBusy(""); } };
   const tog = (k: "devices" | "access" | "software" | "extras" | "groups", v: string) => setHr(h => ({ ...h, [k]: (h[k] || []).includes(v) ? h[k].filter((x: string) => x !== v) : [...(h[k] || []), v] }));
   const [bq, setBq] = useState(""), [bud, setBud] = useState<Item[]>([]);
   useEffect(() => {
@@ -246,9 +265,9 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
       footer={<div className="row-flex">
         {editable && <><button className="btn sm" disabled={!!busy} onClick={() => act("save", { id: r.id, hr }, "Saved")}><Icon name="check" size={14} />Save</button>
           <button className="btn sm primary" disabled={!!busy || !hr.company || !hr.dept} onClick={() => act("final", { id: r.id, hr }, "Approved — the account is being set up")}><Icon name="zap" size={14} />{busy === "final" ? "Approving…" : "Approve & set up"}</button></>}
-        {r.status === "done" && r.has_secret && <button className="btn sm primary" onClick={async () => { const x = await act("reveal", { id: r.id }, "Shown once — give it to the joiner"); if (x) setPw(x); }}><Icon name="key" size={14} />Show first password (once)</button>}
-        {r.status === "invited" && r.link && <button className="btn sm" onClick={() => navigator.clipboard?.writeText(r.link).then(() => toast("Link copied"))}><Icon name="copy" size={14} />Copy form link</button>}
-        {r.status === "invited" && <button className="btn sm" onClick={() => act("extend", { id: r.id }, "Link extended by 7 days")}><Icon name="clock" size={14} />Extend 7 days</button>}
+        {r.status === "done" && r.has_secret && <button className="btn sm primary" disabled={!!busy} onClick={async () => { const x = await act("reveal", { id: r.id }, "Shown once — give it to the joiner"); if (x) setPw(x); }}><Icon name="key" size={14} />Show first password (once)</button>}
+        {r.status === "invited" && r.link && <button className="btn sm" onClick={() => navigator.clipboard?.writeText(r.link).then(() => toast("Link copied")).catch(() => toast("Could not copy link"))}><Icon name="copy" size={14} />Copy form link</button>}
+        {r.status === "invited" && <button className="btn sm" disabled={!!busy} onClick={() => act("extend", { id: r.id }, "Link extended by 7 days")}><Icon name="clock" size={14} />Extend 7 days</button>}
         {!["done", "cancelled", "running"].includes(r.status) && <button className="btn sm danger" onClick={() => setCancel(true)}><Icon name="x" size={14} />Cancel</button>}
       </div>}>
       {r.bypass && <div className="panel glass" style={{ marginBottom: 12, borderLeft: "4px solid #ffb340" }}><b>Created directly — no joiner form</b><p className="faint" style={{ margin: "4px 0 0" }}>Asked for by <b>{r.bypass.requested_by}</b>{r.bypass.reason ? ` — ${r.bypass.reason}` : ""} · created by {r.by_name} on {day(r.bypass.at)}</p></div>}
@@ -260,11 +279,11 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
         <fieldset disabled={!editable} className="ob-form form2">
           <div className="field" style={{ gridColumn: "1/-1" }}><label>Start from a role preset <span className="faint">— fills the department, groups, access, devices and software in one go</span></label>
             <div className="row-flex"><select className="input" style={{ flex: 1 }} value="" onChange={e => { const p = (lookups.presets || []).find((x: Item) => x.id === e.target.value); if (p) { setHr(h => applyPreset(h, p)); toast(`Preset “${p.name}” applied — check it and adjust`); } }}><option value="">Choose a preset…</option>{(lookups.presets || []).map((p: Item) => <option key={p.id} value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>)}</select>
-              {me.user.superadmin && <button type="button" className="btn sm" onClick={async () => { const n = await uiPrompt({ title: "Save preset", label: "Name for this preset (for example “Warehouse store clerk”)", placeholder: "Preset name…" }); if (n) await act("preset_save", { name: n, preset: hr }, "Preset saved"); }}>Save these as a preset</button>}</div></div>
+              {me.user.superadmin && <button type="button" className="btn sm" disabled={!!busy} onClick={async () => { const n = await uiPrompt({ title: "Save preset", label: "Name for this preset (for example “Warehouse store clerk”)", placeholder: "Preset name…" }); if (n) await act("preset_save", { name: n, preset: hr }, "Preset saved"); }}>Save these as a preset</button>}</div></div>
           <div className="field"><label>Company *</label><select className="input" value={hr.company} onChange={e => setHr({ ...hr, company: e.target.value })}><option value="">— pick —</option>{Object.entries(lookups.companies || {}).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></div>
           <div className="field"><label>Department *</label><select className="input" value={hr.dept} onChange={e => setHr({ ...hr, dept: e.target.value })}><option value="">— pick —</option>{(lookups.depts || []).map(([k, v]: string[]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Job title</label><input className="input" value={hr.title} onChange={e => setHr({ ...hr, title: e.target.value })} /></div>
-          <div className="field ac"><label>Manager</label><input className="input" placeholder="Type a name — suggestions appear" value={mq || hr.manager} onChange={e => { setMq(e.target.value); setHr({ ...hr, manager: "" }); }} onBlur={() => setTimeout(() => setMgr([]), 160)} />
+          <div className="field ac"><label>Manager</label><input className="input" placeholder="Type a name — suggestions appear" value={mq || hr.manager} onChange={e => { setMq(e.target.value); setHr({ ...hr, manager: "" }); }} onBlur={() => { clearTimeout(mgrTimer.current); mgrTimer.current = window.setTimeout(() => setMgr([]), 160); }} />
             {mgr.length > 0 && <div className="ac-list glass">{mgr.map(u => <button key={u.key} type="button" onMouseDown={() => { setHr({ ...hr, manager: u.key }); setMq(""); setMgr([]); }}><span><b>{u.label}</b> <small className="faint">{u.sub}</small></span></button>)}</div>}</div>
           <div className="field"><label>Employment</label><select className="input" value={hr.employment} onChange={e => setHr({ ...hr, employment: e.target.value })}>{["Full time", "Part time", "Contract", "Intern", "Consultant"].map(x => <option key={x}>{x}</option>)}</select></div>
           <div className="field"><label>Start date</label><input className="input" type="date" value={hr.start_date} onChange={e => setHr({ ...hr, start_date: e.target.value })} /></div>
@@ -281,7 +300,7 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
           <div className="field"><label>First-day arrival time</label><input className="input" type="time" value={hr.first_day_time || ""} onChange={e => setHr({ ...hr, first_day_time: e.target.value })} /></div>
           <div className="field"><label>Probation ends</label><input className="input" type="date" value={hr.probation_end || ""} onChange={e => setHr({ ...hr, probation_end: e.target.value })} /></div>
           <div className="field"><label>Cost centre</label><input className="input" value={hr.cost_center || ""} onChange={e => setHr({ ...hr, cost_center: e.target.value })} /></div>
-          <div className="field ac"><label>Buddy (helps them settle in — gets a task)</label><input className="input" placeholder="Type a name — suggestions appear" value={bq || hr.buddy || ""} onChange={e => { setBq(e.target.value); setHr({ ...hr, buddy: "" }); }} onBlur={() => setTimeout(() => setBud([]), 200)} />
+          <div className="field ac"><label>Buddy (helps them settle in — gets a task)</label><input className="input" placeholder="Type a name — suggestions appear" value={bq || hr.buddy || ""} onChange={e => { setBq(e.target.value); setHr({ ...hr, buddy: "" }); }} onBlur={() => { clearTimeout(budTimer.current); budTimer.current = window.setTimeout(() => setBud([]), 200); }} />
             {bud.length > 0 && <div className="ac-list glass">{bud.map(u => <button key={u.key} type="button" onMouseDown={() => { setHr({ ...hr, buddy: u.key }); setBq(""); setBud([]); }}><span><b>{u.label}</b> <small className="faint">{u.sub}</small></span></button>)}</div>}</div>
           <div className="field" style={{ gridColumn: "1/-1" }}><label>Software to install (an IT ticket is filed)</label><div className="row-flex">{(lookups.software || []).map((x: string) => <label key={x} className="sw sm"><input type="checkbox" checked={(hr.software || []).includes(x)} onChange={() => tog("software", x)} /><i />{x}</label>)}</div></div>
           <div className="field" style={{ gridColumn: "1/-1" }}><label>Also arrange (SIM and desk phone become IT tickets)</label><div className="row-flex">{(lookups.extras || []).map((x: string) => <label key={x} className="sw sm"><input type="checkbox" checked={(hr.extras || []).includes(x)} onChange={() => tog("extras", x)} /><i />{x}</label>)}</div></div>
@@ -299,7 +318,7 @@ function Review({ r, lookups, post, onClose, onChanged }: { r: Item; lookups: It
         <div className="kvs big"><div><span>Username</span><b className="mono">{pw.username}</b></div>{pw.password && <div><span>Password</span><b className="mono">{pw.password}</b></div>}{pw.vpn_key && <div style={{ gridColumn: "1/-1" }}><span>VPN setup key (one use, 7 days)</span><b className="mono" style={{ overflowWrap: "anywhere" }}>{pw.vpn_key}</b></div>}</div>
         <div className="row-flex" style={{ marginTop: 10 }}>{pw.password && <button className="btn sm" onClick={() => navigator.clipboard?.writeText(pw.password).then(() => toast("Password copied")).catch(() => toast("Copy failed"))}><Icon name="copy" size={14} />Copy password</button>}<button className="btn sm primary" onClick={() => printWelcome(pw)}><Icon name="printer" size={14} />Print welcome sheet</button></div>
       </Modal>}
-      {cancel && <Modal title="Cancel onboarding" onClose={() => setCancel(false)} width={420} footer={<><button className="btn" onClick={() => setCancel(false)}>Keep</button><button className="btn danger" onClick={async () => { await act("cancel", { id: r.id }, "Cancelled"); setCancel(false); }}>Cancel it</button></>}>
+      {cancel && <Modal title="Cancel onboarding" onClose={() => { if (!busy) setCancel(false); }} width={420} footer={<><button className="btn" disabled={!!busy} onClick={() => setCancel(false)}>Keep</button><button className="btn danger" disabled={!!busy} onClick={async () => { const ok = await act("cancel", { id: r.id }, "Cancelled"); if (ok) setCancel(false); }}>Cancel it</button></>}>
         <p>Cancel {name}? The form link stops working. Nothing is created in AD.</p></Modal>}
     </Drawer>
   );
@@ -327,7 +346,7 @@ function ShareLinks({ links, lookups, post, reload, onClose }: { links: Item[]; 
             <code style={{ display: "block", marginTop: 4, overflowWrap: "anywhere", fontSize: 12 }}>{l.link}</code></div>
           <div className="row-flex"><button className="btn sm primary" onClick={() => copy(l.link)}><Icon name="copy" size={14} />Copy</button>
             <button className="btn sm" disabled={!!busy} onClick={() => run("t" + l.id, l.disabled ? "link_on" : "link_off", { link_id: l.id })}>{l.disabled ? "Switch on" : "Switch off"}</button>
-            <button className="btn sm danger" disabled={!!busy} onClick={async () => { if (await uiConfirm({ title: "Delete link", text: "Delete this link? It stops working at once. Requests already received stay.", danger: true, confirmLabel: "Delete" })) run("d" + l.id, "link_delete", { link_id: l.id }, "Link deleted"); }}><Icon name="trash" size={14} /></button></div></div>)}</div>
+            <button className="btn sm danger" aria-label={`Delete link ${l.label}`} title="Delete link" disabled={!!busy} onClick={async () => { if (await uiConfirm({ title: "Delete link", text: "Delete this link? It stops working at once. Requests already received stay.", danger: true, confirmLabel: "Delete" })) run("d" + l.id, "link_delete", { link_id: l.id }, "Link deleted"); }}><Icon name="trash" size={14} /></button></div></div>)}</div>
     </Modal>
   );
 }
@@ -336,7 +355,15 @@ function DirectCreate({ lookups, onClose, onDone }: { lookups: Item; onClose: ()
   const [p, setP] = useState<Item>({ first_name: "", last_name: "", personal_email: "", requested_by: "", reason: "" });
   const [hr, setHr] = useState<Item>({ company: "", dept: "", title: "", employment: "Full time", start_date: "", email: "corp", username: "", devices: [], access: ["Vault"], ou: "", dash: "general", groups: [], notes: "" });
   const [names, setNames] = useState<string[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [ok, setOk] = useState(false);
-  const suggest = () => { if (!p.first_name.trim()) return; fetch(`${BASE}/suggest?first=${encodeURIComponent(p.first_name)}&last=${encodeURIComponent(p.last_name)}`, { credentials: "same-origin" }).then(x => x.json()).then(j => { setNames(j.names || []); setHr(h => ({ ...h, username: h.username || (j.names || [])[0] || "" })); }).catch(() => undefined); };
+  const suggestSeq = useRef(0);
+  const suggest = () => {
+    if (!p.first_name.trim()) return;
+    const seq = ++suggestSeq.current;
+    fetch(`${BASE}/suggest?first=${encodeURIComponent(p.first_name)}&last=${encodeURIComponent(p.last_name)}`, { credentials: "same-origin" })
+      .then(x => x.json())
+      .then(j => { if (seq !== suggestSeq.current) return; setNames(j.names || []); setHr(h => ({ ...h, username: h.username || (j.names || [])[0] || "" })); })
+      .catch(() => undefined);
+  };
   const tog = (k: "groups" | "access" | "devices", v: string) => setHr(h => ({ ...h, [k]: (h[k] || []).includes(v) ? h[k].filter((x: string) => x !== v) : [...(h[k] || []), v] }));
   const ready = p.first_name.trim() && p.last_name.trim() && p.requested_by.trim().length > 1 && hr.company && hr.dept && (hr.email === "none" || hr.username) && ok;
   return (

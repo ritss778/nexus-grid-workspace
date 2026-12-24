@@ -297,14 +297,20 @@ export default function Stores() {
   const [itemDetailLoading, setItemDetailLoading] = useState(false);
   const [levelEdits, setLevelEdits] = useState<Record<number, { bin: string; min_qty: string }>>({});
   const [levelSaving, setLevelSaving] = useState<number | null>(null);
+  const itemDrawerReqRef = useRef(0);
+  const itemsReqRef = useRef(0);
+  const movesReqRef = useRef(0);
+  const countDetailReqRef = useRef(0);
 
   const openItemDrawer = useCallback(
     async (id: number) => {
+      const req = ++itemDrawerReqRef.current;
       setItemDrawerId(id);
       setItemDetail(null);
       setItemDetailLoading(true);
       try {
         const d = await api.get<StockItemDetail>(`/api/stock/items/${id}`);
+        if (req !== itemDrawerReqRef.current) return;
         setItemDetail(d);
         const edits: Record<number, { bin: string; min_qty: string }> = {};
         for (const s of stores) {
@@ -316,10 +322,11 @@ export default function Stores() {
         }
         setLevelEdits(edits);
       } catch (e) {
+        if (req !== itemDrawerReqRef.current) return;
         toast((e as Error).message);
         setItemDrawerId(null);
       } finally {
-        setItemDetailLoading(false);
+        if (req === itemDrawerReqRef.current) setItemDetailLoading(false);
       }
     },
     [stores, toast],
@@ -335,6 +342,7 @@ export default function Stores() {
   const [itemsLoading, setItemsLoading] = useState(false);
 
   const loadItems = useCallback(async () => {
+    const req = ++itemsReqRef.current;
     setItemsLoading(true);
     try {
       const qs = new URLSearchParams();
@@ -343,12 +351,14 @@ export default function Stores() {
       if (itemStore) qs.set("store", itemStore);
       if (itemLowOnly) qs.set("low", "true");
       const res = await api.get<{ items: StockItemRow[]; cost: boolean }>(`/api/stock/items?${qs.toString()}`);
+      if (req !== itemsReqRef.current) return;
       setItems(Array.isArray(res?.items) ? res.items : []);
       setItemsCost(Boolean(res?.cost));
     } catch (e) {
+      if (req !== itemsReqRef.current) return;
       toast((e as Error).message);
     } finally {
-      setItemsLoading(false);
+      if (req === itemsReqRef.current) setItemsLoading(false);
     }
   }, [itemQ, itemCat, itemStore, itemLowOnly, toast]);
 
@@ -369,25 +379,34 @@ export default function Stores() {
   };
 
   const saveLevel = async (storeId: number) => {
-    if (!itemDetail) return;
+    if (!itemDetail || levelSaving !== null) return;
     const ed = levelEdits[storeId];
     if (!ed) return;
+    const minVal = ed.min_qty.trim() === "" ? null : Number(ed.min_qty);
+    if (minVal !== null && (!Number.isFinite(minVal) || minVal < 0)) {
+      toast("Min qty must be 0 or greater.");
+      return;
+    }
+    const savedItemId = itemDetail.id;
+    const savedBin = ed.bin.trim();
     setLevelSaving(storeId);
     try {
-      const minVal = ed.min_qty.trim() === "" ? null : Number(ed.min_qty);
-      if (minVal !== null && (!Number.isFinite(minVal) || minVal < 0)) {
-        toast("Min qty must be 0 or greater.");
-        setLevelSaving(null);
-        return;
-      }
       await api.put("/api/stock/levels", {
         store_id: storeId,
-        item_id: itemDetail.id,
-        bin: ed.bin.trim(),
+        item_id: savedItemId,
+        bin: savedBin,
         min_qty: minVal,
       });
       toast("Store bin & min updated");
-      await openItemDrawer(itemDetail.id);
+      setItemDetail(prev => {
+        if (!prev || prev.id !== savedItemId) return prev;
+        const levels = [...(prev.levels || [])];
+        const idx = levels.findIndex(l => l.store_id === storeId);
+        if (idx >= 0) {
+          levels[idx] = { ...levels[idx], bin: savedBin, min_qty: minVal ?? prev.min_qty ?? 0 };
+        }
+        return { ...prev, levels };
+      });
       if (activeTab === "items") void loadItems();
       void loadOverview();
     } catch (e) {
@@ -539,8 +558,8 @@ export default function Stores() {
 
   const handleImportFile = async (f: File | undefined) => {
     if (!f) return;
-    if (f.size > 10 * 1024 * 1024) {
-      toast("CSV file is too large (max 10 MB).");
+    if (f.size > 4 * 1024 * 1024) {
+      toast("CSV file is too large (max 4 MB).");
       return;
     }
     try {
@@ -576,6 +595,7 @@ export default function Stores() {
     name: string;
     unit: string;
     qty: number;
+    qtyText?: string;
     unit_cost: string;
     available?: number;
   }
@@ -641,9 +661,11 @@ export default function Stores() {
     setMoveLines(prev => {
       const hit = prev.find(x => x.item_id === it.id);
       if (hit) {
-        return prev.map(x =>
-          x.item_id === it.id ? { ...x, qty: Math.round((x.qty + 1) * 10000) / 10000 } : x,
-        );
+        return prev.map(x => {
+          if (x.item_id !== it.id) return x;
+          const nextQty = Math.round((x.qty + 1) * 10000) / 10000;
+          return { ...x, qty: nextQty, qtyText: String(nextQty) };
+        });
       }
       return [
         ...prev,
@@ -653,6 +675,7 @@ export default function Stores() {
           name: it.name,
           unit: it.unit || "pcs",
           qty: 1,
+          qtyText: "1",
           unit_cost: it.unit_cost ? String(it.unit_cost) : "",
           available: avail,
         },
@@ -691,6 +714,14 @@ export default function Stores() {
       setMoveErr("Say why the stock is adjusted (damaged, expired, found…).");
       return;
     }
+    const badLine = moveLines.find(ln => {
+      const n = ln.qtyText !== undefined ? Number(ln.qtyText) : ln.qty;
+      return !Number.isFinite(n) || n <= 0;
+    });
+    if (badLine) {
+      setMoveErr(`Enter a valid quantity greater than 0 for ${badLine.name}.`);
+      return;
+    }
 
     setMoveBusy(true);
     try {
@@ -704,7 +735,7 @@ export default function Stores() {
         note: moveNote.trim(),
         lines: moveLines.map(ln => ({
           item_id: ln.item_id,
-          qty: ln.qty,
+          qty: ln.qtyText !== undefined ? Number(ln.qtyText) : ln.qty,
           unit_cost:
             moveKind === "receive" && ln.unit_cost.trim() !== ""
               ? Math.max(0, Number(ln.unit_cost) || 0)
@@ -832,6 +863,9 @@ export default function Stores() {
   const [countSaveState, setCountSaveState] = useState<"" | "saving" | "saved" | "err">("");
   const pendingCountRef = useRef<Record<string, number | null>>({});
   const countDebounceRef = useRef<number>(0);
+  const inFlightCountPutRef = useRef<Promise<void> | null>(null);
+  const openCountIdRef = useRef<number | null>(null);
+  openCountIdRef.current = openCount && openCount.status === "open" ? openCount.id : null;
   const [closeConfirm, setCloseConfirm] = useState<"close" | "cancel" | null>(null);
 
   useEffect(() => {
@@ -857,41 +891,68 @@ export default function Stores() {
     if (activeTab === "counts" && isKeeper && !openCount) void loadCounts();
   }, [activeTab, isKeeper, openCount, loadCounts]);
 
+  const flushCountChanges = useCallback(async (cid: number) => {
+    window.clearTimeout(countDebounceRef.current);
+    while (inFlightCountPutRef.current) {
+      await inFlightCountPutRef.current.catch(() => undefined);
+    }
+    while (Object.keys(pendingCountRef.current).length > 0) {
+      const patch = { ...pendingCountRef.current };
+      pendingCountRef.current = {};
+      setCountSaveState("saving");
+      const req = api.put(`/api/stock/counts/${cid}`, { lines: patch })
+        .then(() => {
+          setCountSaveState(Object.keys(pendingCountRef.current).length ? "saving" : "saved");
+        })
+        .catch(e => {
+          pendingCountRef.current = { ...patch, ...pendingCountRef.current };
+          setCountSaveState("err");
+          toast((e as Error).message);
+          throw e;
+        });
+      inFlightCountPutRef.current = req;
+      try {
+        await req;
+      } finally {
+        if (inFlightCountPutRef.current === req) inFlightCountPutRef.current = null;
+      }
+    }
+  }, [toast]);
+
   const loadCountDetail = useCallback(
     async (cid: number) => {
+      const prevId = openCountIdRef.current;
+      if (prevId && Object.keys(pendingCountRef.current).length > 0) {
+        await flushCountChanges(prevId).catch(() => undefined);
+      }
+      const req = ++countDetailReqRef.current;
       setCountLoading(true);
       try {
         const d = await api.get<CountDetail>(`/api/stock/counts/${cid}`);
+        if (req !== countDetailReqRef.current) return;
         setOpenCount(d);
         setCountSaveState("");
         pendingCountRef.current = {};
       } catch (e) {
+        if (req !== countDetailReqRef.current) return;
         toast((e as Error).message);
       } finally {
-        setCountLoading(false);
+        if (req === countDetailReqRef.current) setCountLoading(false);
       }
     },
-    [toast],
+    [toast, flushCountChanges],
   );
 
-  const flushCountChanges = useCallback(async (cid: number) => {
-    window.clearTimeout(countDebounceRef.current);
-    const patch = { ...pendingCountRef.current };
-    pendingCountRef.current = {};
-    if (Object.keys(patch).length === 0) return;
-    setCountSaveState("saving");
-    try {
-      await api.put(`/api/stock/counts/${cid}`, { lines: patch });
-      setCountSaveState("saved");
-    } catch (e) {
-      setCountSaveState("err");
-      toast((e as Error).message);
-      throw e;
-    }
-  }, [toast]);
-
   useEffect(() => {
-    return () => window.clearTimeout(countDebounceRef.current);
+    return () => {
+      window.clearTimeout(countDebounceRef.current);
+      const cid = openCountIdRef.current;
+      const patch = { ...pendingCountRef.current };
+      if (cid && Object.keys(patch).length > 0) {
+        pendingCountRef.current = {};
+        void api.put(`/api/stock/counts/${cid}`, { lines: patch }).catch(() => undefined);
+      }
+    };
   }, []);
 
   const updateCountLine = (itemId: number, raw: string) => {
@@ -923,7 +984,7 @@ export default function Stores() {
     const cid = openCount.id;
     window.clearTimeout(countDebounceRef.current);
     countDebounceRef.current = window.setTimeout(() => {
-      void flushCountChanges(cid);
+      void flushCountChanges(cid).catch(() => undefined);
     }, 450);
   };
 
@@ -965,6 +1026,7 @@ export default function Stores() {
       void loadOverview();
     } catch (e) {
       toast((e as Error).message || "Could not update stock count");
+      throw e;
     } finally {
       setCountClosing(false);
     }
@@ -980,6 +1042,7 @@ export default function Stores() {
 
   const loadMoves = useCallback(async () => {
     if (!isKeeper) return;
+    const req = ++movesReqRef.current;
     setMvLoading(true);
     try {
       const qs = new URLSearchParams();
@@ -988,11 +1051,13 @@ export default function Stores() {
       if (mvDays) qs.set("days", mvDays);
       if (mvRef.trim()) qs.set("ref", mvRef.trim());
       const res = await api.get<{ moves: StockMoveRow[] }>(`/api/stock/moves?${qs.toString()}`);
+      if (req !== movesReqRef.current) return;
       setMvRows(Array.isArray(res?.moves) ? res.moves : []);
     } catch (e) {
+      if (req !== movesReqRef.current) return;
       toast((e as Error).message);
     } finally {
-      setMvLoading(false);
+      if (req === movesReqRef.current) setMvLoading(false);
     }
   }, [isKeeper, mvStore, mvKind, mvDays, mvRef, toast]);
 
@@ -1156,7 +1221,13 @@ export default function Stores() {
             type="button"
             className={`st-tab${activeTab === t.key ? " on" : ""}`}
             onClick={() => {
-              if (t.key !== "counts") setOpenCount(null);
+              if (t.key !== "counts") {
+                const cid = openCountIdRef.current;
+                if (cid && Object.keys(pendingCountRef.current).length > 0) {
+                  void flushCountChanges(cid).catch(() => undefined);
+                }
+                setOpenCount(null);
+              }
               setTab(t.key);
             }}
           >
@@ -1517,7 +1588,9 @@ export default function Stores() {
                   className="input"
                   value={String(moveStoreId)}
                   onChange={e => {
-                    setMoveStoreId(Number(e.target.value));
+                    const nextStore = Number(e.target.value);
+                    setMoveStoreId(nextStore);
+                    setMoveLines(prev => prev.map(x => ({ ...x, available: undefined })));
                     setMoveErr("");
                   }}
                 >
@@ -1581,7 +1654,7 @@ export default function Stores() {
                 {moveLines.length > 0 && (
                   <div className="st-lines-list">
                     {moveLines.map((ln, idx) => (
-                      <div key={`${ln.item_id}-${idx}`} className="st-line-row">
+                      <div key={ln.item_id} className="st-line-row">
                         <div className="st-line-info">
                           <b>{ln.name}</b>
                           <small className="faint">
@@ -1613,9 +1686,11 @@ export default function Stores() {
                             aria-label={`Decrease ${ln.name}`}
                             onClick={() =>
                               setMoveLines(prev =>
-                                prev.map((x, i) =>
-                                  i === idx ? { ...x, qty: Math.max(1, Math.round((x.qty - 1) * 10000) / 10000) } : x,
-                                ),
+                                prev.map((x, i) => {
+                                  if (i !== idx) return x;
+                                  const nextQty = Math.max(1, Math.round((x.qty - 1) * 10000) / 10000);
+                                  return { ...x, qty: nextQty, qtyText: String(nextQty) };
+                                }),
                               )
                             }
                           >
@@ -1627,12 +1702,17 @@ export default function Stores() {
                             step="any"
                             aria-label={`Quantity for ${ln.name}`}
                             className="input st-step-in"
-                            value={String(ln.qty)}
+                            value={ln.qtyText !== undefined ? ln.qtyText : String(ln.qty)}
                             onChange={e => {
-                              const n = Number(e.target.value);
-                              if (Number.isFinite(n) && n > 0) {
-                                setMoveLines(prev => prev.map((x, i) => (i === idx ? { ...x, qty: n } : x)));
-                              }
+                              const raw = e.target.value;
+                              const n = Number(raw);
+                              setMoveLines(prev =>
+                                prev.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, qtyText: raw, ...(Number.isFinite(n) && n > 0 ? { qty: n } : {}) }
+                                    : x,
+                                ),
+                              );
                             }}
                           />
                           <button
@@ -1641,9 +1721,11 @@ export default function Stores() {
                             aria-label={`Increase ${ln.name}`}
                             onClick={() =>
                               setMoveLines(prev =>
-                                prev.map((x, i) =>
-                                  i === idx ? { ...x, qty: Math.round((x.qty + 1) * 10000) / 10000 } : x,
-                                ),
+                                prev.map((x, i) => {
+                                  if (i !== idx) return x;
+                                  const nextQty = Math.round((x.qty + 1) * 10000) / 10000;
+                                  return { ...x, qty: nextQty, qtyText: String(nextQty) };
+                                }),
                               )
                             }
                           >
@@ -2380,7 +2462,7 @@ export default function Stores() {
                 </div>
                 <div className="st-kpi">
                   <small>Stock cover</small>
-                  <b>{itemDetail.cover_days !== null ? `${fmtQty(itemDetail.cover_days)}d` : "—"}</b>
+                  <b>{itemDetail.cover_days != null ? `${fmtQty(itemDetail.cover_days)}d` : "—"}</b>
                   <span>At 90d issue rate</span>
                 </div>
                 {itemDetail.unit_cost !== undefined && (
@@ -2463,7 +2545,7 @@ export default function Stores() {
                                 <button
                                   type="button"
                                   className="btn sm"
-                                  disabled={levelSaving === s.id}
+                                  disabled={levelSaving !== null}
                                   onClick={() => void saveLevel(s.id)}
                                 >
                                   {levelSaving === s.id ? "Saving…" : "Save"}
@@ -2586,7 +2668,7 @@ export default function Stores() {
         <Modal
           title={itemForm.id ? "Edit catalogue item" : "New catalogue item"}
           width={620}
-          onClose={() => setItemFormOpen(false)}
+          onClose={() => { if (!itemSaving) setItemFormOpen(false); }}
           footer={
             <>
               <button type="button" className="btn" onClick={() => setItemFormOpen(false)} disabled={itemSaving}>
@@ -2815,7 +2897,7 @@ export default function Stores() {
         <Modal
           title="Import items (CSV)"
           width={640}
-          onClose={() => setImportOpen(false)}
+          onClose={() => { if (!importing) setImportOpen(false); }}
           footer={
             <div className="row-flex" style={{ justifyContent: "space-between", width: "100%", flexWrap: "wrap", gap: 8 }}>
               <button type="button" className="btn sm" onClick={downloadCsvTemplate}>
@@ -2823,7 +2905,7 @@ export default function Stores() {
                 <span>Download template</span>
               </button>
               <div className="row-flex" style={{ gap: 8 }}>
-                <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+                <button type="button" className="btn" disabled={importing} onClick={() => setImportOpen(false)}>
                   Close
                 </button>
                 <button
@@ -2897,7 +2979,7 @@ export default function Stores() {
         <Modal
           title={`Raise purchase request · ${prModalStore.store}`}
           width={560}
-          onClose={() => setPrModalStore(null)}
+          onClose={() => { if (!prBusy) setPrModalStore(null); }}
           footer={
             <>
               <button type="button" className="btn" onClick={() => setPrModalStore(null)} disabled={prBusy}>
@@ -2913,14 +2995,16 @@ export default function Stores() {
             <div className="faint" style={{ fontSize: 13 }}>
               {prModalStore.rows.length} item{prModalStore.rows.length === 1 ? "" : "s"} selected · Est. total{" "}
               <b>
-                {fmt(
-                  prModalStore.rows.reduce((sum, r) => {
+                {Object.entries(
+                  prModalStore.rows.reduce((acc: Record<string, number>, r) => {
                     const q = Number(reorderQty[`${r.store_id}:${r.item_id}`] ?? r.suggest) || 0;
-                    return sum + q * (r.unit_cost || 0);
-                  }, 0),
-                  2,
-                )}{" "}
-                {prModalStore.rows[0]?.currency || "AED"}
+                    const cur = r.currency || "AED";
+                    acc[cur] = (acc[cur] || 0) + q * (r.unit_cost || 0);
+                    return acc;
+                  }, {}),
+                )
+                  .map(([cur, total]) => `${fmt(total, 2)} ${cur}`)
+                  .join(" + ")}
               </b>
             </div>
             <div className="st-form-2">
@@ -2983,7 +3067,7 @@ export default function Stores() {
                   openCount.lines.filter(l => l.diff !== null && l.diff !== 0).length
                 } difference(s) to the stock ledger?`
           }
-          onClose={() => setCloseConfirm(null)}
+          onClose={() => { if (!countClosing) setCloseConfirm(null); }}
           onYes={() => runCountClose(closeConfirm === "cancel")}
         />
       )}
@@ -2992,7 +3076,7 @@ export default function Stores() {
       {storeDrawerOpen && (
         <Drawer
           title={storeForm.id ? `Edit store · ${storeForm.code}` : "New store"}
-          onClose={() => setStoreDrawerOpen(false)}
+          onClose={() => { if (!storeSaving) setStoreDrawerOpen(false); }}
           footer={
             <>
               <button type="button" className="btn" onClick={() => setStoreDrawerOpen(false)} disabled={storeSaving}>

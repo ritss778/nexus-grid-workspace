@@ -27,7 +27,7 @@ public partial class ShellView : Control
     Header _head = null!;
     PageHost _host = null!;
     Control? _notice;
-    string _path = "/";
+    string _path = "/"; public string Path => _path;
     readonly List<string> _back = new(), _fwd = new();
     bool _collapsed, _peek, _wasNarrow;
     /// <summary>Portrait and old 4:3 screens, or strong scaling: pages get the whole width and the menu opens above them.</summary>
@@ -45,7 +45,7 @@ public partial class ShellView : Control
     public override void _Ready()
     {
         I = this; SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Pass;
-        Look.Load(); Tokens.Apply(Look.Dark, null, null);
+        Look.Load(); Tokens.Apply(Look.Dark, null, null); _collapsed = Local.Get("side-closed") == "1";
         ColorRect Rect() { var r = new ColorRect { MouseFilter = MouseFilterEnum.Ignore }; r.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); return r; }
         _bg = Rect(); AddChild(_bg);
         _wall = new WallView(); AddChild(_wall);
@@ -56,8 +56,8 @@ public partial class ShellView : Control
         _kilo = new KiloCorner { Go = Navigate }; AddChild(_kilo); _over = new Overlay(); AddChild(_over);
         _bright = Rect(); _bright.ZIndex = 200; AddChild(_bright);
         Rebuild(); Native.DesktopWindow.Prepare(GetWindow());
-        Native.Keys.Pressed = k => Callable.From(() => Run(k == "emergency" ? k : Shortcuts.Snip.GetValueOrDefault(k) ?? Shortcuts.WindowsKey.GetValueOrDefault(k, ""))).CallDeferred(); Native.Keys.Install(); TreeExiting += Native.Keys.Remove;
-        Native.Agent.Changed += () => Native.Keys.Locked = !Native.Agent.Exempt; Native.Sys.Changed += SysChanged; TreeExiting += () => Native.Sys.Changed -= SysChanged; _ = Native.Agent.Refresh();
+        Native.Keys.Pressed = k => Callable.From(() => Run(k is "emergency" or "volume" or "caps" || k.StartsWith("app:") ? k : Shortcuts.Snip.GetValueOrDefault(k) ?? Shortcuts.WindowsKey.GetValueOrDefault(k, ""))).CallDeferred(); Native.Keys.Install(); TreeExiting += Native.Keys.Remove;
+        Action exempt = () => Native.Keys.Locked = !Native.Agent.Exempt; Native.Agent.Changed += exempt; TreeExiting += () => Native.Agent.Changed -= exempt; Native.Sys.Changed += SysChanged; TreeExiting += () => Native.Sys.Changed -= SysChanged; _ = Native.Agent.Refresh();
         Resized += () => { Wall.Resize(PhysicalSize()); LayoutFrame(); };
         _ = Start();
     }
@@ -68,16 +68,16 @@ public partial class ShellView : Control
         ShowNotice("Signing in…", "Using your Windows account.", null);
         var splash = Env.Args.ContainsKey("shot") && !Env.Args.ContainsKey("splash") ? null : StartUp.Show(this); splash?.Step("Signing in…", 0.2f);
         if (!await Api.SignIn()) { splash?.Finish(); ShowNotice("Can't sign in to NEXUS-GRID", Api.Status, () => _ = Start()); return; }
-        ShowNotice("", "", null);
+        ShowNotice("", "", null); Native.Vpn.Look();
         splash?.Step("Loading your profile and menu…", 0.55f); await Task.WhenAll(LoadNav(), Music.Load());
         Rebuild(); splash?.Step("Opening Home…", 0.85f); Navigate(Env.Page); splash?.Finish();
         _wall.Set(Env.Args.GetValueOrDefault("wall", Look.Wallpaper)); Look.Notify(); _ = Places.Refresh();
         if (Env.Preview && Env.Js != "") Demo(Env.Js);
-        Chat.Changed += ChatBadge; TreeExiting += () => Chat.Changed -= ChatBadge; AddChild(new ChatLayer()); AddChild(new PhoneLayer()); Chat.Start();
+        Chat.Changed += ChatBadge; TreeExiting += () => Chat.Changed -= ChatBadge; AddChild(new NoticeLayer()); NoticeLayer.Fresh = () => { _ = LoadNav(); _ = LoadStatus(); }; AddChild(new ChatLayer()); AddChild(new PhoneLayer()); Chat.Start();
         await LoadStatus();
     }
     /// <summary>The number of unread chat messages beside Chat in the menu.</summary>
-    async void ChatBadge() { if (Chat.Unread == _chat || !Api.SignedIn) return; _chat = Chat.Unread; await Nav.Load(_unread, _chat); if (IsInstanceValid(_side)) { _side.Build(); _side.SetPath(_path); } }
+    async void ChatBadge() { if (Chat.Unread == _chat || !Api.SignedIn) return; try { _chat = Chat.Unread; await Nav.Load(_unread, _chat); if (IsInstanceValid(this) && IsInstanceValid(_side)) { _side.Build(); _side.SetPath(_path); } } catch (Exception e) { Log.W("badge: " + e.Message); } }
     void SysChanged() => Callable.From(() => { if (IsInstanceValid(_head)) { _head.RefreshTray(); _head.SetMusic(); } }).CallDeferred();
     void Demo(string what)
     {
@@ -90,10 +90,12 @@ public partial class ShellView : Control
             case var k when k.StartsWith("kilosheet"): AddChild(new KiloSheet { What = k.Contains(':') ? k[(k.IndexOf(':') + 1)..] : "views", ZIndex = 100 }); break;
             case "music": MusicUi.Open(); break;
 #if !WINDOWS
+            case "docktest": GetTree().CreateTimer(3).Timeout += () => DockTest.Run(); break;
+            case "kiloicon": AddChild(new KiloIcon()); break; case "kiloicon-wave": AddChild(new KiloIcon("wave", 45)); break;
             case "kilobake": AddChild(new KiloBake()); break;
             case var sn when sn.StartsWith("snip"): GetTree().CreateTimer(3).Timeout += () => { var a = sn.Split(':'); var kind = a.Length > 1 ? a[1] : ""; if (kind == "test") { SnipTest.Run(); return; } var pic = Native.Snap.Shoot(Native.Snap.All)!; if (a[0] == "snip") Snip.Do(kind == "" ? "snip" : "snip-" + kind); if (a[0] == "snipedit") { var e = new SnipEditor(pic, ""); e.Start(); e.Demo(kind); } if (a[0] == "snipcard") Snip.Done(pic); if (a[0] == "snippin") new SnipPin(pic.GetRegion(new(0, 0, 500, 300))).Start(); if (a[0] == "sniprec") SnipBar.Begin(new(200, 100, 700, 400)); }; break;
 #endif
-            case "kilo": Kilo(); break; case var m when m.StartsWith("mood:"): _kilo.Mood(m[5..]); break; case "look": Appearance(_head); break; case "quick": Quick(_head.TrayPill); break; case var q when q.StartsWith("quick:"): Quick(_head.TrayPill); GetTree().CreateTimer(0.6).Timeout += () => (_over.FindChildren("*", "PanelContainer", true, false).OfType<QuickSheet>().FirstOrDefault())?.Open(q[6..]); break; case var u when u.StartsWith("upload:"): Appearance(_head); _ = _sheet!.Send(u[7..]); break; case "bell": Bell(_head); break; case "apps": Apps(); break; case "create": CreateMenu(_side.CreateButton); break; case "pal": Search(); break; case "pin": Emergency.Open(); break; case "dock": GetTree().CreateTimer(1).Timeout += () => Dock!._Input(new InputEventMouseMotion { Position = new Vector2(Size.X / 2 + 20, Size.Y - 40) }); break; case "me": MeMenu(_side.MeButton); break; case "picker": FilePicker.Open("Choose a wallpaper", new[] { "jpg", "png", "mp4" }, "Pictures", _ => { }); break; }
+            case "kilo": Kilo(); break; case var m when m.StartsWith("mood:"): _kilo.Mood(m[5..]); break; case "look": Appearance(_head); break; case "quick": Quick(_head.TrayPill); break; case var q when q.StartsWith("quick:"): Quick(_head.TrayPill); GetTree().CreateTimer(0.6).Timeout += () => (_over.FindChildren("*", "PanelContainer", true, false).OfType<QuickSheet>().FirstOrDefault())?.Open(q[6..]); break; case var u when u.StartsWith("upload:"): Appearance(_head); _ = _sheet!.Send(u[7..]); break; case "bell": Bell(_head); break; case "apps": Apps(); break; case "create": CreateMenu(_side.CreateButton); break; case "pal": Search(); break; case "pin": Emergency.Open(); break; case "dock": GetTree().CreateTimer(1).Timeout += () => Dock!._Input(new InputEventMouseMotion { Position = DockPrefs.Edge switch { "left" => new Vector2(40, Size.Y / 2 + 20), "right" => new Vector2(Size.X - 40, Size.Y / 2 + 20), _ => new Vector2(Size.X / 2 + 20, Size.Y - 40) } }); break; case "me": MeMenu(_side.MeButton); break; case "month": GetTree().CreateTimer(3).Timeout += () => Run("calendar"); break; case "osd": GetTree().CreateTimer(4).Timeout += () => Osd.Key("volume"); break; case "picker": FilePicker.Open("Choose a wallpaper", new[] { "jpg", "png", "mp4" }, "Pictures", _ => { }); break; }
     }
 
     async Task LoadNav() { _notices = await Api.Get("/notices"); _unread = (int)_notices.Dbl("unread"); await Nav.Load(_unread, _chat); }
@@ -122,34 +124,39 @@ public partial class ShellView : Control
         _head.OpenSearch = _side.OpenSearch = Search;
         _head.OpenApps = _ => Apps(); _head.OpenNotifications = Bell; _head.OpenStatus = Bell; _head.OpenAppearance = Appearance; _head.OpenQuick = Quick;
         _head.ToggleTheme = () => { Look.Dark = !Look.Dark; Look.Save(); Redraw(); };
-        _head.OpenPhone = () => PhoneLayer.I?.Open();
+        _head.OpenPhone = () => PhoneLayer.I?.Open(); _head.OpenCalendar = () => MonthSheet.Open(_head.TrayPill);
         _side.ToggleCollapse = _head.ExpandSide = ToggleSide;
         _side.OpenCreate = CreateMenu; _side.OpenMe = MeMenu;
         _side.Build(); _head.Build(); _head.SetCollapsed(SideHidden); ApplyStatus(); if (Dock?.IsInsideTree() == true) Dock.Restyle();
     }
     /// <summary>After a theme or accent change: same page, same place, new colours; an open Appearance panel stays open.</summary>
-    void Redraw()
+    public static bool Redrawing { get; private set; }
+    public void Redraw()
     {
         bool sheet = _over.IsOpen("appearance"), quick = _over.IsOpen("quick"); int at = _host.ScrollVertical;
-        Rebuild(); if (Api.SignedIn) Navigate(_path, false); _wall.Set(Look.Wallpaper, Look.Wallpaper is "living" or "aurora" or "waves" or "network" or "stars");
+        Rebuild(); if (Api.SignedIn) { Redrawing = true; try { Navigate(_path, false); } finally { Redrawing = false; } } _wall.Set(Look.Wallpaper, Look.Wallpaper is "living" or "aurora" or "waves" or "network" or "stars");
         Callable.From(() => _host.ScrollVertical = at).CallDeferred();
         if (sheet) { _over.CloseAll(); Appearance(_head); } else if (quick) { _over.CloseAll(); Quick(_head.TrayPill); }
     }
-    void ApplyLive() { _wall.SetDim(Look.Dim); _bright.Color = new Color(0, 0, 0, (1 - Look.Bright) * 0.72f); Look.Notify(); }
+    public void ApplyLive() { _wall.SetDim(Look.Dim); _bright.Color = new Color(0, 0, 0, (1 - Look.Bright) * 0.72f); Look.Notify(); }
     /// <summary>The main display changed size or scale.</summary>
     public void Rescale() { Wall.Resize(PhysicalSize()); Redraw(); }
     /// <summary>The displays changed: the dock and the space kept free for it follow the main display.</summary>
     public void Refit() { if (_dockWin?.IsInsideTree() == true) _dockWin.Fit(); Night.Again(); }
 
-    void ToggleSide() { if (Narrow) _peek = !_peek; else _collapsed = !_collapsed; LayoutFrame(); _head.SetCollapsed(SideHidden); }
+    /// <summary>The dock moved, changed size or hides now: the page, the panels and maximised programs get the space that is free.</summary>
+    public void DockChanged() { if (Dock == null) return; Dock.Restyle(); if (_dockWin?.IsInsideTree() == true) _dockWin.Fit(); _over.Room(); Redraw(); }
+    void ToggleSide() { if (Narrow) _peek = !_peek; else { _collapsed = !_collapsed; Local.Set("side-closed", _collapsed ? "1" : ""); } LayoutFrame(); _head.SetCollapsed(SideHidden); }
+    public bool SideOpen { get => !_collapsed; set { _collapsed = !value; Local.Set("side-closed", _collapsed ? "1" : ""); LayoutFrame(); _head.SetCollapsed(SideHidden); } }
     void LayoutFrame()
     {
         if (_side == null) return;
         if (Narrow != _wasNarrow) { _wasNarrow = Narrow; _peek = false; Callable.From(() => _head?.SetCollapsed(SideHidden)).CallDeferred(); }
+        _frame.OffsetLeft = Dock.InsetLeft; _frame.OffsetRight = -Dock.InsetRight; _kilo.OffsetRight = -Dock.InsetRight; _veil.OffsetRight = 0;
         bool hidden = SideHidden; int side = hidden || Narrow ? 0 : Sidebar.Width; _side.Solid(Narrow); if (Narrow && _peek) _frame.MoveChild(_side, -1);
         _side.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide); _side.OffsetLeft = hidden ? -Sidebar.Width : 0; _side.OffsetRight = _side.OffsetLeft + Sidebar.Width; _side.Visible = !hidden;
         _host.OffsetLeft = side; _head.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide); _head.OffsetLeft = side; float bar = _host.GetVScrollBar().Visible ? -10 : 0; _head.OffsetRight = _pulse.OffsetRight = bar; _head.OffsetBottom = Header.Height;
-        _veil.OffsetLeft = side; _veil.OffsetTop = Header.Height;
+        _veil.OffsetLeft = side + Dock.InsetLeft; _veil.OffsetTop = Header.Height;
     }
 
     // ---------- panels ----------
@@ -158,7 +165,7 @@ public partial class ShellView : Control
         if (_over.IsOpen("appearance")) { _over.CloseTop(); return; }
         var s = _sheet = new AppearanceSheet(); var w = Mathf.Min(470, Size.X * 0.95f); Overlay.Layer? l = null;
         s.Close = () => l?.Close(); s.Changed = Redraw; s.WallChanged = () => { _wall.Set(Look.Wallpaper); Look.Notify(); }; s.LiveChanged = ApplyLive;
-        l = _over.Show("appearance", s, new Rect2(Size.X - w - 22, 72, w, Mathf.Min(Size.Y - 72 + 8, Size.Y * 0.92f) - 8), from.GetGlobalRect().GetCenter(), true);
+        l = _over.Show("appearance", s, new Rect2(Size.X - w - 22 - Dock.InsetRight, 72, w, Mathf.Min(Size.Y - 72 + 8, Size.Y * 0.92f) - 8), from.GetGlobalRect().GetCenter(), true);
     }
     void Quick(Control from)
     {
@@ -170,13 +177,13 @@ public partial class ShellView : Control
     {
         if (_over.IsOpen("bell")) { _over.CloseTop(); return; }
         Overlay.Layer? l = null; var s = new NotificationsSheet(_alerts, _notices) { Close = () => l?.Close(), Go = Navigate, Read = () => _ = LoadNav().ContinueWith(_ => Callable.From(ApplyStatus).CallDeferred()) };
-        l = _over.Show("bell", s, new Rect2(Size.X - 440 - 20, 70, 440, Size.Y - 80), from.GetGlobalRect().GetCenter(), true);
+        l = _over.Show("bell", s, new Rect2(Size.X - 440 - 20 - Dock.InsetRight, 70, 440, Size.Y - 80), from.GetGlobalRect().GetCenter(), true);
     }
     void Apps()
     {
         if (_over.IsOpen("apps")) { _over.CloseTop(); return; }
         _over.CloseAll(); Overlay.Layer? l = null; var s = new LauncherSheet { Close = () => l?.Close(), Go = Navigate };
-        l = _over.Show("apps", s, new Rect2(11, 16, Size.X - 32, Size.Y - 32), new Vector2(Size.X - 160, 28), true);
+        l = _over.Show("apps", s, new Rect2(11 + Dock.InsetLeft, 16, Size.X - 32 - Dock.InsetLeft - Dock.InsetRight, Size.Y - 32), new Vector2(Size.X - 160, 28), true);
     }
     void Search()
     {
@@ -219,6 +226,10 @@ public partial class ShellView : Control
             case "mute": Mute.Dnd = Mute.Quiet ? 0 : -1; _over.Toast(Mute.Quiet ? "Do not disturb is on" : "Do not disturb is off"); return true;
             case "files": Navigate("/explorer"); return true;
             case var a when a.StartsWith("snip"): Snip.Do(a); return true;
+            case "dock": DockPrefs.Show = DockPrefs.Show == "off" ? "always" : DockPrefs.Show == "auto" ? "always" : "auto"; DockChanged(); _over.Toast(DockPrefs.Show == "auto" ? "The dock hides by itself now" : "The dock stays in view"); return true;
+            case "calendar": MonthSheet.Open(_head.TrayPill); return true;
+            case var n when n.StartsWith("app:"): Dock?.Number(int.Parse(n[4..])); return true;
+            case "volume" or "caps": Osd.Key(act); return true;
             case "desktop": _over.CloseAll(); Native.Programs.ToggleDesktop(); return true;
             case "emergency": Emergency.Open(); return true;
             case "refresh": if (Api.SignedIn) Navigate(_path, false); return true;
@@ -265,7 +276,7 @@ public partial class ShellView : Control
     public override void _Process(double delta)
     {
         Native.Idle.Tick(delta); if (_pulseW != _pulse.Size.X) ((ShaderMaterial)_pulse.Material).SetShaderParameter("width", _pulseW = _pulse.Size.X); if (_kilo.Visible == (ChatLayer.Showing || Chat.Active != null || Phone.Busy)) _kilo.Visible = !_kilo.Visible;
-        _poll += delta; _sys += delta; if (_sys > 5) { _sys = 0; if (!_over.IsOpen("quick")) _ = Native.Sys.Refresh(); Night.Apply(); }
+        _poll += delta; _sys += delta; if (_sys > 5) { _sys = 0; Watchman.Look(); Native.Vpn.Look(); Native.NexusUpdate.Look(); if (!_over.IsOpen("quick")) _ = Native.Sys.Refresh(); Night.Apply(); }
         if (_poll > 60 && Api.SignedIn) { _poll = 0; _ = LoadStatus(); _ = Native.Agent.Refresh(); }       // as often as the web refreshes them
     }
 

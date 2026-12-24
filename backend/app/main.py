@@ -27,10 +27,10 @@ ROUTE_ORDER = [
     "devices", "birthdays", "mypc", "reliability", "infra", "automations", "toolbox", "logs", "sso", "wiki", "ecosystem", "tasks",
     "gatewayapi", "office", "maintenance", "runbooks", "checklist", "push", "extras", "bugs",
     "chatapp", "notes", "board", "lifecycle", "engage", "grow", "kilo", "cal", "photos", "access_groups", "culture",
-    "knowledge", "launcher", "launcher_track", "launcher_link", "launcher_mdm", "launcher_enrol", "mecards", "appauth", "workflows", "fleet",
+    "knowledge", "launcher", "launcher_track", "locxlsx", "notifyhub", "launcher_link", "launcher_mdm", "launcher_enrol", "mecards", "appauth", "workflows", "fleet",
     "travel", "shift", "registers", "empdata", "hr", "inventory", "attendance", "training", "meetings", "assets", "assets_io",
     "assets_link", "documents_hub", "lockout", "flows", "joiners", "hub", "ops", "auditchain", "soc", "daily", "phone", "kiloact",
-    "canteen", "emergency", "market", "jobs", "reviews", "oneonone", "skills", "govern", "itops", "pwexpiry", "winctl", "winupdates",
+    "canteen", "emergency", "market", "jobs", "reviews", "oneonone", "skills", "govern", "itops", "pwexpiry", "winctl", "winupdates", "appstore",
 ]
 for _name in ROUTE_ORDER:
     if _name in CORE:
@@ -53,6 +53,8 @@ def startup():
             c.exec_driver_sql(f"ALTER TABLE sessions ADD COLUMN IF NOT EXISTS {col} {typ}")
         for tbl in ("stock_stores", "stock_items"):             # stores are split by division
             c.exec_driver_sql(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS division VARCHAR(24) NOT NULL DEFAULT ''")
+        c.exec_driver_sql("ALTER TABLE fleet_drivers ADD COLUMN IF NOT EXISTS auto VARCHAR(8) NOT NULL DEFAULT ''")
+        c.exec_driver_sql("ALTER TABLE hr_profiles ADD COLUMN IF NOT EXISTS sick_days DOUBLE PRECISION NOT NULL DEFAULT 15")
     from . import perf_indexes
     perf_indexes.ensure(engine)
     def _wf():
@@ -70,7 +72,7 @@ def startup():
     # (thread name, module, function, restart after a crash?) — same jobs and names as before
     for _tname, _mod, _attr, _again in (
             ("ad-sync", ad, "loop", True), ("bill-remind", personal, "loop", True), ("birthdays", "birthdays", "loop", True),
-            ("mypc-sweeper", "mypc", "sweeper", True), ("push", "push", "loop", True), ("audit-chain", "auditchain", "loop", True),
+            ("mypc-sweeper", "mypc", "sweeper", True), ("push", "push", "loop", True), ("notify", "notifyhub", "loop", True), ("audit-chain", "auditchain", "loop", True),
             ("rates", "daily", "rates_loop", True), ("phone-lines", "phone", "loop", True), ("kilo-search", "kilosearch", "loop", True),
             ("lifecycle", "lifecycle", "loop", True), ("automations", "automations", "loop", True), ("wf-sweep", "workflows", "loop", True),
             ("fleet", "fleet", "loop", True), ("expiry", "registers", "loop", True), ("hr", hr, "loop", True),

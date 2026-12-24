@@ -7,7 +7,7 @@
   (hook fleet_trip), an approved fuel request becomes a fuel entry (fleet_fuel), a defect report becomes a defect (fleet_defect).
 * loop(): once a day the desk hears about insurance / registration / permit / licence expiring within 30 days and services due.
 """
-import logging, time
+import logging, re, time
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
-from . import authz, workflows as wf
+from . import authz, divs, workflows as wf
 from .auth import audit, client_ip, current
 from .db import Base, SessionLocal, get_db
 from .models import Setting, User, now
@@ -61,6 +61,10 @@ class Driver(Base):
     site: Mapped[str] = mapped_column(String(32), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    auto: Mapped[str] = mapped_column(String(8), default="", server_default="")   # added from the job title: "on" · "off" (we switched it off) · "" = the desk decides
+
+
+divs.guard(Driver, who=Driver.username, company=True)
 
 
 class Trip(Base):
@@ -132,6 +136,13 @@ class Defect(Base):
     request_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+_V = Vehicle.__table__.c
+divs.guard(Vehicle, division=Vehicle.division, company=True)               # head office's cars may be used by everybody
+divs.guard(Trip, who=Trip.requested_by, own=(Trip.driver, Trip.created_by), company=True, through=(Trip.vehicle_id, _V.id, _V.division))
+for _m in (FuelLog, VehicleCheck, Defect):
+    divs.guard(_m, who=_m.by, company=True, through=(_m.vehicle_id, _V.id, _V.division))
+
+
 # ================================================================== helpers
 def _admin(p):
     return p.superadmin or authz.can(p, AREA, "full")
@@ -184,7 +195,7 @@ def _veh(v: Vehicle, full=True):
 
 def _drv(d: Driver):
     return {"username": d.username, "name": d.name, "phone": d.phone, "licence_no": d.licence_no, "licence_class": d.licence_class,
-            "licence_until": _iso(d.licence_until), "site": d.site, "active": d.active, "notes": d.notes}
+            "licence_until": _iso(d.licence_until), "site": d.site, "active": d.active, "notes": d.notes, "auto": bool(d.auto)}
 
 
 def _trip(t: Trip, vmap=None):
@@ -200,9 +211,13 @@ def _vmap(db):
     return {v.id: v for v in db.scalars(select(Vehicle))}
 
 
-def _desk(db):
-    """Transport desk people (for notices)."""
-    return wf.resolve(db, {"areas": [AREA]}, None)
+def _desk(db, division=None):
+    """Transport desk people (for notices): about one vehicle, only those who may see its division."""
+    names = wf.resolve(db, {"areas": [AREA]}, None)
+    if division is None or not names:
+        return names
+    us = db.scalars(select(User).where(func.lower(User.username).in_([n.lower() for n in names]))).unique().all()
+    return [u.username.lower() for u in us if divs.sees(authz.principal(db, u), division, names=True)]
 
 
 def _notify(db, users, title, body="", link="/fleet"):
@@ -215,7 +230,7 @@ def _clash(db, vehicle_id, driver, start, end, skip=None):
     if not start:
         return None
     end = end or start + timedelta(hours=2)
-    for t in db.scalars(select(Trip).where(Trip.status.in_(["scheduled", "started"]))):
+    for t in db.scalars(select(Trip).where(Trip.status.in_(["scheduled", "started"])).execution_options(all_divisions=True)):
         if t.id == skip or not t.start_at:
             continue
         te = t.end_at or t.start_at + timedelta(hours=2)
@@ -261,9 +276,14 @@ def put_vehicle(b: VehIn, req: Request, p=Depends(_need_admin), db: DB = Depends
         raise HTTPException(404)
     if b.status not in ("available", "on_trip", "off_road", "retired"):
         raise HTTPException(400, "Unknown status")
-    other = db.scalar(select(Vehicle).where(func.upper(Vehicle.plate) == b.plate.strip().upper()))
+    other = db.scalar(select(Vehicle).where(func.upper(Vehicle.plate) == b.plate.strip().upper()).execution_options(all_divisions=True))
     if other and other.id != b.id:
         raise HTTPException(400, "Another vehicle has this plate.")
+    if not b.division and not b.id and not divs.sees(p, ""):
+        b.division = (p.division or "").lower()                              # a division's own desk adds its own vehicles
+    if (b.division or "") != (v.division or "") or not b.id:
+        if not divs.sees(p, b.division) or (b.id and not divs.sees(p, v.division)):
+            raise HTTPException(403, "You can only register vehicles of your own division.")
     for k, val in b.model_dump(exclude={"id"}).items():
         setattr(v, k, _d(val) if k.endswith(("_until", "_on")) else val)
     v.plate = b.plate.strip().upper()
@@ -273,6 +293,36 @@ def put_vehicle(b: VehIn, req: Request, p=Depends(_need_admin), db: DB = Depends
     audit(db, p.username, "fleet.vehicle", v.plate, {}, client_ip(req))
     db.commit()
     return {"ok": True, "id": v.id}
+
+
+_DRIVES = re.compile(r"\b(driver|chauffeur)\b", re.I)
+_NOT_DRIVES = re.compile(r"\b(supervisor|manager|coordinator|co-ordinator|trainer|instructor|officer|head)\b", re.I)
+
+
+def drives(title):
+    """Does this job title (AD designation) mean the person drives?"""
+    return bool(_DRIVES.search(title or "") and not _NOT_DRIVES.search(title or ""))
+
+
+def sync_drivers(db):
+    """After every AD sync: people whose designation is Driver are drivers here. Somebody who leaves or gets another job is switched off,
+    never deleted (trips and licence stay). A driver the desk added or switched by hand is left alone."""
+    have, n = {d.username: d for d in db.scalars(select(Driver))}, 0
+    for u in db.scalars(select(User)):
+        key = u.username.lower()
+        d, on = have.get(key), bool(u.enabled and u.in_ad and drives(u.title))
+        if d is None and on:
+            db.add(Driver(username=key, name=u.display_name or u.username, active=True, auto="on"))
+            what = "fleet.driver_auto_add"
+        elif d is not None and d.auto == "on" and not on:
+            d.active, d.auto, what = False, "off", "fleet.driver_auto_off"
+        elif d is not None and d.auto == "off" and on:
+            d.active, d.auto, what = True, "on", "fleet.driver_auto_on"
+        else:
+            continue
+        audit(db, "system", what, key, {"title": u.title})
+        n += 1
+    return n
 
 
 @router.get("/drivers")
@@ -301,6 +351,8 @@ def put_driver(b: DrvIn, req: Request, p=Depends(_need_admin), db: DB = Depends(
     if not u:
         raise HTTPException(404, "No such account in AD — create the driver's account first (or use the joiner request).")
     d = db.get(Driver, u.username.lower()) or Driver(username=u.username.lower())
+    if d.auto and b.active != d.active:
+        d.auto = ""                             # the desk decided: the job title no longer switches this driver on or off
     for k, val in b.model_dump(exclude={"username"}).items():
         setattr(d, k, _d(val) if k == "licence_until" else val)
     d.name = b.name or u.display_name or u.username
@@ -367,7 +419,8 @@ def _make_trip(db, b: TripIn, by: str, request_id=None) -> Trip:
         raise HTTPException(400, f"{v.plate} has {v.seats} seats for {b.pax} people.")
     c = _clash(db, b.vehicle_id, drv, st, en, t.id)
     if c and not b.force:
-        raise HTTPException(409, f"Clashes with trip #{c.id} ({c.destination}, {c.start_at:%d %b %H:%M}). Save again with force to double-book.")
+        seen = db.scalar(select(Trip.id).where(Trip.id == c.id))             # another division's trip: only that the car is taken
+        raise HTTPException(409, f"Clashes with {f'trip #{c.id} ({c.destination}, ' if seen else 'another trip ('}{c.start_at:%d %b %H:%M}). Save again with force to double-book.")
     t.vehicle_id, t.driver, t.purpose, t.origin, t.destination = b.vehicle_id, drv, b.purpose[:300], b.origin[:200], b.destination[:300]
     t.passengers, t.pax, t.requested_by, t.start_at, t.end_at, t.recurring, t.notes = b.passengers[:90], b.pax, b.requested_by.lower(), st, en, b.recurring[:64], b.notes
     db.add(t); db.flush()
@@ -410,7 +463,7 @@ def _record_check(db, v: Vehicle, by, items: dict, odo, notes, trip_id=None):
         if crit:
             v.status = "off_road"
     if fails:
-        _notify(db, _desk(db), f"{v.plate}: pre-trip check failed", ", ".join(fails))
+        _notify(db, _desk(db, v.division), f"{v.plate}: pre-trip check failed", ", ".join(fails))
     return c, fails
 
 
@@ -460,7 +513,7 @@ def end_trip(tid: int, b: EndIn, req: Request, p=Depends(current), db: DB = Depe
         if v.status == "on_trip":
             v.status = "available"
         if v.service_every_km and v.odometer >= (v.last_service_km or 0) + v.service_every_km:
-            _notify(db, _desk(db), f"{v.plate}: service due", f"{v.odometer} km (service every {v.service_every_km} km)")
+            _notify(db, _desk(db, v.division), f"{v.plate}: service due", f"{v.odometer} km (service every {v.service_every_km} km)")
     if t.requested_by and t.requested_by != p.username.lower():
         _notify(db, [t.requested_by], "Your trip is complete", f"{t.destination} · {(b.odometer - (t.odo_start or b.odometer))} km")
     audit(db, p.username, "fleet.trip_end", str(t.id), {"odo": b.odometer}, client_ip(req))
@@ -587,7 +640,7 @@ def add_defect(b: DefIn, req: Request, p=Depends(current), db: DB = Depends(get_
     db.add(d)
     if b.severity == "critical":
         v.status = "off_road"
-    _notify(db, _desk(db), f"{v.plate}: {b.severity} defect", b.title)
+    _notify(db, _desk(db, v.division), f"{v.plate}: {b.severity} defect", b.title)
     audit(db, p.username, "fleet.defect", v.plate, {"sev": b.severity}, client_ip(req))
     db.commit()
     return {"ok": True, "id": d.id}
@@ -699,7 +752,7 @@ def _hook_defect(db, r, actor):
     db.add(Defect(vehicle_id=v.id, by=r.requester, title=str(d.get("title") or r.title)[:300], detail=str(d.get("detail") or ""), severity=sev, request_id=r.id))
     if sev == "critical":
         v.status = "off_road"
-    _notify(db, _desk(db), f"{v.plate}: {sev} defect reported", str(d.get("title") or r.title))
+    _notify(db, _desk(db, v.division), f"{v.plate}: {sev} defect reported", str(d.get("title") or r.title))
 
 
 # ================================================================== daily expiry notices
@@ -711,10 +764,13 @@ def loop():
                 s = db.get(Setting, "fleet_last_notice")
                 today = date.today().isoformat()
                 if not s or (s.value or {}).get("day") != today:
-                    items = [x for x in _expiring(db) if x.get("days") is None or x["days"] in (30, 14, 7, 3, 1, 0) or x["days"] < 0]
-                    if items:
-                        _notify(db, _desk(db), f"Fleet: {len(items)} item{'s' if len(items) > 1 else ''} need attention",
-                                "; ".join(f"{x['what']} ({'expired' if (x.get('days') or 0) < 0 else str(x['days']) + ' d' if x.get('days') is not None else str(x.get('km_left')) + ' km left'})" for x in items[:8]))
+                    desk = [n.lower() for n in _desk(db)]
+                    for u in db.scalars(select(User).where(func.lower(User.username).in_(desk))).unique().all() if desk else []:
+                        with divs.as_person(db, authz.principal(db, u)):      # each desk hears about its own division's cars only
+                            items = [x for x in _expiring(db) if x.get("days") is None or x["days"] in (30, 14, 7, 3, 1, 0) or x["days"] < 0]
+                        if items:
+                            _notify(db, [u.username.lower()], f"Fleet: {len(items)} item{'s' if len(items) > 1 else ''} need attention",
+                                    "; ".join(f"{x['what']} ({'expired' if (x.get('days') or 0) < 0 else str(x['days']) + ' d' if x.get('days') is not None else str(x.get('km_left')) + ' km left'})" for x in items[:8]))
                     s = s or Setting(key="fleet_last_notice")
                     s.value = {"day": today}
                     db.add(s)

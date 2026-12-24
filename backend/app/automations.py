@@ -26,7 +26,7 @@ RECIPES = [
     {"id": "storage-guard", "name": "Storage guard", "icon": "disk", "when": "Every 10 minutes", "default": True,
      "what": "When a Proxmox storage pool passes 90 % full, or is forecast to fill within 14 days at its current growth, push a warning (once a day per pool) so backups and VMs never run out of space unnoticed."},
     {"id": "tablet-watch", "name": "Tablet watch", "icon": "alert", "when": "Every 10 minutes", "default": True,
-     "what": "Company tablets managed through Google: pushes once a day per problem when a tablet goes silent for a day, is disabled, fails to install an app, or does not match its policy."},
+     "what": "Company phones and tablets in NEXUS-GRID MDM: tells you once a day when one has not reported for a day (up to a month; after that it counts as put away)."},
     {"id": "daily-digest", "name": "Morning digest", "icon": "sun", "when": "Every day 08:00 (local time)", "default": True,
      "what": "One short summary: how many servers and services are up, what is down, open critical alerts, how many Linux machines are joined to the domain."},
     {"id": "checklist-nudge", "name": "Checklist nudge", "icon": "check", "when": "Weekdays 10:00 (local time)", "default": False,
@@ -129,6 +129,17 @@ def _notify(db, title, msg, prio="warning", tags=None):
     return n
 
 
+def silent_phones(devices: dict, at: float) -> list[dict]:
+    """Company phones (device owner, so not somebody's own) that stopped reporting between a day and a month ago."""
+    out = []
+    for did, d in (devices or {}).items():
+        age = at - float(d.get("last_seen") or 0)
+        if d.get("is_device_owner") and 86400 < age < 30 * 86400:
+            out.append({"key": f"silent:{did}", "title": f"{d.get('name') or d.get('label') or d.get('model') or did} has been silent for {int(age // 3600)} h",
+                        "msg": "The phone or tablet sends no reports. Is it off, out of battery or without internet? See Consoles, NEXUS-GRID MDM."})
+    return out
+
+
 def _run(db, rid, force=False):
     st, mem = _state(db), None
     mem = dict((st.get("mem") or {}).get(rid) or {})
@@ -179,20 +190,16 @@ def _run(db, rid, force=False):
         if soon:
             msg += "; filling soon: " + ", ".join(f"{c['name']} ~{c['days_to_full']} d" for c in soon)
     elif rid == "tablet-watch":
-        import httpx as _hx
+        from . import launcher
         day = datetime.now(TZ).strftime("%Y-%m-%d")
         done = dict(mem.get("done") or {})
-        try:
-            r = _hx.get("http://127.0.0.1:8201/amapi/watch", timeout=40, headers={"X-Engine-Key": config.ENGINE_KEY, "X-Nexus-User": "automation", "X-Nexus-Name": "Automation", "X-Nexus-Role": "admin", "X-Nexus-Groups": "[]", "X-Nexus-IP": "127.0.0.1"})
-            probs = (r.json().get("problems") or []) if r.status_code == 200 else []
-        except Exception:
-            probs = []
+        probs = silent_phones(launcher._get(db)["devices"], time.time())
         for pr in probs:
             if done.get(pr["key"]) != day:
                 sent += _notify(db, pr["title"], pr["msg"], "warning", ["iphone"])
                 done[pr["key"]] = day
         mem["done"] = {k: v for k, v in done.items() if v == day}
-        msg = "; ".join(pr["title"] for pr in probs[:5]) or "all tablets fine (or none enrolled yet)"
+        msg = "; ".join(pr["title"] for pr in probs[:5]) or "every company phone and tablet has reported within a day"
     elif rid == "daily-digest":
         c = d["counts"]
         a = (live.alerts_data() or {}).get("counts") or {}

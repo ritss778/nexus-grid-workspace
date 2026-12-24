@@ -1,4 +1,4 @@
-// Windows Update Agent manager for NEXUS Agent: late-bound COM on a dedicated STA thread, one cancellable job at a time.
+// Windows Update Agent manager for KILO-Shell Agent: late-bound COM on a dedicated STA thread, one cancellable job at a time.
 // Handles software and driver search, install with progress, history (last 50), pending restart, Windows Update for Business
 // policy values (backing up and restoring previous values when the policy is removed), and restart deferral inside active hours
 // or while someone is signed in.

@@ -1,4 +1,4 @@
-// Emergency exit (Ctrl+Alt+Shift+E): IT types the emergency PIN; NEXUS Agent checks it against the salted hash it holds
+// Emergency exit (Ctrl+Alt+Shift+E): IT types the emergency PIN; KILO-Shell Agent checks it against the salted hash it holds
 // (5 tries, then 15 minutes locked), tells the dashboard, and lifts the restrictions for 15 minutes. The shell never sees the
 // hash, keeps the PIN only while it is being typed, and works without the network.
 using System;
@@ -37,7 +37,7 @@ public partial class Emergency : PanelContainer
         try
         {
             var r = await Agent.Call(new JsonObject { ["op"] = "breakglass", ["pin"] = pin }, 15000); if (!IsInstanceValid(this)) return;
-            if (r == null) { Say("NEXUS Agent isn't answering. Restart the PC, or ask IT to sign in with an admin account."); return; } if (!r.Bool("ok")) { Say(r.Str("error", "Wrong PIN.")); _pin.GrabFocus(); return; } Tools(r.Int("minutes", 15));
+            if (r == null) { Say("KILO-Shell Agent isn't answering. Restart the PC, or ask IT to sign in with an admin account."); return; } if (!r.Bool("ok")) { Say(r.Str("error", "Wrong PIN.")); _pin.GrabFocus(); return; } Tools(r.Int("minutes", 15));
         }
         finally { _busy = false; }
     }
@@ -47,7 +47,7 @@ public partial class Emergency : PanelContainer
         void Add(string icon, string label, string action, Action run) { var b = Parts.Btn(label, icon, () => _ = Do(action, run)); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; b.CustomMinimumSize = new Vector2(190, 38); g.AddChild(b); }
         static void Start(string exe, string verb = "") => Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = verb });
         Add("lucide:folder-open", "File Explorer", "explorer", () => Start("explorer.exe")); Add("lucide:activity", "Task Manager", "taskmgr", () => Start("taskmgr.exe")); Add("lucide:terminal", "Admin PowerShell", "admin-powershell", () => Start("powershell.exe", "runas"));
-        Add("lucide:rotate-ccw", "Restart NEXUS Shell", "restart-shell", Power.RestartShell); Add("lucide:log-out", "Sign out", "signout", Power.SignOut); Add("lucide:x", "Close", "close", () => Close?.Invoke());
+        Add("lucide:rotate-ccw", "Restart KILO-Shell", "restart-shell", Power.RestartShell); Add("lucide:log-out", "Sign out", "signout", Power.SignOut); Add("lucide:x", "Close", "close", () => Close?.Invoke());
         _v.AddChild(Wrap("Admin PowerShell asks for an IT administrator's password (Windows UAC).", 12, P.Muted)); _msg = Wrap("", 13, P.Crit); _msg.Visible = false; _v.AddChild(_msg);
         if (IsInstanceValid(_relock)) _relock!.QueueFree(); _relock = new Timer { OneShot = true, WaitTime = minutes * 60, Autostart = true }; _relock.Timeout += () => { Keys.Locked = !Agent.Exempt; Overlay.I.Toast("The emergency window has ended"); }; GetTree().Root.AddChild(_relock);        // a second unlock starts the time again
     }

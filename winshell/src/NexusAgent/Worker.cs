@@ -1,4 +1,4 @@
-// NEXUS Agent main loop: live link, policy, enforcement, the shell watchdog and the local pipe that NEXUS Shell talks to.
+// KILO-Shell Agent main loop: live link, policy, enforcement, the shell watchdog and the local pipe that KILO-Shell talks to.
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -17,10 +17,13 @@ sealed class Worker : BackgroundService
     readonly PolicyEngine _pe = new();
     readonly UpdatesManager _updates = new();
     readonly DriversManager _drivers = new();
+    readonly SelfUpdate _self = new();
     Link _link = null!;
+    Store _store = null!;
     JsonObject _shellPerf = new();
     string _shellVer = "";
-    readonly Dictionary<uint, (int fails, DateTime until)> _pinFails = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (int fails, DateTime until)> _pinFails = new();
+    readonly SemaphoreSlim _pinGate = new(1, 1);
     readonly List<DateTime> _shellStarts = new();
 
     static string ShellExe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NEXUS-GRID", "Shell", "NexusShell.exe");
@@ -28,9 +31,10 @@ sealed class Worker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         try { Config.Protect(); } catch (Exception e) { Log.Write($"protect settings: {e.Message}"); }
-        Log.Write($"NEXUS Agent {Config.Version} starting; server {Config.Server}");
+        Log.Write($"KILO-Shell Agent {Config.Version} starting; server {Config.Server}");
         if (_pe.Current.Count > 0) _pe.Apply(_pe.Current);
         _link = new Link(OnRequest, OnPolicy, Hello, Heartbeat, Inv);
+        _store = new Store(_link);
         var tasks = new[]
         {
             Task.Run(() => _link.RunAsync(ct), ct),
@@ -63,7 +67,7 @@ sealed class Worker : BackgroundService
     {
         var hw = Inventory.Hardware(_pe);
         var (session, user) = Win32.ConsoleUser();
-        hw["shell_running"] = session != 0 && Process.GetProcessesByName("NexusShell").Any(p => p.SessionId == session);
+        hw["shell_running"] = session != 0 && Win32.Runs("NexusShell", session);
         hw["user_exempt"] = session != 0 && user != "" && PolicyEngine.IsExempt(session);
         hw["breakglass"] = _pe.BreakGlass;
         hw["updates"] = _updates.Summary();
@@ -71,7 +75,7 @@ sealed class Worker : BackgroundService
         return hw;
     }
 
-    JsonObject Applied() => new() { ["ver"] = _pe.Current.Str("ver"), ["errors"] = new JsonArray(_pe.Errors.Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()) };
+    JsonObject Applied() => new() { ["ver"] = _pe.Current.Str("ver"), ["errors"] = new JsonArray(_pe.Problems().Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()) };
 
     string ShellVersion()
     {
@@ -208,6 +212,7 @@ sealed class Worker : BackgroundService
                 if (tick % 20 == 1 || _updates.CountingDown) _updates.TickRestartPolicy();
                 if (tick % 100 == 50) _ = Task.Run(_updates.TickAutoInstall, ct);
                 var (session, user) = Win32.ConsoleUser();
+                if (tick % 5 == 0) _self.Tick(session, user, ct);
                 if (session != lastSession || user != lastUser)
                 {
                     lastSession = session; lastUser = user; missing = 0; seen = false; since = DateTime.UtcNow;
@@ -218,37 +223,37 @@ sealed class Worker : BackgroundService
                     if (_pe.ShouldReport(name)) await _link.EventAsync("blocked_launch", new JsonObject { ["program"] = name, ["pid"] = pid });
                 if (tick % 20 == 0 && _pe.Current.Obj("hardware").Str("brightness") == "fixed")
                     try { PolicyEngine.SetBrightness(_pe.Current.Obj("hardware").Int("brightness_value", 80)); } catch { }
-                // watchdog: NEXUS Shell is this person's desktop: bring it back if it closed or crashed
-                if (session != 0 && user != "" && Win32.SessionActive(session) && ShellIsTheirDesktop(session) && File.Exists(ShellExe))
+                // watchdog: KILO-Shell is this person's desktop: bring it back if it closed or crashed
+                if (!_self.Busy && session != 0 && user != "" && Win32.SessionActive(session) && ShellIsTheirDesktop(session) && File.Exists(ShellExe))
                 {
-                    bool running = Process.GetProcessesByName("NexusShell").Any(p => p.SessionId == session);
+                    bool running = Win32.Runs("NexusShell", session);
                     seen |= running;
                     missing = running ? 0 : missing + 1;
-                    if (missing >= 3 && (seen || DateTime.UtcNow - since > TimeSpan.FromSeconds(60)))      // right after signing in Windows itself is still starting it
+                    if (missing >= 3 && (seen || DateTime.UtcNow - since > TimeSpan.FromSeconds(60) || SignedInLongAgo(session)))      // right after signing in Windows itself is still starting it
                     {
                         missing = 0;
                         _shellStarts.RemoveAll(t => DateTime.UtcNow - t > TimeSpan.FromMinutes(10));
                         if (_shellStarts.Count < 5)
                         {
                             _shellStarts.Add(DateTime.UtcNow);
-                            try { Win32.StartAsUser(session, ShellExe, "--watchdog"); Log.Write("watchdog: started NEXUS Shell again"); }
+                            try { Win32.StartAsUser(session, ShellExe, "--watchdog"); Log.Write("watchdog: started KILO-Shell again"); }
                             catch (Exception e) { Log.Write($"watchdog: {e.Message}"); }
                         }
                         else if (_shellStarts.Count == 5)
                         {
                             _shellStarts.Add(DateTime.UtcNow);
                             var fallback = false;
-                            if (!Process.GetProcessesByName("explorer").Any(p => p.SessionId == session))
+                            if (!Win32.Runs("explorer", session))
                                 try
                                 {
                                     Win32.StartAsUser(session, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "");
-                                    fallback = true; Log.Write("watchdog: NEXUS Shell keeps stopping; started Windows Explorer as a fallback desktop");
+                                    fallback = true; Log.Write("watchdog: KILO-Shell keeps stopping; started Windows Explorer as a fallback desktop");
                                 }
                                 catch (Exception e) { Log.Write($"watchdog fallback: {e.Message}"); }
                             await _link.EventAsync("shell_crash", new JsonObject
                             {
-                                ["note"] = fallback ? "NEXUS Shell stopped 5 times in 10 minutes; Windows Explorer started as a fallback desktop"
-                                                    : "NEXUS Shell stopped 5 times in 10 minutes; watchdog paused",
+                                ["note"] = fallback ? "KILO-Shell stopped 5 times in 10 minutes; Windows Explorer started as a fallback desktop"
+                                                    : "KILO-Shell stopped 5 times in 10 minutes; watchdog paused",
                             });
                         }
                     }
@@ -257,6 +262,36 @@ sealed class Worker : BackgroundService
             catch (OperationCanceledException) { break; }
             catch (Exception e) { Log.Write($"loop: {e.Message}"); }
         }
+    }
+
+    /// <summary>An older session that was unlocked or switched back to: Windows does not start the shell there again, so nobody has to wait.</summary>
+    static bool SignedInLongAgo(uint session)
+    {
+        return Win32.Runs("sihost", session, p => DateTime.Now - p.StartTime > TimeSpan.FromSeconds(90));
+    }
+
+    async Task<JsonObject> BreakGlass(JsonObject req, uint session, string user)
+    {
+        if (_pinFails.TryGetValue(session, out var f) && f.until > DateTime.UtcNow)
+            return new JsonObject { ["ok"] = false, ["error"] = $"Too many wrong PINs. Try again after {f.until.ToLocalTime():HH:mm}." };
+        var stored = Config.Get("ExitPinHash");
+        if (stored == "") return new JsonObject { ["ok"] = false, ["error"] = "No emergency PIN is set for this PC. Ask IT." };
+        var pin = req.Str("pin");
+        await Task.Delay(400);                               // slow every attempt down a little
+        if (!PinOk(pin, stored))
+        {
+            var fails = (_pinFails.TryGetValue(session, out var g) ? g.fails : 0) + 1;
+            var until = fails >= 5 ? DateTime.UtcNow.AddMinutes(15) : DateTime.MinValue;
+            _pinFails[session] = (fails >= 5 ? 0 : fails, until);
+            Log.Write($"emergency exit: wrong PIN ({fails}) in session {session}");
+            if (fails >= 5) await _link.EventAsync("breakglass_failed", new JsonObject { ["attempts"] = 5 });
+            return new JsonObject { ["ok"] = false, ["error"] = fails >= 5 ? "Too many wrong PINs. Locked for 15 minutes; IT has been told." : "Wrong PIN." };
+        }
+        _pinFails.TryRemove(session, out _);
+        _pe.StartBreakGlass(TimeSpan.FromMinutes(15));
+        Log.Write($"emergency exit used by {user} in session {session}");
+        await _link.EventAsync("breakglass", new JsonObject { ["minutes"] = 15, ["action"] = req.Str("action", "unlock") });
+        return new JsonObject { ["ok"] = true, ["minutes"] = 15 };
     }
 
     static bool ShellIsTheirDesktop(uint session)
@@ -268,7 +303,7 @@ sealed class Worker : BackgroundService
         return shell.Contains("NexusShell.exe", StringComparison.OrdinalIgnoreCase);
     }
 
-    // ------------------------------------------------------------------------------------------------ the local pipe (NEXUS Shell only)
+    // ------------------------------------------------------------------------------------------------ the local pipe (KILO-Shell only)
     async Task PipeLoop(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -328,31 +363,13 @@ sealed class Worker : BackgroundService
                 {
                     ["ok"] = true, ["policy"] = pol, ["exempt"] = PolicyEngine.IsExempt(session), ["user"] = user, ["host"] = Environment.MachineName,
                     ["online"] = _link.Connected, ["breakglass"] = _pe.BreakGlass, ["pin_set"] = Config.Get("ExitPinHash") != "",
-                    ["division"] = Config.Get("Division"),
+                    ["division"] = Config.Get("Division"), ["store_apps"] = _store.Apps(user),
                 };
             }
             case "breakglass":
             {
-                if (_pinFails.TryGetValue(session, out var f) && f.until > DateTime.UtcNow)
-                    return new JsonObject { ["ok"] = false, ["error"] = $"Too many wrong PINs. Try again after {f.until.ToLocalTime():HH:mm}." };
-                var stored = Config.Get("ExitPinHash");
-                if (stored == "") return new JsonObject { ["ok"] = false, ["error"] = "No emergency PIN is set for this PC. Ask IT." };
-                var pin = req.Str("pin");
-                await Task.Delay(400);                               // slow every attempt down a little
-                if (!PinOk(pin, stored))
-                {
-                    var fails = (_pinFails.TryGetValue(session, out var g) ? g.fails : 0) + 1;
-                    var until = fails >= 5 ? DateTime.UtcNow.AddMinutes(15) : DateTime.MinValue;
-                    _pinFails[session] = (fails >= 5 ? 0 : fails, until);
-                    Log.Write($"emergency exit: wrong PIN ({fails}) in session {session}");
-                    if (fails >= 5) await _link.EventAsync("breakglass_failed", new JsonObject { ["attempts"] = 5 });
-                    return new JsonObject { ["ok"] = false, ["error"] = fails >= 5 ? "Too many wrong PINs. Locked for 15 minutes; IT has been told." : "Wrong PIN." };
-                }
-                _pinFails.Remove(session);
-                _pe.StartBreakGlass(TimeSpan.FromMinutes(15));
-                Log.Write($"emergency exit used by {user} in session {session}");
-                await _link.EventAsync("breakglass", new JsonObject { ["minutes"] = 15, ["action"] = req.Str("action", "unlock") });
-                return new JsonObject { ["ok"] = true, ["minutes"] = 15 };
+                await _pinGate.WaitAsync();                          // one try at a time, or eight at once would count as one
+                try { return await BreakGlass(req, session, user); } finally { _pinGate.Release(); }
             }
             case "breakglass_action":
                 if (!_pe.BreakGlass) return new JsonObject { ["ok"] = false, ["error"] = "The emergency window has ended." };
@@ -379,6 +396,15 @@ sealed class Worker : BackgroundService
                 var kind = req.Str("kind");
                 if (kind is "shell_start" or "shell_crash") await _link.EventAsync(kind, (JsonObject)req.Obj("detail").DeepClone());
                 return new JsonObject { ["ok"] = true };
+            }
+            case "store_state": return _store.State(user);
+            case "store_install": case "store_remove":
+                return _store.Begin(op[6..], req.Int("id"), session, user, PolicyEngine.IsExempt(session) || _pe.Current.Obj("software").Str("kiosk", "standard") != "strict");
+            case "nexus_update": return req.Bool("check") ? await _self.CheckAsync(CancellationToken.None) : _self.State();
+            case "nexus_update_now":
+            {
+                var st = await _self.CheckAsync(CancellationToken.None); if (st.Str("ready") == "") return st;
+                Log.Write($"update: asked for by {user}"); _ = Task.Run(async () => { await Task.Delay(1500); _self.Install("asked for"); }); st["installing"] = true; return st;
             }
             case "updates_state":
             {

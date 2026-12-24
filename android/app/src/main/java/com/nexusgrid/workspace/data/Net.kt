@@ -35,6 +35,8 @@ object Net {
     private lateinit var store: SecureStore
     private val cookies = HashMap<String, Cookie>()
     private var csrf = ""
+    /** Started without reaching the dashboard, with a saved session. */
+    val offline = MutableStateFlow(false)
     private val _auth = MutableStateFlow<Auth>(Auth.Unknown)
     val auth: StateFlow<Auth> = _auth
 
@@ -42,7 +44,7 @@ object Net {
         OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
             .cookieJar(object : CookieJar {
-                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { synchronized(this@Net) { cookies.forEach { this@Net.cookies[it.name] = it }; persist() } }
+                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { if (url.host != HOST) return; synchronized(this@Net) { cookies.forEach { this@Net.cookies[it.name] = it }; persist() } }
                 override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(this@Net) {
                     val now = System.currentTimeMillis()
                     cookies.values.filter { it.expiresAt > now && it.matches(url) }
@@ -56,7 +58,7 @@ object Net {
         store = SecureStore(ctx, "nexus_net")
         runCatching {
             JSONArray(store.get("cookies") ?: "[]").let { a ->
-                for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
+                for (i in 0 until a.length()) a.getJSONObject(i).takeIf { it.getLong("e") > System.currentTimeMillis() }?.let { o ->
                     cookies[o.getString("n")] = Cookie.Builder().name(o.getString("n")).value(o.getString("v")).domain(HOST).path("/").secure().httpOnly()
                         .expiresAt(o.getLong("e")).build()
                 }
@@ -130,7 +132,7 @@ object Net {
             if (r.code in 300..399 || r.code == 401) throw AuthExpired()
             if (r.code >= 400) throw ApiError(r.code, "Error ${r.code}")
             val tmp = java.io.File(out.parentFile, ".${out.name}.part")
-            val n = r.body.byteStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 64 * 1024) } }
+            val n = try { r.body.byteStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 64 * 1024) } } } catch (e: Throwable) { tmp.delete(); throw e }
             if (!tmp.renameTo(out)) { tmp.delete(); throw java.io.IOException("Couldn't save ${out.name}") }
             n
         }
@@ -149,10 +151,17 @@ object Net {
         return if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }.getOrDefault(JSONObject())
     }
     /** Raw bytes (a file upload) with extra headers; the answer as JSON (empty object when there is none). */
-    suspend fun postBytes(path: String, bytes: ByteArray, contentType: String, headers: Map<String, String> = emptyMap()): JSONObject {
+    suspend fun postBytes(path: String, bytes: ByteArray, contentType: String, headers: Map<String, String> = emptyMap()): JSONObject = postBody(path, bytes.toRequestBody(contentType.toMediaType()), headers)
+    /** A big file, sent as it is read: never whole in memory. */
+    suspend fun postStream(path: String, size: Long, contentType: String, headers: Map<String, String> = emptyMap(), open: () -> java.io.InputStream): JSONObject = postBody(path, object : okhttp3.RequestBody() {
+        override fun contentType() = runCatching { contentType.toMediaType() }.getOrDefault("application/octet-stream".toMediaType())
+        override fun contentLength() = size
+        override fun writeTo(sink: okio.BufferedSink) { open().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; sink.write(b, 0, n) } } }
+    }, headers)
+    private suspend fun postBody(path: String, body: okhttp3.RequestBody, headers: Map<String, String>): JSONObject {
         val b = Request.Builder().url(BASE + path).header("Accept", "application/json").header("X-CSRF-Token", csrf)
         headers.forEach { (k, v) -> b.header(k, v) }
-        val text = check(exec(b.post(bytes.toRequestBody(contentType.toMediaType())).build()))
+        val text = check(exec(b.post(body).build()))
         return if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }.getOrDefault(JSONObject())
     }
     suspend fun put(path: String, body: JSONObject = JSONObject()) = send("PUT", path, body)
@@ -165,9 +174,13 @@ object Net {
         val me = Me(u.optString("username"), u.optString("name"), u.optString("role"), u.optBoolean("superadmin"), u.optBoolean("hr"),
             p.keys().asSequence().associateWith { p.optString(it) }, c.keys().asSequence().toSet(),
             u.optString("division").takeIf { it != "null" } ?: "", u.optBoolean("manager"))
-        _auth.value = Auth.SignedIn(me); me
-    } catch (_: AuthExpired) { _auth.value = Auth.SignedOut; null }
-    catch (_: Exception) { if (_auth.value is Auth.Unknown) _auth.value = Auth.SignedOut; null }
+        offline.value = false; _auth.value = Auth.SignedIn(me); me
+    } catch (_: AuthExpired) { offline.value = false; _auth.value = Auth.SignedOut; null }
+    catch (_: Exception) {
+        // no network is not "signed out": the saved session stays, and the sign-in screen offers "Try again"
+        if (_auth.value is Auth.Unknown) { if (com.nexusgrid.workspace.BuildConfig.PLAIN && synchronized(this) { cookies.containsKey("nexus_sid") }) offline.value = true else _auth.value = Auth.SignedOut }
+        null
+    }
 }
 
 fun JSONArray.objs(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }

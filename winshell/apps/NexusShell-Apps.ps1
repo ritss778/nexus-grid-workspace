@@ -1,4 +1,4 @@
-# Installs the standard programs on a NEXUS Shell PC and sets up both browsers. Runs as SYSTEM (scheduled task "NEXUS-GRID Apps",
+# Installs the standard programs on a KILO-Shell PC and sets up both browsers. Runs as SYSTEM (scheduled task "NEXUS-GRID Apps",
 # made by the start-up script). Safe to run again: whatever is present is left alone, updates come from the programs' own updaters.
 #   Programs come from winget: every installer is checked against the SHA-256 in the winget manifest before it runs.
 #   Brave is the default browser, Firefox the second one; both get uBlock Origin and the company settings by policy.

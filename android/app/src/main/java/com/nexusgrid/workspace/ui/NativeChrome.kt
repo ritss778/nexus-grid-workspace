@@ -63,7 +63,11 @@ private fun norm(p: String) = p.substringBefore('?').trimEnd('/').ifEmpty { "/" 
 
 /** The web menu, kept for the life of the app: every native screen opens with it (and its family tabs) already in place, so nothing
  *  shifts under a page after it has started drawing (an embedded web page moved mid-draw can be left unpainted). Refreshed in the background. */
-private object NavCache { var sections by mutableStateOf<List<JSONObject>>(emptyList()) }
+private object NavCache {
+    var sections by mutableStateOf<List<JSONObject>>(emptyList())
+    fun clear() { sections = emptyList() }
+}
+internal fun clearNavCache() { NavCache.clear() }
 
 @Composable
 internal fun NativeChrome(path: String, nav: NativeNav, content: @Composable () -> Unit) {
@@ -111,6 +115,7 @@ internal fun NativeChrome(path: String, nav: NativeNav, content: @Composable () 
             SearchSheet(sections, entries, onClose = { search = false }, go = go)
         }
         if (look) AppearanceSheet(nav) { look = false }
+        androidx.activity.compose.BackHandler(enabled = menu || search) { menu = false; search = false }
     }
 }
 
@@ -157,11 +162,11 @@ private fun TopBar(title: String, bell: JSONObject, onMenu: () -> Unit, onSearch
                     }
                     val n = bell.optInt("n"); BarIcon(Icons.Outlined.Notifications, "Notifications", if (n > 0) (if (n > 99) "99+" else "$n") else "",
                         if (bell.optInt("crit") > 0) p.crit else if (bell.optInt("warn") > 0) p.warn else p.info) { go(if (bell.optInt("crit") + bell.optInt("warn") > 0) "/alerts" else "/inbox") }
-                    BarIcon(Icons.Outlined.Settings, "Quick settings") { ChromeState.controlAsk++ }
+                    if (!com.nexusgrid.workspace.BuildConfig.PLAIN) BarIcon(Icons.Outlined.Settings, "Quick settings") { ChromeState.controlAsk++ }
                     BarIcon(Icons.Outlined.GridView, "All apps") { go("/control") }
                     BarIcon(if (p.dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (p.dark) "Light mode" else "Dark mode") {
                         nav.js("(function(){var b=document.querySelector('[aria-label=\"Toggle Light/Dark Mode\"]');if(b){b.click();return 1}return 0})()") }
-                    BarIcon(Icons.Outlined.Tune, "Appearance", onClick = onLook)
+                    if (!narrow || !com.nexusgrid.workspace.BuildConfig.PLAIN) BarIcon(Icons.Outlined.Tune, "Appearance", onClick = onLook)      // a phone has room for four; it is also in the menu, under your name
                 }
             }
         }
@@ -194,7 +199,9 @@ private fun BottomBar(cur: String, onSearch: () -> Unit, onMenu: () -> Unit, go:
 @Composable
 private fun MeFoot(name: String, username: String, role: String, nav: NativeNav, onLook: () -> Unit, go: (String) -> Unit) {
     val p = G.p
+    val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }; var askOut by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     Box(Modifier.fillMaxWidth().padding(8.dp)) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             GAvatar(name.ifBlank { "?" }, username, null, 34.dp); Spacer(Modifier.width(10.dp))
@@ -208,7 +215,7 @@ private fun MeFoot(name: String, username: String, role: String, nav: NativeNav,
                 DropdownMenuItem(text = { Text("My phone bill") }, leadingIcon = { Icon(Icons.Outlined.Phone, null) }, onClick = { open = false; go("/billing") })
             DropdownMenuItem(text = { Text("Phone alerts") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, null) }, onClick = { open = false; go("/push") })
             DropdownMenuItem(text = { Text("Appearance") }, leadingIcon = { Icon(Icons.Outlined.Tune, null) }, onClick = { open = false; onLook() })
-            DropdownMenuItem(text = { Text("Quick settings") }, leadingIcon = { Icon(Icons.Outlined.Settings, null) }, onClick = { open = false; ChromeState.controlAsk++ })
+            if (!com.nexusgrid.workspace.BuildConfig.PLAIN) DropdownMenuItem(text = { Text("Quick settings") }, leadingIcon = { Icon(Icons.Outlined.Settings, null) }, onClick = { open = false; ChromeState.controlAsk++ })
             DropdownMenuItem(text = { Text("Ask NEXUS-GRID AI") }, leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) }, onClick = { open = false; go("/ask") })
             DropdownMenuItem(text = { Text("How-to guides") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, null) }, onClick = { open = false; go("/guides") })
             DropdownMenuItem(text = { Text("About and licences") }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { open = false; showAbout = true })
@@ -217,10 +224,9 @@ private fun MeFoot(name: String, username: String, role: String, nav: NativeNav,
         }
         if (showAbout) AboutLicencesDialog { showAbout = false }
         if (askOut) {
-            val scope = rememberCoroutineScope()
-            AlertDialog(onDismissRequest = { askOut = false }, title = { Text("Sign out of NEXUS-GRID?") },
-                text = { Text("You will need to sign in again on this phone. Company apps and settings stay on the device.") },
-                confirmButton = { TextButton({ askOut = false; scope.launch { runCatching { com.nexusgrid.workspace.data.Net.post("/app/api/auth/logout") }; com.nexusgrid.workspace.data.Net.signOutLocal() } }) { Text("Sign out", color = p.crit) } },
+            AlertDialog(onDismissRequest = { askOut = false }, title = { Text("Sign out of KILO-Workspace?") },
+                text = { Text("You will need to sign in again on this phone." + if (com.nexusgrid.workspace.BuildConfig.PLAIN) "" else " Company apps and settings stay on the device.") },
+                confirmButton = { TextButton({ askOut = false; com.nexusgrid.workspace.notify.NotifyService.forget(appCtx); scope.launch { runCatching { com.nexusgrid.workspace.data.Net.post("/app/api/auth/logout") }; com.nexusgrid.workspace.data.Net.signOutLocal() } }) { Text("Sign out", color = p.crit) } },
                 dismissButton = { TextButton({ askOut = false }) { Text("Cancel") } })
         }
     }
@@ -234,7 +240,7 @@ private fun SideMenu(sections: List<JSONObject>, cur: String, onClose: () -> Uni
     Column(Modifier.fillMaxHeight().fillMaxWidth(0.84f).widthIn(max = 320.dp).background(p.card).safeDrawingPadding().pointerInput(Unit) { detectTapGestures { } }) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             NexusMark(p, 34.dp)
-            Spacer(Modifier.width(10.dp)); Text("NEXUS-GRID", style = G.text(17, FontWeight.Bold, p.text), modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp)); Text("KILO-Workspace", maxLines = 1, style = G.text(17, FontWeight.Bold, p.text), modifier = Modifier.weight(1f))
             BarIcon(Icons.Outlined.Close, "Close", onClick = onClose)
         }
         Box(Modifier.padding(horizontal = 12.dp)) { GSearch(q, { q = it }, "Filter menu…", Modifier.fillMaxWidth()) }

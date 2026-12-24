@@ -31,9 +31,9 @@ public static partial class Idle
         if (!_set) { _set = true; Start(); }
         Beat = false; _beat += delta; if (!Still && !ShellView.Covered && _beat >= 1 / Rate - 0.004) { Beat = true; Step = Math.Min(_beat, 0.2); _beat = 0; }
         Measure(delta); if ((_t += delta) < 0.5) return; _t = 0; bool was = Still; int sc = DisplayServer.GetPrimaryScreen(); float k = ShellView.I?.GetWindow().ContentScaleFactor ?? 1; var p = DisplayServer.ScreenGetPosition(sc); var s = DisplayServer.ScreenGetSize(sc); int top = (int)(56 * k), low = (int)(90 * k);
-        ShellView.Covered = Programs.Hides(new Rect2I(p.X, p.Y + top, s.X, s.Y - top - low)); Still = Env.Windows && (Locked() || Away() > (Soft ? 45 : 300)); Battery = OnBattery();
+        ShellView.Covered = Programs.Hides(new Rect2I(p.X + (int)(Shell.Dock.InsetLeft * k), p.Y + top, s.X - (int)((Shell.Dock.InsetLeft + Shell.Dock.InsetRight) * k), s.Y - top - low)); Still = Env.Windows && (Locked() || Away() > (Soft ? 45 : 300)); Battery = OnBattery();
         bool busy = Time.GetTicksMsec() - _touch < 1500; int want = Still ? 50000 : Soft ? 16000 : busy ? 2000 : 8000; if (OS.LowProcessorUsageModeSleepUsec != want) OS.LowProcessorUsageModeSleepUsec = want;
-        float hz = DisplayServer.ScreenGetRefreshRate(sc); int cap = Still ? 10 : busy ? (int)Math.Clamp(hz <= 0 ? 60 : hz, 30, 165) : 60; if (Engine.MaxFps != cap) Engine.MaxFps = cap; if (was != Still) Data.Log.I(Still ? "resting" : "awake");
+        float hz = DisplayServer.ScreenGetRefreshRate(sc); int cap = Still ? 10 : busy ? (int)Math.Clamp(hz <= 0 ? 60 : hz, 30, 165) : 60; if (Engine.MaxFps != cap) Engine.MaxFps = cap; if (was != Still) Data.Log.I(Still ? "resting" : "awake"); if (was && !Still) Programs.Reach();
     }
     /// <summary>Keeps self-moving things under a tenth of the graphics chip's time, whatever chip it is.</summary>
     static void Measure(double delta)

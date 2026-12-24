@@ -9,7 +9,7 @@ reader on the session; background jobs and the runner have no reader and see eve
 from contextlib import contextmanager
 
 from fastapi import HTTPException
-from sqlalchemy import event, func, or_, select
+from sqlalchemy import and_, event, func, or_, select
 from sqlalchemy.orm import Session as DB, with_loader_criteria
 
 from .models import User
@@ -56,10 +56,12 @@ def check_people(db: DB, p, usernames):
 
 
 # ------------------------------------------------------------------ the guard
-def guard(model, who=None, division=None, own=(), company=False):
+def guard(model, who=None, division=None, own=(), company=False, through=None):
     """who: the column with the username the row is about; or division: a column with the division itself.
-    own: more columns that make a row the reader's own. company: rows about head-office people are visible to everybody."""
-    _GUARDS.append((model, who, division, tuple(own), company))
+    own: more columns that make a row the reader's own. company: rows about head-office people are visible to everybody.
+    through: (this column, parent id, parent division) for a row that belongs to a guarded parent; without a parent (or with a head-office one)
+    the person in `who` decides."""
+    _GUARDS.append((model, who, division, tuple(own), company, through))
 
 
 def enter(db: DB, p):
@@ -83,9 +85,14 @@ def _split(st):
     if s is None or not st.is_select or st.is_column_load or st.execution_options.get("all_divisions"):
         return
     me, opts, U = st.session.info.get("divs_me", ""), [], User.__table__.c
-    for model, who, division, own, company in _GUARDS:
+    for model, who, division, own, company, through in _GUARDS:
         ok = sorted(s | {""}) if company else sorted(s)
         rule = func.lower(division).in_(ok) if division is not None else func.lower(who).in_(select(func.lower(U.username)).where(func.lower(U.division).in_(ok)))
+        if through is not None:
+            col, pid, pdiv = through
+            theirs = select(pid).where(func.lower(pdiv).in_(sorted(s - {""})))
+            shared = or_(col.is_(None), col.in_(select(pid).where(func.lower(func.coalesce(pdiv, "")) == "")))
+            rule = or_(col.in_(theirs), and_(shared, rule))
         mine = [func.lower(c) == me for c in ((who,) if who is not None else ()) + own]
         opts.append(with_loader_criteria(model, or_(rule, *mine), include_aliases=True))
     st.statement = st.statement.options(*opts)

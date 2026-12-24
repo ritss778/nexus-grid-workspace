@@ -15,8 +15,8 @@ public partial class AndroidAppsPage : Live
     protected override void View(U u)
     {
         u.Header("Android apps", "Apps on this device", "lucide:smartphone");
-        u.Empty("NEXUS-GRID app required",
-            "Open the dashboard in the NEXUS-GRID app on an Android phone or tablet to see and open its apps here.",
+        u.Empty("KILO-Workspace required",
+            "Open the dashboard in the KILO-Workspace app on an Android phone or tablet to see and open its apps here.",
             "lucide:smartphone",
             U.Btn("Open in the browser", () => OpenWeb("/android"), "lucide:external-link"));
     }

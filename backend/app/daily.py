@@ -174,7 +174,7 @@ def put_rates(b: RatesIn, req: Request, p: authz.Principal = Depends(current), d
     cur = dict(s.value or {})
     auto, new = cur.get("auto") or {}, {}
     for k, v in b.rates.items():
-        if k not in CUR or k == HOME or v is None or (k in auto and abs(v - auto[k]) / auto[k] < 0.001):      # empty or the live value: follow the market
+        if k not in CUR or k == HOME or v is None or (auto.get(k) and abs(v - auto[k]) / auto[k] < 0.001):      # empty or the live value: follow the market
             continue
         if not 0 < v < 1000:
             raise HTTPException(400, f"{k}: enter how many {HOME} one {CUR[k]} is worth.")

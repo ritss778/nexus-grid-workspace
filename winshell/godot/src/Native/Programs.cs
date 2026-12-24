@@ -39,6 +39,7 @@ public static class Programs
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
     [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, ref RECT r, uint c);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
 
     static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase) { "NexusShell", "TextInputHost", "SearchHost", "ShellExperienceHost", "StartMenuExperienceHost", "LockApp" };
@@ -54,8 +55,11 @@ public static class Programs
             if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return true;
             int n = GetWindowTextLength(h); if (n == 0) return true; var sb = new StringBuilder(n + 1); GetWindowText(h, sb, sb.Capacity);
             GetWindowThreadProcessId(h, out var pid); if (pid == me) return true;
+            if (Environment.TickCount64 - _procsAt > 60_000) { Procs.Clear(); _procsAt = Environment.TickCount64; }          // Windows gives numbers of closed programs to new ones
             if (!Procs.TryGetValue(pid, out var p)) { try { using var pr = Process.GetProcessById((int)pid); p.name = pr.ProcessName; try { p.path = pr.MainModule?.FileName ?? ""; } catch { p.path = ""; } } catch { p = ("", ""); } if (Procs.Count > 500) Procs.Clear(); Procs[pid] = p; }
             if (Hidden.Contains(p.name)) return true;
+            // without Explorer, Windows leaves a small title bar at the bottom left for a minimised program: out of sight, the dock shows it
+            if (IsIconic(h) && GetWindowRect(h, out var q) && q.L > -30000) SetWindowPos(h, IntPtr.Zero, -32000, -32000, 0, 0, 0x4015);
             list.Add(new AppWindow(h, sb.ToString(), (int)pid, p.name, p.path, IsIconic(h))); return true;
         };
         EnumWindows(cb, IntPtr.Zero); GC.KeepAlive(cb); return list;
@@ -75,6 +79,13 @@ public static class Programs
         var fg = GetForegroundWindow(); uint other = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out _), me = GetCurrentThreadId(); bool joined = other != 0 && other != me && AttachThreadInput(me, other, true);
         try { if (!SetForegroundWindow(h)) { keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); SetForegroundWindow(h); } BringWindowToTop(h); } finally { if (joined) AttachThreadInput(me, other, false); }
     }
+    /// <summary>After unlocking, Windows leaves the keyboard with nobody (or with the closed lock screen): the desktop takes it, unless a program has it.</summary>
+    public static void Reach()
+    {
+        if (!Env.Windows) return; var h = GetForegroundWindow(); string who = "";
+        if (h != IntPtr.Zero) { GetWindowThreadProcessId(h, out var pid); try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); who = p.ProcessName; } catch { } if (who is not ("LockApp" or "LogonUI" or "ShellExperienceHost" or "SearchHost" or "TextInputHost")) return; }
+        Front((IntPtr)Godot.DisplayServer.WindowGetNativeHandle(Godot.DisplayServer.HandleType.WindowHandle)); Data.Log.I($"keyboard back on the desktop (was with {(who == "" ? "nobody" : who)})");
+    }
     public static void Toggle(AppWindow w) { if (GetForegroundWindow() == w.Handle && !IsIconic(w.Handle)) ShowWindow(w.Handle, 6); else Front(w.Handle); }
     public static void Close(AppWindow w) => PostMessage(w.Handle, 0x0010, IntPtr.Zero, IntPtr.Zero);        // WM_CLOSE: the program may still ask to save
     /// <summary>Win+D: everything down, so the desktop is in view.</summary>
@@ -83,8 +94,15 @@ public static class Programs
     /// <summary>Win+D pressed again: the programs come back as they were.</summary>
     public static void ToggleDesktop() { if (Covered()) { MinimizeAll(); return; } foreach (var w in Enumerable.Reverse(_down)) ShowWindow(w.Handle, 4); if (_down.Count > 0) Front(_down[0].Handle); _down = new(); }
     /// <summary>Maximised programs keep clear of the top bar and the dock.</summary>
-    public static void WorkArea(Godot.Rect2I r) { if (!Env.Windows) return; var a = new RECT { L = r.Position.X, T = r.Position.Y, R = r.End.X, B = r.End.Y }; SystemParametersInfo(0x002F, 0, ref a, 0x02); }
-
+    public static void WorkArea(Godot.Rect2I r)
+    {
+        if (!Env.Windows) return; if (_area.R == 0) SystemParametersInfo(0x0030, 0, ref _area, 0); var a = new RECT { L = r.Position.X, T = r.Position.Y, R = r.End.X, B = r.End.Y }; SystemParametersInfo(0x002F, 0, ref a, 0x02); var o = _area; _area = a;
+        if (o.R == 0 || o.Equals(a)) return;
+        // without Explorer nobody tells programs that are maximised already: move their edges by what changed (their invisible border stays as it is)
+        foreach (var w in Windows()) if (!w.Minimized && ((long)GetLong(w.Handle, -16) & 0x01000000) != 0 && GetWindowRect(w.Handle, out var q) && Math.Abs(q.L - o.L) < 24 && Math.Abs(q.T - o.T) < 24 && Math.Abs(q.R - o.R) < 24 && Math.Abs(q.B - o.B) < 24)
+                SetWindowPos(w.Handle, IntPtr.Zero, q.L + a.L - o.L, q.T + a.T - o.T, q.R - q.L + a.R - o.R - a.L + o.L, q.B - q.T + a.B - o.B - a.T + o.T, 0x4014);
+    }
+    static RECT _area;
     // ---- apps of the IT policy ----
     public static string ExePath(JsonObject app) => app.Str("kind") == "exe" ? Environment.ExpandEnvironmentVariables(app.Str("target")) : "";
     /// <summary>Starts a dock app. Returns "" or why it did not start.</summary>
@@ -132,14 +150,14 @@ public static class Programs
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
-    static readonly BlockingCollection<Action> Jobs = new(); static Thread? _worker;
+    static readonly BlockingCollection<Action> Jobs = new(); static Thread? _worker; static long _procsAt;
 
     /// <summary>The picture Windows shows for a program or file, as an engine image; null when it has none.</summary>
     public static Task<Godot.Image?> Picture(string path, int px, bool thumbnail)
     {
         if (!Env.Windows) return Task.FromResult<Godot.Image?>(null); var t = new TaskCompletionSource<Godot.Image?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (_worker == null) { _worker = new Thread(() => { foreach (var j in Jobs.GetConsumingEnumerable()) try { j(); } catch { } }) { IsBackground = true, Name = "pictures" }; _worker.SetApartmentState(ApartmentState.STA); _worker.Start(); }
-        Jobs.Add(() => { Godot.Image? r = null; try { r = Grab(path, px, thumbnail); } catch { } t.TrySetResult(r); }); return t.Task;
+        lock (Jobs) if (_worker == null) { _worker = new Thread(() => { foreach (var j in Jobs.GetConsumingEnumerable()) try { j(); } catch { } }) { IsBackground = true, Name = "pictures" }; _worker.SetApartmentState(ApartmentState.STA); _worker.Start(); }
+        Jobs.Add(() => { Godot.Image? r = null; try { r = Grab(path, px, thumbnail); if (r != null && !thumbnail) r = Tight(r); } catch { } t.TrySetResult(r); }); return t.Task;
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint access, uint share, IntPtr sa, uint mode, uint flags, IntPtr t);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint code, IntPtr i, int ni, byte[] o, int no, out int n, IntPtr ov);
@@ -160,6 +178,12 @@ public static class Programs
         var dir = Path.GetDirectoryName(exe); while (dir != null && !File.Exists(Path.Combine(dir, "AppxManifest.xml"))) dir = Path.GetDirectoryName(dir); if (dir == null) return null; var m = System.Xml.Linq.XDocument.Load(Path.Combine(dir, "AppxManifest.xml")); var name = Path.GetFileName(exe);
         var app = m.Descendants().FirstOrDefault(e => e.Name.LocalName == "Application" && ((string?)e.Attribute("Executable") ?? "").EndsWith(name, StringComparison.OrdinalIgnoreCase)); var logo = app?.Descendants().Select(e => (string?)e.Attribute("Square44x44Logo")).FirstOrDefault(x => x != null); if (logo == null) return null;
         var full = Path.Combine(dir, logo); var stem = Path.GetFileNameWithoutExtension(full); foreach (var end in new[] { ".targetsize-256_altform-unplated", ".altform-unplated_targetsize-256", ".targetsize-256", ".scale-400", ".scale-200", "" }) { var f = Path.Combine(Path.GetDirectoryName(full)!, stem + end + ".png"); if (File.Exists(f)) { var i = new Godot.Image(); return i.LoadPngFromBuffer(File.ReadAllBytes(f)) == Godot.Error.Ok ? i : null; } } return null;
+    }
+    /// <summary>A program that only has small icons: Windows puts the 32 or 48 pixel picture into the middle of a large, thinly framed one. Only the picture is wanted.</summary>
+    static Godot.Image Tight(Godot.Image i)
+    {
+        int n = i.GetWidth(); if (n < 128 || i.GetHeight() != n) return i; var u = i.GetRegion(new Godot.Rect2I(6, 6, n - 12, n - 12)).GetUsedRect(); int m = Math.Max(u.Size.X, u.Size.Y); if (m == 0 || m > n / 3) return i;
+        var c = u.Position + u.Size / 2 + new Godot.Vector2I(6, 6); int h = m / 2 + 1; return i.GetRegion(new Godot.Rect2I(Math.Max(0, c.X - h), Math.Max(0, c.Y - h), 2 * h, 2 * h));
     }
     static Godot.Image? Grab(string path, int px, bool thumbnail)
     {

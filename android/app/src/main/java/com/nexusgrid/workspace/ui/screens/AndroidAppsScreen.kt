@@ -48,7 +48,7 @@ fun AndroidAppsScreen(nav: NativeNav) {
     val shown = all.filter { pol.appState(it.pkg) !in setOf("hide", "remove") && (q.isBlank() || it.label.contains(q.trim(), true)) }
     val removeAsked = all.filter { pol.appState(it.pkg) == "remove" }
     val missing = pol.required.filter { !AppControl.installed(ctx, it.pkg) }
-    GPage("Android apps", "${pol.label.ifBlank { "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}" }} · NEXUS-GRID ${BuildConfig.VERSION_NAME}" +
+    GPage("Android apps", "${pol.label.ifBlank { "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}" }} · KILO-Workspace ${BuildConfig.VERSION_NAME}" +
         (if (BuildConfig.HMDM) " · Headwind MDM" else if (Policy.isDeviceOwner()) " · managed" else "") + if (pol.trackLocation) " · location shared with IT" else "",
         Icons.Outlined.Apps, Color(0xFF34C759) to Color(0xFF0A84FF), onBack = nav::back) {
         if (page == "hide") Column(Modifier.padding(14.dp)) { GEmpty("The apps list is not available on this device (set by IT).") }

@@ -54,7 +54,7 @@ D="$STAGE/opt/nexus-grid"
 mkdir -p "$D" "$STAGE/usr/bin" "$STAGE/lib/systemd/system" "$STAGE/usr/share/doc/nexus-grid-workspace" "$STAGE/DEBIAN"
 copy() { (cd "$ROOT" && tar --exclude='__pycache__' --exclude='*.pyc' --exclude='node_modules' -cf - "$@") | tar -xf - -C "$D"; }
 copy backend common catalog installer engine phone
-copy packaging/nginx
+copy packaging/nginx tools/repo
 mkdir -p "$D/frontend" && cp -a "$ROOT/frontend/dist" "$D/frontend/dist"
 cp -a "$W" "$D/wheels"
 cp "$ROOT/VERSION" "$D/VERSION"
@@ -67,7 +67,7 @@ echo "Installed-Size: $(du -sk "$STAGE" | cut -f1)" >> "$STAGE/DEBIAN/control"
 install -m 0755 "$ROOT"/packaging/debian/{postinst,prerm,postrm} "$STAGE/DEBIAN/"
 find "$STAGE/opt" -type d -exec chmod 755 {} +
 find "$STAGE/opt" -type f -exec chmod 644 {} +
-chmod 755 "$D/installer/setup_server.py" "$D/installer/nexus_scan.py" "$D/installer/setup_text.py"
+chmod 755 "$D/installer/setup_server.py" "$D/installer/nexus_scan.py" "$D/installer/setup_text.py" "$D"/tools/repo/nexus-repo "$D"/tools/repo/nexus-repo-recv "$D"/tools/repo/nexus-store-sync "$D"/tools/repo/setup-update-server.sh
 
 echo "== package"
 mkdir -p "$OUT"

@@ -12,7 +12,7 @@ namespace Nexus.Shell.Ui;
 public partial class KiloBot : Control
 {
     public static readonly string[] Skits = { "nerd", "tap", "juggle", "hat", "hum", "dance", "spin", "peek", "antenna", "point", "fun", "help" };
-    static readonly Dictionary<string, string> FaceOf = new() { ["idle"] = "happy", ["hover"] = "joy", ["attentive"] = "alert", ["think"] = "think", ["celebrate"] = "star", ["sleepy"] = "sleep", ["nerd"] = "focus", ["tap"] = "happy", ["juggle"] = "joy", ["hat"] = "happy", ["hum"] = "joy", ["dance"] = "wink", ["dizzy"] = "spiral", ["shy"] = "joy", ["spin"] = "joy", ["peek"] = "alert", ["antenna"] = "happy", ["point"] = "alert", ["alert"] = "alert", ["fun"] = "wink", ["done"] = "star", ["help"] = "happy", ["fly"] = "happy", ["wave"] = "happy" };
+    static readonly Dictionary<string, string> FaceOf = new() { ["idle"] = "happy", ["hover"] = "joy", ["attentive"] = "alert", ["think"] = "think", ["celebrate"] = "star", ["sleepy"] = "sleep", ["nerd"] = "focus", ["tap"] = "happy", ["juggle"] = "joy", ["hat"] = "happy", ["hum"] = "joy", ["dance"] = "wink", ["dizzy"] = "spiral", ["shy"] = "joy", ["spin"] = "joy", ["peek"] = "alert", ["antenna"] = "happy", ["point"] = "alert", ["alert"] = "alert", ["fun"] = "wink", ["done"] = "star", ["help"] = "happy", ["fly"] = "happy", ["wave"] = "happy", ["shop"] = "joy" };
 
     struct Pose
     {
@@ -29,7 +29,7 @@ public partial class KiloBot : Control
     readonly List<ShaderMaterial> _glow = new(); StandardMaterial3D _halo = null!; MeshInstance3D _shadow = null!, _floor = null!; StandardMaterial3D _shadowM = null!, _floorM = null!; OmniLight3D _bounce = null!; Camera3D _cam = null!;
     MultiMesh _parts = null!, _confetti = null!; readonly (Vector3 p, Vector3 v, Vector3 r)[] _bits = new (Vector3, Vector3, Vector3)[30]; float _bitLife; readonly float[] _life = Enumerable.Range(0, 26).Select(_ => (float)Random.Shared.NextDouble()).ToArray();
     string _mood = "idle"; float _t, _mt, _blink, _nextBlink = 2; Vector2 _pointer, _eye;
-    float _y, _lean, _yaw, _pitch, _roll, _spin, _scale = 1, _hatS, _tabS, _glassS, _bubS, _flame, _bank, _sq, _sqV, _ant, _antV, _antX, _antXV, _vy, _py, _pyaw; bool _ready; double _acc;
+    float _y, _lean, _yaw, _pitch, _roll, _spin, _scale = 1, _hatS, _bagS, _tabS, _glassS, _bubS, _flame, _bank, _sq, _sqV, _ant, _antV, _antX, _antXV, _vy, _py, _pyaw; bool _ready; double _acc;
     /// <summary>Frames per second at most (0 = every frame). The sign-in screen and the corner robot use 40.</summary>
     public int MaxFps = 40; public bool Shadow = true; /// <summary>Turns the whole robot (a side or rear view), in radians.</summary>
     public float Turn; public string Mood => _mood; bool Calm => Look.Effects == "light";
@@ -114,7 +114,8 @@ void sky() { float h = EYEDIR.y; vec3 c = mix(vec3(0.27, 0.285, 0.315), vec3(0.6
     public void Bake(float dt) { Frame(dt); _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once; }
     public Image Picture => _vp.GetTexture().GetImage();
     /// <summary>For the sign-in and start-up screens, where he is the show.</summary>
-    public bool AlwaysMoves;
+    public bool AlwaysMoves; /// <summary>Holds the shopping bag up close (the store icon).</summary>
+    public bool BagUp;
     string _last = "?"; Vector2 _seen; double _awake = 3, _rest; int _q = -1;
     static float Damp(float c, float t, float k, float dt) => c + (t - c) * (1 - Mathf.Exp(-k * dt));
     static float Sin(float x) => Mathf.Sin(x);
@@ -160,6 +161,7 @@ void sky() { float h = EYEDIR.y; vec3 c = mix(vec3(0.27, 0.285, 0.315), vec3(0.6
             case "fun": roll = Sin(t * 3.5f) * 0.08f * R; y += 0.05f; L = Pose.New(sz: 1.02f, ez: 1.15f, ft: 1, curl: 0.10f, wz: 0.45f + Sin(t * 3.5f) * 0.12f); Rt = L; if (Every(1.1f, dt)) Puff(new[] { "⚡", "✨", "💡" }[Random.Shared.Next(3)]); break;
             case "done": y += Math.Max(0, Sin(mt * 5)) * 0.10f * R; yaw = 0; L = ThumbUp; Rt = L; break;
             case "help": yaw *= 0.5f; roll = Sin(t * 1.4f) * 0.04f; L = Pose.New(sz: 0.58f, sx: 0.22f, ez: 0.42f, ex: 0.45f, ft: 1, curl: 0.14f, wx: -0.30f, wz: 0.2f); Rt = L; break;
+            case "shop": y += 0.06f; yaw = 0.10f; roll = 0.05f + Sin(t * 1.6f) * 0.03f * R; L = Pose.New(sz: 1.05f, ez: 1.30f, ft: 1, curl: 0.06f, wz: Sin(t * 6) * 0.25f * R); Rt = Pose.New(sz: 0.34f, sx: 0.62f, ex: 0.95f, ez: -0.10f, ft: 0, curl: 0.95f, thumb: 0.05f); if (BagUp) { L = Pose.New(sz: 0.30f); Rt = Pose.New(sz: 0.42f, sx: 0.98f, ex: 1.42f, ez: -0.05f, ft: 0, curl: 0.95f, thumb: 0.05f); } break;
             case "fly": y += 0.12f; lean = 0; roll = 0.42f * R; yaw = 0.30f; L = Pose.New(sz: 0.62f, sx: -0.35f, ex: 0.45f); Rt = Pose.New(sz: 0.55f, sx: -0.10f, ex: 0.55f); break;
         }
         foreach (var c in _cubes) c.Visible = _mood == "juggle"; _m.TabletMat.SetShaderParameter("list", list ? 1f : 0f);
@@ -177,6 +179,7 @@ void sky() { float h = EYEDIR.y; vec3 c = mix(vec3(0.27, 0.285, 0.315), vec3(0.6
         Vector3 Hand(int i) { var n = _m.Arms[i].Grip; var q = Vector3.Zero; for (Node3D? w = n; w != null && w != _body; w = w.GetParent() as Node3D) q = w.Transform * q; return q; }
         _m.Clipboard.Visible = _hatS > 0.02f; if (_m.Clipboard.Visible) { RotS(_m.Clipboard, -0.10f, 0.22f, 0.16f, Vector3.One * Math.Max(0.01f, _hatS)); _m.Clipboard.Position = Hand(0) + new Vector3(0.10f, 0.05f, 0.21f); }
         _m.Tablet.Visible = _tabS > 0.02f; if (_m.Tablet.Visible) { RotS(_m.Tablet, -0.12f, -0.38f, 0.10f, Vector3.One * Math.Max(0.01f, _tabS)); _m.Tablet.Position = Hand(1) + new Vector3(0.10f, 0.36f + Sin(t * 2) * 0.015f, 0.10f); }
+        _bagS = Damp(_bagS, _mood == "shop" ? 1 : 0, 8, dt); _m.Bag.Visible = _bagS > 0.02f; if (_m.Bag.Visible) { RotS(_m.Bag, 0, 0, -_roll * 0.45f + Sin(t * 1.6f + 0.6f) * 0.05f * R, Vector3.One * Math.Max(0.01f, _bagS * (BagUp ? 1.22f : 1))); _m.Bag.Position = Hand(1) + new Vector3(0, 0.02f, 0.06f); }
         _m.Bubble.Visible = _bubS > 0.02f; _m.Bubble.Scale = Vector3.One * Math.Max(0.01f, _bubS * (1 + Math.Max(0, Sin(t * 5)) * 0.05f)); _m.Bubble.Position = new(1.32f, 2.02f + Sin(t * 2.2f) * 0.03f, 0.2f);
         if (_bitLife > 0) { _bitLife -= dt / 2.6f; _confetti.VisibleInstanceCount = _bitLife > 0 ? _bits.Length : 0; for (int i = 0; i < _bits.Length; i++) { ref var b = ref _bits[i]; b.v.Y -= 2.6f * dt; b.v *= 1 - 0.5f * dt; b.p += b.v * dt; _confetti.SetInstanceTransform(i, new Transform3D(Basis.FromEuler(b.r + new Vector3(t * 5, t * 4, i)), b.p)); var c = BitColors[i % BitColors.Length]; c.A = Math.Clamp(_bitLife * 2.5f, 0, 1); _confetti.SetInstanceColor(i, c); } }
         var fc = FaceOf[_mood]; var look = fc == "sleep" ? Vector2.Zero : new Vector2(_pointer.X * 30, _pointer.Y * 18); _eye = new(Damp(_eye.X, look.X, 8, dt), Damp(_eye.Y, look.Y, 8, dt)); if (_face.Step(fc, _eye, fc is "happy" or "joy" or "alert" or "focus" or "think" or "wink" ? bl : 0, t, dt)) _fvp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;

@@ -57,7 +57,16 @@ export function readNotifyState(): NotifyState {
       muteCat: { ...(raw.muteCat || {}) },
     };
   } catch {
-    return { ...DEF_STATE };
+    return {
+      ...DEF_STATE,
+      snooze: {},
+      dismiss: {},
+      sev: { ...DEF_STATE.sev },
+      known: [],
+      quiet: { ...DEF_STATE.quiet },
+      muteRule: {},
+      muteCat: {},
+    };
   }
 }
 
@@ -92,9 +101,12 @@ export function dndSummaryText(s: NotifyState): string {
   if (s.dnd === -1) return "until turned back on";
   if (s.dnd > Date.now()) {
     const dt = new Date(s.dnd);
-    const sameDay = dt.toDateString() === new Date().toDateString();
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const sameDay = dt.toDateString() === now.toDateString();
+    const isTomorrow = dt.toDateString() === tomorrow.toDateString();
     const t = dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return `until ${sameDay ? t : `tomorrow ${t}`}`;
+    return `until ${sameDay ? t : isTomorrow ? `tomorrow ${t}` : `${dt.toLocaleDateString([], { day: "numeric", month: "short" })} ${t}`}`;
   }
   if (isInQuietHours(s)) return `quiet hours until ${s.quiet.to}`;
   return "";
@@ -130,17 +142,20 @@ export async function showDesktopNotification(title: string, body: string, tag: 
   if (Notification.permission !== "granted") {
     return { ok: false, why: `Permission is ${Notification.permission} — allow notifications in site settings` };
   }
-  const opts: NotificationOptions = { body, tag, icon: "/favicon.svg", badge: "/favicon.svg", data: { url } };
+  const opts: NotificationOptions = { body, tag, icon: "/app/icons/brand/icon-192.png", badge: "/app/icons/brand/icon-192.png", data: { url } };
   if ("serviceWorker" in navigator) {
+    let swTimer = 0;
     try {
       const reg = await Promise.race([
-        navigator.serviceWorker.register("/ga-sw.js", { scope: "/" }),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Service worker timed out")), 4000)),
+        navigator.serviceWorker.register("/nexus-sw.js", { scope: "/" }),
+        new Promise<never>((_, rej) => { swTimer = window.setTimeout(() => rej(new Error("Service worker timed out")), 4000); }),
       ]);
       await reg.showNotification(title, opts);
       return { ok: true };
     } catch {
       /* fallback below */
+    } finally {
+      window.clearTimeout(swTimer);
     }
   }
   try {

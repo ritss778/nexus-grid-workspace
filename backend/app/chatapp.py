@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, String, Text, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from . import chat, config
+from . import chat, config, notifyhub
 from .auth import audit, current
 from .crypt import dec_text, enc_text
 from .db import Base, SessionLocal
@@ -51,7 +51,7 @@ def _people():
         from .models import User
         with SessionLocal() as db:
             ppl = chat.people(db)
-            extra = {u.username.lower(): (u.title or "", getattr(u, "department", "") or "") for u in db.scalars(select(User).where(User.enabled.is_(True)))}
+            extra = {u.username.lower(): (u.title or "", (u.department.name if u.department else "")) for u in db.scalars(select(User).where(User.enabled.is_(True)))}
         _ppl.update(t=time.time(), v=ppl, x=extra)
     return _ppl["v"], _ppl["x"]
 
@@ -118,10 +118,11 @@ async def _token(u, fresh=False):
 
 
 async def mx(u, method, path, raw=False, **kw):
+    more = kw.pop("headers", {})
     for attempt in (0, 1):
         t = await _token(u, fresh=attempt == 1)
         try:
-            r = await _ac.request(method, chat.HS + path, headers={"Authorization": f"Bearer {t}", **kw.pop("headers", {})}, **kw)
+            r = await _ac.request(method, chat.HS + path, headers={"Authorization": f"Bearer {t}", **more}, **kw)
         except httpx.TransportError:
             raise HTTPException(503, "Chat server is not answering. Trying again…")
         if r.status_code == 401 and attempt == 0:
@@ -348,6 +349,8 @@ async def send(rid: str, b: SendIn, p=Depends(current)):
     elif b.reply_to and EV_RE.match(b.reply_to):
         c["m.relates_to"] = {"m.in_reply_to": {"event_id": b.reply_to}}
     j = await mx(me, "PUT", f"/_matrix/client/v3/rooms/{_q(_rid(rid))}/send/m.room.message/{secrets.token_hex(8)}", json=c)
+    if not b.edit:
+        _ping(me, rid, b.body)
     return {"id": j.get("event_id")}
 
 
@@ -404,6 +407,7 @@ async def upload(rid: str, b: FileIn, p=Depends(current)):
     kind = "m.image" if mime in ("image/png", "image/jpeg", "image/gif", "image/webp") else "m.video" if mime.startswith("video/") else "m.audio" if mime.startswith("audio/") else "m.file"
     c = {"msgtype": kind, "body": name, "filename": name, "url": r["content_uri"], "info": {"size": len(raw), "mimetype": mime}}
     j = await mx(me, "PUT", f"/_matrix/client/v3/rooms/{_q(_rid(rid))}/send/m.room.message/{secrets.token_hex(8)}", json=c)
+    _ping(me, rid, {"m.image": "📷 Photo", "m.video": "🎬 Video", "m.audio": "🎤 Voice message"}.get(kind, "📎 " + name))
     return {"id": j.get("event_id")}
 
 
@@ -638,6 +642,8 @@ async def call(rid: str, b: CallIn, p=Depends(current)):
     if b.action in ("decline", "end", "cancel"):
         missed = b.action == "cancel"
         await send("decline" if b.action == "decline" else "end", **({"missed": True} if missed else {}))
+        if b.action != "end" or len(mem) <= 3:                       # in a group one person leaving does not stop it for the others
+            await notifyhub.stopped(cid, only=me if b.action == "decline" else None)
         if missed:                                                   # nobody answered: a notice for the others
             others = [u for u in mem if u != me and u != chat.BOT_LOCAL]
             if 0 < len(others) <= 20:
@@ -646,9 +652,44 @@ async def call(rid: str, b: CallIn, p=Depends(current)):
     if b.action == "start":
         await send("ring")
         await run_in_threadpool(_audit, me, "chat.call", f"{b.media} {rid[:24]}")
+        _bg(_ring(me, rid, cid, b.media, mem))
+    else:
+        await notifyhub.stopped(cid, only=me)                        # picked up here: the person's other devices stop ringing
     await _ensure_room(rid)
     grant = {"room": _lk_room(rid), "roomJoin": True, "canPublish": True, "canSubscribe": True, "canPublishData": True}
     return {"url": LK_URL, "token": _lk_jwt(grant, identity=me, name=_name(me)), "call_id": cid, "room": rid}
+
+
+_tasks: set = set()
+
+
+def _bg(co):
+    t = asyncio.ensure_future(co)
+    _tasks.add(t)
+    t.add_done_callback(_tasks.discard)
+
+
+async def _title(me, rid):
+    """The group's name, or "" for a chat between two people."""
+    if rid in (_DIRECT.get(me) or {}):
+        return ""
+    try:
+        return str((await mx(me, "GET", f"/_matrix/client/v3/rooms/{_q(rid)}/state/m.room.name"))["name"])[:80]
+    except Exception:                                                # noqa: BLE001  no name: a direct chat
+        return ""
+
+
+async def _ring(me, rid, cid, media, mem):
+    await notifyhub.rang(rid, cid, me, await run_in_threadpool(_name, me), media, mem, await _title(me, rid))
+
+
+def _ping(me, rid, text):
+    async def go():
+        try:
+            await notifyhub.message(rid, me, await run_in_threadpool(_name, me), text, await _joined(me, rid), await _title(me, rid))
+        except Exception as e:                                       # noqa: BLE001  the message is sent; only the pop-up is missing
+            log.info("chat notification: %s", type(e).__name__)
+    _bg(go())
 
 
 def _missed(users, caller, media):
@@ -1042,7 +1083,7 @@ async def thread(rid: str, eid: str, p=Depends(current)):
 # ---------------------------------------------------------------- scheduled messages
 class SchedIn(BaseModel):
     body: str = Field(min_length=1, max_length=20000)
-    at: int                                                       # epoch ms
+    at: int = Field(ge=0, le=4102444800000)                       # epoch ms
 
 
 @router.post("/rooms/{rid}/schedule")

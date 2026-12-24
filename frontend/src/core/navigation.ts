@@ -1,4 +1,4 @@
-import { inLauncher } from "../lib/launcher";
+import { inLauncher, inPlainApp } from "../lib/launcher";
 // Canonical Navigation, Category Reorganization, Breadcrumbs & Unified Search Catalog
 // Single source of truth for Sidebar (StudioShell/NextChrome), App Launcher, App Centre, Command Palette (Ctrl+K), and Department Custom Tabs.
 //
@@ -8,7 +8,7 @@ import { inLauncher } from "../lib/launcher";
 //   2. Work                        — Tasks & tickets (Tickets, Boards, Notes), Requests (/requests),
 //                                    Meetings & calendar (Meetings, Calendar, Rooms & cars, Visitors),
 //                                    Files & workspace (Files, Documents, Downloads, Passwords, Remote desktops)
-//   3. People & HR                 — Me (My HR, Attendance, Leave, My training, My equipment, My phone bill, Phone alerts, Settings),
+//   3. People & HR                 — Me (My HR, Attendance, Leave, My training, My equipment, My phone bill, Notifications, Settings),
 //                                    Team & HR (My team, Team attendance, Door terminal, HR desk, Training admin, Expiry, Joiners, Leavers, Equipment forms),
 //                                    Directory (Directory, Birthdays), Engagement (Progress, Shout-outs, Ideas, Suggestion box, Pulse, Rewards)
 //   4. Communication               — Chat & calls (/chat), Announcements (/announcements), Polls (/polls), Translate (/translate)
@@ -147,12 +147,13 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     polls: "Polls",
     suggestions: "Suggestion box",
     links: "Links",
+    store: "KILO Store",
     onboarding: "Joiners",
     offboarding: "Leavers",
     "asset-confirm": "Equipment forms",
     billing: "Phone bills",
     "my-assets": "My equipment",
-    push: "Phone alerts",
+    push: "Notifications",
     settings: "Settings",
     docs: "Wiki",
     guides: "How-to guides",
@@ -188,7 +189,7 @@ export function breadcrumbFor(path: string, search: string, tabs: Tab[], section
     layouts: "Department designs",
     rules: "Permissions",
     access: "Access groups",
-    launcher: "Android launcher",
+    launcher: "KILO-Workspace (Android)",
     workflows: "Workflows",
     system: "Sessions & audit",
   };
@@ -268,7 +269,7 @@ export function buildNavigation(opts: {
     { to: "/", label: "Home", icon: "home", end: true, tip: "Your day, live health and shortcuts" },
     { to: "/today", label: "Today", icon: "sun", tip: "Meetings, leave, visitors and birthdays today" },
     { to: "/inbox", label: "Inbox", icon: "inbox", badge: unread || undefined, tone: unread ? "info" : undefined, tip: "Bills, equipment confirmations and notices for you" },
-    ...(inLauncher() ? [{ to: "/android", label: "Apps on this phone", icon: "smartphone", tip: "Apps on this phone or tablet" }] : []),
+    ...(inLauncher() && !inPlainApp() ? [{ to: "/android", label: "Apps on this phone", icon: "smartphone", tip: "Apps on this phone or tablet" }] : []),
   ];
 
   const rawSections: NavSection[] = [];
@@ -305,7 +306,7 @@ export function buildNavigation(opts: {
       { to: "/training", label: "My training", icon: "book-open", tip: "Courses you must take, certificates and renewals" },
       { to: "/my-assets", label: "My equipment", icon: "laptop", tip: "Review and confirm the IT equipment you hold" },
       ...when(!can("feature:billing") && hasLine, { to: "/billing", label: "My phone bill", icon: "phone", tip: "Your SIM usage and bills" }),
-      { to: "/push", label: "Phone alerts", icon: "send", tip: "Alerts to the ntfy app on your phone" },
+      { to: "/push", label: "Notifications", icon: "bell", tip: "Calls, messages and alerts on this browser and your phone" },
       { to: "/settings", label: "Settings", icon: "settings", tip: "Appearance, sound, notifications, quiet mode, privacy and Home layout" },
     ]),
     ...fam("f-team", "Team & HR", "users", "Team attendance, leave schedule, HR desk and people lifecycle", [
@@ -414,6 +415,7 @@ export function buildNavigation(opts: {
   }
 
   rawSections.push({ id: "co", title: "Company", items: [
+    { to: "/store", label: "KILO Store", icon: "package", tip: "Install company apps on your phone or PC" },
     ...fam("f-knowledge", "Knowledge & policies", "book-open", "Wiki, how-to guides, policies and useful links", [
       { to: "/docs", label: "Knowledge", icon: "book-open", tip: "One search over policies, guides, documents, runbooks and the wiki" },
       { to: "/guides", label: "How-to guides", icon: "book-open", tip: "Step-by-step manuals" },
@@ -454,7 +456,7 @@ export function buildNavigation(opts: {
     profileEntry,
     { to: "/my-assets", label: "My equipment", icon: "laptop", tip: "Review and confirm the IT equipment you hold" },
     ...when(!can("feature:billing") && hasLine, { to: "/billing", label: "My phone bill", icon: "phone", tip: "Your SIM usage and bills" }),
-    { to: "/push", label: "Phone alerts", icon: "send", tip: "Alerts to the ntfy app on your phone" },
+    { to: "/push", label: "Notifications", icon: "bell", tip: "Calls, messages and alerts on this browser and your phone" },
     { to: "/settings", label: "Settings", icon: "settings", tip: "Appearance, sound, notifications, quiet mode, privacy and Home layout" },
   ];
 

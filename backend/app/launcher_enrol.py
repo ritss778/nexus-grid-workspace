@@ -2,7 +2,7 @@
 
 IT creates an enrolment QR (Manage → Android Launcher & Kiosk → Enrolment QR) with a name, optional Wi-Fi and the settings new phones
 get (kiosk, location sharing, Android status bar off …). On the phone: factory reset → tap the welcome screen 6 times → scan.
-Android downloads the NEXUS-GRID app from this server, makes it the device owner, and hands it the QR's enrolment token; the app then
+Android downloads the KILO-Workspace app from this server, makes it the device owner, and hands it the QR's enrolment token; the app then
 calls POST /api/launcher/v2/provision, receives its own device token and policy, makes itself the home screen and grants itself every
 permission. The QR's token is a random secret (only its hash is checked); IT can limit uses, set an expiry, or delete it.
 """

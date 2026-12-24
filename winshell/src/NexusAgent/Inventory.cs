@@ -17,7 +17,8 @@ static class Inventory
         try
         {
             using var s = new ManagementObjectSearcher(scope, $"SELECT {prop} FROM {cls}");
-            foreach (ManagementObject o in s.Get()) return Convert.ToString(o[prop])?.Trim() ?? "";
+            using var r = s.Get();
+            foreach (ManagementObject o in r) using (o) return Convert.ToString(o[prop])?.Trim() ?? "";
         }
         catch { }
         return "";
@@ -59,7 +60,8 @@ static class Inventory
         try
         {
             using var s = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
-            foreach (ManagementObject g in s.Get()) gpus.Add(Convert.ToString(g["Name"]) ?? "");
+            using var r = s.Get();
+            foreach (ManagementObject g in r) using (g) gpus.Add(Convert.ToString(g["Name"]) ?? "");
         }
         catch { }
         o["gpu"] = gpus;

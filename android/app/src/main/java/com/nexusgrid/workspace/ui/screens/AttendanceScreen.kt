@@ -972,6 +972,7 @@ private fun AttBulkCorrectionSection(onDone: () -> Unit) {
     var err by remember { mutableStateOf("") }
     var doneMsg by remember { mutableStateOf("") }
     var confirmOpen by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
 
     GSection("Bulk attendance correction") {
         GFaint("Apply a correction to one day or a date range (up to 3 months)")
@@ -1002,7 +1003,8 @@ private fun AttBulkCorrectionSection(onDone: () -> Unit) {
         if (err.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(err, style = G.text(12, color = G.p.crit)) }
         if (doneMsg.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(doneMsg, style = G.text(12, color = G.p.ok)) }
         Spacer(Modifier.height(10.dp))
-        GButton("Apply correction", primary = true, icon = Icons.Outlined.Check) {
+        GButton(if (saving) "Saving…" else "Apply correction", primary = true, icon = Icons.Outlined.Check) {
+            if (saving) return@GButton
             err = ""; doneMsg = ""
             val person = who.firstOrNull()
             if (person == null) { err = "Please select a person."; return@GButton }
@@ -1028,6 +1030,7 @@ private fun AttBulkCorrectionSection(onDone: () -> Unit) {
             onDismiss = { confirmOpen = false }
         ) {
             confirmOpen = false
+            saving = true
             scope.launch {
                 runCatching {
                     Net.put("/app/api/att/corrections", JSONObject()
@@ -1047,6 +1050,7 @@ private fun AttBulkCorrectionSection(onDone: () -> Unit) {
                     reason = ""
                     onDone()
                 }.onFailure { err = it.message ?: "Could not save correction."; GToast.show(err) }
+                saving = false
             }
         }
     }

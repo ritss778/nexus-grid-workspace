@@ -146,7 +146,7 @@ export default function LauncherDevices() {
     <div className="page">
       <PageHeader
         title="Android Launcher & Kiosk"
-        sub="Control which devices can use Wi-Fi, Bluetooth, Brightness, Volume, App Drawer & System Settings inside NEXUS-GRID Launcher"
+        sub="Control which devices can use Wi-Fi, Bluetooth, Brightness, Volume, App Drawer & System Settings inside KILO-Workspace"
         icon="smartphone"
         color={["#2563eb", "#7c3aed"]}
         actions={<>
@@ -176,7 +176,7 @@ export default function LauncherDevices() {
         <section className="panel glass" style={{ marginBottom: 16 }}>
           <header>
             <h2>Default policy for new devices</h2>
-            <small>Applied automatically when a phone or tablet first opens NEXUS-GRID Launcher</small>
+            <small>Applied automatically when a phone or tablet first opens KILO-Workspace</small>
           </header>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
             <button
@@ -231,7 +231,7 @@ export default function LauncherDevices() {
 
       {devices && devices.length === 0 && (
         <section className="panel glass empty">
-          No Android Launcher devices registered yet. Install <b>NexusWorkspace.apk</b> on your phone and open it once — it will appear here automatically.
+          No Android Launcher devices registered yet. Install <b>the KILO-Workspace app</b> on your phone and open it once — it will appear here automatically.
         </section>
       )}
 

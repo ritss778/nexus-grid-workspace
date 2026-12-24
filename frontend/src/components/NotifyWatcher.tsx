@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { isAlertHidden, isNotifyMutedNow, playChime, readNotifyState, saveNotifyState, showDesktopNotification } from "../lib/notifyState";
+import { pushOn } from "../lib/notifyDevice";
 import type { Alert, Alerts } from "../types";
 import { Icon } from "./bits";
 
@@ -42,13 +43,14 @@ export function useNotificationWatcher(alerts: Alerts | null, onOpenNotification
     setLiveToasts(prev => [...pop.slice(0, 3), ...prev].slice(0, 4));
     pop.slice(0, 3).forEach(p => {
       const id = window.setTimeout(() => {
+        timersRef.current = timersRef.current.filter(x => x !== id);
         setLiveToasts(prev => prev.filter(x => x.key !== p.key));
       }, 9000);
       timersRef.current.push(id);
     });
 
     if (s.sound && pop.some(i => i.sev === "critical")) playChime();
-    if (s.desktop) {
+    if (s.desktop && !pushOn()) {
       pop
         .filter(i => i.sev === "critical" || i.sev === "warning")
         .slice(0, 4)
@@ -71,7 +73,7 @@ export function useNotificationWatcher(alerts: Alerts | null, onOpenNotification
             }}
           >
             <div className="gn-toast-h">
-              <b>{t.sev.toUpperCase()} · {alerts?.cats[t.cat] || t.cat}</b>
+              <b>{t.sev.toUpperCase()} · {alerts?.cats?.[t.cat] || t.cat}</b>
               <button
                 type="button"
                 className="ib xs"

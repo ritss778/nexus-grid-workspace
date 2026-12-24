@@ -1,4 +1,5 @@
 // NEXUS-GRID MDM (our own): remote screen, device commands, enrolment QR, and the location engine (live map, history & routes, geofences, alerts).
+import { downloadLocations, historyDevice } from "../../lib/locationXlsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import L from "leaflet";
@@ -161,11 +162,14 @@ export function EnrolPage() {
   const { toast } = useApp();
   const [d, setD] = useState<{ items: Code[]; how: string } | null>(null);
   const [show, setShow] = useState<Code | null>(null);
+  const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: "", wifi_ssid: "", wifi_password: "", max_uses: 0, days: 30, kiosk_mode: false, track_location: true, hide_status_bar: true, remote_control: false, username: "", division: "" });
   const load = useCallback(() => api.get<{ items: Code[]; how: string }>("/api/launcher/enrol-codes").then(setD).catch(e => toast((e as Error).message)), [toast]);
   useEffect(() => { load(); }, [load]);
   const create = async () => {
+    if (busy) return;
     if (!f.name.trim()) return toast("Give it a name");
+    setBusy(true);
     try {
       const body: Record<string, unknown> = {
         name: f.name.trim(),
@@ -179,7 +183,7 @@ export function EnrolPage() {
       if (f.division) body.division = f.division;
       const c = await api.post<Code>("/api/launcher/enrol-codes", body);
       setShow(c); setF({ ...f, name: "", wifi_password: "", username: "", division: "" }); load();
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const chip = (k: keyof typeof f, label: string) => <button type="button" className={`chip ${f[k] ? "on" : ""}`} onClick={() => setF({ ...f, [k]: !f[k] })}>{f[k] ? "✓ " : "✕ "}{label}</button>;
   return (
@@ -214,7 +218,7 @@ export function EnrolPage() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "10px 0" }}>
           {chip("kiosk_mode", "Kiosk mode")}{chip("track_location", "Location sharing")}{chip("hide_status_bar", "Hide Android's status bar, panel & quick settings")}{chip("remote_control", "IT may tap/type during screen share")}
         </div>
-        <button className="btn primary" onClick={create}>Create QR</button>
+        <button className="btn primary" disabled={busy} onClick={create}>{busy ? "Creating…" : "Create QR"}</button>
         <small className="faint" style={{ display: "block", marginTop: 8 }}>Phones download NEXUS-GRID from this server during setup, so the phone needs internet (Wi-Fi in the QR, or mobile data).</small>
       </section>
       {!d && <Skeleton cards={2} />}
@@ -228,7 +232,7 @@ export function EnrolPage() {
             <span className="faint">· used {c.uses}{c.max_uses ? ` of ${c.max_uses}` : ""} · {c.expires ? (c.expired ? "expired" : `until ${new Date(c.expires).toLocaleDateString()}`) : "no expiry"}{c.wifi_ssid ? ` · Wi-Fi ${c.wifi_ssid}` : ""} · by {c.created_by}</span>
           </div>
           <button className="btn sm" onClick={() => setShow(c)}>Show QR</button>
-          <button className="btn sm danger" onClick={async () => { if (await uiConfirm({ title: `Delete ${c.name}?`, text: "Phones already enrolled stay managed. The QR stops working.", danger: true })) { await api.del(`/api/launcher/enrol-codes/${c.id}`); load(); } }}>Delete</button>
+          <button className="btn sm danger" onClick={async () => { if (await uiConfirm({ title: `Delete ${c.name}?`, text: "Phones already enrolled stay managed. The QR stops working.", danger: true })) { try { await api.del(`/api/launcher/enrol-codes/${c.id}`); load(); } catch (e) { toast((e as Error).message); } } }}>Delete</button>
         </div>)}
       </section>}
     </div>
@@ -251,7 +255,7 @@ function useMap(el: React.RefObject<HTMLDivElement | null>) {
     const m = L.map(el.current, { zoomControl: true, attributionControl: false }).setView([12, 5], 4);
     L.tileLayer("/tiles/streets/{z}/{x}/{y}", { maxZoom: 19 }).addTo(m);
     map.current = m; layer.current = L.layerGroup().addTo(m);
-    return () => { m.remove(); map.current = undefined; };
+    return () => { m.remove(); map.current = undefined; layer.current = undefined; };
   }, [el]);
   return { map, layer };
 }
@@ -278,8 +282,10 @@ export function MapPage() {
   useEffect(() => { if (!dev && rows?.length) setDev((rows.find(r => r.lat != null) || rows[0]).number); }, [rows, dev]);
   useEffect(() => {
     if (tab !== "history" || !dev) return;
+    let alive = true;
     setTr(null); setIdx(0); setPlay(false);
-    api.get<Track>(`/api/launcher/geo/track?number=${enc(dev)}&hours=${hours}`).then(setTr).catch(e => toast((e as Error).message));
+    api.get<Track>(`/api/launcher/geo/track?number=${enc(dev)}&hours=${hours}`).then(r => { if (alive) setTr(r); }).catch(e => { if (alive) toast((e as Error).message); });
+    return () => { alive = false; };
   }, [tab, dev, hours, toast]);
   useEffect(() => { if (!play || !tr) return; const t = setInterval(() => setIdx(i => { const n = Math.min(tr.points.length - 1, i + Math.max(1, Math.floor(tr.points.length / 400))); if (n >= tr.points.length - 1) setPlay(false); return n; }), 80); return () => clearInterval(t); }, [play, tr]);
   // pick a spot for a new geofence by clicking the map
@@ -320,11 +326,12 @@ export function MapPage() {
       <PageHeader title="Map, routes & geofences" sub="NEXUS-GRID phones with location sharing on — our own tracking, no extra servers" icon="pin" color={["#30d158", "#0a84ff"]}
         actions={<Link className="btn sm" to="/manage/launcher">Devices</Link>} />
       <div className="chips" style={{ marginBottom: 10 }}>{tabs.map(([k, l]) => <button key={k} className={`chip ${tab === k ? "on" : ""}`} onClick={() => setSp(dev && k === "history" ? { tab: k, device: dev } : { tab: k })}>{l}</button>)}</div>
-      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "minmax(0,2fr) minmax(280px,1fr)" }} className="map-split">
+      <div className="map-split">
         <div ref={el} className="glass" style={{ height: "70vh", minHeight: 380, borderRadius: 18, overflow: "hidden" }} />
         <section className="panel glass" style={{ maxHeight: "70vh", overflow: "auto" }}>
           {tab === "live" && <>{!rows ? <Skeleton cards={2} /> : <>
             <p className="faint">{located} of {rows.length} devices have a position. Click one for its history.</p>
+            {located > 0 && <button className="btn sm" style={{ marginBottom: 8 }} onClick={() => downloadLocations({ live: rows.filter(r => r.lat != null).map(r => ({ ...r, speed: (r as { speed?: number }).speed != null ? (r as { speed?: number }).speed! * 3.6 : null })) }).then(() => toast("Excel file ready"), e => toast((e as Error).message))}>Excel · live positions</button>}
             {rows.map(r => <div key={r.number} style={{ padding: "6px 0", borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => { setDev(r.number); setSp({ tab: "history", device: r.number }); }}>
               <b>{r.name}</b> <Badge tone={r.state === "live" ? "ok" : r.state === "today" ? "warn" : undefined}>{({ live: "live", today: "today", stale: "old", nogps: "no fix yet", off: "sharing off" } as Record<string, string>)[r.state]}</Badge>
               {r.online && <Badge tone="info">connected</Badge>}<div className="faint" style={{ fontSize: 12 }}>{r.fix ? ago(Math.floor(r.fix / 1000)) : "—"}{r.battery != null ? ` · ${r.battery}%` : ""}</div></div>)}</>}</>}
@@ -335,6 +342,7 @@ export function MapPage() {
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}><button className="btn sm" onClick={() => { if (idx >= tr.points.length - 1) setIdx(0); setPlay(!play); }}>{play ? "Pause" : "Play"}</button>
                 <input type="range" min={0} max={tr.points.length - 1} value={idx} onChange={e => { setIdx(+e.target.value); setPlay(false); }} style={{ flex: 1 }} /></div>
               {cur && <p className="faint" style={{ fontSize: 12 }}>{when(cur[2])} · {Math.round(cur[3])} km/h{cur[4] != null ? ` · ${cur[4]}%` : ""}</p>}
+              <button className="btn sm" onClick={() => downloadLocations({ devices: [historyDevice(rows?.find(r => r.number === dev)?.name || dev, dev, tr)] }).then(() => toast("Excel file ready"), e => toast((e as Error).message))}>Excel · this history</button>
               <p><b>{km(tr.stats.distance_m)}</b> · moving {dur(tr.stats.moving_s)} · top {Math.round(tr.stats.max_kmh)} km/h · {tr.stats.points} positions</p>
               {tr.trips.length > 0 && <><h4>Trips</h4>{tr.trips.map((t, i) => <div key={i} className="faint" style={{ fontSize: 13 }}>{when(t.start)} → {new Date(t.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {km(t.distance_m)} · avg {Math.round(t.avg_kmh)} km/h</div>)}</>}
               {tr.stops.length > 0 && <><h4>Stops</h4>{tr.stops.map((s, i) => <div key={i} className="faint" style={{ fontSize: 13, cursor: "pointer" }} onClick={() => map.current?.setView([s.lat, s.lon], 17)}>{when(s.start)} · stopped {dur(s.duration_s)}</div>)}</>}
@@ -349,7 +357,7 @@ export function MapPage() {
             {fences.map(f => <div key={f.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
               <b style={{ cursor: "pointer" }} onClick={() => map.current?.setView([f.lat, f.lon], 15)}>{f.name}</b> <span className="faint">· {f.radius_m} m</span>
               <div className="faint" style={{ fontSize: 12 }}>Inside now: {f.inside.length ? f.inside.map(x => x.name).join(", ") : "nobody"} · alerts to {f.notify.join(", ")}</div>
-              <button className="btn sm danger" style={{ marginTop: 4 }} onClick={async () => { if (await uiConfirm({ title: `Delete ${f.name}?`, text: "Alerts for this place stop.", danger: true })) { await api.del(`/api/launcher/geo/fences/${f.id}`); loadFences(); } }}>Delete</button>
+              <button className="btn sm danger" style={{ marginTop: 4 }} onClick={async () => { if (await uiConfirm({ title: `Delete ${f.name}?`, text: "Alerts for this place stop.", danger: true })) { try { await api.del(`/api/launcher/geo/fences/${f.id}`); loadFences(); } catch (e) { toast((e as Error).message); } } }}>Delete</button>
             </div>)}</>}
           {tab === "alerts" && <>{events.length === 0 ? <p className="faint">No arrivals or departures in the last 7 days.</p> : events.map(e =>
             <div key={e.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => { setDev(e.device_id); setSp({ tab: "history", device: e.device_id }); }}>

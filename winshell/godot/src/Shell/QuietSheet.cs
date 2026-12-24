@@ -1,5 +1,5 @@
 // Notification quiet settings popover matching the web's mute panel (web/components/Notifications.tsx + lib/notifyState.ts).
-// Uses Data/Mute.cs for do-not-disturb, category mutes, rule mutes and snoozed/dismissed counts.
+// Everything here is kept in Data/Mute.cs, which the notices, the chat and the Settings page read too.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -66,70 +66,9 @@ public partial class QuietSheet : PanelContainer
         if (IsInstanceValid(this) && IsInsideTree()) Fill();
     }).CallDeferred();
 
-    // Extra per-device notification preferences matching web/lib/notifyState.ts.
-    static JsonObject ReadExtra()
-    {
-        try
-        {
-            if (JsonNode.Parse(Local.Get("notify-extra", "{}")) is JsonObject o) return o;
-        }
-        catch { }
-        return new JsonObject();
-    }
-
-    static void SaveExtra(Action<JsonObject> edit)
-    {
-        var o = ReadExtra();
-        edit(o);
-        Local.Set("notify-extra", o.ToJsonString());
-    }
-
-    static long NowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-    static double HoursUntilMorning()
-    {
-        var now = DateTime.Now;
-        var tom8 = now.Date.AddDays(now.Hour >= 8 ? 1 : 0).AddHours(8);
-        return Math.Max(0.1, (tom8 - now).TotalHours);
-    }
-
-    static string DndSummary(JsonObject extra)
-    {
-        double dnd = Mute.Dnd;
-        if (dnd < 0) return "until turned back on";
-        if (dnd > NowMs)
-        {
-            var dt = DateTimeOffset.FromUnixTimeMilliseconds((long)dnd).LocalDateTime;
-            bool sameDay = dt.Date == DateTime.Today;
-            var t = dt.ToString("HH:mm", CultureInfo.InvariantCulture);
-            return sameDay ? $"until {t}" : $"until tomorrow {t}";
-        }
-        if (InQuietHours(extra)) return $"quiet hours until {extra.Txt("quietTo", "07:00")}";
-        return "";
-    }
-
-    static int ToMins(string t)
-    {
-        var parts = (t ?? "0:0").Split(':');
-        int h = parts.Length > 0 && int.TryParse(parts[0], out var hv) ? hv : 0;
-        int m = parts.Length > 1 && int.TryParse(parts[1], out var mv) ? mv : 0;
-        return h * 60 + m;
-    }
-
-    static bool InQuietHours(JsonObject extra)
-    {
-        if (!extra.IsOn("quietOn")) return false;
-        int n = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
-        int a = ToMins(extra.Txt("quietFrom", "22:00"));
-        int b = ToMins(extra.Txt("quietTo", "07:00"));
-        return a <= b ? n >= a && n < b : n >= a || n < b;
-    }
-
     void SetDndHours(double hours)
     {
-        if (hours == 0) Mute.Dnd = 0;
-        else if (hours < 0) Mute.Dnd = Mute.Dnd < 0 ? 0 : -1;
-        else Mute.Dnd = NowMs + hours * 3600_000;
+        Mute.Hours(hours < 0 && Mute.Dnd < 0 ? 0 : hours);
         Overlay.I.Toast(hours == 0 ? "Notifications unmuted" : "Do not disturb updated");
         Fill();
     }
@@ -139,14 +78,8 @@ public partial class QuietSheet : PanelContainer
     void Fill()
     {
         foreach (var c in _root.GetChildren()) { _root.RemoveChild(c); c.QueueFree(); }
-        var extra = ReadExtra();
-        bool quietNow = Mute.Quiet || InQuietHours(extra);
-        bool critThrough = !extra.ContainsKey("critThrough") || extra.IsOn("critThrough");
-        bool quietOn = extra.IsOn("quietOn");
-        string qFrom = extra.Txt("quietFrom", "22:00");
-        string qTo = extra.Txt("quietTo", "07:00");
-        bool desktop = extra.IsOn("desktop");
-        bool sound = extra.IsOn("sound");
+        bool quietNow = Mute.Quiet, critThrough = Mute.Critical, quietOn = Mute.HoursOn, sound = Chat.Sound;
+        string qFrom = Mute.From, qTo = Mute.To;
 
         // Header
         var head = K.H(8);
@@ -160,7 +93,7 @@ public partial class QuietSheet : PanelContainer
         {
             var barRow = K.H(8);
             barRow.AddChild(Icons.Rect("lucide:bell-off", 14, P.Warn).Center());
-            var sum = DndSummary(extra);
+            var sum = Mute.Summary;
             var msg = "Muted" + (sum != "" ? " " + sum : "") + (critThrough ? " · critical still breaks through" : "");
             barRow.AddChild(U.Wrap(msg, 12.5f, P.Text).Grow());
             if (Mute.Dnd != 0) barRow.AddChild(U.Small("Turn off", () => SetDndHours(0)));
@@ -169,13 +102,13 @@ public partial class QuietSheet : PanelContainer
         }
 
         // DND pause chips
-        _root.AddChild(K.Text("Pause pop-ups, sound and desktop alerts", 12, P.Muted, 600));
+        _root.AddChild(K.Text("Pause pop-ups, sounds and KILO's voice", 12, P.Muted, 600));
         var chips = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
         chips.AddThemeConstantOverride("h_separation", 6);
         chips.AddThemeConstantOverride("v_separation", 6);
         chips.AddChild(Chip("1 hour", false, () => SetDndHours(1)));
         chips.AddChild(Chip("4 hours", false, () => SetDndHours(4)));
-        chips.AddChild(Chip("Until 8:00", false, () => SetDndHours(HoursUntilMorning())));
+        chips.AddChild(Chip("Until 8:00", false, () => SetDndHours(Mute.UntilMorning)));
         chips.AddChild(Chip("Indefinite", Mute.Dnd < 0, () => SetDndHours(-1)));
         _root.AddChild(chips);
 
@@ -183,39 +116,34 @@ public partial class QuietSheet : PanelContainer
 
         // Daily quiet hours
         var qRow = K.H(8);
-        qRow.AddChild(new Toggle(quietOn, on => { SaveExtra(o => o["quietOn"] = on); Fill(); }));
+        qRow.AddChild(new Toggle(quietOn, on => { Mute.HoursOn = on; }));
         qRow.AddChild(K.Text("Daily quiet hours", 13, P.Text, 500).Grow());
         _root.AddChild(qRow);
 
         var tRow = K.H(6);
         tRow.AddChild(K.Text("From", 12, P.Muted));
-        var fromBox = TimeInput(qFrom, val => { SaveExtra(o => o["quietFrom"] = val); Fill(); });
+        var fromBox = TimeInput(qFrom, val => { Mute.From = val; });
         tRow.AddChild(fromBox);
         tRow.AddChild(K.Text("to", 12, P.Muted));
-        var toBox = TimeInput(qTo, val => { SaveExtra(o => o["quietTo"] = val); Fill(); });
+        var toBox = TimeInput(qTo, val => { Mute.To = val; });
         tRow.AddChild(toBox);
         _root.AddChild(tRow);
 
         // Critical breakthrough
         var critRow = K.H(10);
-        critRow.AddChild(new Toggle(critThrough, on => { SaveExtra(o => o["critThrough"] = on); Fill(); }));
+        critRow.AddChild(new Toggle(critThrough, on => { Mute.Critical = on; }));
         critRow.AddChild(U.Wrap("Let critical alerts break through do not disturb", 12.5f, P.Text2).Grow());
         _root.AddChild(critRow);
 
-        // Desktop & sound toggles
+        // Sound
         var optRow = K.H(12);
-        var dPair = K.H(6);
-        dPair.AddChild(new Toggle(desktop, on => { SaveExtra(o => o["desktop"] = on); }));
-        dPair.AddChild(K.Text("Desktop", 12.5f, P.Text2));
-        optRow.AddChild(dPair);
-
         var sPair = K.H(6);
         sPair.AddChild(new Toggle(sound, on =>
         {
-            SaveExtra(o => o["sound"] = on);
+            Chat.Sound = on;
             if (on) Tone.Play("message");
         }));
-        sPair.AddChild(K.Text("Sound", 12.5f, P.Text2));
+        sPair.AddChild(K.Text("Sound for messages and notices", 12.5f, P.Text2));
         optRow.AddChild(sPair);
         _root.AddChild(optRow);
 

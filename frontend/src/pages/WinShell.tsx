@@ -1,7 +1,7 @@
-// Windows Shell & Device Control: PCs that run NEXUS-GRID Shell + NEXUS-GRID Agent, their policies (dock, hardware, software),
+// Windows Shell & Device Control: PCs that run KILO-Shell + KILO-Shell Agent, their policies (dock, hardware, software),
 // enrolment tokens, the emergency exit PIN and the installer. The server decides who may see and change what
 // (division scope, console level, top admins for company-wide policy); this screen only hides what it would refuse.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { Icon } from "../components/bits";
 import { Badge, Drawer, Modal, Skeleton, Tile, uiConfirm } from "../components/ui";
@@ -36,13 +36,21 @@ export default function WinShell() {
   const [view, setView] = useState<"pcs" | "policies" | "enrol" | "setup">("pcs");
   const [o, setO] = useState<Overview | null>(null);
   const [fail, setFail] = useState("");
-  const load = useCallback(() => api.get<Overview>("/api/winctl").then(setO, e => setFail(err(e))), []);
+  const loadSeqRef = useRef(0);
+  const load = useCallback(() => {
+    const seq = ++loadSeqRef.current;
+    return api.get<Overview>("/api/winctl").then(
+      d => { if (seq === loadSeqRef.current) { setO(d); setFail(""); } },
+      e => { if (seq === loadSeqRef.current) setFail(err(e)); },
+    );
+  }, []);
   useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
-  if (fail) return <div className="glass ws-note"><Icon name="alert-triangle" size={15} /> {fail}</div>;
+  if (fail && !o) return <div className="glass ws-note" role="alert"><Icon name="alert-triangle" size={15} /> {fail} <button className="btn sm" onClick={load}><Icon name="refresh" size={14} /> Try again</button></div>;
   if (!o) return <Skeleton cards={4} />;
   const views: [typeof view, string, string][] = [["pcs", "PCs", "monitor"], ["policies", "Policies", "sliders"], ...(o.may_edit ? [["enrol", "Enrolment", "key"] as [typeof view, string, string]] : []), ["setup", "Installer & emergency PIN", "download"]];
   return (
     <div className="ws">
+      {fail && <div className="glass ws-note" role="alert"><Icon name="alert-triangle" size={15} /> {fail} <button className="btn sm" onClick={load}><Icon name="refresh" size={14} /> Try again</button></div>}
       <div className="seg ws-views" role="tablist" aria-label="Windows Shell">
         {views.map(([k, label, icon]) => (
           <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}><Icon name={icon} size={14} /> {label}</button>
@@ -68,14 +76,14 @@ function Pcs({ o, reload }: { o: Overview; reload: () => void }) {
       <div className="ws-tiles">
         <Tile label="PCs enrolled" value={o.devices.length} />
         <Tile label="Online now" value={o.online} tone={o.online ? "ok" : undefined} />
-        <Tile label="NEXUS-GRID Shell running" value={running} tone="info" />
-        <Tile label="Need a look" value={attention} tone={attention ? "warn" : undefined} hint="NEXUS-GRID Shell is not running for a signed-in person, or the emergency exit is open" />
+        <Tile label="KILO-Shell running" value={running} tone="info" />
+        <Tile label="Need a look" value={attention} tone={attention ? "warn" : undefined} hint="KILO-Shell is not running for a signed-in person, or the emergency exit is open" />
       </div>
       {o.devices.length === 0 ? (
         <div className="glass ws-empty">
           <Icon name="monitor" size={28} />
           <h3>No PCs yet</h3>
-          <p className="faint">Install NEXUS-GRID Shell with an enrolment token and the PC appears here within a minute. See <b>Installer &amp; emergency PIN</b>.</p>
+          <p className="faint">Install KILO-Shell with an enrolment token and the PC appears here within a minute. See <b>Installer &amp; emergency PIN</b>.</p>
         </div>
       ) : (
         <div className="glass ws-card">
@@ -83,8 +91,9 @@ function Pcs({ o, reload }: { o: Overview; reload: () => void }) {
             <input className="input" placeholder="Search PCs, people, models" value={q} onChange={e => setQ(e.target.value)} aria-label="Search PCs" />
             <button className="btn sm" onClick={reload}><Icon name="refresh" size={14} /> Refresh</button>
           </div>
+          <div className="ws-table-wrap">
           <table className="t ws-table">
-            <thead><tr><th>PC</th><th>Division</th><th>Signed in</th><th>NEXUS-GRID Shell</th><th>Version</th><th>Last seen</th></tr></thead>
+            <thead><tr><th>PC</th><th>Division</th><th>Signed in</th><th>KILO-Shell</th><th>Version</th><th>Last seen</th></tr></thead>
             <tbody>
               {shown.map(d => (
                 <tr key={d.device_id} onClick={() => setSel(d.device_id)} tabIndex={0} onKeyDown={e => e.key === "Enter" && setSel(d.device_id)}>
@@ -98,6 +107,7 @@ function Pcs({ o, reload }: { o: Overview; reload: () => void }) {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
       {sel && <DeviceDrawer id={sel} o={o} onClose={() => setSel(null)} reload={reload} />}
@@ -108,35 +118,47 @@ function Pcs({ o, reload }: { o: Overview; reload: () => void }) {
 function DeviceDrawer({ id, o, onClose, reload }: { id: string; o: Overview; onClose: () => void; reload: () => void }) {
   const { toast } = useApp();
   const [d, setD] = useState<DeviceFull | null>(null);
+  const [loadErr, setLoadErr] = useState("");
   const [procs, setProcs] = useState<Proc[] | null>(null);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [files, setFiles] = useState(false);
-  const get = useCallback(() => api.get<DeviceFull>(`/api/winctl/devices/${id}`).then(setD, e => toast(err(e))), [id, toast]);
-  useEffect(() => { get(); }, [get]);
-  const run = async (kind: string, extra: Record<string, unknown> = {}, done?: string) => {
+  const reqRef = useRef(0);
+  const get = useCallback(() => {
+    const seq = ++reqRef.current;
+    setLoadErr("");
+    return api.get<DeviceFull>(`/api/winctl/devices/${id}`).then(
+      res => { if (seq === reqRef.current) setD(res); },
+      e => { if (seq === reqRef.current) { const m = err(e); setLoadErr(m); toast(m); } },
+    );
+  }, [id, toast]);
+  useEffect(() => { setD(null); setProcs(null); setLoadErr(""); void get(); }, [get]);
+  const run = async (kind: string, extra: Record<string, unknown> = {}, done?: string): Promise<boolean> => {
     setBusy(kind);
     try {
       const r = await api.post<{ data: { items?: Proc[] } }>(`/api/winctl/devices/${id}/command`, { kind, ...extra });
       if (kind === "processes") setProcs(r.data?.items || []);
       if (done) toast(done);
-      if (kind === "kill") run("processes");
-    } catch (e) { toast(err(e)); } finally { setBusy(""); }
+      if (kind === "kill") await run("processes");
+      return true;
+    } catch (e) { toast(err(e)); return false; } finally { setBusy(""); }
   };
   const revoke = async () => {
-    if (!d || !(await uiConfirm({ title: `Remove ${d.hostname}?`, text: "The PC loses its connection to the dashboard. To bring it back, install again with a new enrolment token.", danger: true, confirmLabel: "Remove PC" }))) return;
-    try { await api.post(`/api/winctl/devices/${id}/revoke`); toast(`${d.hostname} removed.`); reload(); onClose(); } catch (e) { toast(err(e)); }
+    if (!d || busy || !(await uiConfirm({ title: `Remove ${d.hostname}?`, text: "The PC loses its connection to the dashboard. To bring it back, install again with a new enrolment token.", danger: true, confirmLabel: "Remove PC" }))) return;
+    setBusy("revoke");
+    try { await api.post(`/api/winctl/devices/${id}/revoke`); toast(`${d.hostname} removed.`); reload(); onClose(); } catch (e) { toast(err(e)); } finally { setBusy(""); }
   };
   const move = async (division: string) => {
-    if (!d || division === d.division) return;
+    if (!d || busy || division === d.division) return;
     if (!(await uiConfirm({ title: `Move ${d.hostname} to ${DIV[division]}?`, text: "Its division policy and ERP shortcut change at once, and only that division's IT can see it afterwards." }))) return;
-    try { await api.put(`/api/winctl/devices/${id}/division`, { division }); toast("Moved."); get(); reload(); } catch (e) { toast(err(e)); }
+    setBusy("move");
+    try { await api.put(`/api/winctl/devices/${id}/division`, { division }); toast("Moved."); void get(); reload(); } catch (e) { toast(err(e)); } finally { setBusy(""); }
   };
   const info = (d?.info || {}) as Record<string, unknown>;
   const hw = (d?.hw || {}) as Record<string, unknown>;
   return (
     <Drawer title={d?.hostname || "PC"} sub={d ? `${DIV[d.division] ?? d.division} · ${d.online ? "online" : "offline, last seen " + ago(d.last_seen)}` : ""} onClose={onClose} wide>
-      {!d ? <Skeleton rows={6} /> : (
+      {loadErr && !d ? <div className="ws-note" role="alert"><Icon name="alert-triangle" size={15} /> {loadErr} <button className="btn sm" onClick={() => void get()}><Icon name="refresh" size={14} /> Try again</button></div> : !d ? <Skeleton rows={6} /> : (
         <div className="ws-drawer">
           <section>
             <h4>This PC</h4>
@@ -184,7 +206,7 @@ function DeviceDrawer({ id, o, onClose, reload }: { id: string; o: Overview; onC
             {o.may_edit && d.online && d.user && (
               <div className="ws-row-head">
                 <input className="input" maxLength={300} placeholder={`Message to ${d.user}`} value={msg} onChange={e => setMsg(e.target.value)} aria-label="Message" />
-                <button className="btn sm primary" disabled={!msg.trim() || !!busy} onClick={() => { run("message", { text: msg.trim() }, "Message shown on the PC."); setMsg(""); }}><Icon name="send" size={14} /> Send</button>
+                <button className="btn sm primary" disabled={!msg.trim() || !!busy} onClick={async () => { const ok = await run("message", { text: msg.trim() }, "Message shown on the PC."); if (ok) setMsg(""); }}><Icon name="send" size={14} /> Send</button>
               </div>
             )}
           </section>
@@ -215,10 +237,10 @@ function DeviceDrawer({ id, o, onClose, reload }: { id: string; o: Overview; onC
             <section className="ws-danger">
               {o.top_admin && (
                 <label className="ws-inline">Division
-                  <select className="input" value={d.division} onChange={e => move(e.target.value)}>{Object.entries(DIV).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                  <select className="input" disabled={!!busy} value={d.division} onChange={e => move(e.target.value)}>{Object.entries(DIV).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                 </label>
               )}
-              <button className="btn sm danger" onClick={revoke}><Icon name="trash" size={14} /> Remove PC</button>
+              <button className="btn sm danger" disabled={!!busy} onClick={revoke}><Icon name="trash" size={14} /> Remove PC</button>
             </section>
           )}
         </div>
@@ -251,14 +273,26 @@ const LABEL: Record<string, string> = { user: "Person decides", on: "Always on",
 function PolicyEditor({ o }: { o: Overview }) {
   const { toast } = useApp();
   const [p, setP] = useState<Policies | null>(null);
+  const [loadErr, setLoadErr] = useState("");
   const [scope, setScope] = useState(o.top_admin ? "default" : "division");
   const [key, setKey] = useState(o.top_admin ? "" : o.divisions[0] ?? "");
   const [body, setBody] = useState<Body>({});
+  const [appKeys, setAppKeys] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const load = useCallback(() => api.get<Policies>("/api/winctl/policies").then(setP, e => toast(err(e))), [toast]);
+  const appSeqRef = useRef(0);
+  const nextAppKey = () => `app-${++appSeqRef.current}`;
+  const load = useCallback(() => {
+    setLoadErr("");
+    return api.get<Policies>("/api/winctl/policies").then(setP, e => { const m = err(e); setLoadErr(m); toast(m); });
+  }, [toast]);
   useEffect(() => { load(); }, [load]);
   const row = useMemo(() => p?.policies.find(r => r.scope === scope && r.key === key), [p, scope, key]);
-  useEffect(() => { setBody(JSON.parse(JSON.stringify(row?.body || {}))); }, [row, scope, key]);
+  useEffect(() => {
+    const next = JSON.parse(JSON.stringify(row?.body || {})) as Body;
+    setBody(next);
+    setAppKeys((next.dock?.apps || []).map(() => nextAppKey()));
+  }, [row, scope, key]);
+  if (loadErr && !p) return <div className="glass ws-note" role="alert"><Icon name="alert-triangle" size={15} /> {loadErr} <button className="btn sm" onClick={() => void load()}><Icon name="refresh" size={14} /> Try again</button></div>;
   if (!p) return <Skeleton rows={6} />;
   const scopes: [string, string][] = [...(o.top_admin ? [["default", "Everyone"] as [string, string]] : []), ["division", "Division"], ...(o.top_admin ? [["group", "AD group"] as [string, string]] : []), ["user", "Person"], ["device", "One PC"]];
   const editable = o.may_edit && (scope !== "default" && scope !== "group" ? !!key : o.top_admin) && (scope === "default" || !!key);
@@ -269,21 +303,23 @@ function PolicyEditor({ o }: { o: Overview }) {
   const base = (k: string, sect: "hardware" | "software") => String((p.default[sect] || {})[k] ?? p.schema[sect][k]);
   const clean = (b: Body): Body => {
     const out: Body = {};
-    if (b.dock && b.dock.apps.length) out.dock = { apps: b.dock.apps.map(a => ({ ...a, id: a.id || a.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") })) };
+    if (b.dock?.apps?.length) out.dock = { apps: b.dock.apps.map(a => ({ ...a, id: a.id || a.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") })) };
     if (b.hardware && Object.keys(b.hardware).length) out.hardware = b.hardware;
     if (b.software && Object.keys(b.software).length) out.software = b.software;
     return out;
   };
   const save = async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      const r = await api.put<{ pushed: number }>(`/api/winctl/policies/${scope}?key=${encodeURIComponent(key)}`, clean(body));
+      const r = await api.put<{ pushed: number }>(`/api/winctl/policies/${scope}?key=${encodeURIComponent(key.trim())}`, clean(body));
       toast(`Saved. Sent to ${r.pushed} online PC${r.pushed === 1 ? "" : "s"}.`); load();
     } catch (e) { toast(err(e)); } finally { setSaving(false); }
   };
   const drop = async () => {
-    if (!(await uiConfirm({ title: "Remove this policy level?", text: "The PCs fall back to the levels above it.", danger: true, confirmLabel: "Remove" }))) return;
-    try { await api.del(`/api/winctl/policies/${scope}?key=${encodeURIComponent(key)}`); toast("Removed."); load(); } catch (e) { toast(err(e)); }
+    if (saving || !(await uiConfirm({ title: "Remove this policy level?", text: "The PCs fall back to the levels above it.", danger: true, confirmLabel: "Remove" }))) return;
+    setSaving(true);
+    try { await api.del(`/api/winctl/policies/${scope}?key=${encodeURIComponent(key.trim())}`); toast("Removed."); load(); } catch (e) { toast(err(e)); } finally { setSaving(false); }
   };
   return (
     <div className="ws-pol">
@@ -295,7 +331,7 @@ function PolicyEditor({ o }: { o: Overview }) {
           </div>
           {scope === "division" && <select className="input" value={key} onChange={e => setKey(e.target.value)} aria-label="Division">{o.divisions.map(d => <option key={d} value={d}>{DIV[d] ?? d}</option>)}</select>}
           {scope === "device" && <select className="input" value={key} onChange={e => setKey(e.target.value)} aria-label="PC"><option value="">Choose a PC</option>{o.devices.map(d => <option key={d.device_id} value={d.device_id}>{d.hostname}</option>)}</select>}
-          {(scope === "user" || scope === "group") && <input className="input" value={key} onChange={e => setKey(e.target.value.trim())} placeholder={scope === "user" ? "Username, e.g. jdoe" : "AD group, e.g. sg-sales-accounts"} aria-label={scope === "user" ? "Username" : "AD group"} />}
+          {(scope === "user" || scope === "group") && <input className="input" value={key} onChange={e => setKey(e.target.value)} placeholder={scope === "user" ? "Username, e.g. jdoe" : "AD group, e.g. sg-sales-accounts"} aria-label={scope === "user" ? "Username" : "AD group"} />}
         </div>
         {row && <p className="faint ws-sub">Last changed by {row.by} · {ago(row.at)}</p>}
         {scope === "division" && p.division_erp[key] && <p className="ws-sub"><Icon name="server" size={13} /> Every {DIV[key]} PC also gets <b>{p.division_erp[key].name}</b> (Remote Desktop to the division's ERP server) on its dock.</p>}
@@ -306,17 +342,17 @@ function PolicyEditor({ o }: { o: Overview }) {
         <p className="faint ws-sub">Apps added here join the ones above. Tick <i>remove</i> to take an inherited app off (use the same id).</p>
         {scope === "default" && <div className="ws-chips">{(p.default.dock?.apps || []).map(a => <span key={a.id} className="ws-chip">{a.name}</span>)}</div>}
         {apps.map((a, i) => (
-          <div key={i} className="ws-app">
+          <div key={appKeys[i] || `app-fb-${i}`} className="ws-app">
             <input className="input" value={a.name} maxLength={40} placeholder="Name" aria-label="App name" disabled={!editable} onChange={e => setApps(apps.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
             <select className="input" value={a.kind} aria-label="Kind" disabled={!editable} onChange={e => setApps(apps.map((x, j) => (j === i ? { ...x, kind: e.target.value as DockApp["kind"] } : x)))}>
-              <option value="exe">Program</option><option value="rdp">Remote Desktop</option><option value="url">Web page</option><option value="shell">NEXUS-GRID Shell page</option>
+              <option value="exe">Program</option><option value="rdp">Remote Desktop</option><option value="url">Web page</option><option value="shell">KILO-Shell page</option>
             </select>
             <input className="input" value={a.target} maxLength={260} aria-label="Target" disabled={!editable} placeholder={a.kind === "rdp" ? "Server name or IP" : a.kind === "url" ? "https://…" : a.kind === "shell" ? "files, settings, dashboard or snip" : "%ProgramFiles%\\App\\app.exe"} onChange={e => setApps(apps.map((x, j) => (j === i ? { ...x, target: e.target.value } : x)))} />
             <label className="ws-inline"><input type="checkbox" checked={!!a.remove} disabled={!editable} onChange={e => setApps(apps.map((x, j) => (j === i ? { ...x, remove: e.target.checked } : x)))} /> remove</label>
-            {editable && <button className="btn xs" aria-label="Delete row" onClick={() => setApps(apps.filter((_, j) => j !== i))}><Icon name="x" size={13} /></button>}
+            {editable && <button className="btn xs" aria-label="Delete row" onClick={() => { setApps(apps.filter((_, j) => j !== i)); setAppKeys(ks => ks.filter((_, j) => j !== i)); }}><Icon name="x" size={13} /></button>}
           </div>
         ))}
-        {editable && <button className="btn sm" onClick={() => setApps([...apps, { id: "", name: "", kind: "exe", target: "" }])}><Icon name="plus" size={14} /> Add app</button>}
+        {editable && <button className="btn sm" onClick={() => { setApps([...apps, { id: "", name: "", kind: "exe", target: "" }]); setAppKeys(ks => [...ks, nextAppKey()]); }}><Icon name="plus" size={14} /> Add app</button>}
       </div>
 
       <div className="ws-two">
@@ -368,7 +404,7 @@ function PolicyEditor({ o }: { o: Overview }) {
       </div>
       {editable && (
         <div className="ws-save">
-          {row && <button className="btn danger" onClick={drop}><Icon name="trash" size={14} /> Remove this level</button>}
+          {row && <button className="btn danger" disabled={saving} onClick={drop}><Icon name="trash" size={14} /> Remove this level</button>}
           <button className="btn primary" disabled={saving} onClick={save}><Icon name="check" size={14} /> {saving ? "Saving…" : "Save and send to PCs"}</button>
         </div>
       )}
@@ -380,16 +416,25 @@ function PolicyEditor({ o }: { o: Overview }) {
 function Enrolment({ o }: { o: Overview }) {
   const { toast } = useApp();
   const [items, setItems] = useState<Token[] | null>(null);
+  const [loadErr, setLoadErr] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [form, setForm] = useState({ division: o.divisions[0] ?? "", label: "", days: 7, max_uses: 25 });
   const [shown, setShown] = useState<string | null>(null);
-  const load = useCallback(() => api.get<{ tokens: Token[] }>("/api/winctl/enroll-tokens").then(r => setItems(r.tokens), e => toast(err(e))), [toast]);
+  const load = useCallback(() => {
+    setLoadErr("");
+    return api.get<{ tokens: Token[] }>("/api/winctl/enroll-tokens").then(r => setItems(r.tokens), e => { const m = err(e); setLoadErr(m); toast(m); });
+  }, [toast]);
   useEffect(() => { load(); }, [load]);
   const create = async () => {
-    try { const r = await api.post<{ token: string }>("/api/winctl/enroll-tokens", form); setShown(r.token); setForm(f => ({ ...f, label: "" })); load(); } catch (e) { toast(err(e)); }
+    if (creating) return;
+    setCreating(true);
+    try { const r = await api.post<{ token: string }>("/api/winctl/enroll-tokens", form); setShown(r.token); setForm(f => ({ ...f, label: "" })); load(); } catch (e) { toast(err(e)); } finally { setCreating(false); }
   };
   const revoke = async (t: Token) => {
-    if (!(await uiConfirm({ title: `Stop "${t.label}"?`, text: "PCs already enrolled keep working; new installs with this token are refused.", danger: true, confirmLabel: "Stop token" }))) return;
-    try { await api.post(`/api/winctl/enroll-tokens/${t.id}/revoke`); load(); } catch (e) { toast(err(e)); }
+    if (revokingId || !(await uiConfirm({ title: `Stop "${t.label}"?`, text: "PCs already enrolled keep working; new installs with this token are refused.", danger: true, confirmLabel: "Stop token" }))) return;
+    setRevokingId(String(t.id));
+    try { await api.post(`/api/winctl/enroll-tokens/${t.id}/revoke`); load(); } catch (e) { toast(err(e)); } finally { setRevokingId(null); }
   };
   return (
     <div className="ws-two">
@@ -400,11 +445,12 @@ function Enrolment({ o }: { o: Overview }) {
         <label className="ws-field">Label<input className="input" maxLength={120} placeholder="e.g. London office PCs, December" value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} /></label>
         <label className="ws-field">Valid for (days)<input className="input" type="number" min={1} max={90} value={form.days} onChange={e => setForm({ ...form, days: Math.max(1, Math.min(90, Number(e.target.value) || 1)) })} /></label>
         <label className="ws-field">Number of PCs<input className="input" type="number" min={1} max={2000} value={form.max_uses} onChange={e => setForm({ ...form, max_uses: Math.max(1, Math.min(2000, Number(e.target.value) || 1)) })} /></label>
-        <button className="btn primary" disabled={form.label.trim().length < 2} onClick={create}><Icon name="key" size={14} /> Create token</button>
+        <button className="btn primary" disabled={creating || form.label.trim().length < 2} onClick={create}><Icon name="key" size={14} /> {creating ? "Creating…" : "Create token"}</button>
       </div>
       <div className="glass ws-card">
         <h4>Tokens</h4>
-        {!items ? <Skeleton rows={3} /> : items.length === 0 ? <p className="faint">None yet.</p> : (
+        {loadErr && !items ? <div className="ws-note" role="alert"><Icon name="alert-triangle" size={15} /> {loadErr} <button className="btn sm" onClick={() => void load()}><Icon name="refresh" size={14} /> Try again</button></div> : !items ? <Skeleton rows={3} /> : items.length === 0 ? <p className="faint">None yet.</p> : (
+          <div className="ws-table-wrap">
           <table className="t ws-table">
             <thead><tr><th>Label</th><th>Division</th><th>Used</th><th>Expires</th><th /></tr></thead>
             <tbody>{items.map(t => {
@@ -414,17 +460,18 @@ function Enrolment({ o }: { o: Overview }) {
                   <td><b>{t.label}</b><div className="faint ws-sub">by {t.by}</div></td>
                   <td>{DIV[t.division] ?? t.division}</td><td>{t.uses} / {t.max_uses}</td>
                   <td>{t.revoked ? <Badge>stopped</Badge> : new Date(t.expires_at).toLocaleDateString()}</td>
-                  <td>{!dead && <button className="btn xs danger" onClick={() => revoke(t)}>Stop</button>}</td>
+                  <td>{!dead && <button className="btn xs danger" disabled={!!revokingId} onClick={() => revoke(t)}>Stop</button>}</td>
                 </tr>
               );
             })}</tbody>
           </table>
+          </div>
         )}
       </div>
       {shown && (
         <Modal title="Enrolment token" onClose={() => setShown(null)} footer={<button className="btn primary" onClick={() => setShown(null)}>Done</button>}>
           <p>Copy it now: it is not shown again.</p>
-          <div className="ws-secret"><code>{shown}</code><button className="btn sm" onClick={() => { navigator.clipboard?.writeText(shown).then(() => toast("Copied.")); }}><Icon name="copy" size={14} /> Copy</button></div>
+          <div className="ws-secret"><code>{shown}</code><button className="btn sm" onClick={() => { navigator.clipboard?.writeText(shown).then(() => toast("Copied."), () => toast("Copy failed.")); }}><Icon name="copy" size={14} /> Copy</button></div>
           <p className="faint ws-sub">Install: <code>msiexec /i NexusShell.msi ENROLLTOKEN=&lt;token&gt; /qn</code></p>
         </Modal>
       )}
@@ -441,7 +488,7 @@ function Setup({ o, reload }: { o: Overview; reload: () => void }) {
   const strong = pin.length >= 10;
   const rotate = async () => {
     if (pin !== pin2) { toast("The two entries don't match."); return; }
-    if (!(await uiConfirm({ title: "Change the emergency PIN?", text: "Every NEXUS-GRID Shell PC gets the new PIN within seconds. The old one stops working." }))) return;
+    if (!(await uiConfirm({ title: "Change the emergency PIN?", text: "Every KILO-Shell PC gets the new PIN within seconds. The old one stops working." }))) return;
     setBusy(true);
     try {
       const r = await api.post<{ pushed: number; weak: boolean }>("/api/winctl/exit-pin", { pin });
@@ -452,7 +499,7 @@ function Setup({ o, reload }: { o: Overview; reload: () => void }) {
   return (
     <div className="ws-two">
       <div className="glass ws-card">
-        <h4>NEXUS-GRID Shell installer</h4>
+        <h4>KILO-Shell installer</h4>
         {!dl ? <Skeleton rows={3} /> : !dl.msi.file ? <p className="faint">No installer has been published yet.</p> : (
           <>
             <dl className="ws-dl">
@@ -470,7 +517,7 @@ function Setup({ o, reload }: { o: Overview; reload: () => void }) {
       </div>
       <div className="glass ws-card">
         <h4>Emergency exit</h4>
-        <p className="ws-sub">On a NEXUS-GRID Shell PC, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> asks for this PIN, then opens File Explorer, Task Manager or an admin PowerShell for 15 minutes. Every use is in the audit log and you get a notification.</p>
+        <p className="ws-sub">On a KILO-Shell PC, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> asks for this PIN, then opens File Explorer, Task Manager or an admin PowerShell for 15 minutes. Every use is in the audit log and you get a notification.</p>
         <p className="ws-sub">{o.exit_pin_set ? <Badge tone="ok">PIN is set</Badge> : <Badge tone="warn">No PIN set: the emergency exit is off</Badge>}</p>
         <p className="faint ws-sub">Only a salted hash is stored. PCs keep the hash where only Windows and administrators can read it; 5 wrong tries lock it for 15 minutes.</p>
         {o.top_admin && (

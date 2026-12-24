@@ -1,7 +1,7 @@
 // Small API client: same-origin cookies, CSRF header on every change, 401 → sign-in page.
 export const BASE = "/app";          // API, helper services and built assets
 // pages live at the root of the site (home.example.com/consoles/android); old /app/<page> links still work (nginx redirects them)
-export const PAGE_RE = /^\/(?:$|\?|t\/|android|control|consoles\/|tickets|chat|erp|downloads|cctv|alerts|manage|signin|explorer|guides|onboarding|taskmanager|sites|billing|hr-update\/|asset-confirm|my-assets|inbox|people|devices|birthdays|bugs|infrastructure|infra3d|automations|incidents|capacity|checklist|report|runbooks|maintenance|toolbox|documents|doc|gateway|tasks|ecosystem|docs|sso|logs|reliability|push|speed|translate|bookings|leave|requests|my-hr|attendance|training|meetings|team|hr|expiry|fleet|travel|shift|stores|it-assets|settings|preferences|visitors|notes|appcenter|policies|suggestions|calendar|today|polls|kudos|canteen|emergency|market|jobs|reviews|one-on-ones|skills|governance|itops|offboarding|lockout|workspaces|operations|wallboard|soc|announcements|links|ask|data-explorer|estate3d|executive|compliance|status)/;
+export const PAGE_RE = /^\/(?:$|\?|t\/|android|control|consoles\/|tickets|chat|erp|downloads|cctv|alerts|manage|signin|explorer|store(?=\/|\?|$)|guides|onboarding|taskmanager|sites|billing|hr-update\/|asset-confirm|my-assets|inbox|people|devices|birthdays|bugs|infrastructure|infra3d|automations|incidents|capacity|checklist|report|runbooks|maintenance|toolbox|documents|doc|gateway|tasks|ecosystem|docs|sso|logs|reliability|push|speed|translate|bookings|leave|requests|my-hr|attendance|training|meetings|team|hr|expiry|fleet|travel|shift|stores|it-assets|settings|preferences|visitors|notes|appcenter|policies|suggestions|calendar|today|polls|kudos|canteen|emergency|market|jobs|reviews|one-on-ones|skills|governance|itops|offboarding|lockout|workspaces|operations|wallboard|soc|announcements|links|ask|data-explorer|estate3d|executive|compliance|status)/;
 export const toPage = (to: string): string | null => {
   if (/^\/app\/(api|svc|assets|auth)\//.test(to)) return null;
   if (to === "/app" || to.startsWith("/app/") || to.startsWith("/app?")) to = to.slice(4) || "/";
@@ -29,7 +29,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError(401, "Not signed in");
   }
   if (!r.ok) {
-    let msg = r.statusText;
+    let msg = r.statusText || `Request failed (${r.status})`;
     try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : typeof j.error === "string" ? j.error : j.detail ? JSON.stringify(j.detail) : msg; } catch { /* not json */ }
     throw new ApiError(r.status, msg);
   }

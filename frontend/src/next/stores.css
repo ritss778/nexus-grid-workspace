@@ -63,7 +63,7 @@
   background: var(--st-accent, #1f4fe0);
   color: var(--st-on-accent, #fff);
 }
-.st-tab-badge.warn { background: var(--st-warn); color: #111; }
+.st-tab-badge.warn { background: var(--st-warn); color: var(--st-on-warn, #fff); }
 .st-tab-badge.crit { background: var(--st-crit); color: var(--st-on-crit, #fff); }
 
 /* KPI strip */

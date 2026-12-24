@@ -26,7 +26,7 @@ public partial class Main : Control
             if (!first) { Log.I("the desktop is already running in this session"); GetTree().Quit(); return; }
         }
         var win = GetWindow();
-        win.Title = "NEXUS Shell";
+        win.Title = "KILO-Shell";
         if (Env.Windows)
         {
             Displays.UndoLeftover();

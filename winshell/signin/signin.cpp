@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include "guid.h"
 #include "overlay.h"
+#include "uac.h"
 
 #include <credentialprovider.h>
 #include <lm.h>
@@ -11,6 +12,7 @@
 #include <shlwapi.h>
 #include <unknwn.h>
 #include <wincred.h>
+#include <wtsapi32.h>
 
 #include <atomic>
 #include <cstring>
@@ -356,6 +358,87 @@ std::wstring FriendlyStatusMessage(NTSTATUS status, NTSTATUS substatus) {
         return L"This computer's clock does not match the server. Please ask your administrator.";
     default:
         return L"Sign-in did not work. Please try again.";
+    }
+}
+
+// Admin rights ("allow this app to change this PC?"): KILO stands in front of Windows' own window on its protected desktop. No credential is
+// offered to Windows here: what is typed goes into Windows' own fields. Whatever cannot be read is never covered.
+struct Typed { std::wstring user, pass; };
+
+DWORD WINAPI AskGive(void* v) {
+    std::unique_ptr<Typed> t(static_cast<Typed*>(v));
+    Uac::Join();
+    const bool ok = Uac::Give(t->user, t->pass);
+    ZeroWString(t->pass);
+    std::wstring why;
+    if (!ok) { Overlay::Hide(); return 0; }          // the window has changed: let the person see it
+    if (Uac::Refused(why, 60000)) {
+        Overlay::Result(false, why.empty() ? L"That name or password is not right, or the account is not an administrator." : why);
+    }
+    return 0;                                        // allowed: Windows closes its window and this process
+}
+
+// An administrator who is signed in themself finds their name filled in. Windows keeps a second, full token for such a person.
+std::wstring SignedInAdmin() {
+    std::wstring out; HANDLE tok = nullptr; DWORD ses = 0, n = 0;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &ses) || !WTSQueryUserToken(ses, &tok)) { return out; }
+    TOKEN_ELEVATION_TYPE type = TokenElevationTypeDefault; BYTE buf[512]; wchar_t name[256], dom[256]; DWORD nn = 256, nd = 256; SID_NAME_USE use;
+    if (GetTokenInformation(tok, TokenElevationType, &type, sizeof type, &n) && type != TokenElevationTypeDefault &&
+        GetTokenInformation(tok, TokenUser, buf, sizeof buf, &n) && LookupAccountSidW(nullptr, reinterpret_cast<TOKEN_USER*>(buf)->User.Sid, name, &nn, dom, &nd, &use)) {
+        out = std::wstring(dom) + L"\\" + name;
+    }
+    CloseHandle(tok);
+    return out;
+}
+
+DWORD WINAPI AskMain(void*) {
+    Uac::Join();
+    WriteRegDword(L"AskFails", ReadRegDword(L"AskFails", 0) + 1);
+    OverlayHost host{};
+    host.submit = [](const std::wstring& u, const std::wstring& p) {
+        WriteRegDword(L"AskFails", 0);
+        Overlay::Taken();
+        auto* t = new Typed{ u, p };
+        HANDLE h = CreateThread(nullptr, 0, AskGive, t, 0, nullptr);
+        if (h) { CloseHandle(h); } else { ZeroWString(t->pass); delete t; Overlay::Hide(); }
+    };
+    host.deny = [] {
+        WriteRegDword(L"AskFails", 0);
+        HANDLE h = CreateThread(nullptr, 0, [](void*) -> DWORD {
+            Uac::Join();
+            if (!Uac::Press(false)) { Overlay::Hide(); }
+            return 0;
+        }, nullptr, 0, nullptr);
+        if (h) { CloseHandle(h); } else { Overlay::Hide(); }
+    };
+    host.other = [] { WriteRegDword(L"AskFails", 0); };
+    host.alive = [] { WriteRegDword(L"AskFails", 0); };
+    if (!Overlay::StartAsk(g_hInst, host, false)) {
+        return 0;
+    }
+    Uac::Ask a;
+    if (!Uac::Read(a, 5000)) {
+        Uac::Note(L"not readable: Windows' own window stays");
+        Overlay::Stop();
+        return 0;
+    }
+    if (a.account.empty()) { a.account = SignedInAdmin(); }
+    OverlayAsk o;
+    o.program = a.program; o.publisher = a.publisher; o.place = a.place; o.known = a.known; o.account = a.account;
+    Overlay::Ask(o);
+    return 0;
+}
+
+void StartAskOnce() noexcept {
+    static std::atomic<bool> begun{false};
+    if (GetSystemMetrics(SM_REMOTESESSION) != 0 || GetSystemMetrics(SM_CLEANBOOT) != 0 || ReadRegDword(L"Off", 0) == 1 ||
+        ReadRegDword(L"AskOff", 0) == 1 || ReadRegDword(L"AskFails", 0) >= MAX_CONSECUTIVE_FAILS || begun.exchange(true)) {
+        return;
+    }
+    HMODULE self = nullptr;                          // Windows may let go of this file while KILO is still on screen
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&StartAskOnce), &self);
+    if (HANDLE h = CreateThread(nullptr, 0, AskMain, nullptr, 0, nullptr)) {
+        CloseHandle(h);
     }
 }
 
@@ -1077,6 +1160,10 @@ IFACEMETHODIMP NexusProvider::SetUsageScenario(CREDENTIAL_PROVIDER_USAGE_SCENARI
             return S_OK;
         }
         case CPUS_CREDUI:
+            if (Uac::Here()) {
+                StartAskOnce();
+            }
+            return E_NOTIMPL;
         case CPUS_CHANGE_PASSWORD:
         case CPUS_PLAP:
             return E_NOTIMPL;

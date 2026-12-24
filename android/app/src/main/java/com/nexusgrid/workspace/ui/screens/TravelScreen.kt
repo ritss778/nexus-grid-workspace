@@ -378,7 +378,11 @@ private fun LiveMap(m: JSONObject) {
     var zoom by remember { mutableDoubleStateOf(7.0) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var pick by remember { mutableStateOf<JSONObject?>(null) }
-    val near = rememberLoad("$cLat,$cLon".hashCode() / 1000, every = 20_000) { Net.getObj("/app/api/travel/nearby?lat=${"%.2f".format(cLat)}&lon=${"%.2f".format(cLon)}&radius=150") }
+    val near = rememberLoad("$cLat,$cLon".hashCode() / 1000, every = 20_000) {
+        val la = String.format(java.util.Locale.US, "%.2f", cLat)
+        val lo = String.format(java.util.Locale.US, "%.2f", cLon)
+        Net.getObj("/app/api/travel/nearby?lat=$la&lon=$lo&radius=150")
+    }
     val live = rememberLoad(every = 60_000) { Net.getObj("/app/api/travel/live") }
     val booked = live.value?.optJSONArray("items")?.objs().orEmpty().mapNotNull { it.optJSONObject("position")?.put("_trip", it.optString("trip") + " · " + it.optString("traveller")) }
     val planes = near.value?.optJSONArray("items")?.objs().orEmpty().filter { !it.isNull("lat") } + booked

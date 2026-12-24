@@ -10,7 +10,7 @@
 .ia-chip { min-height: 34px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--st-line); background: transparent; color: var(--st-text-2, var(--st-text));
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; touch-action: manipulation; transition: background .15s, border-color .15s; }
 .ia-chip:active { transform: scale(.97); }
-.ia-chip.on { background: var(--st-accent, var(--accent)); border-color: transparent; color: #fff; }
+.ia-chip.on { background: var(--st-accent, var(--accent)); border-color: transparent; color: var(--st-on-accent, #fff); }
 .ia-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ia-search { position: relative; flex: 1 1 220px; display: flex; align-items: center; }
 .ia-search > svg { position: absolute; left: 12px; color: var(--st-muted); pointer-events: none; }
@@ -76,7 +76,7 @@
 .ia-bar-r { display: flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; }
 .ia-menu { position: relative; }
 .ia-menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 230px; padding: 6px; border-radius: 14px;
-  background: var(--surface-2, var(--panel)); border: 1px solid var(--line); box-shadow: 0 18px 48px rgb(0 0 0 / .28);
+  background: var(--st-card, var(--bg)); border: 1px solid var(--line); box-shadow: 0 18px 48px rgb(0 0 0 / .28);
   transform-origin: top right; animation: ia-pop .16s cubic-bezier(.2,.9,.3,1); }
 @keyframes ia-pop { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
 .ia-menu-pop button { display: flex; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -88,12 +88,12 @@
 .ia-seg button.on { background: var(--accent-soft, rgb(10 132 255 / .16)); color: var(--accent, #0a84ff); }
 .btn.on { border-color: var(--accent, #0a84ff); color: var(--accent, #0a84ff); }
 .ia-selbar { position: sticky; top: 8px; z-index: 30; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 0 0 10px;
-  border-radius: 14px; background: var(--surface-2, var(--panel)); border: 1px solid var(--accent, #0a84ff); box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
+  border-radius: 14px; background: var(--st-card, var(--bg)); border: 1px solid var(--accent, #0a84ff); box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
 .ia-row.sel { outline: 2px solid var(--accent, #0a84ff); outline-offset: -2px; }
 .ia-row input[type=checkbox] { flex: none; width: 18px; height: 18px; accent-color: var(--accent, #0a84ff); }
 .ia-table-wrap { overflow: auto; border-radius: 14px; border: 1px solid var(--line); max-height: 62vh; }
 .ia-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.ia-table th { position: sticky; top: 0; background: var(--surface-2, var(--panel)); text-align: left; font-weight: 600; color: var(--muted); padding: 8px 10px; white-space: nowrap; z-index: 1; }
+.ia-table th { position: sticky; top: 0; background: var(--st-card, var(--bg)); text-align: left; font-weight: 600; color: var(--muted); padding: 8px 10px; white-space: nowrap; z-index: 1; }
 .ia-table td { padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; }
 .ia-table.hover tbody tr { cursor: pointer; }
 .ia-table.hover tbody tr:hover, .ia-table tbody tr:focus-visible { background: var(--hover, rgb(127 127 127 / .08)); outline: none; }
@@ -136,7 +136,7 @@
 .ia-label-t > * { flex: none; min-width: 0; white-space: normal; overflow-wrap: break-word; }
 .ia-label-t .ia-label-sn { overflow-wrap: anywhere; }
 .ia-label-t b { font-weight: 800; font-size: 1.35em; line-height: 1.05; }
-.ia-label-t em { font-style: normal; font-size: 0.85em; color: var(--st-muted, var(--muted)); }
+.ia-label-t em { font-style: normal; font-size: 0.85em; color: #475569; }
 .ia-unlinked { margin-top: 14px; padding: 14px; } .ia-unlinked h3 { margin: 0 0 8px; font-size: 14px; }
 .ia-bills { display: grid; gap: 2px; } .ia-sync { margin-top: 14px; font-size: 12px; }
 #ia-print { display: none; }

@@ -26,7 +26,7 @@ import { dndSummaryText, isNotifyMutedNow, readNotifyState, saveNotifyState } fr
 import { setSlideshowIds } from "./LiveWallpaper";
 import { ProgressButton, Slider } from "../motion";
 import { uiConfirm, useDialogFocus } from "./ui";
-import { inLauncher, launcher, levelOf, loadNativeRoutes, onLauncherEvent, type LauncherInfo, type PhoneQS } from "../lib/launcher";
+import { inLauncher, inPlainApp, launcher, levelOf, loadNativeRoutes, onLauncherEvent, type LauncherInfo, type PhoneQS } from "../lib/launcher";
 
 /** Turn the app's native screens on or off (pages fall back to the web version when off) - a safety switch during the migration. */
 function NativeToggle({ toast }: { toast: (m: string) => void }) {
@@ -341,7 +341,7 @@ export default function ControlCentre({ onClose }: { onClose: () => void }) {
           <button type="button" className="ib sm" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
         </div>
 
-        {inLauncher() && <PhoneQuickSettings toast={toast} />}
+        {inLauncher() && !inPlainApp() && <PhoneQuickSettings toast={toast} />}
         {inLauncher() && appearance !== "change" && <div className="faint" style={{ fontSize: 12, margin: "4px 0 10px" }}>{appearance === "hide" ? "Dashboard appearance is managed by IT on this device." : "Dashboard appearance is view-only on this device."}</div>}
         {(!inLauncher() || appearance !== "hide") && <div className={inLauncher() && appearance === "view" ? "cc-locked" : undefined}>
 

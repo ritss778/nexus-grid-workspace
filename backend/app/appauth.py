@@ -43,26 +43,27 @@ def _parse_pub(pub: str, state: str):
 
 
 @router.get("/api/app-handoff")
-def app_handoff(req: Request, pub: str = "", state: str = "", db: DB = Depends(get_db)):
+def app_handoff(req: Request, pub: str = "", state: str = "", to: str = "", db: DB = Depends(get_db)):
     _parse_pub(pub, state)
     try:
         p = current(req, db)
     except HTTPException:            # not signed in to the dashboard yet: sign in (SSO), then come back here
-        back = f"/app/api/app-handoff?pub={quote(pub)}&state={quote(state)}"
+        back = f"/app/api/app-handoff?pub={quote(pub)}&state={quote(state)}" + ("&to=app" if to == "app" else "")
         return RedirectResponse("/app/auth/login?next=" + quote(back, safe=""), 302)
     csrf = html.escape(req.state.session.csrf, quote=True)
     pub_h = html.escape(pub, quote=True)
     state_h = html.escape(state, quote=True)
     who = html.escape(p.name or p.username)
     page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in to NEXUS-GRID App</title>
+<title>Sign in to KILO-Workspace</title>
 <body style="font:16px system-ui;padding:32px;text-align:center"><h2>Continue as {who}?</h2>
 <p>Approve sign-in hand-off to the NEXUS-GRID Android app.</p>
 <form method="post" action="/app/api/app-handoff">
 <input type="hidden" name="pub" value="{pub_h}">
 <input type="hidden" name="state" value="{state_h}">
+<input type="hidden" name="to" value="{"app" if to == "app" else ""}">
 <input type="hidden" name="csrf_token" value="{csrf}">
-<button type="submit" style="padding:14px 22px;border:0;border-radius:24px;background:#3b5bff;color:#fff;font:inherit;cursor:pointer">Open the NEXUS-GRID app</button>
+<button type="submit" style="padding:14px 22px;border:0;border-radius:24px;background:#3b5bff;color:#fff;font:inherit;cursor:pointer">Open the KILO-Workspace app</button>
 </form></body>"""
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
@@ -79,7 +80,7 @@ async def app_handoff_confirm(req: Request, db: DB = Depends(get_db)):
         raise HTTPException(403, "Invalid CSRF token")
     raw = secrets.token_urlsafe(32)
     db.add(Session(id=_hash(raw), user_id=p.id, csrf=secrets.token_urlsafe(24), ip=client_ip(req),
-                   user_agent=("NEXUS-GRID app · " + (req.headers.get("user-agent") or ""))[:500], method="app"))
+                   user_agent=("KILO-Workspace · " + (req.headers.get("user-agent") or ""))[:500], method="app"))
     audit(db, p.username, "signin", detail={"method": "app"}, ip=client_ip(req))
     db.commit()
     cf = req.headers.get("cf-access-jwt-assertion") or req.cookies.get("CF_Authorization") or ""
@@ -89,10 +90,11 @@ async def app_handoff_confirm(req: Request, db: DB = Depends(get_db)):
     nonce = os.urandom(12)
     ct = AESGCM(key).encrypt(nonce, payload, state.encode())
     epk = eph.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
-    url = f"nexusworkspace://signin?state={state}&epk={_b64e(epk)}&n={_b64e(nonce)}&ct={_b64e(ct)}"
+    scheme = "nexusapp" if form.get("to") == ["app"] else "nexusworkspace"        # the normal app, or a launcher build
+    url = f"{scheme}://signin?state={state}&epk={_b64e(epk)}&n={_b64e(nonce)}&ct={_b64e(ct)}"
     u = html.escape(url, quote=True)
     page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="0;url={u}"><title>Back to NEXUS-GRID</title>
 <body style="font:16px system-ui;padding:32px;text-align:center"><h2>You're signed in</h2>
-<p>Returning to the NEXUS-GRID app…</p><p><a href="{u}" style="display:inline-block;padding:14px 22px;border-radius:24px;background:#3b5bff;color:#fff;text-decoration:none">Open the NEXUS-GRID app</a></p>"""
+<p>Returning to the KILO-Workspace app…</p><p><a href="{u}" style="display:inline-block;padding:14px 22px;border-radius:24px;background:#3b5bff;color:#fff;text-decoration:none">Open the KILO-Workspace app</a></p>"""
     return HTMLResponse(page, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { EmptyState, fmt, Icon } from "../components/bits";
@@ -43,6 +43,7 @@ interface Driver {
   site: string;
   active: boolean;
   notes?: string;
+  auto?: boolean;
 }
 
 interface Trip {
@@ -1020,7 +1021,9 @@ export default function Fleet() {
     }
   }, [toast]);
 
+  const vehDetailSeq = useRef(0);
   const loadVehicleDetail = useCallback(async (v: Vehicle) => {
+    const seq = ++vehDetailSeq.current;
     setSelectedVeh(v);
     setVehDetailLoading(true);
     try {
@@ -1029,11 +1032,12 @@ export default function Fleet() {
         api.get<{ items?: FuelLog[] }>(`/api/fleet/fuel?vehicle_id=${v.id}`).catch(() => ({ items: [] })),
         api.get<{ items?: VehicleCheck[] }>(`/api/fleet/checks?vehicle_id=${v.id}`).catch(() => ({ items: [] })),
       ]);
+      if (seq !== vehDetailSeq.current) return;
       setVehTrips(Array.isArray(tr?.items) ? tr.items : []);
       setVehFuel(Array.isArray(fu?.items) ? fu.items : []);
       setVehChecks(Array.isArray(ch?.items) ? ch.items : []);
     } finally {
-      setVehDetailLoading(false);
+      if (seq === vehDetailSeq.current) setVehDetailLoading(false);
     }
   }, []);
 
@@ -1557,7 +1561,7 @@ export default function Fleet() {
                   ) : (
                     <div className="fl-exp-list">
                       {overview.expiring.map((ex, i) => {
-                        const tone = ex.days !== null ? expiryTone(ex.days) : "warn";
+                        const tone = ex.days != null ? expiryTone(ex.days) : "warn";
                         return (
                           <div key={`${ex.what}-${i}`} className={`fl-exp-row ${tone}`}>
                             <div>
@@ -1565,7 +1569,7 @@ export default function Fleet() {
                               {ex.until && <small className="faint">Until {fmtDateOnly(ex.until)}</small>}
                             </div>
                             <span className={`fl-pill ${tone || "warn"}`}>
-                              {ex.days !== null
+                              {ex.days != null
                                 ? ex.days < 0
                                   ? `${Math.abs(ex.days)}d expired`
                                   : ex.days === 0
@@ -1799,7 +1803,7 @@ export default function Fleet() {
 
               <section className="panel glass">
                 {drivers.length === 0 ? (
-                  <EmptyState icon="users" title="No drivers registered yet" hint="Add a driver above so they can be assigned to scheduled trips." />
+                  <EmptyState icon="users" title="No drivers registered yet" hint="People whose designation is Driver appear here by themselves. You can also add someone above." />
                 ) : (
                   <div className="fl-table-wrap">
                     <table className="t">
@@ -1822,7 +1826,7 @@ export default function Fleet() {
                             <tr key={d.username}>
                               <td>
                                 <b>{d.name || d.username}</b>
-                                <div className="faint" style={{ fontSize: 12 }}>{d.username}</div>
+                                <div className="faint" style={{ fontSize: 12 }}>{d.username}{d.auto ? " · added from job title" : ""}</div>
                               </td>
                               <td className="mono">{d.phone || "—"}</td>
                               <td>{d.site || "—"}</td>

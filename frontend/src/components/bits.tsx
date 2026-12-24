@@ -217,6 +217,7 @@ export function Ring({ value, size = 84, label }: { value: number | null; size?:
 
 export const initials = (n = "") => (n || "").split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]!.toUpperCase()).join("") || "?";
 export const ago = (t: number) => {
+  if (!Number.isFinite(t)) return "—";
   const s = Math.max(0, Date.now() / 1000 - t);
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 };

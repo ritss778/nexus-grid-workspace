@@ -14,7 +14,7 @@ public static class Power
     public static void Sleep() { if (Env.Windows) SetSuspendState(false, false, false); }
     public static void Restart() => Run("/r /t 0");
     public static void ShutDown() => Run("/s /t 0");
-    /// <summary>NEXUS Agent's watchdog starts the shell again within seconds.</summary>
+    /// <summary>KILO-Shell Agent's watchdog starts the shell again within seconds.</summary>
     public static void RestartShell() => ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Quit();
     static void Run(string a) { if (Env.Windows) Process.Start(new ProcessStartInfo(System.IO.Path.Combine(System.Environment.SystemDirectory, "shutdown.exe"), a) { UseShellExecute = false, CreateNoWindow = true }); }
 }

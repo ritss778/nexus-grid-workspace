@@ -644,6 +644,7 @@ public partial class FleetPage : Live
         var t2 = Api.Call("GET", $"/api/fleet/fuel?vehicle_id={vid}");
         var t3 = Api.Call("GET", $"/api/fleet/checks?vehicle_id={vid}");
         await Task.WhenAll(t1, t2, t3);
+        if (!IsInstanceValid(this) || _selectedVeh?.Num("id") != vid) return;
         _vehTrips = t1.Result.data.Rows("items");
         _vehFuel = t2.Result.data.Rows("items");
         _vehChecks = t3.Result.data.Rows("items");

@@ -1,4 +1,4 @@
-// Talks to NEXUS Agent (the SYSTEM service) over the local pipe: IT policy, emergency exit, brightness, Wi-Fi switch, metrics.
+// Talks to KILO-Shell Agent (the SYSTEM service) over the local pipe: IT policy, emergency exit, brightness, Wi-Fi switch, metrics.
 // The policy decides which apps the dock offers and which hardware switches a person may use; the agent enforces it again.
 using System;
 using System.Collections.Generic;
@@ -72,14 +72,17 @@ public static class Agent
         if (r != null && r.Bool("ok"))
         {
             var pol = r.Obj("policy"); if (pol.Count > 0) Policy = pol;
-            Exempt = r.Bool("exempt"); Online = r.Bool("online"); PinSet = r.Bool("pin_set"); Host = r.Str("host", Host);
+            Exempt = r.Bool("exempt"); Online = r.Bool("online"); PinSet = r.Bool("pin_set"); StoreApps = r.Arr("store_apps").OfType<JsonObject>().ToList(); Host = r.Str("host", Host);
         }
         Changed?.Invoke();
     }
 
+    static JsonObject Shop() => new() { ["id"] = "page:/store", ["name"] = "KILO Store", ["kind"] = "url", ["target"] = Env.App("home") + "/store", ["icon"] = "kilo-store" };
+    /// <summary>Programs installed from KILO Store that this person can open: they join the dock.</summary>
+    public static List<JsonObject> StoreApps { get; private set; } = new();
     public static JsonObject Hw => Policy.Obj("hardware");
     public static JsonObject Sw => Policy.Obj("software");
     public static HashSet<string> Power { get { var a = Sw.Arr("allow_power").Select(n => n?.ToString() ?? "").ToHashSet(); return a.Count > 0 ? a : new() { "lock", "signout", "sleep", "restart", "shutdown" }; } }
     /// <summary>The policy's dock apps that this PC can really open (a program whose file is missing is left out).</summary>
-    public static List<JsonObject> DockApps => Policy.Obj("dock").Arr("apps").OfType<JsonObject>().Where(a => a.Str("kind") != "exe" || !Env.Windows || File.Exists(Programs.ExePath(a))).ToList();
+    public static List<JsonObject> DockApps => Policy.Obj("dock").Arr("apps").OfType<JsonObject>().Append(Shop()).Concat(StoreApps).Where(a => a.Str("kind") != "exe" || !Env.Windows || File.Exists(Programs.ExePath(a))).ToList();
 }

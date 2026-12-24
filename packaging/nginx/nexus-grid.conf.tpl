@@ -78,6 +78,8 @@ server {
         proxy_pass http://127.0.0.1:8200;
         include @SHARE@/packaging/nginx/proxy-headers.conf;
     }
+    # your own additions, for example the update server (tools/repo)
+    include /etc/nexus-grid/nginx.d/*.conf;
     # the API
     location ^~ /app/ {
         rewrite ^/app/(.*)$ /$1 break;

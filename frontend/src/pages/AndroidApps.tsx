@@ -1,9 +1,9 @@
-// Android apps on this phone/tablet (only inside the NEXUS-GRID app): the installed apps the device policy allows, in the dashboard's own look.
+// Android apps on this phone/tablet (only inside the KILO-Workspace app): the installed apps the device policy allows, in the dashboard's own look.
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/bits";
 import { SearchBar } from "../components/ViewMode";
 import { PageHeader, Skeleton } from "../components/ui";
-import { inLauncher, launcher, levelOf, type DeviceApp, type LauncherInfo, type RequiredApp } from "../lib/launcher";
+import { inLauncher, inPlainApp, launcher, levelOf, type DeviceApp, type LauncherInfo, type RequiredApp } from "../lib/launcher";
 import { useApp } from "../store";
 
 export default function AndroidApps() {
@@ -18,7 +18,7 @@ export default function AndroidApps() {
     launcher<LauncherInfo>("info").then(setInfo).catch(() => undefined);
   };
   useEffect(() => {
-    if (!inLauncher()) return;
+    if (!inLauncher() || inPlainApp()) return;
     load();
     const on = (e: Event) => { if ((e as CustomEvent).detail?.event === "apps-changed") load(); };
     window.addEventListener("nexus-launcher", on);
@@ -28,9 +28,9 @@ export default function AndroidApps() {
   const removeAsked = (apps || []).filter(a => a.state === "remove");
   const missing = req.filter(r => !r.installed);
 
-  if (!inLauncher()) return (
+  if (!inLauncher() || inPlainApp()) return (
     <div className="page"><PageHeader title="Android apps" icon="smartphone" />
-      <div className="glass empty" style={{ padding: 28, textAlign: "center" }}>Open the dashboard in the <b>NEXUS-GRID app</b> on an Android phone or tablet to see and open its apps here.</div></div>
+      <div className="glass empty" style={{ padding: 28, textAlign: "center" }}>This page shows the apps on a company phone or tablet that runs the <b>NEXUS-GRID launcher</b>.</div></div>
   );
   const pageLevel = levelOf(info?.controls, "apps_page");
   const canRequest = levelOf(info?.controls, "app_requests") !== "hide";

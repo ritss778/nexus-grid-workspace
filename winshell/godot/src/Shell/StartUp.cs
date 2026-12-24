@@ -153,7 +153,7 @@ public partial class StartUp : Control
         var brand = K.H(12);
         brand.Alignment = BoxContainer.AlignmentMode.Center;
         brand.AddChild(Sidebar.Mark(44));
-        brand.AddChild(K.Text("NEXUS-GRID", 30, Ink, 700));
+        brand.AddChild(K.Text("KILO-Shell", 30, Ink, 700));
         col.AddChild(brand);
 
         if (_still)

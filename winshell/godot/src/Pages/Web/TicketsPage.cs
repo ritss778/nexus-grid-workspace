@@ -326,7 +326,7 @@ public partial class TicketsPage : Live
             p.Chart(ChartKind.Line, span, new[] { ("Still open", backlog) }, 150));
 
         static List<(string label, double value, string right)> Pairs(JsonNode? node, string key) =>
-            node.List(key).OfType<JsonArray>().Take(10)
+            node.List(key).OfType<JsonArray>().Where(a => a.Count >= 2).Take(10)
                 .Select(a => (a[0]?.ToString() is { Length: > 0 } l ? l : "—", a[1] is JsonValue jv && jv.TryGetValue<double>(out var d) ? d : 0, ""))
                 .ToList();
 

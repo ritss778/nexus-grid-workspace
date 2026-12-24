@@ -1,11 +1,11 @@
-"""Windows devices: the NEXUS-GRID Shell agent, device policies, remote commands and the device file bridge (23 Dec 2026).
+"""Windows devices: the KILO-Shell agent, device policies, remote commands and the device file bridge (23 Dec 2026).
 
 How it fits together
   * Every managed Windows PC runs NexusAgentService (SYSTEM, installed by NexusShell.msi). It enrols once with an enrolment
     token that IT made in the dashboard (the token fixes the device's division), gets a device id + secret, then keeps one
     WebSocket open to /api/winctl/agent/ws (LAN or VPN, TLS, the server key is pinned by the agent).
   * Policies: default → division → AD group → user → device, merged in that order. The agent applies the hardware and
-    security parts as SYSTEM; NEXUS-GRID Shell reads the dock and its restrictions from the agent over a local pipe.
+    security parts as SYSTEM; KILO-Shell reads the dock and its restrictions from the agent over a local pipe.
   * Commands (process list / end process / refresh inventory / lock) go over the same socket and are answered within seconds.
   * File bridge: the dashboard's file manager can open "My PC" folders. Staff reach only the PC they are signed in to right now
     and only their own Desktop / Documents / Downloads / Pictures / Music / Videos (the agent does those operations with the
@@ -23,18 +23,20 @@ import hmac
 import json
 import logging
 import mimetypes
+import os
 import posixpath
 import re
 import secrets
 import time
 import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, UniqueConstraint, select
+from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, Session as DB, mapped_column
 
 from nexus_settings import S
@@ -470,6 +472,120 @@ def agent_enroll(body: EnrollReq, req: Request, db: DB = Depends(get_db)):
     return {"device_id": d.device_id, "secret": secret, "division": d.division}
 
 
+def _outside_auth(db: DB, req: Request, what: str = "") -> WinDevice | None:
+    """A PC outside the office comes in over the public address. It never sends its secret there: it signs the request (path, time) with a
+    key both sides can derive, and the signature is good for ten minutes and for downloading updates only."""
+    dev, t, sig = (req.headers.get(k, "") for k in ("x-nexus-pc", "x-nexus-time", "x-nexus-sign"))
+    if not (re.fullmatch(r"[0-9a-f]{32}", dev) and re.fullmatch(r"\d{10}", t) and re.fullmatch(r"[0-9a-f]{64}", sig)) or abs(time.time() - int(t)) > 600:
+        return None
+    d = db.scalar(select(WinDevice).where(WinDevice.device_id == dev).execution_options(all_divisions=True))
+    if not d or d.status != "active" or not d.secret_hash:
+        return None
+    what = what or "update" + (f"/{req.query_params['v']}" if "v" in req.query_params else "")
+    want = hmac.new(d.secret_hash.encode(), f"nexus-update|{dev}|{t}|{what}".encode(), hashlib.sha256).hexdigest()
+    return d if hmac.compare_digest(want, sig) else None
+
+
+REPO = os.environ.get("NEXUS_REPO_URL", "").rstrip("/")        # the organisation's update server (tools/repo); empty = no self-updates
+_repo_cache: list = [0.0, {}]
+
+
+def _shell_offer() -> dict:
+    """The KILO-Shell version the update server offers now ({} = none, on hold, or the server does not answer); kept for a minute."""
+    if REPO and time.time() - _repo_cache[0] > 60:
+        try:
+            with urllib.request.urlopen(REPO + "/windows/stable.json", timeout=5) as r:
+                e = json.loads(r.read(200_000)).get("apps", {}).get("nexus-shell") or {}
+            ok = (re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,4}", str(e.get("version"))) and re.fullmatch(r"[0-9a-f]{64}", str(e.get("sha256")))
+                  and e.get("file") in (f"nexus-shell/KILO-Shell-{e['version']}.msi", f"nexus-shell/NexusShell-{e['version']}.msi") and not e.get("hold"))
+            _repo_cache[:] = [time.time(), {k: e.get(k) for k in ("version", "size", "sha256", "notes", "file")} if ok else {}]
+        except Exception:
+            _repo_cache[:] = [time.time() - 45, {}]                      # try again in 15 seconds
+    return _repo_cache[1]
+
+
+def _update_file(db: DB, req: Request, d: WinDevice, v: str, where: str) -> Response:
+    e = _shell_offer()
+    if not e or e["version"] != v:
+        raise HTTPException(404, "That version is not offered.")
+    audit(db, "agent:" + d.hostname, "winctl.update_download", d.device_id, {"version": v, "from": where}, client_ip(req))
+    db.commit()
+    return Response(status_code=200, headers={"X-Accel-Redirect": "/_nexus_repo/" + e["file"], "Content-Type": "application/x-msi", "Cache-Control": "private, no-store"})
+
+
+@router.get("/agent/update")
+def agent_update(req: Request, db: DB = Depends(get_db)):
+    """The newest KILO-Shell for this PC (its own secret is the key)."""
+    if not _agent_auth(db, req.headers.get("authorization", "")):
+        raise HTTPException(401, "Unknown PC.")
+    return {k: v for k, v in _shell_offer().items() if k != "file"}
+
+
+@router.get("/agent/update/file")
+def agent_update_file(req: Request, v: str, db: DB = Depends(get_db)):
+    d = _agent_auth(db, req.headers.get("authorization", ""))
+    if not d:
+        raise HTTPException(401, "Unknown PC.")
+    return _update_file(db, req, d, v, "office")
+
+
+@router.get("/outside/update")
+def outside_update(req: Request, res: Response, db: DB = Depends(get_db)):
+    """The same two for a PC outside the office, through the public address (see _outside_auth)."""
+    if not _outside_auth(db, req):
+        raise HTTPException(401, "Unknown PC.")
+    res.headers["Cache-Control"] = "private, no-store"
+    return {k: v for k, v in _shell_offer().items() if k != "file"}
+
+
+@router.get("/outside/update/file")
+def outside_update_file(req: Request, v: str, db: DB = Depends(get_db)):
+    d = _outside_auth(db, req)
+    if not d:
+        raise HTTPException(401, "Unknown PC.")
+    return _update_file(db, req, d, v, "outside")
+
+
+# KILO Store on a PC: the agent asks with the PC's own secret (office) or a signed request (outside), and installs. The PC's division decides the list.
+@router.get("/agent/store")
+def agent_store(req: Request, db: DB = Depends(get_db)):
+    from . import appstore
+    d = _agent_auth(db, req.headers.get("authorization", ""))
+    if not d:
+        raise HTTPException(401, "Unknown PC.")
+    return appstore.pc_list(db, d.division)
+
+
+@router.get("/outside/store")
+def outside_store(req: Request, res: Response, db: DB = Depends(get_db)):
+    from . import appstore
+    d = _outside_auth(db, req, "store")
+    if not d:
+        raise HTTPException(401, "Unknown PC.")
+    res.headers["Cache-Control"] = "private, no-store"
+    return appstore.pc_list(db, d.division)
+
+
+def _store_file(db: DB, req: Request, d: WinDevice | None, app: int, where: str) -> Response:
+    from . import appstore
+    if not d:
+        raise HTTPException(401, "Unknown PC.")
+    a = appstore.pc_file(db, d.division, app)
+    audit(db, "agent:" + d.hostname, "store.pc_download", d.device_id, {"app": a.key, "version": a.version, "from": where, "user": d.user or ""}, client_ip(req))
+    db.commit()
+    return appstore._send(a)
+
+
+@router.get("/agent/store/file")
+def agent_store_file(req: Request, app: int, db: DB = Depends(get_db)):
+    return _store_file(db, req, _agent_auth(db, req.headers.get("authorization", "")), app, "office")
+
+
+@router.get("/outside/store/file")
+def outside_store_file(req: Request, app: int, db: DB = Depends(get_db)):
+    return _store_file(db, req, _outside_auth(db, req, f"store/{app}"), app, "outside")
+
+
 def _ws_auth(header: str) -> str | None:
     with SessionLocal() as db:
         dev = _agent_auth(db, header)
@@ -561,7 +677,7 @@ def _agent_state(device_id: str, m: dict) -> dict | None:
         return effective(db, d) if changed or m.get("t") == "hello" else None
 
 
-EVENT_KINDS = {"breakglass", "breakglass_failed", "blocked_launch", "policy_error", "shell_start", "shell_crash"}
+EVENT_KINDS = {"breakglass", "breakglass_failed", "blocked_launch", "policy_error", "shell_start", "shell_crash", "store_app"}
 
 
 def _agent_event(device_id: str, m: dict):
@@ -579,7 +695,7 @@ def _agent_event(device_id: str, m: dict):
             try:                                             # tell the dashboard admins at once (bell + phone)
                 from . import personal
                 personal.notify(db, personal._admins(db), "security",
-                                f"NEXUS-GRID Shell emergency exit {'used' if kind == 'breakglass' else 'failed 5 times'} on {d.hostname}",
+                                f"KILO-Shell emergency exit {'used' if kind == 'breakglass' else 'failed 5 times'} on {d.hostname}",
                                 f"Signed-in user: {d.user or 'nobody'}", "/consoles/mdm")
                 db.commit()
             except Exception as e:
@@ -680,7 +796,7 @@ class MoveReq(BaseModel):
 
 
 @router.put("/devices/{device_id}/division")
-def move_device(device_id: str, body: MoveReq, req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+def move_device(device_id: str, body: MoveReq, req: Request, bg: BackgroundTasks, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     if not _top_admin(p):
         raise HTTPException(403, "Only dashboard admins move PCs between divisions.")
     if body.division not in teams.division_keys():
@@ -689,6 +805,7 @@ def move_device(device_id: str, body: MoveReq, req: Request, p: authz.Principal 
     audit(db, p.username, "winctl.move", device_id, {"host": d.hostname, "from": d.division, "to": body.division}, client_ip(req))
     d.division = body.division
     db.commit()
+    bg.add_task(push_policy, [device_id])          # the policy of the new division counts at once
     return {"ok": True}
 
 
@@ -828,7 +945,7 @@ async def del_policy(scope: str, req: Request, key: str = "", p: authz.Principal
             _need_mdm(p, "full")
             if scope in ("default", "group", "exit") and not _top_admin(p):
                 raise HTTPException(403, "Only dashboard admins change the default and group policies.")
-            row = db.scalar(select(WinPolicy).where(WinPolicy.scope == scope, WinPolicy.key == key))
+            row = db.scalar(select(WinPolicy).where(WinPolicy.scope == scope, func.lower(WinPolicy.key) == key.lower()))
             if not row:
                 raise HTTPException(404, "No such policy")
             db.delete(row)
@@ -869,7 +986,7 @@ async def set_exit_pin(body: PinReq, req: Request, p: authz.Principal = Depends(
 
 
 SHELL_DL = "/opt/nexus-grid/deploy/nexus-shell"
-SHELL_MSI = re.compile(r"^NexusShell-\d{1,3}\.\d{1,3}\.\d{1,4}\.msi$")
+SHELL_MSI = re.compile(r"^(?:KILO-Shell|NexusShell)-\d{1,3}\.\d{1,3}\.\d{1,4}\.msi$")
 
 
 def _shell_meta() -> dict:
@@ -892,14 +1009,14 @@ def downloads(p: authz.Principal = Depends(current)):
 
 @router.get("/downloads/msi")
 def download_msi(request: Request, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
-    """The NEXUS-GRID Shell installer, for IT admins only. Every download is in the audit log."""
+    """The KILO-Shell installer, for IT admins only. Every download is in the audit log."""
     import os
     from fastapi.responses import FileResponse
     _need_mdm(p)
     meta = _shell_meta()
     path = os.path.join(SHELL_DL, meta.get("file", "")) if meta else ""
     if not meta or not os.path.isfile(path):
-        raise HTTPException(404, "No NEXUS-GRID Shell installer has been published yet.")
+        raise HTTPException(404, "No KILO-Shell installer has been published yet.")
     audit(db, p.username, "winctl.download", meta["file"], {"version": meta.get("version"), "sha256": meta.get("sha256")}, client_ip(request))
     db.commit()
     return FileResponse(path, media_type="application/x-msi", filename=meta["file"],
@@ -1061,7 +1178,7 @@ async def file_upload(place: str, req: Request, path: str = "", name: str = "", 
     t = await asyncio.to_thread(_resolve, p, place, True)
     folder, nm = _clean_rel(path), _clean_name(name)
     rel = (folder + "/" + nm).strip("/")
-    n = int(req.headers.get("content-length") or 0)
+    n = int(req.headers.get("content-length") or 0) if (req.headers.get("content-length") or "0").isdigit() else 0
     if n > MAX_FILE:
         raise HTTPException(413, "Files over 100 MB can't go through the dashboard.")
     conn = HUB.get(t.dev.device_id)

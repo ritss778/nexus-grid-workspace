@@ -29,6 +29,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 object Handoff {
     private lateinit var store: SecureStore
+    private val SCHEME = if (com.nexusgrid.workspace.BuildConfig.PLAIN) "nexusapp" else "nexusworkspace"
     fun init(ctx: Context) { store = SecureStore(ctx, "nexus_handoff") }
 
     private fun b64e(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
@@ -41,14 +42,14 @@ object Handoff {
         val pub = byteArrayOf(4) + fixed(w.affineX) + fixed(w.affineY)
         val state = b64e(ByteArray(24).also { SecureRandom().nextBytes(it) })
         store.put("state", state); store.put("key", b64e(kp.private.encoded)); store.put("pub", b64e(kp.public.encoded))
-        val url = Uri.parse("${Net.BASE}/app/api/app-handoff?pub=${b64e(pub)}&state=$state")
+        val url = Uri.parse("${Net.BASE}/app/api/app-handoff?pub=${b64e(pub)}&state=$state" + if (com.nexusgrid.workspace.BuildConfig.PLAIN) "&to=app" else "")
         runCatching { CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(ctx, url) }
             .onFailure { ctx.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     /** Returns true when [uri] was our sign-in hand-off and the session is now stored. */
     fun handle(uri: Uri?): Boolean {
-        if (uri == null || uri.scheme != "nexusworkspace" || uri.host != "signin") return false
+        if (uri == null || uri.scheme != SCHEME || uri.host != "signin") return false
         val state = store.get("state") ?: return false
         if (uri.getQueryParameter("state") != state) return false
         return runCatching {

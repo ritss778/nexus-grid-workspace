@@ -56,6 +56,8 @@ public partial class TasksPage : Live
         Redraw();
     }
 
+    /// <summary>The day a task is due, on this person's clock (the server sends UTC).</summary>
+    static string Day(JsonNode t) => Fmt.D(t.Txt("due"))?.ToString("yyyy-MM-dd") ?? "";
     static bool IsLate(JsonNode t)
     {
         if (t.IsOn("done")) return false;
@@ -128,7 +130,7 @@ public partial class TasksPage : Live
         {
             var todayIso = Fmt.Iso(DateTime.Today);
             var tasks = ov.Rows("tasks");
-            var smartList = tasks.Where(t => _smart == "late" ? IsLate(t) : _smart == "today" ? t.Txt("due").StartsWith(todayIso) : true).ToList();
+            var smartList = tasks.Where(t => _smart == "late" ? IsLate(t) : _smart == "today" ? Day(t) == todayIso : true).ToList();
             if (smartList.Count == 0)
             {
                 u.Panel("", "", p => p.Empty("Nothing here. Add a task above — or enjoy the quiet."));
@@ -139,8 +141,8 @@ public partial class TasksPage : Live
                 var groups = new[]
                 {
                     ("Overdue", smartList.Where(IsLate).ToList()),
-                    ("Today", smartList.Where(t => !IsLate(t) && t.Txt("due").StartsWith(todayIso)).ToList()),
-                    ("Upcoming", smartList.Where(t => !IsLate(t) && t.Txt("due") is { Length: >= 10 } d && string.CompareOrdinal(d[..10], todayIso) > 0).ToList()),
+                    ("Today", smartList.Where(t => !IsLate(t) && Day(t) == todayIso).ToList()),
+                    ("Upcoming", smartList.Where(t => !IsLate(t) && Day(t) is { Length: 10 } d && string.CompareOrdinal(d, todayIso) > 0).ToList()),
                     ("No date", smartList.Where(t => t.Txt("due") == "").ToList()),
                 };
                 foreach (var (g, list) in groups)
@@ -303,13 +305,14 @@ public partial class TasksPage : Live
             F.Text("title", "Name of the new project", "", "Project name…").Req(),
         }, "Create", async v =>
         {
-            var err = await Send("/api/tasks/project", new JsonObject { ["title"] = v.Txt("title").Trim() }, "Project created");
-            if (err == "" && LastReply != null)
-            {
-                int newId = LastReply.Num("id");
-                if (newId > 0) { _pid = newId; _ = Reload(); }
-            }
-            return err;
+            var (res, err, _) = await Api.Call("POST", "/api/tasks/project", new JsonObject { ["title"] = v.Txt("title").Trim() });
+            if (err != "") return err;
+            LastReply = res;
+            Overlay.I.Toast("Project created");
+            int newId = res.Num("id");
+            if (newId > 0) _pid = newId;
+            if (IsInstanceValid(this)) _ = Reload();
+            return "";
         }, 420);
     }
 
@@ -318,7 +321,7 @@ public partial class TasksPage : Live
         int id = t.Num("id");
         bool done = t.IsOn("done");
         var dueRaw = t.Txt("due");
-        var dueDate = dueRaw.Length >= 10 ? dueRaw[..10] : "";
+        var dueDate = Day(t);
         var st = new JsonObject
         {
             ["title"] = t.Txt("title"),
@@ -354,8 +357,8 @@ public partial class TasksPage : Live
             var d = st.Txt("due");
             if (d != "")
             {
-                var dt = Fmt.D(d);
-                body["due"] = (dt ?? DateTime.Today).ToUniversalTime().ToString("o");
+// the same day keeps its time; another day keeps the time of day, or means the end of that day
+                var old = Fmt.D(dueRaw); body["due"] = d == dueDate ? dueRaw : ((Fmt.D(d) ?? DateTime.Today).Date + (old?.TimeOfDay ?? new TimeSpan(23, 59, 0))).ToUniversalTime().ToString("o");
             }
             else if (dueRaw != "")
             {

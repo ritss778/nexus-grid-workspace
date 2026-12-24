@@ -116,7 +116,7 @@ def _entry(user, role, place, path):
     return e, bool(j.get("writable"))
 
 
-# ---- files on a Windows PC (NEXUS-GRID Shell agent): every read and save re-checks the person's current rights to that PC folder
+# ---- files on a Windows PC (KILO-Shell agent): every read and save re-checks the person's current rights to that PC folder
 def _is_pc(place):
     return place.startswith("pc:")
 

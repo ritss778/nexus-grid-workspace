@@ -12,7 +12,7 @@ public static class Shortcuts
 {
     public static readonly Dictionary<string, string> Desktop = new()
     {
-        ["Ctrl+K"] = "search", ["/"] = "page-search", ["["] = "sidebar", ["]"] = "overview", ["Shift+M"] = "mute", ["Esc"] = "close", ["Alt+Left"] = "back", ["Alt+Right"] = "forward", ["F5"] = "refresh",
+        ["Ctrl+K"] = "search", ["/"] = "page-search", ["["] = "sidebar", ["]"] = "overview", ["Shift+M"] = "mute", ["Shift+D"] = "dock", ["Shift+C"] = "calendar", ["Esc"] = "close", ["Alt+Left"] = "back", ["Alt+Right"] = "forward", ["F5"] = "refresh",
     };
     /// <summary>Explorer is not running under this shell, so these would do nothing; they keep their Windows meaning.</summary>
     public static readonly Dictionary<string, string> WindowsKey = new()

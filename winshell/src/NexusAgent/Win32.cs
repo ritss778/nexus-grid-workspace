@@ -1,5 +1,6 @@
-// Win32 interop for NEXUS Agent: terminal-services sessions, user tokens, starting a program in the user's session,
+// Win32 interop for KILO-Shell Agent: terminal-services sessions, user tokens, starting a program in the user's session,
 // known folders, pipe client identity.
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
@@ -8,6 +9,14 @@ namespace Nexus.Agent;
 
 static class Win32
 {
+    /// <summary>Is a program with this name running in the session? Lets go of every process it looked at.</summary>
+    public static bool Runs(string name, uint session, Func<Process, bool>? also = null)
+    {
+        bool hit = false;
+        foreach (var p in Process.GetProcessesByName(name)) using (p) try { hit |= p.SessionId == session && (also == null || also(p)); } catch { }
+        return hit;
+    }
+
     public static readonly IntPtr WTS_CURRENT_SERVER = IntPtr.Zero;
 
     [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
@@ -134,6 +143,13 @@ static class Win32
         if (!KnownFolders.TryGetValue(root, out var id)) return null;
         if (SHGetKnownFolderPath(id, 0, token.DangerousGetHandle(), out var p) != 0) return null;
         try { return Marshal.PtrToStringUni(p); } finally { CoTaskMemFree(p); }
+    }
+
+    /// <summary>The Start menu folder of whoever is signed in to this session ("" when there is none).</summary>
+    public static string UserStartMenu(uint session)
+    {
+        using var tok = UserToken(session); if (tok == null || SHGetKnownFolderPath(new Guid("A77F5D77-2E2B-44C3-A6A2-ABA601054A51"), 0, tok.DangerousGetHandle(), out var p) != 0) return "";
+        try { return Marshal.PtrToStringUni(p) ?? ""; } finally { CoTaskMemFree(p); }
     }
 
     public static string NormUser(string u)

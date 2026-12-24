@@ -186,8 +186,19 @@ fun HrDeskScreen(n: NativeNav) {
                         val nm = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                             if (c.moveToFirst()) c.getString(0) else null
                         } ?: "payslip.pdf"
-                        val bytes = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                        require(bytes.size <= 8 * 1024 * 1024) { "$nm is over 8 MB." }
+                        val bytes = ctx.contentResolver.openInputStream(u)?.use { inp ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val r = inp.read(buf)
+                                if (r < 0) break
+                                total += r
+                                require(total <= 8 * 1024 * 1024) { "$nm is over 8 MB." }
+                                out.write(buf, 0, r)
+                            }
+                            out.toByteArray()
+                        } ?: error("Could not open $nm.")
                         val dataUrl = "data:application/pdf;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
                         Triple(nm, dataUrl, null as String?)
                     }
@@ -806,8 +817,19 @@ private fun HrDeskCsvImportDialog(onImported: () -> Unit, onDismiss: () -> Unit)
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val bytes = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                    require(bytes.size <= 10 * 1024 * 1024) { "CSV file is too large (max 10 MB)." }
+                    val bytes = ctx.contentResolver.openInputStream(u)?.use { inp ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0
+                        while (true) {
+                            val r = inp.read(buf)
+                            if (r < 0) break
+                            total += r
+                            require(total <= 10 * 1024 * 1024) { "CSV file is too large (max 10 MB)." }
+                            out.write(buf, 0, r)
+                        }
+                        out.toByteArray()
+                    } ?: error("Could not open CSV file.")
                     bytes.toString(Charsets.UTF_8)
                 }
             }.onSuccess { text ->

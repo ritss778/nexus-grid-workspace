@@ -312,7 +312,7 @@ async def upload(req: Request, name: str, division: str, audience: str = "manage
                  p=Depends(_staff), db: DB = Depends(get_db)):
     """The file is the request body."""
     _may_file(p, division, audience)
-    if int(req.headers.get("content-length") or 0) > MAX_FILE:
+    if (req.headers.get("content-length") or "").isdigit() and int(req.headers["content-length"]) > MAX_FILE:
         raise HTTPException(413, "Files up to 30 MB.")
     data = bytearray()
     async for part in req.stream():
@@ -372,7 +372,12 @@ def edit(did: int, b: Edit, req: Request, p=Depends(_staff), db: DB = Depends(ge
         ch["document_type"] = b.type or None
     if b.created:
         ch["created"] = b.created
-    if b.division or b.audience:
+    if b.division == "":                                          # "Without a label": only the admins see it from now on
+        if m is not None:
+            raise HTTPException(403, "Only the dashboard admins can take a document away from its division.")
+        new = ("none", "")
+        ch["tags"] = [t for t in d.get("tags") or [] if t not in labels().values()]
+    elif b.division or b.audience:
         new = (b.division or (lab[0] if lab else ""), b.audience or (lab[1] if lab else "managers"))
         _may_file(p, *new)
         if m is not None and new[0] != lab[0]:

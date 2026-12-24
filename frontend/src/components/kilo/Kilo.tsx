@@ -9,6 +9,8 @@ import { KiloPanel } from "./KiloPanel";
 import { greeting, MOTIVATION, statusLine } from "./lines";
 import type { KiloTab } from "./bus";
 import type { BriefingInfo } from "./types";
+import { saysCalls } from "../../lib/notifyDevice";
+import { speakText, stopSpeaking } from "./voice";
 import "./kilo.css";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -82,9 +84,14 @@ export default function Kilo() {
   }, [play, rest]);
 
   // greeting once per session (morning briefing once per day 5:00–12:00 when not quiet)
+  const greetedRef = useRef(false);
   useEffect(() => {
-    if (!me || sessionStorage.getItem("kilo-greeted")) return;
-    sessionStorage.setItem("kilo-greeted", "1");
+    if (!me || greetedRef.current) return;
+    let already = false;
+    try { already = !!sessionStorage.getItem("kilo-greeted"); } catch { /* private mode */ }
+    if (already) { greetedRef.current = true; return; }
+    greetedRef.current = true;
+    try { sessionStorage.setItem("kilo-greeted", "1"); } catch { /* private mode */ }
     const hr = typeof me.hour === "number" ? me.hour : new Date().getHours();
     const day = localDay();
     const shouldBrief = !st.current.quiet && hr >= 5 && hr < 12 && ls.get("kilo-brief-day") !== day;
@@ -115,8 +122,8 @@ export default function Kilo() {
         play("hover", 2500);
       }
     }, 2500);
-    return () => clearTimeout(t);
-  }, [me, say, play]);
+    return () => { clearTimeout(t); greetedRef.current = false; };
+  }, [!!me]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = setInterval(() => {
       const last = Number(ls.get("kilo-last-tip") || 0);
@@ -128,6 +135,19 @@ export default function Kilo() {
   }, [say, play]);
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 8000); return () => clearTimeout(t); }, [bubble]);
 
+  // somebody calls, a meeting starts: KILO says who (from any page part, see lib/notifyDevice.ts). One tab speaks, not all of them.
+  useEffect(() => {
+    const h = (e: Event) => {
+      const { text, aloud } = (e as CustomEvent).detail as { text: string; aloud: boolean };
+      if (!text) { setBubble(null); stopSpeaking(); return; }
+      setBubble(text); play("point", 5000);
+      if (!aloud || !saysCalls()) return;
+      const talk = () => new Promise<void>(done => { if (!speakText(text, done)) done(); setTimeout(done, 7000); });
+      if (navigator.locks) void navigator.locks.request("kilo-say", { ifAvailable: true }, l => (l ? talk() : undefined)); else void talk();
+    };
+    window.addEventListener("kilo-announce", h); return () => window.removeEventListener("kilo-announce", h);
+  }, [play]);
+
   // celebrations: finished a task / solved a ticket anywhere, or a new achievement
   useEffect(() => {
     const h = (e: Event) => { play("celebrate", 2600); say((e as CustomEvent).detail === "tickets" ? "Ticket solved! You're a legend. 🎫✨" : "Task done! High five! ✋🎉"); };
@@ -137,9 +157,13 @@ export default function Kilo() {
     if (!me) return;
     const seenRaw = ls.get("kilo-seen-ach"); const earned = (me.earned || []) as string[];
     if (seenRaw === null) { ls.set("kilo-seen-ach", JSON.stringify(earned)); return; }   // first visit: nothing to celebrate yet
-    const seen: string[] = JSON.parse(seenRaw); const nw = earned.filter(k => !seen.includes(k));
+    let seen: string[] = [];
+    try { const parsed = JSON.parse(seenRaw); seen = Array.isArray(parsed) ? parsed : []; } catch { seen = []; }
+    const nw = earned.filter(k => !seen.includes(k));
     setFresh(nw.length);
-    if (nw.length && sessionStorage.getItem("kilo-ach-told") !== nw.join()) { sessionStorage.setItem("kilo-ach-told", nw.join()); play("celebrate", 2800); say(`🏆 New achievement unlocked! Tap me to see it in the Hub.`, true); }
+    try {
+      if (nw.length && sessionStorage.getItem("kilo-ach-told") !== nw.join()) { sessionStorage.setItem("kilo-ach-told", nw.join()); play("celebrate", 2800); say(`🏆 New achievement unlocked! Tap me to see it in the Hub.`, true); }
+    } catch { /* private mode */ }
   }, [me, play, say]);
   useEffect(() => { const h = () => setFresh(0); window.addEventListener("kilo-ach-seen", h); return () => window.removeEventListener("kilo-ach-seen", h); }, []);
 
@@ -166,7 +190,8 @@ export default function Kilo() {
 
   // Explorer achievement: remember which pages were visited (once per page per session)
   useEffect(() => {
-    const k = "kilo-v:" + loc.pathname; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1");
+    const k = "kilo-v:" + loc.pathname;
+    try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch { /* private mode */ }
     api.post("/api/kilo/visit", { route: loc.pathname }).catch(() => undefined);
   }, [loc.pathname]);
 

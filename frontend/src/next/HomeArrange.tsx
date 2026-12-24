@@ -113,6 +113,16 @@ export function ArrangeGrid({ slots, layout, editing, onChange }: { slots: Slot[
     live.current.target = null;
     setDrag(null); setTarget(null);
   };
+  const cancel = () => {
+    live.current.target = null;
+    setDrag(null); setTarget(null);
+  };
+  useEffect(() => {
+    if (!editing) {
+      live.current.target = null;
+      setDrag(null); setTarget(null);
+    }
+  }, [editing]);
 
   // arrow-button moves (keyboard and screen-reader friendly); work across all three regions and keep hidden/compact
   const step = (id: string, dir: "up" | "down" | "left" | "right") => {
@@ -165,7 +175,7 @@ export function ArrangeGrid({ slots, layout, editing, onChange }: { slots: Slot[
                 onPointerDown={e => start(e, s.id)}
                 onPointerMove={move}
                 onPointerUp={end}
-                onPointerCancel={end}
+                onPointerCancel={cancel}
               >
                 <Icon name="grip" size={16} /><span>{s.label}</span>
               </button>

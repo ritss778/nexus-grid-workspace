@@ -204,6 +204,8 @@ def explain(p: Principal, area: str):
         return "full", "complete access (superadmin)"
     if area in SUPERADMIN_ONLY:
         return "none", "superadmins only"
+    if area in INFRA and not infra_ok(p):
+        return "none", "infrastructure: administrators only"
     rules = [x for x in p._rules if x.area == area]
     mine = [x for x in rules if x.subject_kind == "user" and x.subject == p.username.lower()]
     if mine:
@@ -222,6 +224,16 @@ def explain(p: Principal, area: str):
     if role:
         return role[-1].level, f"rule for role {p.role}"
     return _default(p, area), f"default for {ROLE_LABELS.get(p.role, p.role)}"
+
+
+# Critical infrastructure: only superadmins, administrators and junior admins (roles.junior_admins). A rule or a
+# console group can still lower or shape what those people see, but it can never let anybody else in.
+INFRA = {"console:" + k for k in ("truenas", "firewall", "hosts", "terminal", "apps", "vpn", "cloudflare", "wifi", "fog", "authentik", "certs", "power",
+                                  "ai", "jobs", "kasm", "lanwatch", "netscan", "ipam", "posture", "automation")} | {"tab:network", "tab:storage", "tab:apps", "tab:taskmgr"}
+
+
+def infra_ok(p):
+    return p.superadmin or p.role == "admin" or p.username.lower() in junior_admins()
 
 
 JUNIOR_CAPS = {"feature:permissions": "read"}       # a junior admin can look at permissions but not change them (no self-promotion)

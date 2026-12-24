@@ -241,7 +241,7 @@ fun GSegmented(options: List<Pair<String, String>>, selected: String, onSelect: 
             val on = k == selected
             Text(label, style = G.text(12, FontWeight.SemiBold, if (on) p.text else p.muted), maxLines = 1, softWrap = false,
                 modifier = Modifier.defaultMinSize(minHeight = G.tap).clip(RoundedCornerShape(if (p.next) 6.dp else 11.dp)).background(if (on) p.card else Color.Transparent)
-                    .clickable { onSelect(k) }.padding(horizontal = 12.dp, vertical = 12.dp))
+                    .clickable { onSelect(k) }.padding(horizontal = 12.dp).wrapContentHeight(Alignment.CenterVertically))
         }
     }
     }

@@ -117,11 +117,12 @@ fun DashHomeScreen(nav: NativeNav) {
     val byId = slots.associateBy { it.id }
     val shownIds = saved.all.filter { byId[it]?.show == true } + slots.filter { it.show && it.id !in saved.all }.map { it.id }
     val shown = (if (editing) order else shownIds).mapNotNull { byId[it]?.takeIf { s -> s.show } }
-    fun putMine(layout: HomeLayout?) = scope.launch {
+    fun putMine(layout: HomeLayout?, okMsg: String? = null) = scope.launch {
         try {
-            val prefs = runCatching { Net.getObj("/app/api/me").optJSONObject("prefs") }.getOrNull() ?: JSONObject()
+            val prefs = Net.getObj("/app/api/me").optJSONObject("prefs") ?: JSONObject()
             if (layout == null) prefs.remove("home_layout") else prefs.put("home_layout", layout.json())
             Net.put("/app/api/me/prefs", JSONObject().put("data", prefs)); me.reload()
+            okMsg?.let { GToast.show(it) }
         } catch (e: Exception) { GToast.show(e.message ?: "Could not save the layout") }
     }
 
@@ -132,7 +133,7 @@ fun DashHomeScreen(nav: NativeNav) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
                     val hour = java.time.LocalTime.now().hour
-                    Text("${if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"}, ${user.optString("first_name").ifBlank { user.optString("name") }}",
+                    Text("${if (hour < 5) "Good night" else if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"}, ${user.optString("first_name").ifBlank { user.optString("name") }}",
                         style = G.text(30, FontWeight.Bold, p.text), modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
                     val es = estate.value; val td = today.value
                     val line = if (staff) { if (es == null && alerts.value == null) "Checking live infrastructure…" else
@@ -231,9 +232,9 @@ fun DashHomeScreen(nav: NativeNav) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     GButton("Done", small = true, primary = true, icon = Icons.Outlined.Check) {
                         val full = applyVisibleOrder(saved, order)
-                        putMine(if (full == companyDefault) null else full); editing = false; GToast.show("Home layout saved") }
+                        putMine(if (full == companyDefault) null else full, "Home layout saved"); editing = false }
                     GButton("Cancel", small = true) { editing = false; dragId = null }
-                    GButton("Reset", small = true) { putMine(null); editing = false; GToast.show("Back to the company layout") }
+                    GButton("Reset", small = true) { putMine(null, "Back to the company layout"); editing = false }
                     if (user.optBoolean("manager") || sa) GButton("Save for everyone", small = true) { askAll = true }
                 }
             }
@@ -296,6 +297,7 @@ private fun AttendanceHome(nav: NativeNav) {
     val p = G.p; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val load = rememberLoad(every = 60_000) { runCatching { Net.getObj("/app/api/att/me") }.getOrNull() }
     val d = load.value ?: return
+    val withLocation = com.nexusgrid.workspace.ui.kit.rememberLocationAsk()
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf("") }
     val td = d.optJSONObject("today"); val checkedIn = td?.optBoolean("checked_in") == true; val rec = td?.optJSONObject("record")
     val rate = d.optJSONObject("summary")?.opt("rate")?.takeIf { it != JSONObject.NULL }
@@ -317,7 +319,7 @@ private fun AttendanceHome(nav: NativeNav) {
             GButton(if (busy) "Sending…" else if (checkedIn) "Check out" else "Check in", primary = !checkedIn, small = true, icon = Icons.Outlined.Schedule) {
                 if (busy) return@GButton
                 val kind = if (checkedIn) "out" else "in"
-                scope.launch {
+                withLocation { scope.launch {
                     busy = true; err = ""
                     try {
                         val loc = if (com.nexusgrid.workspace.policy.DeviceLocation.permitted(ctx)) kotlinx.coroutines.withTimeoutOrNull(5000) { com.nexusgrid.workspace.policy.DeviceLocation.current(ctx) } else null
@@ -326,7 +328,7 @@ private fun AttendanceHome(nav: NativeNav) {
                         else body.put("lat", JSONObject.NULL).put("lon", JSONObject.NULL).put("acc", JSONObject.NULL)
                         Net.post("/app/api/att/punch", body); GToast.show(if (kind == "in") "Checked in" else "Checked out"); load.reload()
                     } catch (e: Exception) { err = e.message ?: "Could not record check-in."; GToast.show(err) } finally { busy = false }
-                }
+                } }
             }
         }
     }

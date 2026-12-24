@@ -1,0 +1,28 @@
+/* KILO Store */
+.ks-hero { display: flex; align-items: center; gap: 20px; margin-bottom: 18px; }
+.ks-hero > img { border-radius: 24px; flex: none; }
+.ks-hero > div:first-of-type { flex: 1; min-width: 0; }
+.ks-hero h1 { margin: 0 0 4px; }
+.ks-hero p { margin: 0; color: var(--st-muted); }
+.ks .seg { margin-bottom: 14px; }
+.ks-how { margin: 0 0 14px; }
+.ks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.ks-card, .ks-row { font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 14px; }
+.ks-card { padding: 16px; border-radius: 16px; background: var(--st-card); border: 1px solid var(--st-line); transition: background .15s, transform .1s; }
+.ks-card:active { transform: scale(.98); }
+.ks-card span, .ks-row span { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ks-card b, .ks-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ks-card small, .ks-row small, .ks-top small { color: var(--st-muted); overflow: hidden; text-overflow: ellipsis; }
+.ks-row small { white-space: normal; }
+.ks-pic { border-radius: 22%; object-fit: contain; flex: none; }
+.ks-letter { display: grid; place-items: center; font: 700 20px/1 inherit; font-style: normal; background: color-mix(in srgb, var(--st-accent) 18%, transparent); color: var(--st-text); }
+.ks-none { display: flex; flex-direction: column; gap: 4px; }
+.ks-top { display: flex; gap: 16px; align-items: center; } .ks-top div { display: flex; flex-direction: column; gap: 4px; }
+.ks-about { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ks-folder { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ks-folder code { padding: 7px 10px; border-radius: 8px; background: var(--ga-fill, rgba(127,127,127,.12)); overflow-wrap: anywhere; }
+.ks-rows { display: flex; flex-direction: column; }
+.ks-row { padding: 10px 4px; background: none; border: 0; border-top: 1px solid var(--st-line); } .ks-row:first-child { border-top: 0; }
+.ks-problem { color: var(--st-crit, #c0392b); }
+.ks-divs { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; } .ks-divs legend { margin-bottom: 6px; } .ks-divs label, .ks-check { display: inline-flex; gap: 8px; align-items: center; min-height: 28px; }
+@media (hover: hover) { .ks-card:hover, .ks-row:hover { background: var(--ga-fill, rgba(127,127,127,.1)); } }
+@media (max-width: 640px) { .ks-hero { flex-wrap: wrap; gap: 14px; } .ks-hero > img { width: 72px; height: 72px; border-radius: 17px; } .ks-hero h1 { font-size: 24px; } }

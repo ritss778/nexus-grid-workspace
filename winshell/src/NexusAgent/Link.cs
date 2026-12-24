@@ -122,8 +122,7 @@ sealed class Link
                         if (++n % 720 == 0) await SendAsync(_inventory(), beat.Token);     // every 6 hours
                     }
                 }, beat.Token);
-                await ReceiveLoop(ws, ct);
-                beat.Cancel();
+                try { await ReceiveLoop(ws, ct); } finally { beat.Cancel(); }          // also after a lost connection, or the old heartbeat would go on beside the new one
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (WebSocketException e) when (e.Message.Contains("4401") || e.Message.Contains("403"))

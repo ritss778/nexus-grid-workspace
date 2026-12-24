@@ -381,8 +381,19 @@ private fun ExpEditDialog(
                         if (c.moveToFirst()) c.getString(0) else null
                     } ?: "document"
                     val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
-                    val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    require(bytes.size <= 12 * 1024 * 1024) { "File must be 12 MB or smaller." }
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0
+                        while (true) {
+                            val r = inp.read(buf)
+                            if (r < 0) break
+                            total += r
+                            require(total <= 12 * 1024 * 1024) { "File must be 12 MB or smaller." }
+                            out.write(buf, 0, r)
+                        }
+                        out.toByteArray()
+                    } ?: error("Could not open file.")
                     Triple(name, mime, Base64.encodeToString(bytes, Base64.NO_WRAP))
                 }
             }.onSuccess { pickedFile = it }

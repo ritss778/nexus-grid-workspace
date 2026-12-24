@@ -86,7 +86,7 @@ fun AboutLicencesDialog(onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("About NEXUS-GRID", style = G.text(20, FontWeight.Bold, p.text))
+                    Text("About KILO-Workspace", style = G.text(20, FontWeight.Bold, p.text))
                     Text("Version ${BuildConfig.VERSION_NAME}", style = G.text(13, color = p.muted))
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
@@ -103,7 +103,7 @@ fun AboutLicencesDialog(onDismiss: () -> Unit) {
             ) {
                 Text("Open source licences", style = G.text(16, FontWeight.SemiBold, p.text))
                 Text(
-                    "NEXUS-GRID uses the following open source software and design work.",
+                    "KILO-Workspace uses the following open source software and design work.",
                     style = G.text(13, color = p.muted),
                 )
 

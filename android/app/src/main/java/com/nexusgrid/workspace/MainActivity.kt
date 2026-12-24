@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,9 +76,34 @@ class MainActivity : ComponentActivity() {
     private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         dash.fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); dash.fileCallback = null
     }
+    private var webLocation: ((Boolean) -> Unit)? = null
+    private val webLocationAsk = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { webLocation?.invoke(DeviceLocation.permitted(this)); webLocation = null }
     private val btPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { LocationTracker.apply(this) }
     private var notifAsked = false
+    private var batteryAsk by mutableStateOf(false)
+    private val notifyPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { com.nexusgrid.workspace.notify.NotifyService.apply(this); askBattery() } }
+
+    /** Calls and messages on this phone: the notification permission (asked once), a token for this phone, and the battery exception. */
+    private suspend fun askNotify(username: String) {
+        val p = getSharedPreferences("nexus_notify_state", 0); val n = com.nexusgrid.workspace.notify.NotifyService
+        n.register(applicationContext, username)
+        if (!n.allowed(this) && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); if (Build.VERSION.SDK_INT >= 33) notifyPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        else if (n.allowed(this)) askBattery()
+    }
+    private fun askBattery() {
+        val p = getSharedPreferences("nexus_notify_state", 0)
+        if (!com.nexusgrid.workspace.notify.NotifyService.unrestricted(this) && !p.getBoolean("battery", false)) { p.edit().putBoolean("battery", true).apply(); batteryAsk = true }
+    }
+
+    /** Opened from a notification: the page it is about. Only pages of the dashboard; answering a call goes through AnswerActivity. */
+    private fun handleOpen(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_MAIN && intent.component?.className?.endsWith(".KiloStoreIcon") == true) { webShown = false; stack.clear(); nav.open("/store"); return }
+        if (intent?.action != "nexus.open") return
+        val path = intent.getStringExtra("path").orEmpty(); intent.action = null
+        if (!path.startsWith("/") || path.startsWith("//") || path.contains("answer=")) return
+        webShown = false; stack.clear(); nav.open(path)
+    }
     private fun statusBarsFor(dark: Boolean) = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
         isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
     }
@@ -96,19 +122,23 @@ class MainActivity : ComponentActivity() {
             onSignedOut = { lifecycleScope.launch { dash.signInSeen(Net.refreshMe() != null) } },
             askBt = { if (Build.VERSION.SDK_INT >= 31) btPerm.launch(Manifest.permission.BLUETOOTH_CONNECT) },
             onTheme = { dark -> statusBarsFor(dark) },
-            onNative = { path -> if (webShown) { hideWeb(); nav.open(path) } })   // a web-only tool linked to a native page
+            onNative = { path -> if (webShown) { hideWeb(); nav.open(path) } },
+            askLocation = { done -> webLocation?.invoke(false); webLocation = done; webLocationAsk.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) })   // a web-only tool linked to a native page
         RefreshRate.apply(this)
         statusBarsFor(DashTheme.palette.value.dark)
         handleSignIn(intent)
         handleShare(intent)
-        Apps.watch(this) { lifecycleScope.launch { Apps.load(this@MainActivity); dash.event("apps-changed") } }
-        lifecycleScope.launch { Apps.load(this@MainActivity) }
+        if (savedInstanceState == null) handleOpen(intent)
+        if (!BuildConfig.PLAIN) Apps.watch(this) { lifecycleScope.launch { Apps.load(this@MainActivity); dash.event("apps-changed") } }
+        if (!BuildConfig.PLAIN) lifecycleScope.launch { Apps.load(this@MainActivity) }
         // session + policy (+ location when IT turned it on): now, then every 5 minutes while NEXUS-GRID is on screen
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    Net.refreshMe()
-                    shareTarget((Net.auth.value as? Auth.SignedIn)?.me?.can("amapi", "full") == true)
+                    Net.refreshMe(); launch { com.nexusgrid.workspace.data.Updater.check(applicationContext) }
+                    (Net.auth.value as? Auth.SignedIn)?.me?.let { askNotify(it.username) }
+                    if (BuildConfig.PLAIN) { delay(5 * 60_000L); continue }
+                    shareTarget(false)          // the Google console it led to is gone (19 Dec 2026)
                     val s = Policy.state.value
                     if (s.trackLocation) DeviceLocation.autoGrant(this@MainActivity)
                     Policy.sync(if (s.trackLocation && !LocationTracker.running) DeviceLocation.current(this@MainActivity) else null)
@@ -129,7 +159,8 @@ class MainActivity : ComponentActivity() {
                 var askLocation by remember { mutableStateOf(false) }
                 LaunchedEffect(pol.trackLocation) { if (pol.trackLocation && !DeviceLocation.permitted(this@MainActivity)) askLocation = true }
                 LaunchedEffect(auth) { if (auth !is Auth.SignedIn) dash.reset() }
-                BackHandler(enabled = true) {
+                // the launcher never closes; the normal app does, with Back on Home
+                BackHandler(enabled = !BuildConfig.PLAIN || (auth is Auth.SignedIn && (webShown || (nativePath ?: "/") != "/"))) {
                     when { drawer -> drawer = false; webShown -> hideWeb(); !com.nexusgrid.workspace.ui.NativeRoutes.enabled -> dash.back(); auth is Auth.SignedIn -> nav.back(); else -> Unit }
                 }
                 Box(Modifier.fillMaxSize()) {
@@ -140,12 +171,14 @@ class MainActivity : ComponentActivity() {
                         val web = webShown || !com.nexusgrid.workspace.ui.NativeRoutes.enabled
                         DashboardView(dash, shown = web)
                         if (!web) com.nexusgrid.workspace.ui.NativeHost(nativePath ?: "/", nav)
-                    } else {
+                    } else if (BuildConfig.PLAIN) com.nexusgrid.workspace.ui.PlainSignIn(auth is Auth.Unknown) { Handoff.start(this@MainActivity) }
+                    else {
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))) {
                             HomeScreen(onNexus = { Handoff.start(this@MainActivity) }, onControl = { control = true }, onDrawer = { drawer = true },
                                 onKioskExit = { pinDialog = true }, onExit = { exitDialog = true })
                         }
                     }
+                    if (auth is Auth.SignedIn && (BuildConfig.PLAIN || !Policy.isDeviceOwner())) com.nexusgrid.workspace.ui.UpdateCard(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp))
                     if (drawer) AppDrawer(onClose = { drawer = false })
                     LaunchedEffect(com.nexusgrid.workspace.ui.ChromeState.controlAsk) { if (com.nexusgrid.workspace.ui.ChromeState.controlAsk > 0) control = true }
                     if (control) ControlCenter(onDismiss = { control = false }, onExit = { control = false; exitDialog = true })
@@ -155,9 +188,13 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.material3.SmallFloatingActionButton(onClick = { pinDialog = true }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .85f)) {
                             Icon(androidx.compose.material.icons.Icons.Rounded.Lock, "Network settings (PIN)") } }
                     if (pinDialog) PinDialog(onDismiss = { pinDialog = false }, onOk = { Policy.exitKiosk(this@MainActivity); pinDialog = false })
+                    if (batteryAsk) AlertDialog(onDismissRequest = { batteryAsk = false }, title = { Text("So that every call rings") },
+                        text = { Text("A sleeping phone cuts off apps to save battery, and calls would arrive late. Allow KILO-Workspace to stay connected; it uses very little battery.") },
+                        confirmButton = { TextButton(onClick = { batteryAsk = false; runCatching { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) } }) { Text("Continue") } },
+                        dismissButton = { TextButton(onClick = { batteryAsk = false }) { Text("Not now") } })
                     if (askLocation) AlertDialog(onDismissRequest = { askLocation = false },
                         title = { Text("Location sharing") },
-                        text = { Text("Your IT team turned on location sharing for this device. NEXUS-GRID will send this device's location to the company dashboard about every ${pol.locationInterval} minutes, also when NEXUS-GRID is not open. On the next screen choose \"Allow\", then \"Allow all the time\".") },
+                        text = { Text("Your IT team turned on location sharing for this device. KILO-Workspace will send this device's location to the company dashboard about every ${pol.locationInterval} minutes, also when NEXUS-GRID is not open. On the next screen choose \"Allow\", then \"Allow all the time\".") },
                         confirmButton = { TextButton(onClick = { askLocation = false; fgLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("Continue") } },
                         dismissButton = { TextButton(onClick = { askLocation = false }) { Text("Not now") } })
                 }
@@ -172,17 +209,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); RefreshRate.apply(this); com.nexusgrid.workspace.remote.LinkService.apply(this) }
+    override fun onStart() { super.onStart(); com.nexusgrid.workspace.data.Updater.visible = true }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) com.nexusgrid.workspace.data.Updater.left(applicationContext) }
+    override fun onResume() { super.onResume(); RefreshRate.apply(this); if (!BuildConfig.PLAIN) com.nexusgrid.workspace.remote.LinkService.apply(this) }
 
     /** An app shared from the Play Store ("Add to company devices"): open the native add screen with its link. */
     private fun handleShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (BuildConfig.PLAIN || intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val link = Regex("""https?://play\.google\.com/store/apps/details\?[^\s]*id=[A-Za-z0-9_.]+[^\s]*|market://details\?id=[A-Za-z0-9_.]+""").find(text)?.value ?: return
         webShown = false; nav.open("/mdm/add-app?link=" + android.net.Uri.encode(link))
     }
 
-    /** The share option is shown only to people who manage the Android (Google) console. */
+    /** Hides "Add to company devices" in the share menu again on phones where an older version showed it. */
     private fun shareTarget(on: Boolean) {
         val c = android.content.ComponentName(this, "$packageName.AddToCompanyDevices")
         val want = if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -191,9 +230,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!::dash.isInitialized) return                                                  // the safe screen is showing
         handleSignIn(intent)
         handleShare(intent)
-        if (intent.action == Intent.ACTION_MAIN) {                 // Home button: back to the dashboard home
+        handleOpen(intent)
+        if (intent.action == Intent.ACTION_MAIN && !BuildConfig.PLAIN) {                 // Home button: back to the dashboard home
             drawer = false; control = false
             // straight to Home: the native one when it exists (the web page may already be on "/", so it would not ask again)
             webShown = false; stack.clear(); nativePath = "/"
@@ -207,6 +248,6 @@ private fun PinDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (Policy.isDeviceOwner()) "Exit kiosk mode" else "Network settings") },
         text = { OutlinedTextField(pin, { pin = it; bad = false }, singleLine = true, label = { Text("Admin PIN") }, isError = bad, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)) },
-        confirmButton = { TextButton(onClick = { if (Policy.checkPin(pin)) onOk() else bad = true }) { Text("Unlock") } },
+        confirmButton = { val scope = rememberCoroutineScope(); TextButton(onClick = { scope.launch { if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Policy.checkPin(pin) }) onOk() else bad = true } }) { Text("Unlock") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }

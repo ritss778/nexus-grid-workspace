@@ -26,6 +26,8 @@ Everything below is built into the workspace and controlled by server-side permi
 | **Administration & mobile** | Fine-grained permission engine (`none`, `read`, `modify`, `full`), AD access-group sync, per-department/division/role/user layout designer, personal Home cards, active sessions & break-glass switches, audit log, and a companion Android app 2.33 & kiosk launcher (`com.nexusgrid.workspace`; native screens for requests, HR, attendance, fleet, stores, training, meetings, travel and more). |
 
 > [!TIP]
+> New in **0.13**: notifications and calls on every device, KILO Store, an update server for the Android app and the Windows shell, KILO that knows your colleagues, and a normal Android app without administrator rights.
+>
 > New in **0.12**: the native Windows shell, Windows updates console, asset manager, calls through your phone system, war room, wallboard and security centre.
 >
 > New in **0.11**: chat & calls, KILO, engagement, Unified MDM with the built-in Android MDM, employee data updates, reporting lines, personal data encrypted at rest, bug reports and the Estate tab. See [CHANGELOG.md](CHANGELOG.md) and the task guides in [docs/GUIDES.md](docs/GUIDES.md).

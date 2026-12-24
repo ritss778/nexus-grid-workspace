@@ -72,7 +72,7 @@ const Tickets = lazy(retry(() => import("./pages/Tickets")));
 const ControlHub = lazy(retry(() => import("./pages/Hubs").then(m => ({ default: m.ControlHub }))));
 const Erp = lazy(retry(() => import("./pages/Hubs").then(m => ({ default: m.Erp }))));
 const Downloads = lazy(retry(() => import("./pages/Hubs").then(m => ({ default: m.Downloads }))));
-const Cctv = lazy(retry(() => import("./pages/Hubs").then(m => ({ default: m.Cctv }))));
+const Cctv = lazy(retry(() => import("./pages/Cctv")));
 const Explorer = lazy(retry(() => import("./pages/Files")));
 const Guides = lazy(retry(() => import("./pages/Guides")));
 const Onboarding = lazy(retry(() => import("./pages/Onboarding")));
@@ -152,6 +152,7 @@ const Lockout = lazy(retry(() => import("./pages/Lockout")));
 const Offboarding = lazy(retry(() => import("./pages/Offboarding")));
 const Announcements = lazy(retry(() => import("./pages/Announcements")));
 const Links = lazy(retry(() => import("./pages/Links")));
+const Store = lazy(retry(() => import("./pages/Store")));
 const DataExplorer = lazy(retry(() => import("./pages/DataExplorer")));
 import { installTilt } from "./components/fx";
 installTilt();
@@ -312,6 +313,7 @@ function Signed() {
             <Route path="lockout" element={<Wait><Lockout /></Wait>} />
             <Route path="offboarding" element={<Guard hr area="feature:offboard"><Wait><Offboarding /></Wait></Guard>} />
             <Route path="announcements" element={<Wait><Announcements /></Wait>} />
+            <Route path="store" element={<Wait><Store /></Wait>} />
             <Route path="links" element={<Wait><Links /></Wait>} />
             <Route path="data-explorer" element={<Wait><DataExplorer /></Wait>} />
             <Route path="devices/:id" element={<Guard staff><Wait><Devices /></Wait></Guard>} />
@@ -336,11 +338,11 @@ function Signed() {
 // navigator.onLine is unreliable on Android (VPN, private DNS, app web views report "offline" while online), so the
 // banner only shows after a real request to the server fails; any successful API answer hides it; it can be dismissed.
 async function reachable(): Promise<boolean> {
+  const c = new AbortController(); const t = window.setTimeout(() => c.abort(), 8000);
   try {
-    const c = new AbortController(); const t = window.setTimeout(() => c.abort(), 8000);
     await fetch(`/app/healthz?t=${Date.now()}`, { cache: "no-store", credentials: "same-origin", signal: c.signal });
-    clearTimeout(t); return true;           // any HTTP answer (even an error status) means the network works
-  } catch { return false; }
+    return true;           // any HTTP answer (even an error status) means the network works
+  } catch { return false; } finally { clearTimeout(t); }
 }
 function NetBanner() {
   const [st, setSt] = React.useState<"" | "off" | "back">("");

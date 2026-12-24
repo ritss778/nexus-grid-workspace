@@ -7,6 +7,7 @@ import { Icon } from "../components/bits";
 import { Badge, PageHeader, Skeleton, uiConfirm } from "../components/ui";
 import { useApp, usePoll } from "../store";
 import { AlertRecipients } from "./alert-recipients";
+import { NotifyPanel } from "./NotifyPanel";
 import "./alert-recipients.css";
 
 type Item = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -31,15 +32,15 @@ export default function Push() {
   if (tab === "recipients") {
     return (
       <div className="page push">
-        <PageHeader title="Phone alerts" sub="Who hears about it when a system has a problem." icon="smartphone" color={["#ff9f0a", "#ff453a"]} />
+        <PageHeader title="Notifications" sub="Who hears about it when a system has a problem." icon="smartphone" color={["#ff9f0a", "#ff453a"]} />
         {tabsBar}
         <AlertRecipients />
       </div>
     );
   }
-  if (err && !d) return <div className="page push"><PageHeader title="Phone alerts" icon="smartphone" />{tabsBar}<div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
+  if (err && !d) return <div className="page push"><PageHeader title="Notifications" icon="smartphone" />{tabsBar}<div className="glass empty err"><p>{err}</p><button className="btn sm" onClick={refresh}>Retry</button></div></div>;
   if (!d) return <div className="page">{tabsBar}<Skeleton cards={3} /></div>;
-  const run = async (k: string, f: () => Promise<unknown>, ok?: string) => { setBusy(k); try { await f(); if (ok) toast(ok); } catch (e) { toast((e as Error).message); } finally { setBusy(""); } };
+  const run = async (k: string, f: () => Promise<unknown>, ok?: string) => { if (busy) return; setBusy(k); try { await f(); if (ok) toast(ok); } catch (e) { toast((e as Error).message); } finally { setBusy(""); } };
   const setup = () => run("setup", async () => { const r = await api.post<Item>("/api/push/setup"); setPw(r.password); refresh(); });
   const save = () => run("save", async () => { await api.put("/api/push/settings", st); setDirty(false); refresh(); }, "Saved");
   const upd = (k: string, v: unknown) => { setSt(s => ({ ...(s || {}), [k]: v })); setDirty(true); };
@@ -49,8 +50,10 @@ export default function Push() {
 
   return (
     <div className="page push">
-      <PageHeader title="Phone alerts" sub="Get the bell and your personal notices as push notifications on your phone — through our own server, nothing goes to a third party." icon="smartphone" color={["#ff9f0a", "#ff453a"]} />
+      <PageHeader title="Notifications" sub="Who is calling, new messages, meetings and alerts, on this device and your phone." icon="smartphone" color={["#ff9f0a", "#ff453a"]} />
       {tabsBar}
+      <NotifyPanel />
+      <h2 style={{ margin: "22px 0 10px" }}>iPhone, or without the KILO-Workspace app: the ntfy app</h2>
       {!d.on ? (
         <section className="panel glass push-hero">
           <div className="push-art"><Icon name="smartphone" size={46} /><span className="b1" /><span className="b2" /></div>
@@ -81,10 +84,10 @@ export default function Push() {
           </section>
           {st && <section className="panel glass">
             <header><h2>What reaches your phone</h2>{dirty && <button className="btn primary sm" style={{ marginLeft: "auto" }} disabled={!!busy} onClick={save}>Save</button>}</header>
-            <label className="push-sw"><input type="checkbox" checked={st.enabled} onChange={e => upd("enabled", e.target.checked)} /><i />Phone alerts on</label>
-            <label className="push-sw"><input type="checkbox" checked={st.notices} onChange={e => upd("notices", e.target.checked)} /><i />My notices (bills, forms, reviews, birthdays)</label>
+            <label className="push-sw"><input type="checkbox" checked={!!st.enabled} onChange={e => upd("enabled", e.target.checked)} /><i />Phone alerts on</label>
+            <label className="push-sw"><input type="checkbox" checked={!!st.notices} onChange={e => upd("notices", e.target.checked)} /><i />My notices (bills, forms, reviews, birthdays)</label>
             {d.can_alerts && <>
-              <label className="push-sw"><input type="checkbox" checked={st.alerts} onChange={e => upd("alerts", e.target.checked)} /><i />Estate alerts from the bell</label>
+              <label className="push-sw"><input type="checkbox" checked={!!st.alerts} onChange={e => upd("alerts", e.target.checked)} /><i />Estate alerts from the bell</label>
               <div className={"push-sub" + (st.alerts ? "" : " off")}>
                 <small>How serious</small>
                 <div className="seg">{SEVS.map(([k, l]) => <button key={k} className={st.min === k ? "on" : ""} onClick={() => upd("min", k)}>{l}</button>)}</div>
@@ -92,9 +95,9 @@ export default function Push() {
                   <div className="push-chips">{cats.map(([k, l]) => { const off = (st.cats || []).includes(k); return <button key={k} className={off ? "off" : "on"} onClick={() => upd("cats", off ? st.cats.filter((c: string) => c !== k) : [...(st.cats || []), k])}>{off ? "✕ " : "✓ "}{l}</button>; })}</div></>}
               </div>
             </>}
-            <label className="push-sw"><input type="checkbox" checked={st.quiet?.on} onChange={e => upd("quiet", { ...st.quiet, on: e.target.checked })} /><i />Quiet hours
+            <label className="push-sw"><input type="checkbox" checked={!!st.quiet?.on} onChange={e => upd("quiet", { ...st.quiet, on: e.target.checked })} /><i />Quiet hours
               <input type="time" value={st.quiet?.from || "22:00"} onChange={e => upd("quiet", { ...st.quiet, from: e.target.value })} /> – <input type="time" value={st.quiet?.to || "07:00"} onChange={e => upd("quiet", { ...st.quiet, to: e.target.value })} /></label>
-            {d.can_alerts && <label className="push-sw"><input type="checkbox" checked={st.crit_through} onChange={e => upd("crit_through", e.target.checked)} /><i />Critical alerts still come through in quiet hours</label>}
+            {d.can_alerts && <label className="push-sw"><input type="checkbox" checked={!!st.crit_through} onChange={e => upd("crit_through", e.target.checked)} /><i />Critical alerts still come through in quiet hours</label>}
             <small className="faint">The bell's own mute (on this browser) doesn't change your phone — these settings do.</small>
           </section>}
         </div>

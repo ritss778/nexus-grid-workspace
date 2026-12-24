@@ -15,44 +15,61 @@ export default function HeroStack({ tone, children }: { tone: "ok" | "warn" | "c
   const [failed, setFailed] = useState(false), [hov, setHov] = useState<string | null>(null);
   const names = useMemo(() => new Map((data?.nodes || []).map(n => [n.id, n])), [data]);
 
+  const latestData = useRef(data);
+  latestData.current = data;
+
   useEffect(() => {
-    if (!host.current || !data) return;
+    if (!host.current || !data || failed) return;
     let disposed = false;
     let m: StackMap | null = null;
     let dog = 0;
-    const th = () => { void import("../lib/stack3d").then(mod => m?.setTheme(mod.readTheme())); };
+    const th = () => { void import("../lib/stack3d").then(mod => { if (!disposed) m?.setTheme(mod.readTheme()); }); };
+    const fail = () => {
+      if (disposed) return;
+      setHov(null);
+      setFailed(true);
+    };
+    const armDog = () => {
+      clearTimeout(dog);
+      if (disposed || document.hidden) return;
+      dog = window.setTimeout(() => {
+        if (disposed || document.hidden) return;
+        const r = host.current?.getBoundingClientRect();
+        if (m && (!m.usable || (r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && m.frames === 0))) fail();
+      }, 4000);
+    };
+    const onVis = () => { if (!document.hidden && m && m.frames === 0) armDog(); };
     void import("../lib/stack3d")
       .then(({ readTheme, StackMap: StackMapCtor }) => {
         if (disposed || !host.current) return;
         try {
           m = new StackMapCtor(host.current, readTheme(), reducedMotion(), { mini: true });
         } catch {
-          setFailed(true);
+          fail();
           return;
         }
-        m.onLost = () => setFailed(true);
+        m.onLost = fail;
         // watchdog: if the browser gives a context but nothing ever draws (seen on some phones / strict privacy shields), use the plain panel
-        dog = window.setTimeout(() => {
-          const r = host.current?.getBoundingClientRect();
-          if (m && (!m.usable || (r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && m.frames === 0))) setFailed(true);
-        }, 4000);
+        armDog();
+        document.addEventListener("visibilitychange", onVis);
         m.onPick = () => nav("/infra3d");
         m.onHover = setHov;
         m.start();
-        m.setData(data);
+        if (latestData.current) m.setData(latestData.current);
         m.setModes(["traffic"]);
         map.current = m;
         addEventListener("ga-appearance", th);
       })
-      .catch(() => { if (!disposed) setFailed(true); });
+      .catch(fail);
     return () => {
       disposed = true;
       clearTimeout(dog);
+      document.removeEventListener("visibilitychange", onVis);
       removeEventListener("ga-appearance", th);
       m?.dispose();
       map.current = null;
     };
-  }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!data, failed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (map.current && data) { map.current.setData(data); map.current.setModes(["traffic"]); } }, [data]);
 
   const h = hov ? names.get(hov) : undefined;

@@ -14,6 +14,8 @@ public static class Look
     const string File = "user://look.json";
     public static bool Dark = true;
     public static float Bright = 1, Dim = 0, GlassA = 0.78f;
+    /// <summary>Text and controls larger or smaller than Windows' own scale (1 = the same).</summary>
+    public static float Size = 1;
     public static bool Locked => Api.Me?["layout"]?["theme"].IsOn("lock") ?? false;
 
     static JsonNode? Theme(string key)
@@ -47,13 +49,13 @@ public static class Look
         {
             var j = JsonNode.Parse(FileAccess.GetFileAsString(File));
             Dark = j.Txt("mode", "dark") != "light";
-            Bright = Mathf.Clamp((float)j.Dbl("bright", 1), 0.35f, 1); Dim = Mathf.Clamp((float)j.Dbl("dim"), 0, 0.8f); GlassA = Mathf.Clamp((float)j.Dbl("glass", 0.78), 0.25f, 0.95f);
+            Bright = Mathf.Clamp((float)j.Dbl("bright", 1), 0.35f, 1); Dim = Mathf.Clamp((float)j.Dbl("dim"), 0, 0.8f); GlassA = Mathf.Clamp((float)j.Dbl("glass", 0.78), 0.25f, 0.95f); Size = Mathf.Clamp((float)j.Dbl("size", 1), 0.9f, 1.3f);
         }
         catch (System.Exception e) { Log.W("look: " + e.Message); }
     }
     public static void Save()
     {
         using var f = FileAccess.Open(File, FileAccess.ModeFlags.Write);
-        f?.StoreString(new JsonObject { ["mode"] = Dark ? "dark" : "light", ["bright"] = Bright, ["dim"] = Dim, ["glass"] = GlassA }.ToJsonString());
+        f?.StoreString(new JsonObject { ["mode"] = Dark ? "dark" : "light", ["bright"] = Bright, ["dim"] = Dim, ["glass"] = GlassA, ["size"] = Size }.ToJsonString());
     }
 }

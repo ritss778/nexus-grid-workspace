@@ -10,7 +10,7 @@ import hashlib
 from collections import OrderedDict
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session as DB
 
 from nexus_settings import S
@@ -126,9 +126,10 @@ def translate(body: TrIn, p: authz.Principal = Depends(current)):
     if not body.q.strip():
         return {"text": "", "detected": None}
     key = hashlib.sha256(f"{body.source}|{body.target}|{body.format}|{body.q}".encode()).hexdigest()
-    if key in _tr_cache:
-        _tr_cache.move_to_end(key)
-        return _tr_cache[key]
+    hit = _tr_cache.pop(key, None)                                # several people translate at once: one step, so nothing can vanish in between
+    if hit:
+        _tr_cache[key] = hit
+        return hit
     t = time.time()
     mine = [x for x in _tr_rate.get(p.username, []) if t - x < 60]
     if len(mine) >= 40:
@@ -184,7 +185,7 @@ def _bk(b: Booking, me: str):
 @router.get("/bookings")
 def bookings(start: str = "", days: int = 7, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     try:
-        s = datetime.fromisoformat(start).replace(tzinfo=TZ) if start else datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+        s = (lambda d: d.astimezone(TZ) if d.tzinfo else d.replace(tzinfo=TZ))(datetime.fromisoformat(start)) if start else datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0)
     except ValueError:
         raise HTTPException(400, "Bad date.")
     e = s + timedelta(days=max(1, min(days, 42)))
@@ -278,7 +279,7 @@ def res_save(body: ResIn, id: int = 0, p: authz.Principal = Depends(current), db
 
 
 # ================================================================ leave planner
-LEAVE_KINDS = {"annual": "Annual leave", "sick": "Sick leave", "unpaid": "Unpaid leave", "other": "Other"}
+LEAVE_KINDS = {"annual": "Paid leave", "sick": "Sick leave", "unpaid": "Unpaid leave", "other": "Other"}
 FOLDER_STATE = "/var/lib/ga-user-folders/state.json"
 
 
@@ -357,15 +358,21 @@ def leave(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
     year = [r for r in mine if r.status == "approved" and r.start.year == today.year]
     for k in LEAVE_KINDS:
         out["year_days"][k] = sum(r.days for r in year if r.kind == k)
-    managed = {r.username for r in db.scalars(select(LeaveRequest).limit(2000))}
+    managed = set(db.scalars(select(LeaveRequest.username).distinct()))
     seen = [u for u in managed if _can_decide(p, u)]
     from . import hr as _hr
     everyone = p.superadmin or authz.can(p, "feature:leave_admin", "full") or (_hr.is_hr(p) and _hr.hr_scope(p) is None)
+    out["balance"], out["hr"] = _hr.leave_balance(db, me), _hr.is_hr(p)
     if everyone or seen:
         out["approver"] = True
         allowed = managed if everyone else set(seen)
         pend = db.scalars(select(LeaveRequest).where(LeaveRequest.status == "pending", LeaveRequest.username.in_(allowed)).order_by(LeaveRequest.start)).all()
         out["pending"] = [_lv(r, me) for r in pend]
+        who = {r.username for r in pend}
+        prs, rows = {x.username: x for x in db.scalars(select(_hr.HrProfile).where(_hr.HrProfile.username.in_(who)))}, _hr.leave_rows(db, who)
+        for x, r in zip(out["pending"], pend):
+            n = _hr.leave_numbers(prs.get(r.username), rows[r.username], r.start.year)
+            x["left"] = n["left"] if r.kind == "annual" else n["sick"]["left"] if r.kind == "sick" else None      # after this request
         cal = db.scalars(select(LeaveRequest).where(LeaveRequest.status == "approved", LeaveRequest.username.in_(allowed), LeaveRequest.end >= today - timedelta(days=7),
                                                   LeaveRequest.start <= today + timedelta(days=60)).order_by(LeaveRequest.start)).all()
         out["calendar"] = [_lv(r, me) for r in cal]
@@ -390,11 +397,85 @@ def leave_new(body: LeaveIn, p: authz.Principal = Depends(current), db: DB = Dep
     if clash:
         raise HTTPException(409, f"You already have leave on those days ({clash.start.strftime('%d %b')}–{clash.end.strftime('%d %b')}).")
     r = LeaveRequest(username=me, name=p.name, kind=body.kind, start=body.start, end=body.end, days=0.5 if body.half else float(n), half=body.half, note=body.note.strip())
+    if body.kind in ("annual", "sick"):
+        from . import hr
+        for y in sorted({body.start.year, body.end.year}):
+            b, need = hr.leave_balance(db, me, y), hr.days_in_year(r, y)
+            left = b["left"] if body.kind == "annual" else b["sick"]["left"]
+            if need > left:
+                raise HTTPException(400, f"You have {max(left, 0):g} day(s) of {LEAVE_KINDS[body.kind].lower()} left in {y}, and this needs {need:g}. "
+                                         "Ask for fewer days, use unpaid leave, or ask HR to change your days.")
     db.add(r); db.flush()
     notify(db, _approvers_of(db, me), "review", f"Leave request: {p.name}", f"{LEAVE_KINDS[body.kind]} · {body.start.strftime('%d %b')}–{body.end.strftime('%d %b')} · {r.days:g} day(s)", "/leave")
     audit(db, p.username, "leave.request", f"{body.start}..{body.end}", {"kind": body.kind, "days": r.days})
     db.commit()
     return {"ok": True, "id": r.id, "message": f"Request sent for {r.days:g} working day(s)."}
+
+
+@router.get("/leave/balances")
+def leave_balances(p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    """HR: everybody's paid and sick leave this year, worked out from their days and their requests."""
+    from . import hr
+    if not hr.is_hr(p):
+        raise HTTPException(403, "HR only.")
+    sc = hr.hr_scope(p)
+    us = [u for u in db.scalars(select(User).where(User.enabled.is_(True))) if (sc is None or (u.division or "").lower() in sc)
+          and (u.ou_path or "").split(" / ")[0] in ("Staff", "Management", "Common")]
+    names = [u.username.lower() for u in us]
+    prs, rows = {x.username: x for x in db.scalars(select(hr.HrProfile).where(hr.HrProfile.username.in_(names)))}, hr.leave_rows(db, names)
+    out = []
+    for u in us:
+        k = u.username.lower()
+        pr = prs.get(k)
+        n = hr.leave_numbers(pr, rows[k])
+        out.append({"username": k, "name": u.display_name or k, "title": u.title or "", "division": u.division or "", "department": u.department.name if u.department else "",
+                    "annual_days": pr.annual_days if pr else hr.PAID_DAYS, "carry_over": pr.carry_over if pr else 0, "sick_days": pr.sick_days if pr else hr.SICK_DAYS,
+                    "annual": {x: n[x] for x in ("entitled", "used", "pending", "left")}, "sick": n["sick"], "unpaid": n["by_kind"].get("unpaid", 0),
+                    "own": k == p.username.lower() and not p.superadmin})
+    return {"items": sorted(out, key=lambda x: x["name"].lower()), "year": date.today().year}
+
+
+class LeaveDays(BaseModel):
+    usernames: list[str] = Field(min_length=1, max_length=1000)
+    annual_days: float | None = Field(None, ge=0, le=60)
+    sick_days: float | None = Field(None, ge=0, le=365)
+    carry_over: float | None = Field(None, ge=-30, le=60)
+
+
+@router.put("/leave/balances")
+def leave_set_days(body: LeaveDays, p: authz.Principal = Depends(current), db: DB = Depends(get_db)):
+    """HR sets how many paid and sick days one or more people get a year. What is left follows by itself."""
+    from . import hr
+    if not hr.is_hr(p):
+        raise HTTPException(403, "HR only.")
+    new = {k: v for k, v in body.model_dump(exclude={"usernames"}).items() if v is not None}
+    if not new:
+        raise HTTPException(400, "Enter the number of days.")
+    sc, want = hr.hr_scope(p), {u.strip().lower() for u in body.usernames}
+    us = {u.username.lower(): u for u in db.scalars(select(User).where(func.lower(User.username).in_(want)))}
+    for w in want:
+        if w not in us or not (sc is None or (us[w].division or "").lower() in sc):
+            raise HTTPException(403, "Not in your HR scope.")
+        if w == p.username.lower() and not p.superadmin:
+            raise HTTPException(403, "Your own leave days are set by another HR person.")
+    n = 0
+    for w in sorted(want):
+        pr = db.get(hr.HrProfile, w)
+        if pr is None:
+            pr = hr.HrProfile(username=w, annual_days=hr.PAID_DAYS, sick_days=hr.SICK_DAYS, carry_over=0)
+            db.add(pr)
+        ch = {k: [getattr(pr, k), v] for k, v in new.items() if getattr(pr, k) != v}
+        if not ch:
+            continue
+        for k, v in new.items():
+            setattr(pr, k, v)
+        pr.updated_by, pr.updated_at = p.username, datetime.now(timezone.utc)
+        audit(db, p.username, "leave.days", w, ch)
+        n += 1
+        if len(want) == 1:
+            notify(db, [w], "leave", "Your leave days were changed", f"by {p.name}. See your new balance.", "/leave")
+    db.commit()
+    return {"ok": True, "changed": n}
 
 
 class LeaveDecision(BaseModel):

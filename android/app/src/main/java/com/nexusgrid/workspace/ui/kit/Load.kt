@@ -23,6 +23,7 @@ fun <T> rememberLoad(key: Any? = Unit, every: Long = 0, block: suspend () -> T):
             try { value = block(); error = null }
             catch (_: AuthExpired) { error = "Your session ended - sign in again."; Net.refreshMe() }
             catch (e: ApiError) { error = if (e.code == 403) "This is not part of your access." else (e.message ?: "Something went wrong") }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { if (value == null) error = "Can't reach the dashboard. Check the connection." }
             loading = false; asked = false
             if (every <= 0) break

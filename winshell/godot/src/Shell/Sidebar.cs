@@ -24,6 +24,7 @@ public partial class Sidebar : Control
     VBoxContainer? _list;
     ScrollContainer? _scroll;
     Control? _pill;
+    LineEdit? _filterEdit;
     readonly List<(Control row, string to)> _rows = new();
 
     static Palette P => Tokens.P;
@@ -44,10 +45,10 @@ public partial class Sidebar : Control
         var bg = _bg = K.Panel(K.Box(P.Side)); bg.At(0, 0, Width - 1, 0); bg.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide); bg.OffsetRight = Width - 1; AddChild(bg);
         var edge = new ColorRect { Color = P.Line, MouseFilter = MouseFilterEnum.Ignore }; edge.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide); edge.OffsetLeft = Width - 1; edge.OffsetRight = Width; AddChild(edge);
 
-        // brand: mark, "NEXUS-GRID / Workspace", collapse
+        // brand: KILO, "KILO-Shell", collapse
         AddChild(Mark(30).At(16, 18, 30, 30));
-        var t1 = K.Text("NEXUS-GRID", 14, P.Text, 650); t1.VerticalAlignment = VerticalAlignment.Top; AddChild(t1.At(56, 16, 135, 18));
-        var t2 = K.Text("Workspace", 12, P.Muted, 400); t2.VerticalAlignment = VerticalAlignment.Top; AddChild(t2.At(56, 32, 135, 16));
+        var t1 = K.Text("KILO-Shell", 14, P.Text, 650); t1.VerticalAlignment = VerticalAlignment.Top; AddChild(t1.At(56, 16, 135, 18));
+        var t2 = K.Text("NEXUS-GRID WORKSPACE", 12, P.Muted, 400); t2.VerticalAlignment = VerticalAlignment.Top; AddChild(t2.At(56, 32, 135, 16));
         AddChild(IconButton("panel-left", 16, "Collapse the menu", () => ToggleCollapse?.Invoke()).At(201, 16, 34, 34));
 
         // search
@@ -238,7 +239,8 @@ public partial class Sidebar : Control
         e.AddThemeColorOverride("caret_color", P.Text);
         foreach (var st in new[] { "normal", "focus", "read_only" }) e.AddThemeStyleboxOverride(st, K.Empty(2, 1, 2, 1));
         e.SizeFlagsHorizontal = SizeFlags.ExpandFill; e.CustomMinimumSize = new Vector2(0, 19);
-        e.TextChanged += t => { _filter = t; Fill(); e.CallDeferred(Control.MethodName.GrabFocus); };
+        e.TextChanged += t => { _filter = t; Fill(); var nf = _filterEdit; Callable.From(() => { if (nf != null && IsInstanceValid(nf) && nf.IsInsideTree()) { nf.GrabFocus(); nf.CaretColumn = nf.Text.Length; } }).CallDeferred(); };
+        _filterEdit = e;
         row.AddChild(e);
         return K.Pad(12, 0, 18, 0, row.Fixed(0, 28));
     }
@@ -256,18 +258,13 @@ public partial class Sidebar : Control
         return h;
     }
 
-    /// <summary>The NEXUS-GRID mark (icons/NexusMark.tsx): a G stroke and spark on a tile in the theme's accent gradient.</summary>
-    public static TextureRect Mark(int px)
+    /// <summary>The desktop's mark: KILO waving, the same picture as the program's icon.</summary>
+    static Texture2D _mark;
+    public static TextureRect Mark(int px) => new()
     {
-        string a = "#" + P.ThemeAccent.ToHtml(false), b = "#" + P.ThemeAccent2.ToHtml(false);
-        var ring = P.Dark ? "rgba(237,240,244,0.14)" : "rgba(15,23,42,0.14)";
-        var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"{a}\"/><stop offset=\"1\" stop-color=\"{b}\"/></linearGradient></defs>" +
-                  $"<path d=\"M32 3 57 17.5v29L32 61 7 46.5v-29Z\" fill=\"url(#g)\" stroke=\"{(P.Dark ? "#edf0f4" : "#0f172a")}\" stroke-opacity=\"0.14\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/>" +
-                  "<path d=\"M32 19v26M20.7 25.5l22.6 13M43.3 25.5l-22.6 13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.8\" stroke-linecap=\"round\"/><g fill=\"#fff\"><circle cx=\"32\" cy=\"32\" r=\"5\"/><circle cx=\"32\" cy=\"17.5\" r=\"3.4\"/><circle cx=\"32\" cy=\"46.5\" r=\"3.4\"/><circle cx=\"19.4\" cy=\"24.8\" r=\"3.4\"/><circle cx=\"44.6\" cy=\"24.8\" r=\"3.4\"/><circle cx=\"19.4\" cy=\"39.2\" r=\"3.4\"/><circle cx=\"44.6\" cy=\"39.2\" r=\"3.4\"/></g></svg>";
-        _ = ring;
-        var img = new Image(); img.LoadSvgFromString(svg, px * Icons.Scale / 64f);
-        return new TextureRect { Texture = ImageTexture.CreateFromImage(img), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(px, px) };
-    }
+        Texture = _mark ??= GD.Load<Texture2D>("res://assets/kilo-shell.png"), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(px, px),
+    };
 
     public static void ThinBar(ScrollBar bar)
     {

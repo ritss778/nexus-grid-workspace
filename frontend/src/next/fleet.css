@@ -52,7 +52,7 @@
   background: var(--st-accent, #1f4fe0);
   color: var(--st-on-accent, #fff);
 }
-.fl-badge.warn { background: var(--st-warn); color: #111; }
+.fl-badge.warn { background: var(--st-warn); color: var(--st-on-warn, #fff); }
 .fl-badge.crit { background: var(--st-crit); color: var(--st-on-crit, #fff); }
 .fl-badge.muted {
   background: var(--st-bg-2);

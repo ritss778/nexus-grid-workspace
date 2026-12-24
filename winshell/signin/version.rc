@@ -9,9 +9,9 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "NEXUS-GRID Group"
-      VALUE "FileDescription", "NEXUS-GRID sign-in"
-      VALUE "ProductName", "NEXUS Shell"
+      VALUE "CompanyName", "NEXUS-GRIDS"
+      VALUE "FileDescription", "KILO-Shell sign-in"
+      VALUE "ProductName", "KILO-Shell"
       VALUE "OriginalFilename", "NexusSignIn.dll"
     END
   END

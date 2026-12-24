@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { fmt, Icon } from "../components/bits";
@@ -51,9 +51,17 @@ interface ShiftSummaryResp {
 }
 
 interface NumberRow {
+  id: string;
   key: string;
   value: string;
 }
+
+let numRowSeq = 0;
+const makeNumRow = (key = "", value = ""): NumberRow => ({
+  id: `nr-${++numRowSeq}`,
+  key,
+  value,
+});
 
 const SHIFTS = ["A", "B", "C", "Day", "Night"];
 const STORAGE_KEYS = "nexus-shift-number-keys";
@@ -134,7 +142,14 @@ export default function Shift() {
   const [issues, setIssues] = useState("");
   const [safety, setSafety] = useState<SafetyLevel>("ok");
   const [safetyNote, setSafetyNote] = useState("");
-  const [numRows, setNumRows] = useState<NumberRow[]>([{ key: "", value: "" }]);
+  const [numRows, setNumRows] = useState<NumberRow[]>(() => [makeNumRow()]);
+  const logsReqRef = useRef(0);
+  const sumReqRef = useRef(0);
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
   const [staffPresent, setStaffPresent] = useState("");
   const [handedTo, setHandedTo] = useState("");
   const [formErr, setFormErr] = useState("");
@@ -153,12 +168,13 @@ export default function Shift() {
     setNumRows(prev => {
       const hasAnyValue = prev.some(r => r.value.trim() !== "");
       if (hasAnyValue) return prev;
-      if (saved.length > 0) return saved.map(k => ({ key: k, value: "" }));
-      return prev.some(r => r.key.trim() !== "") ? prev : [{ key: "", value: "" }];
+      if (saved.length > 0) return saved.map(k => makeNumRow(k, ""));
+      return prev.some(r => r.key.trim() !== "") ? prev : [makeNumRow()];
     });
   }, [activeSite, area]);
 
   const loadLogs = useCallback(async () => {
+    const req = ++logsReqRef.current;
     setLogsLoading(true);
     try {
       const qs = new URLSearchParams({ days: String(fDays) });
@@ -166,6 +182,7 @@ export default function Shift() {
       if (fArea) qs.set("area", fArea);
       if (fMine) qs.set("mine", "true");
       const res = await api.get<ShiftLogsResp>(`/api/shift/logs?${qs.toString()}`);
+      if (!aliveRef.current || req !== logsReqRef.current) return;
       const nextSites = Array.isArray(res?.sites) ? res.sites : [];
       setLogs(Array.isArray(res?.items) ? res.items : []);
       setSites(nextSites);
@@ -177,22 +194,26 @@ export default function Shift() {
       });
       setLogsErr("");
     } catch (ex) {
+      if (!aliveRef.current || req !== logsReqRef.current) return;
       setLogsErr((ex as Error).message || "Could not load shift logs.");
     } finally {
-      setLogsLoading(false);
+      if (aliveRef.current && req === logsReqRef.current) setLogsLoading(false);
     }
   }, [fSite, fArea, fDays, fMine]);
 
   const loadSummary = useCallback(async () => {
+    const req = ++sumReqRef.current;
     setSumLoading(true);
     try {
       const res = await api.get<ShiftSummaryResp>(`/api/shift/summary?days=${sumDays}`);
+      if (!aliveRef.current || req !== sumReqRef.current) return;
       setSummary(res);
       setSumErr("");
     } catch (ex) {
+      if (!aliveRef.current || req !== sumReqRef.current) return;
       setSumErr((ex as Error).message || "Could not load summary.");
     } finally {
-      setSumLoading(false);
+      if (aliveRef.current && req === sumReqRef.current) setSumLoading(false);
     }
   }, [sumDays]);
 
@@ -282,7 +303,7 @@ export default function Shift() {
       setSafetyNote("");
       setStaffPresent("");
       setHandedTo("");
-      setNumRows(keysUsed.length > 0 ? keysUsed.map(k => ({ key: k, value: "" })) : [{ key: "", value: "" }]);
+      setNumRows(keysUsed.length > 0 ? keysUsed.map(k => makeNumRow(k, "")) : [makeNumRow()]);
       await loadLogs();
       if (tab === "summary") await loadSummary();
     } catch (ex) {
@@ -569,7 +590,7 @@ export default function Shift() {
                     <button
                       type="button"
                       className="btn sm"
-                      onClick={() => setNumRows(r => [...r, { key: "", value: "" }])}
+                      onClick={() => setNumRows(r => [...r, makeNumRow()])}
                     >
                       <Icon name="plus" size={14} />
                       <span>Add number</span>
@@ -577,14 +598,14 @@ export default function Shift() {
                   </div>
                   <div className="fl-kv-rows">
                     {numRows.map((row, i) => (
-                      <div key={i} className="fl-kv-row">
+                      <div key={row.id} className="fl-kv-row">
                         <input
                           className="input"
                           aria-label={`Metric name ${i + 1}`}
                           placeholder="e.g. Billets (t)"
                           value={row.key}
                           onChange={e =>
-                            setNumRows(prev => prev.map((x, idx) => (idx === i ? { ...x, key: e.target.value } : x)))
+                            setNumRows(prev => prev.map(x => (x.id === row.id ? { ...x, key: e.target.value } : x)))
                           }
                         />
                         <input
@@ -594,7 +615,7 @@ export default function Shift() {
                           placeholder="Value"
                           value={row.value}
                           onChange={e =>
-                            setNumRows(prev => prev.map((x, idx) => (idx === i ? { ...x, value: e.target.value } : x)))
+                            setNumRows(prev => prev.map(x => (x.id === row.id ? { ...x, value: e.target.value } : x)))
                           }
                         />
                         <button
@@ -603,7 +624,7 @@ export default function Shift() {
                           style={{ minWidth: 44, minHeight: 44 }}
                           aria-label="Remove row"
                           onClick={() =>
-                            setNumRows(prev => (prev.length > 1 ? prev.filter((_, idx) => idx !== i) : [{ key: "", value: "" }]))
+                            setNumRows(prev => (prev.length > 1 ? prev.filter(x => x.id !== row.id) : [makeNumRow()]))
                           }
                         >
                           <Icon name="x" size={16} />

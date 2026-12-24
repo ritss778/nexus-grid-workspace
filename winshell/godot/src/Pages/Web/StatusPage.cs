@@ -94,7 +94,7 @@ public partial class StatusPage : Live
                         ? msg
                         : $"{Fmt.N(u24, u24 == 100 ? 0 : 2)}% up in 24 h{(ping != null ? $" · {m.Txt("ping")} ms" : "")}";
 
-                    var hist = m.List("history").Select(x => x is JsonValue jv && jv.TryGetValue<int>(out var n) ? n : (int)(x?.GetValue<double>() ?? -1)).ToArray();
+                    var hist = m.List("history").Select(x => x is JsonValue jv && jv.TryGetValue<int>(out var n) ? n : x is JsonValue djv && djv.TryGetValue<double>(out var dv) ? (int)dv : -1).ToArray();
                     i.Item(m.Txt("name"), sub, null, null,
                         hist.Length > 0 ? new HistoryStrip(hist) : null,
                         U.Badge(StatusLabel(st), Tone(st)));

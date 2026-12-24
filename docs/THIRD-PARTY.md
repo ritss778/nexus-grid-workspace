@@ -52,6 +52,7 @@ Product names and logos belong to their owners and are used only to show which a
 | MarkupSafe | 3.0.4 | BSD-3-Clause |
 | openpyxl | 3.1.5 | MIT License |
 | opentelemetry-api | 1.46.1 | Apache-2.0 |
+| pefile | 2024.8.26 | MIT |
 | pillow | 13.0.0 | MIT-CMU |
 | pillow_heif | 1.9.0 | BSD-3-Clause |
 | pip | 25.1.1 | MIT License |
@@ -365,6 +366,7 @@ Product names and logos belong to their owners and are used only to show which a
 | handlebars | 4.7.10 | MIT |
 | has-flag | 4.0.0 | MIT |
 | hasown | 2.0.4 | MIT |
+| hls.js | 1.7.5 | Apache-2.0 |
 | html-escaper | 2.0.2 | MIT |
 | html-parse-stringify | 3.1.0 | MIT |
 | human-signals | 2.1.0 | Apache-2.0 |

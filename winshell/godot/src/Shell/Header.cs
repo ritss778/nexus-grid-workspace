@@ -10,7 +10,7 @@ namespace Nexus.Shell.Shell;
 public partial class Header : Control
 {
     public const int Height = 56;
-    public Action? OpenSearch, ToggleTheme, OpenPhone, ExpandSide;
+    public Action? OpenSearch, ToggleTheme, OpenPhone, ExpandSide, OpenCalendar;
     public Action<Control>? OpenAppearance, OpenNotifications, OpenApps, OpenQuick, OpenStatus;
     HBoxContainer? _crumb, _right;
     Label? _clock;
@@ -141,8 +141,8 @@ public partial class Header : Control
         row.AddChild(Icons.Rect(Native.Sys.VolumeIcon, 15, P.Text2));
         if (Native.Sys.Battery is var (pct, charging)) row.AddChild(Icons.Rect(charging ? "lucide:battery-charging" : pct < 20 ? "lucide:battery-low" : pct < 70 ? "lucide:battery-medium" : "lucide:battery-full", 16, pct < 20 && !charging ? P.Crit : P.Text2));
         _clock = K.Text("", 12.5f, P.Text, 600);
-        row.AddChild(_clock);
-        h.AddChild(K.Pad(12, 0, 12, 0, row));
+        var day = new Hit { Normal = K.Box(Colors.Transparent, 9, null, 0, 6, 0), Hover = K.Box(P.LineHi, 9, null, 0, 6, 0), Tip = "Calendar", Click = () => OpenCalendar?.Invoke() }; _clock.VerticalAlignment = VerticalAlignment.Center; day.AddChild(_clock); row.AddChild(day.Fixed(0, 26).Center());
+        h.AddChild(K.Pad(12, 0, 6, 0, row));
         h.Click = () => OpenQuick?.Invoke(h);
         return h.Fixed(0, 34).Center();
     }

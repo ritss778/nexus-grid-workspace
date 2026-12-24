@@ -26,7 +26,7 @@ public static class FileCore
     /// <summary>One call. Throws FileCoreError with a sentence people can read; Password is "required" or "wrong" when that is the reason.</summary>
     public static unsafe JsonNode Call(JsonObject c)
     {
-        if (!Ready) throw new FileCoreError("The file engine is missing on this PC. Ask IT to repair NEXUS Shell.", "", false); var b = Encoding.UTF8.GetBytes(c.ToJsonString() + "\0"); string s; fixed (byte* p = b) s = Take(_call(p));
+        if (!Ready) throw new FileCoreError("The file engine is missing on this PC. Ask IT to repair KILO-Shell.", "", false); var b = Encoding.UTF8.GetBytes(c.ToJsonString() + "\0"); string s; fixed (byte* p = b) s = Take(_call(p));
         var r = JsonNode.Parse(s); return r.IsOn("ok") ? r!["data"]!.DeepClone() : throw new FileCoreError(r.Txt("error", "This did not work."), r.Txt("password"), r.IsOn("stopped"));
     }
     static unsafe (long done, long total, string now) Progress(ulong id) { var n = JsonNode.Parse(Take(_progress(id))); return n == null ? (0, 0, "") : ((long)n.Dbl("done"), (long)n.Dbl("total"), n.Txt("now")); }

@@ -219,7 +219,7 @@ export default function Settings() {
     const onApp = () => setVis(getLocalVisualPrefs());
     const onSound = () => setSound(getSoundPrefs());
     const onNotify = () => setNotify(readNotifyState());
-    const onDisp = () => { setPerfMode(getPerfMode()); setHz(getHz()); setTelemetry(getDeviceTelemetry()); };
+    const onDisp = () => { setPerfMode(getPerfMode()); setDeviceMode(getDeviceOverride()); setHz(getHz()); setTelemetry(getDeviceTelemetry()); };
     window.addEventListener("ga-appearance", onApp);
     window.addEventListener("ga-sound-sync", onSound);
     window.addEventListener("ga-notify-sync", onNotify);
@@ -706,9 +706,14 @@ export default function Settings() {
                         onChange={async e => {
                           const on = e.target.checked;
                           if (on && typeof Notification !== "undefined" && Notification.permission !== "granted") {
-                            const res = await Notification.requestPermission();
-                            if (res !== "granted") {
-                              toast("Browser notification permission denied");
+                            try {
+                              const res = await Notification.requestPermission();
+                              if (res !== "granted") {
+                                toast("Browser notification permission denied");
+                                return;
+                              }
+                            } catch {
+                              toast("Could not request notification permission");
                               return;
                             }
                           }
@@ -751,7 +756,7 @@ export default function Settings() {
                     <b>Phone push notifications</b>
                     <small>Receive personal notices and estate alerts on Android or iPhone via our self-hosted ntfy server.</small>
                   </div>
-                  <Link to="/push" className="btn sm">Open Phone alerts <Icon name="chevron" size={14} /></Link>
+                  <Link to="/push" className="btn sm">Open Notifications <Icon name="chevron" size={14} /></Link>
                 </div>
               </section>
             )}

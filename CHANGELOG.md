@@ -4,6 +4,32 @@ All notable changes to **NEXUS-GRID WORKSPACE** documented in [docs/ARCHITECTURE
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Release dates are omitted where not recorded in the repository release notes.
 
+## [0.13.0]
+
+### Added
+- **Notifications on every device.** Messages, calls, meetings and alerts reach the browser (also when the dashboard is closed), the Android app and the Windows shell. When somebody calls, KILO says who it is. Each person switches it on once per device and chooses what they want; Do not disturb and quiet mode are respected.
+- **KILO Store**: the organisation's own app store for Android phones and Windows PCs, in the web app, the phone app and the shell. Files put into one folder appear in the store; an app can be limited to divisions. See [tools/repo](tools/repo/README.md).
+- **Update server** (`tools/repo`, optional): the Android app and the Windows shell update themselves, also outside the office, without exposing the server. Publishing needs one restricted key, and only builds with your own signature are accepted.
+- **KILO knows the staff**: ask who somebody is and get job title, department, division, company number, company equipment and company car. Only people you may see are named. Private details (passport, salary, bank, home address, personal numbers) are never read for this and never given.
+- **Normal Android app** (flavour `app`, package `com.nexusgrid.app`): no launcher, no device administrator, no kiosk. It asks for location only where a feature needs it. The managed launcher builds stay as they were.
+- **Windows shell**: movable, resizable and hideable dock, VPN that connects by itself, chat and call cards, an administrator prompt by KILO instead of the Windows one (Windows' own stays as the fallback), and self-update through the agent.
+- **People with the job title Driver** are added to the driver register by themselves.
+- **CCTV page** rebuilt: grid, full camera view with sound, and a wall for TVs.
+- Phone locations can be exported to Excel.
+
+### Changed
+- The Windows shell is called **KILO-Shell** and the Android app **KILO-Workspace**, both with a waving KILO as icon. Package names and services keep their ids, so updates install over older builds.
+- Infrastructure consoles (servers, firewall, storage, VPN, certificates and similar) open only for superadmins, administrators and junior admins. A permission rule can lower that but no longer open them to anybody else.
+
+### Fixed
+- **KILO's answers from a language model** failed in 0.12.0 because of a wrong name in the code.
+- Deleting a Windows device policy returned an error.
+- The stock import template and several time zones assumed one particular organisation.
+- Many small errors found in a long test: settings of the Windows shell that did nothing, dock icons that moved on a quick click, buttons covered on TVs, memory leaks in the shell and the Android app.
+
+### Before you upgrade
+- The new web server file has one more line, `include /etc/nexus-grid/nginx.d/*.conf;`. You need it only for the update server; [tools/repo](tools/repo/README.md) says where to put it.
+
 ## [0.12.0]
 
 ### Added

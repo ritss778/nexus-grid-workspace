@@ -187,6 +187,12 @@ def sync():
                 lifecycle.detect(db, prev, seen)
             except Exception:
                 log.exception("lifecycle detection failed (the sync itself is fine)")
+        try:
+            from . import fleet
+            with session_scope() as db:
+                fleet.sync_drivers(db)                         # designation "Driver" in AD = driver in Fleet & drivers
+        except Exception:
+            log.exception("driver list from job titles failed (the sync itself is fine)")
         last_sync.update(at=time.time(), users=len(seen), groups=len(groups), error="")
         log.info("AD sync: %d users, %d groups", len(seen), len(groups))
         return True

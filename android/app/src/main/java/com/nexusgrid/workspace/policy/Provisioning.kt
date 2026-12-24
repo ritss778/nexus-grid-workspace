@@ -113,7 +113,7 @@ class GetProvisioningModeActivity : Activity() {
 class PolicyComplianceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val text = TextView(this).apply { text = "Setting up this phone for NEXUS-GRID…"; textSize = 20f; gravity = Gravity.CENTER; setPadding(48, 48, 48, 24) }
+        val text = TextView(this).apply { text = "Setting up this phone for KILO-Workspace…"; textSize = 20f; gravity = Gravity.CENTER; setPadding(48, 48, 48, 24) }
         setContentView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; addView(ProgressBar(context)); addView(text) })
         @Suppress("DEPRECATION") val extras: PersistableBundle? = intent.getParcelableExtra(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
         Provisioning.keepExtras(this, extras)

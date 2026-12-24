@@ -118,17 +118,18 @@ public partial class AdminPage
         r.Txt("subject") == _permSubjKey.ToLowerInvariant() &&
         r.Txt("area") == area);
 
-    async Task SaveOnePermRule(string area, string? level)
+    async Task<string> SaveOnePermRule(string area, string? level)
     {
+        var err = "";
         var existing = FindRule(area);
         if (level == null)
         {
             if (existing != null)
-                await Api.Call("DELETE", $"/api/admin/rules/{existing.Num("id")}");
+                (_, err, _) = await Api.Call("DELETE", $"/api/admin/rules/{existing.Num("id")}");
         }
         else
         {
-            await Api.Call("POST", "/api/admin/rules", new JsonObject
+            (_, err, _) = await Api.Call("POST", "/api/admin/rules", new JsonObject
             {
                 ["subject_kind"] = _permSubjKind,
                 ["subject"] = _permSubjKey,
@@ -137,6 +138,7 @@ public partial class AdminPage
                 ["note"] = "",
             });
         }
+        return err;
     }
 
     async Task SetPermArea(string area, string? level)
@@ -144,10 +146,11 @@ public partial class AdminPage
         if (_permSubjKey == "") return;
         _permBusy = area;
         Redraw();
-        await SaveOnePermRule(area, level);
+        var bad = await SaveOnePermRule(area, level);
         await LoadPermTab();
         _permBusy = "";
-        Overlay.I.Toast($"{_permSubjLabel} · {AreaLabel(D["cat"], area)}: {(level == null ? "back to default" : LvName(level))}");
+        if (bad != "") Overlay.I.Toast(bad, true);
+        else Overlay.I.Toast($"{_permSubjLabel} · {AreaLabel(D["cat"], area)}: {(level == null ? "back to default" : LvName(level))}");
         Redraw();
     }
 
@@ -162,10 +165,11 @@ public partial class AdminPage
         if (targets.Count == 0) return;
         _permBusy = section;
         Redraw();
-        await Task.WhenAll(targets.Select(k => SaveOnePermRule(k, level)));
+        var bad = (await Task.WhenAll(targets.Select(k => SaveOnePermRule(k, level)))).Where(x => x != "").ToList();
         await LoadPermTab();
         _permBusy = "";
-        Overlay.I.Toast($"{_permSubjLabel} · {section}: {(level == null ? "back to default" : LvName(level))}");
+        if (bad.Count > 0) Overlay.I.Toast($"{bad.Count} of {targets.Count} could not be saved: {bad[0]}", true);
+        else Overlay.I.Toast($"{_permSubjLabel} · {section}: {(level == null ? "back to default" : LvName(level))}");
         Redraw();
     }
 

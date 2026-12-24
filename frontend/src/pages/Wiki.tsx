@@ -165,7 +165,7 @@ export default function Wiki() {
 
   // Wiki page/book views
   const page = usePull<Pg>(pid ? "/api/wiki/page/" + pid : null);
-  const bookId = bid || page.d?.book.id || 0;
+  const bookId = bid || page.d?.book?.id || 0;
   const book = usePull<Book>(bookId ? "/api/wiki/book/" + bookId : null);
 
   // Hub search with late-answer protection
@@ -180,6 +180,7 @@ export default function Wiki() {
     const seq = ++reqSeq.current;
     setSearching(true);
     setSearchErr("");
+    setSearchData(null);
     api.get<SearchRes>("/api/hub/search?q=" + encodeURIComponent(trimmed))
       .then(res => {
         if (seq !== reqSeq.current) return;
@@ -188,9 +189,11 @@ export default function Wiki() {
       })
       .catch(e => {
         if (seq !== reqSeq.current) return;
+        setSearchData(null);
         setSearchErr((e as Error).message);
         setSearching(false);
       });
+    return () => { reqSeq.current += 1; };
   }, [view, q]);
 
   const open = (id: number) => setSp({ p: String(id) });

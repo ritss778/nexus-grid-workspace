@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { EmptyState, fmt, Icon } from "../components/bits";
@@ -270,6 +270,9 @@ export default function Training() {
   const [matrix, setMatrix] = useState<MatrixResp | null>(null);
   const [matLoading, setMatLoading] = useState(false);
   const [matErr, setMatErr] = useState("");
+  const recsReqRef = useRef(0);
+  const matReqRef = useRef(0);
+  const coursesLoadedRef = useRef(false);
 
   const isAdmin = Boolean(my?.admin);
   const requestedTab = sp.get("tab") === "admin" ? "admin" : "my";
@@ -301,6 +304,7 @@ export default function Training() {
     setCoursesLoading(true);
     try {
       const res = await api.get<CoursesResp>("/api/training/courses");
+      coursesLoadedRef.current = true;
       setCourses(Array.isArray(res?.items) ? res.items : []);
       setCategories(Array.isArray(res?.categories) ? res.categories : []);
       setCoursesErr("");
@@ -312,6 +316,7 @@ export default function Training() {
   }, []);
 
   const loadRecords = useCallback(async () => {
+    const req = ++recsReqRef.current;
     setRecsLoading(true);
     try {
       const qs = new URLSearchParams();
@@ -319,27 +324,32 @@ export default function Training() {
       if (recStateFilter) qs.set("state", recStateFilter);
       if (recQ.trim()) qs.set("q", recQ.trim());
       const res = await api.get<RecordsResp>(`/api/training/records?${qs.toString()}`);
+      if (req !== recsReqRef.current) return;
       setAdminRecs(Array.isArray(res?.items) ? res.items : []);
       setRecsErr("");
     } catch (ex) {
+      if (req !== recsReqRef.current) return;
       setRecsErr((ex as Error).message || "Failed to load training records.");
     } finally {
-      setRecsLoading(false);
+      if (req === recsReqRef.current) setRecsLoading(false);
     }
   }, [recCourseFilter, recStateFilter, recQ]);
 
   const loadMatrix = useCallback(async () => {
+    const req = ++matReqRef.current;
     setMatLoading(true);
     try {
       const qs = new URLSearchParams();
       if (matDivision) qs.set("division", matDivision);
       const res = await api.get<MatrixResp>(`/api/training/matrix?${qs.toString()}`);
+      if (req !== matReqRef.current) return;
       setMatrix(res);
       setMatErr("");
     } catch (ex) {
+      if (req !== matReqRef.current) return;
       setMatErr((ex as Error).message || "Failed to load compliance matrix.");
     } finally {
-      setMatLoading(false);
+      if (req === matReqRef.current) setMatLoading(false);
     }
   }, [matDivision]);
 
@@ -350,11 +360,18 @@ export default function Training() {
   useEffect(() => {
     if (tab !== "admin") return;
     if (adminView === "courses") void loadCourses();
-    else if (adminView === "records") {
-      if (courses.length === 0) void loadCourses();
-      void loadRecords();
-    } else if (adminView === "matrix") void loadMatrix();
-  }, [tab, adminView, loadCourses, loadRecords, loadMatrix, courses.length]);
+    else if (adminView === "records" && !coursesLoadedRef.current) void loadCourses();
+  }, [tab, adminView, loadCourses]);
+
+  useEffect(() => {
+    if (tab !== "admin") return;
+    if (adminView === "records") void loadRecords();
+  }, [tab, adminView, loadRecords]);
+
+  useEffect(() => {
+    if (tab !== "admin") return;
+    if (adminView === "matrix") void loadMatrix();
+  }, [tab, adminView, loadMatrix]);
 
   const myItems = useMemo(() => my?.items || [], [my]);
   const myCatalogue = useMemo(() => my?.catalogue || [], [my]);

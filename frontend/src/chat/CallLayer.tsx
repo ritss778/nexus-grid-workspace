@@ -1,5 +1,6 @@
 // NEXUS-GRID calls — voice, video, screen share and group meetings on LiveKit (21 Dec 2026). Lives in the dashboard shell, so a
 // call keeps going while you move between pages; it shrinks to a small floating window. Incoming calls ring on every page.
+import { useAnnounce } from "../lib/useAnnounce";
 import { useEffect, useRef, useState } from "react";
 import { ConnectionQuality, ConnectionState, LocalParticipant, LocalVideoTrack, Participant, RemoteParticipant, Room, RoomEvent, Track, VideoPresets } from "livekit-client";
 import { Avatar } from "../components/Avatar";
@@ -53,6 +54,8 @@ function ActiveCallView() {
   sideRef.current = side;
   const mainVideo = useRef<HTMLVideoElement | null>(null);
   const audioBox = useRef<HTMLDivElement>(null);
+  const floatTimers = useRef<number[]>([]);
+  useEffect(() => () => { floatTimers.current.forEach(id => clearTimeout(id)); floatTimers.current = []; }, []);
 
   useEffect(() => {
     let alive = true;
@@ -102,7 +105,8 @@ function ActiveCallView() {
   function float(e: string, name: string) {
     const id = `${Date.now()}-${Math.random()}`;
     setFloats(f => [...f.slice(-15), { id, e, name, x: 10 + Math.random() * 75 }]);
-    setTimeout(() => setFloats(f => f.filter(x => x.id !== id)), 3200);
+    const tid = window.setTimeout(() => { floatTimers.current = floatTimers.current.filter(x => x !== tid); setFloats(f => f.filter(x => x.id !== id)); }, 3200);
+    floatTimers.current.push(tid);
   }
   const sendData = (d: Data) => room.localParticipant.publishData(enc.encode(JSON.stringify(d)), { reliable: true }).catch(() => setErr("Could not reach the others — check your connection."));
   const sendMsg = (text: string) => { sendData({ t: "msg", text }); setMsgs(m => [...m.slice(-199), { id: `me-${Date.now()}`, from: room.localParticipant.identity, name: "You", text, ts: Date.now() }]); };
@@ -149,9 +153,17 @@ function ActiveCallView() {
     return () => clearTimeout(t);
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => chat.onCallEvent((rid, e) => {       // the other side declined
-    if (rid === a.room && e.call_id === a.call_id && e.action === "decline" && a.dm && !joinedOther.current) { setErr(`${e.name} declined the call.`); setTimeout(() => chat.hangUp(), 1500); }
-  }), [chat, a]);
+  useEffect(() => {
+    let hangTimer = 0;
+    const off = chat.onCallEvent((rid, e) => {       // the other side declined
+      if (rid === a.room && e.call_id === a.call_id && e.action === "decline" && a.dm && !joinedOther.current) {
+        setErr(`${e.name} declined the call.`);
+        clearTimeout(hangTimer);
+        hangTimer = window.setTimeout(() => chat.hangUp(), 1500);
+      }
+    });
+    return () => { off(); clearTimeout(hangTimer); };
+  }, [chat, a]);
 
   const waiting = a.outgoing && !joinedOther.current && room.remoteParticipants.size === 0;
   useTone(waiting && a.dm && state === "connected" ? "back" : null);
@@ -171,9 +183,9 @@ function ActiveCallView() {
         <b>{a.title}</b>
         <span className="call-sub">{waiting ? (a.dm ? "Ringing…" : "Waiting for others to join…") : state === "connected" ? `${mmss} · ${parts.length} in call` : state}</span>
         <span className="sp" />
-        {!min && pipOk && <button className="ib" onClick={pip} title="Picture-in-picture (keeps the video on top of other windows)"><Icon name="pip" size={16} /></button>}
-        {!min && <button className="ib" onClick={full} title="Full screen"><Icon name="fullscreen" size={16} /></button>}
-        <button className="ib" onClick={() => setMin(m => !m)} title={min ? "Make bigger" : "Make smaller (keep working)"}><Icon name={min ? "maximize" : "minimize"} size={16} /></button>
+        {!min && pipOk && <button className="ib" onClick={pip} title="Picture-in-picture (keeps the video on top of other windows)" aria-label="Picture-in-picture"><Icon name="pip" size={16} /></button>}
+        {!min && <button className="ib" onClick={full} title="Full screen" aria-label="Full screen"><Icon name="fullscreen" size={16} /></button>}
+        <button className="ib" onClick={() => setMin(m => !m)} title={min ? "Make bigger" : "Make smaller (keep working)"} aria-label={min ? "Make bigger" : "Make smaller"}><Icon name={min ? "maximize" : "minimize"} size={16} /></button>
       </header>
       {state === "reconnecting" && <p className="call-err warn">Connection lost — reconnecting…</p>}
       {err && <p className="call-err">{err}</p>}
@@ -206,17 +218,17 @@ function ActiveCallView() {
       {ptt && <p className="call-ptt on">Talking…</p>}
       {rx && !min && <div className="call-rx" onClick={e => e.stopPropagation()}>{REACTS.map(e => <button key={e} onClick={() => sendReact(e)}>{e}</button>)}</div>}
       <footer className="call-bar">
-        <button className={"call-btn" + (micOn ? "" : " off")} onClick={() => toggle(() => lp.setMicrophoneEnabled(!micOn), "Microphone")} title={micOn ? "Mute" : "Unmute"}><Icon name={micOn ? "mic" : "mic-off"} size={20} /></button>
-        <button className={"call-btn" + (camOn ? "" : " off")} onClick={() => toggle(() => lp.setCameraEnabled(!camOn), "Camera")} title={camOn ? "Camera off" : "Camera on"}><Icon name={camOn ? "video" : "video-off"} size={20} /></button>
-        {camOn && multiCam && <button className="call-btn" onClick={flip} title="Switch camera"><Icon name="switch-camera" size={20} /></button>}
-        {"getDisplayMedia" in (navigator.mediaDevices || {}) && <button className={"call-btn" + (scrOn ? " on" : "")} onClick={() => toggle(() => lp.setScreenShareEnabled(!scrOn, { audio: true }), "Screen share")} title={scrOn ? "Stop sharing" : "Share your screen"}><Icon name="monitor" size={20} /></button>}
-        {!min && <button className={"call-btn" + (myHand ? " on" : "")} onClick={toggleHand} title={myHand ? "Lower hand" : "Raise hand"}><Icon name="hand" size={20} /></button>}
-        {!min && <button className={"call-btn" + (rx ? " on" : "")} onClick={() => setRx(v => !v)} title="Send a reaction"><Icon name="smile" size={20} /></button>}
-        {!min && <button className={"call-btn" + (side === "chat" ? " on" : "")} onClick={() => { setSide(v => v === "chat" ? "" : "chat"); setUnseen(0); }} title="Chat in this call">
+        <button className={"call-btn" + (micOn ? "" : " off")} onClick={() => toggle(() => lp.setMicrophoneEnabled(!micOn), "Microphone")} title={micOn ? "Mute" : "Unmute"} aria-label={micOn ? "Mute" : "Unmute"}><Icon name={micOn ? "mic" : "mic-off"} size={20} /></button>
+        <button className={"call-btn" + (camOn ? "" : " off")} onClick={() => toggle(() => lp.setCameraEnabled(!camOn), "Camera")} title={camOn ? "Camera off" : "Camera on"} aria-label={camOn ? "Camera off" : "Camera on"}><Icon name={camOn ? "video" : "video-off"} size={20} /></button>
+        {camOn && multiCam && <button className="call-btn" onClick={flip} title="Switch camera" aria-label="Switch camera"><Icon name="switch-camera" size={20} /></button>}
+        {"getDisplayMedia" in (navigator.mediaDevices || {}) && <button className={"call-btn" + (scrOn ? " on" : "")} onClick={() => toggle(() => lp.setScreenShareEnabled(!scrOn, { audio: true }), "Screen share")} title={scrOn ? "Stop sharing" : "Share your screen"} aria-label={scrOn ? "Stop sharing" : "Share your screen"}><Icon name="monitor" size={20} /></button>}
+        {!min && <button className={"call-btn" + (myHand ? " on" : "")} onClick={toggleHand} title={myHand ? "Lower hand" : "Raise hand"} aria-label={myHand ? "Lower hand" : "Raise hand"}><Icon name="hand" size={20} /></button>}
+        {!min && <button className={"call-btn" + (rx ? " on" : "")} onClick={() => setRx(v => !v)} title="Send a reaction" aria-label="Send a reaction"><Icon name="smile" size={20} /></button>}
+        {!min && <button className={"call-btn" + (side === "chat" ? " on" : "")} onClick={() => { setSide(v => v === "chat" ? "" : "chat"); setUnseen(0); }} title="Chat in this call" aria-label="Chat in this call">
           <Icon name="message" size={20} />{unseen > 0 && side !== "chat" && <em className="call-badge">{unseen}</em>}</button>}
-        {!min && <button className={"call-btn" + (side === "people" ? " on" : "")} onClick={() => setSide(v => v === "people" ? "" : "people")} title="People and meeting link"><Icon name="users" size={20} />{hands.size > 0 && <em className="call-badge">✋{hands.size}</em>}</button>}
-        {!min && <button className={"call-btn" + (menu ? " on" : "")} onClick={() => setMenu(m => !m)} title="Microphone and camera"><Icon name="settings-2" size={20} /></button>}
-        <button className="call-btn end" onClick={() => chat.hangUp(waiting && !!a.dm)} title="Leave call"><Icon name="phone-off" size={20} /></button>
+        {!min && <button className={"call-btn" + (side === "people" ? " on" : "")} onClick={() => setSide(v => v === "people" ? "" : "people")} title="People and meeting link" aria-label="People and meeting link"><Icon name="users" size={20} />{hands.size > 0 && <em className="call-badge">✋{hands.size}</em>}</button>}
+        {!min && <button className={"call-btn" + (menu ? " on" : "")} onClick={() => setMenu(m => !m)} title="Microphone and camera" aria-label="Microphone and camera"><Icon name="settings-2" size={20} /></button>}
+        <button className="call-btn end" onClick={() => chat.hangUp(waiting && !!a.dm)} title="Leave call" aria-label="Leave call"><Icon name="phone-off" size={20} /></button>
       </footer>
     </div>
   );
@@ -226,6 +238,8 @@ function IncomingCard() {
   const chat = useChat()!;
   const i = chat.incoming!;
   useTone(isDnd() ? null : "ring");
+  const group = i.title !== i.name ? i.title : "";
+  useAnnounce(i.media === "screen" ? `${i.name} wants to share a screen with you` : group ? `${i.name} is starting a ${i.media === "video" ? "video " : ""}meeting in ${group}` : `${i.name} is ${i.media === "video" ? "video " : ""}calling you`, !isDnd());
   return (
     <div className="call-in" role="alertdialog" aria-label={`${i.name} is calling`}>
       <Avatar name={i.name} username={i.from} photo="c" size={52} round />
@@ -233,8 +247,8 @@ function IncomingCard() {
         <b>{i.name}</b>
         <span>{i.media === "video" ? "Video call" : i.media === "screen" ? "Wants to share a screen" : "Voice call"}{i.title !== i.name ? ` · ${i.title}` : ""}</span>
       </div>
-      <button className="call-btn end" onClick={() => chat.decline()} title="Decline"><Icon name="phone-off" size={20} /></button>
-      <button className="call-btn ok" onClick={() => chat.accept()} title="Answer"><Icon name={i.media === "video" ? "video" : "phone"} size={20} /></button>
+      <button className="call-btn end" onClick={() => chat.decline()} title="Decline" aria-label="Decline"><Icon name="phone-off" size={20} /></button>
+      <button className="call-btn ok" onClick={() => chat.accept()} title="Answer" aria-label="Answer"><Icon name={i.media === "video" ? "video" : "phone"} size={20} /></button>
     </div>
   );
 }

@@ -208,13 +208,13 @@ public sealed class WinShellView
         u.Tiles(
             ("PCs enrolled", devs.Count.ToString(), "", ""),
             ("Online now", _o.Num("online").ToString(), _o.Num("online") > 0 ? "ok" : "", ""),
-            ("NEXUS Shell running", running.ToString(), "info", ""),
-            ("Need a look", attention.ToString(), attention > 0 ? "warn" : "", "NEXUS Shell is not running for a signed-in person, or the emergency exit is open")
+            ("KILO-Shell running", running.ToString(), "info", ""),
+            ("Need a look", attention.ToString(), attention > 0 ? "warn" : "", "KILO-Shell is not running for a signed-in person, or the emergency exit is open")
         );
 
         if (devs.Count == 0)
         {
-            u.Empty("No PCs yet", "Install NEXUS Shell with an enrolment token and the PC appears here within a minute. See Installer & emergency PIN.", "lucide:monitor");
+            u.Empty("No PCs yet", "Install KILO-Shell with an enrolment token and the PC appears here within a minute. See Installer & emergency PIN.", "lucide:monitor");
             return;
         }
 
@@ -245,7 +245,7 @@ public sealed class WinShellView
                     if (r["hw"].IsOn("user_exempt")) box.AddChild(U.Badge("IT", "info"));
                     return box;
                 }, Sort: r => r.Txt("user"), Flex: 1.3f),
-                new Col("NEXUS Shell", r =>
+                new Col("KILO-Shell", r =>
                 {
                     if (!r.IsOn("online")) return U.M("offline", 12);
                     if (r["hw"].IsOn("breakglass")) return U.Badge("Emergency exit open", "crit");
@@ -511,7 +511,7 @@ public sealed class WinShellView
                 {
                     c.Row(
                         U.T(a.Txt("name") != "" ? a.Txt("name") : "New app", 13.5f, 650),
-                        U.Badge(kind switch { "rdp" => "Remote Desktop", "url" => "Web page", "shell" => "NEXUS Shell page", _ => "Program" }),
+                        U.Badge(kind switch { "rdp" => "Remote Desktop", "url" => "Web page", "shell" => "KILO-Shell page", _ => "Program" }),
                         a.IsOn("remove") ? U.Badge("remove", "warn") : null,
                         U.M(a.Txt("target"), 12),
                         editable ? U.Small("Edit", () => EditDockApp(idx, a), "lucide:pencil") : null,
@@ -624,7 +624,7 @@ public sealed class WinShellView
         Form.Open(existing == null ? "Add dock app" : "Edit dock app", new[]
         {
             F.Text("name", "Name", existing.Txt("name"), "App name").Req(),
-            F.Select("kind", "Kind", new[] { ("exe", "Program"), ("rdp", "Remote Desktop"), ("url", "Web page"), ("shell", "NEXUS Shell page") }, existing.Txt("kind", "exe")),
+            F.Select("kind", "Kind", new[] { ("exe", "Program"), ("rdp", "Remote Desktop"), ("url", "Web page"), ("shell", "KILO-Shell page") }, existing.Txt("kind", "exe")),
             F.Text("target", "Target", existing.Txt("target"), "Server name/IP, https://…, shell page, or exe path").Req(),
             F.Text("id", "ID (optional, used to remove inherited app)", existing.Txt("id")),
             F.Check("remove", "Remove inherited app with this ID", existing.IsOn("remove")),
@@ -783,7 +783,7 @@ public sealed class WinShellView
         bool topAdmin = _o.IsOn("top_admin");
         bool pinSet = _o.IsOn("exit_pin_set");
 
-        u.Cols(new[] { 1f, 1f }, left => left.Panel("NEXUS Shell installer", "", p =>
+        u.Cols(new[] { 1f, 1f }, left => left.Panel("KILO-Shell installer", "", p =>
         {
             if (_dl == null) { p.Faint("Loading installer info…"); return; }
             var msi = _dl["msi"];
@@ -801,7 +801,7 @@ public sealed class WinShellView
             p.Faint("Group Policy installs it automatically on PCs in the Test-Shell OU only.");
         }), right => right.Panel("Emergency exit", "", p =>
         {
-            p.Text("On a NEXUS Shell PC, Ctrl+Alt+Shift+E asks for this PIN, then opens File Explorer, Task Manager or an admin PowerShell for 15 minutes. Every use is in the audit log and you get a notification.", 13);
+            p.Text("On a KILO-Shell PC, Ctrl+Alt+Shift+E asks for this PIN, then opens File Explorer, Task Manager or an admin PowerShell for 15 minutes. Every use is in the audit log and you get a notification.", 13);
             p.Row(pinSet ? U.Badge("PIN is set", "ok") : U.Badge("No PIN set: the emergency exit is off", "warn"));
             p.Faint("Only a salted hash is stored. PCs keep the hash where only Windows and administrators can read it; 5 wrong tries lock it for 15 minutes.");
             if (topAdmin)
@@ -823,7 +823,7 @@ public sealed class WinShellView
         var pin = _pinForm.Txt("pin");
         var pin2 = _pinForm.Txt("pin2");
         if (pin != pin2) { Overlay.I.Toast("The two entries don't match.", true); return Task.CompletedTask; }
-        Overlay.I.Confirm("Change the emergency PIN?", "Every NEXUS Shell PC gets the new PIN within seconds. The old one stops working.", "Change PIN", async () =>
+        Overlay.I.Confirm("Change the emergency PIN?", "Every KILO-Shell PC gets the new PIN within seconds. The old one stops working.", "Change PIN", async () =>
         {
             var (r, err, _) = await Api.Call("POST", "/api/winctl/exit-pin", new JsonObject { ["pin"] = pin });
             if (err != "") { Overlay.I.Toast(err, true); return; }

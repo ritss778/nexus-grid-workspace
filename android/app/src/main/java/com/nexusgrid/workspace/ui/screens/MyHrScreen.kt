@@ -140,8 +140,12 @@ fun MyHrScreen(n: NativeNav) {
     val attObj = d?.optJSONObject("attendance")
     val serverMonth = myHrStr(attObj, "month", nowYm)
 
+    var profileLoadedFor by remember { mutableStateOf("") }
     LaunchedEffect(profile) {
         if (profile == null) return@LaunchedEffect
+        val key = myHrStr(profile, "username")
+        if (profileLoadedFor == key) return@LaunchedEffect
+        profileLoadedFor = key
         phone = myHrStr(profile, "phone")
         personalEmail = myHrStr(profile, "personal_email")
         emergencyName = myHrStr(profile, "emergency_name")
@@ -436,8 +440,8 @@ fun MyHrScreen(n: NativeNav) {
                                                 sub = "$fname · Uploaded ${myHrDateShort(myHrStr(s, "at"))}",
                                                 trailing = {
                                                     GButton("Open", small = true, primary = true, icon = Icons.Outlined.Download) {
-                                                        if (sid !in viewedIds) viewedIds.add(sid)
-                                                        Downloads.fetch(ctx, "/app/api/hr/payslips/$sid/file", fname)?.let { GToast.show(it) }
+                                                        val err = Downloads.fetch(ctx, "/app/api/hr/payslips/$sid/file", fname)
+                                                        if (err != null) GToast.show(err) else if (sid !in viewedIds) viewedIds.add(sid)
                                                     }
                                                 },
                                             )

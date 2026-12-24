@@ -143,7 +143,7 @@ html[data-appearance="dark"] .att-page {
 }
 .att-punch-btn.out {
   background: var(--st-warn, #d97706);
-  color: #111;
+  color: var(--st-on-warn, #fff);
 }
 .att-punch-btn:hover:not(:disabled) { filter: brightness(1.06); }
 .att-punch-btn:active:not(:disabled) { transform: scale(0.985); }
@@ -759,7 +759,7 @@ html[data-appearance="dark"] .att-page {
   touch-action: manipulation;
 }
 .att-home-btn.in { background: var(--st-ok, #16a34a); color: var(--st-on-ok, #fff); }
-.att-home-btn.out { background: var(--st-warn, #d97706); color: #111; }
+.att-home-btn.out { background: var(--st-warn, #d97706); color: var(--st-on-warn, #fff); }
 .att-home-btn:disabled { opacity: .6; cursor: wait; }
 
 @media (max-width: 720px) {
@@ -795,7 +795,11 @@ html[data-appearance="dark"] .att-page {
   }
   .att-list-row {
     grid-template-columns: 96px minmax(0, 1fr) auto;
+    row-gap: 4px;
   }
+  .att-list-row > :nth-child(3) { grid-column: 3; grid-row: 1; }
+  .att-list-row > :nth-child(4) { grid-column: 1; grid-row: 2; }
+  .att-list-row > :nth-child(5) { grid-column: 2 / -1; grid-row: 2; text-align: right; }
   .att-list-row .att-list-time {
     font-size: 12px;
   }

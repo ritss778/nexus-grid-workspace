@@ -1,0 +1,88 @@
+#!/usr/bin/python3 -I
+"""Update repository, receiving side (runs on the repository container as user nexus-repo, the only command its SSH key may run).
+Reads one JSON line {"app","version","notes","size","sha256"} or {"cmd":"list"|"hold"|"release","app"} from stdin, then the file itself.
+An APK is accepted only with your package name, your signing certificate and a higher version code than the published one;
+an MSI only with its checksum (PCs check its signature again before they install it). The last 3 versions are kept."""
+import hashlib, json, os, re, subprocess, sys, tempfile, time
+ROOT = "/srv/nexus-repo"; CONF = json.load(open("/etc/nexus-repo.json")); KEEP = 3
+APPS = CONF["apps"]        # name -> {"channel": "android"|"windows", "package": ..., "title": ...}
+
+
+def die(m): print(json.dumps({"ok": False, "error": m})); sys.exit(1)
+def load(ch):
+    try: return json.load(open(f"{ROOT}/{ch}/stable.json"))
+    except FileNotFoundError: return {"apps": {}}
+def save(ch, d):
+    d["updated"] = int(time.time()); p = f"{ROOT}/{ch}/stable.json"; t = p + ".new"
+    with open(t, "w") as f: json.dump(d, f, indent=1); f.flush(); os.fsync(f.fileno())
+    os.chmod(t, 0o644); os.replace(t, p)
+def tool(name): return sorted(__import__("glob").glob(CONF["build_tools"] + "/*/" + name))[-1]
+
+
+req = json.loads(sys.stdin.buffer.readline(200_000)); cmd = req.get("cmd", "publish")
+if cmd == "list": print(json.dumps({"ok": True, "channels": {c: load(c) for c in ("android", "windows")}})); sys.exit()
+if cmd in ("store-put", "store-keep"):                  # KILO Store: files named by checksum; which app is which is known to the dashboard only
+    folder = f"{ROOT}/store"; os.makedirs(folder, exist_ok=True); NAME = r"[0-9a-f]{64}\.(apk|msi|exe)"
+    if cmd == "store-keep":
+        keep = set(req.get("files", [])); n = 0
+        for x in list(os.scandir(folder)):
+            if x.name not in keep and time.time() - x.stat().st_mtime > 3600: os.remove(x.path); n += 1
+        print(json.dumps({"ok": True, "removed": n, "have": sorted(x.name for x in os.scandir(folder) if re.fullmatch(NAME, x.name))})); sys.exit()
+    name, left = str(req.get("name")), int(req.get("size", 0))
+    if not re.fullmatch(NAME, name) or not 0 < left <= 4 << 30: die("bad request")
+    s = os.statvfs(folder)
+    if s.f_bavail * s.f_frsize < left + (5 << 30): die("the update server's disk is nearly full")
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".in-")
+    try:
+        h = hashlib.sha256()
+        with os.fdopen(fd, "wb") as f:
+            while left:
+                b = sys.stdin.buffer.read(min(left, 1 << 20))
+                if not b: die("the file ended too early")
+                f.write(b); h.update(b); left -= len(b)
+            f.flush(); os.fsync(f.fileno())
+        if h.hexdigest() != name[:64]: die("checksum mismatch")
+        os.chmod(tmp, 0o644); os.replace(tmp, f"{folder}/{name}"); tmp = ""; print(json.dumps({"ok": True}))
+    finally:
+        if tmp and os.path.exists(tmp): os.remove(tmp)
+    sys.exit()
+app = req.get("app"); a = APPS.get(app) or die("unknown app"); ch = a["channel"]
+if cmd in ("hold", "release"):
+    d = load(ch); e = d["apps"].get(app) or die("nothing published"); e["hold"] = cmd == "hold"; save(ch, d); print(json.dumps({"ok": True, "app": app, "hold": e["hold"]})); sys.exit()
+if cmd != "publish": die("unknown command")
+ver, size, sha = str(req.get("version")), int(req.get("size", 0)), str(req.get("sha256"))
+if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,4}", ver) or not re.fullmatch("[0-9a-f]{64}", sha) or not 0 < size < 600 << 20: die("bad request")
+d = load(ch); cur = d["apps"].get(app) or {}
+if cur and tuple(map(int, ver.split("."))) < tuple(map(int, cur["version"].split("."))): die(f"{cur['version']} is already published; a lower version can't replace it")
+folder = f"{ROOT}/{ch}/{app}"; os.makedirs(folder, exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=folder, prefix=".in-")
+try:
+    h = hashlib.sha256(); left = size
+    with os.fdopen(fd, "wb") as f:
+        while left:
+            b = sys.stdin.buffer.read(min(left, 1 << 20))
+            if not b: die("the file ended too early")
+            f.write(b); h.update(b); left -= len(b)
+        f.flush(); os.fsync(f.fileno())
+    if h.hexdigest() != sha: die("checksum mismatch")
+    e = {"version": ver, "size": size, "sha256": sha, "notes": str(req.get("notes", ""))[:2000], "released": int(time.time()), "title": a["title"], "hold": False}
+    if ch == "android":
+        o = subprocess.run([tool("apksigner"), "verify", "--print-certs", tmp], capture_output=True, text=True, timeout=180)
+        if o.returncode or set(re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", o.stdout)) != {CONF["apk_cert"]}: die("not signed with your app key")
+        b = subprocess.run([tool("aapt2"), "dump", "badging", tmp], capture_output=True, text=True, timeout=120).stdout
+        m = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", b) or die("unreadable APK")
+        if m[1] != a["package"]: die(f"wrong package {m[1]}")
+        if "application-debuggable" in b: die("this is a debug build")
+        if m[3].split("-")[0] != ver: die(f"the APK says version {m[3]}")
+        e["version_code"] = int(m[2]); e["package"] = m[1]
+        if cur and sha != cur["sha256"] and e["version_code"] <= cur.get("version_code", 0): die("the version code must go up")
+    elif open(tmp, "rb").read(8) != b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1": die("not an MSI file")
+    name = f"{a['file']}-{ver}.{'apk' if ch == 'android' else 'msi'}"; e["file"] = f"{app}/{name}"
+    if os.path.exists(f"{folder}/{name}") and cur.get("version") == ver and cur.get("sha256") != sha: die(f"{ver} is published already with other contents: raise the version")
+    os.chmod(tmp, 0o644); os.replace(tmp, f"{folder}/{name}"); tmp = ""
+    d["apps"][app] = e; save(ch, d)
+    old = sorted((x for x in os.scandir(folder) if not x.name.startswith(".")), key=lambda x: -x.stat().st_mtime)[KEEP:]
+    for x in old: os.remove(x.path)
+    print(json.dumps({"ok": True, "app": app, **e}))
+finally:
+    if tmp and os.path.exists(tmp): os.remove(tmp)

@@ -21,7 +21,7 @@ const isLate = (t: Task) => !t.done && !!t.due && new Date(t.due).getTime() < Da
 const dueTxt = (iso: string) => { const d = new Date(iso), n = new Date(), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 864e5);
   return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
 const toLocalInput = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso), p = (x: number) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
-const fromLocalInput = (v: string) => new Date(v).toISOString();
+const fromLocalInput = (v: string) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? undefined : d.toISOString(); };
 
 function Row({ t, open, toggle, show }: { t: Task; open: (t: Task) => void; toggle: (t: Task) => void; show?: boolean }) {
   return <div className={`tk-row ${t.done ? "done" : ""}`} onClick={() => open(t)}>
@@ -33,10 +33,10 @@ function Row({ t, open, toggle, show }: { t: Task; open: (t: Task) => void; togg
     {t.due && <em className={`tk-due ${isLate(t) ? "late" : ""}`}>{dueTxt(t.due)}</em>}</div>;
 }
 
-function TaskDrawer({ t, close, save, del }: { t: Task; close: () => void; save: (id: number, b: Record<string, unknown>) => Promise<void>; del: (t: Task) => void }) {
+function TaskDrawer({ t, close, save, del }: { t: Task; close: () => void; save: (id: number, b: Record<string, unknown>) => Promise<boolean>; del: (t: Task) => void }) {
   const { toast } = useApp();
   const [title, setTitle] = useState(t.title), [desc, setDesc] = useState(t.desc), [due, setDue] = useState(toLocalInput(t.due)), [pri, setPri] = useState(t.priority), [busy, setBusy] = useState(false), [ai, setAi] = useState(false);
-  const go = async () => { if (busy || !title.trim()) return; setBusy(true); await save(t.id, { title, desc, priority: pri, ...(due ? { due: fromLocalInput(due) } : t.due ? { clear_due: true } : {}) }); setBusy(false); close(); };
+  const go = async () => { if (busy || !title.trim()) return; setBusy(true); const parsedDue = due ? fromLocalInput(due) : undefined; const ok = await save(t.id, { title, desc, priority: pri, ...(parsedDue ? { due: parsedDue } : !due && t.due ? { clear_due: true } : {}) }); setBusy(false); if (ok) close(); };
   return (
     <UiDrawer
       title={`Task ${t.ref}`}
@@ -44,7 +44,7 @@ function TaskDrawer({ t, close, save, del }: { t: Task; close: () => void; save:
       footer={
         <>
           <button className="btn primary" disabled={busy || !title.trim()} onClick={go}>Save</button>
-          <button className="btn" onClick={async () => { await save(t.id, { done: !t.done }); close(); }}>{t.done ? "Reopen" : "Mark done"}</button>
+          <button className="btn" onClick={async () => { if (await save(t.id, { done: !t.done })) close(); }}>{t.done ? "Reopen" : "Mark done"}</button>
           <button className="btn danger" onClick={async () => { if (await uiConfirm({ title: "Delete task", text: "Delete this task?", danger: true, confirmLabel: "Delete" })) del(t); }}>Delete</button>
         </>
       }
@@ -96,8 +96,8 @@ export default function Tasks() {
   const { toast } = useApp();
   const [busy, setBusy] = useState(false);
   const refresh = () => { loadOv(); loadP(); };
-  const save = async (id: number, b: Record<string, unknown>) => { if (busy) return; setBusy(true); try { await api.post("/api/tasks/task/" + id, b); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
-  const del = async (t: Task) => { if (busy) return; setBusy(true); try { await api.del("/api/tasks/task/" + t.id); setSel(null); refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const save = async (id: number, b: Record<string, unknown>): Promise<boolean> => { if (busy) return false; setBusy(true); try { await api.post("/api/tasks/task/" + id, b); refresh(); return true; } catch (e) { const msg = (e as Error).message || "Could not save task"; setErr(msg); toast(msg); return false; } finally { setBusy(false); } };
+  const del = async (t: Task) => { if (busy) return; setBusy(true); try { await api.del("/api/tasks/task/" + t.id); setSel(null); refresh(); } catch (e) { const msg = (e as Error).message || "Could not delete task"; setErr(msg); toast(msg); } finally { setBusy(false); } };
   const toggle = async (t: Task) => {
     const nextDone = !t.done;
     const prevOv = ov;

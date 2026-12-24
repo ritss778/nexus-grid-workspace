@@ -63,6 +63,8 @@ public partial class KiloCorner : Control
         var sb = K.Box(P.Card, 16, P.Accent, 1); sb.CornerRadiusBottomRight = 4; sb.ShadowColor = new Color(0, 0, 0, 0.22f); sb.ShadowSize = 16; sb.ShadowOffset = new Vector2(0, 8); var h = new Hit { Normal = sb, Hover = sb, Click = () => { var b = _brief; _brief = false; Say("", true); Open(); if (b) _view?.Briefing(); } }; h.AddChild(K.Pad(14, 10, 14, 10, l));
         h.SetAnchorsPreset(LayoutPreset.BottomRight); h.GrowHorizontal = GrowDirection.Begin; h.GrowVertical = GrowDirection.Begin; h.OffsetRight = h.OffsetLeft = -48; h.OffsetBottom = h.OffsetTop = -200; _bubble = h; AddChild(h); _bubbleTo = Now + 8; h.Modulate = new(1, 1, 1, 0); h.CreateTween().TweenProperty(h, "modulate:a", 1f, 0.2f);
     }
+    /// <summary>Something that cannot wait (somebody calls, a meeting starts): shown also in quiet mode. "" takes it away.</summary>
+    public void Tell(string text) { Say(text, true); if (text != "") Play("point", 5); }
     void Badge()
     {
         if (IsInstanceValid(_badge)) _badge!.QueueFree(); _badge = null; int n = (int)(_me.Dbl("tasks_late") + _me.Dbl("tasks_today") + _me.Dbl("tickets_open")) + _fresh; if (n <= 0 || _open) return;

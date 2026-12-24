@@ -48,7 +48,11 @@ object DeviceLocation {
         if (Build.VERSION.SDK_INT >= 30) {
             val p = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstOrNull { it in providers }
             if (p != null) best = withTimeoutOrNull(25_000) {
-                suspendCancellableCoroutine { c -> lm.getCurrentLocation(p, null, ContextCompat.getMainExecutor(ctx)) { l -> if (c.isActive) c.resume(l) } }
+                suspendCancellableCoroutine { c ->
+                    val signal = android.os.CancellationSignal()
+                    c.invokeOnCancellation { signal.cancel() }
+                    lm.getCurrentLocation(p, signal, ContextCompat.getMainExecutor(ctx)) { l -> if (c.isActive) c.resume(l) }
+                }
             }
         }
         if (best == null) best = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }

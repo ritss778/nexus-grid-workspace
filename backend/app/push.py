@@ -237,7 +237,7 @@ def _subscribers(db: DB):
 
 
 def _mark(db: DB, uid, n):
-    row = db.get(UserPrefs, uid)
+    row = db.get(UserPrefs, uid, with_for_update=True, populate_existing=True)       # a person may be saving their settings right now
     data = dict(row.data or {})
     push = dict(data.get("push") or {})
     push["last"], push["sent"] = int(time.time()), push.get("sent", 0) + n
@@ -250,12 +250,12 @@ def tick():
     with session_scope() as db:
         subs = _subscribers(db)
         # personal notices: everything newer than what we saw last time
-        top = db.scalar(select(func.max(Notice.id))) or 0
+        new = db.scalars(select(Notice).where(Notice.id > _state["notice"]).order_by(Notice.id)).all() if _state["notice"] is not None else []
         if _state["notice"] is None:
-            _state["notice"] = top
-        elif top > _state["notice"]:
+            _state["notice"] = db.scalar(select(func.max(Notice.id))) or 0
+        elif new:
             by = {u.username.lower(): (u, push) for u, push in subs}
-            for n in db.scalars(select(Notice).where(Notice.id > _state["notice"]).order_by(Notice.id)).all():
+            for n in new:
                 hit = by.get(n.username)
                 if hit and hit[1].get("enabled", True) and hit[1].get("notices", True):
                     try:
@@ -263,7 +263,7 @@ def tick():
                         _mark(db, hit[0].id, 1)
                     except Exception as e:
                         log.warning("push notice: %s", e)
-            _state["notice"] = top
+            _state["notice"] = new[-1].id
         # bell alerts: only the ones that just appeared
         alert_subs = [(u, push) for u, push in subs if push.get("alerts", True)]
         d = live.alerts_data()
@@ -279,6 +279,8 @@ def tick():
         from . import flows
         flows.on_alerts(fresh)                      # alert routing of the workflow studio (n8n)
         cats = d.get("cats") or {}
+        from . import notifyhub
+        notifyhub.alerts(fresh, cats)                # browsers, the KILO-Workspace app and KILO-Shell
         for u, push in alert_subs:
             if not authz.can(authz.principal(db, u), "feature:alerts"):
                 continue

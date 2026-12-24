@@ -31,6 +31,7 @@ const FALLBACK_FIELD_TYPES = [
 ];
 
 interface FieldDraft {
+  _uid: string;
   key: string;
   label: string;
   type: string;
@@ -39,9 +40,11 @@ interface FieldDraft {
   help?: string;
   min?: number;
   max?: number;
+  placeholder?: string;
 }
 
 interface StepDraft {
+  _uid: string;
   key: string;
   name: string;
   kind: string;
@@ -54,8 +57,15 @@ interface StepDraft {
   escalate?: Record<string, unknown>;
 }
 
+let draftUidSeq = 0;
+function nextDraftUid(prefix: string): string {
+  draftUidSeq += 1;
+  return `${prefix}-${draftUidSeq}`;
+}
+
 function toFieldDraft(f: WfField): FieldDraft {
   return {
+    _uid: nextDraftUid("f"),
     key: f.key || "",
     label: f.label || "",
     type: f.type || "text",
@@ -64,6 +74,7 @@ function toFieldDraft(f: WfField): FieldDraft {
     help: f.help,
     min: f.min,
     max: f.max,
+    placeholder: f.placeholder,
   };
 }
 
@@ -84,11 +95,13 @@ function fromFieldDraft(d: FieldDraft): WfField {
   if (d.help) out.help = d.help;
   if (d.min !== undefined) out.min = d.min;
   if (d.max !== undefined) out.max = d.max;
+  if (d.placeholder) out.placeholder = d.placeholder;
   return out;
 }
 
 function toStepDraft(s: WfStepSpec): StepDraft {
   return {
+    _uid: nextDraftUid("s"),
     key: s.key || "",
     name: s.name || "",
     kind: s.kind || "approve",
@@ -178,8 +191,13 @@ export default function Workflows() {
   // Webhook settings
   const [webhook, setWebhook] = useState("");
   const [webhookSaving, setWebhookSaving] = useState(false);
-  const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [togglingKeys, setTogglingKeys] = useState<Set<string>>(() => new Set());
   const aliveRef = useRef(true);
+  const reqIdRef = useRef(0);
+  const editKeyRef = useRef(editKey);
+  const isNewRef = useRef(isNew);
+  editKeyRef.current = editKey;
+  isNewRef.current = isNew;
   useEffect(() => {
     aliveRef.current = true;
     return () => { aliveRef.current = false; };
@@ -198,37 +216,44 @@ export default function Workflows() {
   }, []);
 
   const loadAll = useCallback(async (selectKey?: string) => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     try {
       const [dRes, sRes] = await Promise.all([
         api.get<{ items?: WfDefItem[]; field_types?: string[] }>("/api/wf/definitions"),
-        api.get<{ webhook?: string }>("/api/wf/settings").catch(() => ({ webhook: "" })),
+        api.get<{ webhook?: string }>("/api/wf/settings").catch(() => null),
       ]);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || reqId !== reqIdRef.current) return;
       const items = Array.isArray(dRes?.items) ? dRes.items : [];
       setDefs(items);
       if (Array.isArray(dRes?.field_types) && dRes.field_types.length > 0) {
         setFieldTypes(dRes.field_types);
       }
-      setWebhook(sRes?.webhook || "");
+      if (sRes !== null) {
+        setWebhook(sRes?.webhook || "");
+      } else {
+        toast("Could not load webhook settings.");
+      }
       setForbidden(false);
       setErr("");
 
       const target = (selectKey && items.find(x => x.key === selectKey)) || items[0] || null;
       if (target) {
         loadIntoEditor(target.key, target.spec || {}, target.enabled, false);
+      } else {
+        loadIntoEditor("new_workflow", makeEmptySpec(), true, true);
       }
     } catch (e) {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || reqId !== reqIdRef.current) return;
       if (e instanceof ApiError && e.status === 403) {
         setForbidden(true);
       } else {
         setErr((e as Error).message);
       }
     } finally {
-      if (aliveRef.current) setLoading(false);
+      if (aliveRef.current && reqId === reqIdRef.current) setLoading(false);
     }
-  }, [loadIntoEditor]);
+  }, [loadIntoEditor, toast]);
 
   useEffect(() => {
     void loadAll();
@@ -297,7 +322,7 @@ export default function Workflows() {
   };
 
   const saveDefinition = async () => {
-    if (saving) return;
+    if (saving || deleting) return;
     const key = editKey.trim().toLowerCase();
     if (!/^[a-z][a-z0-9_]{1,47}$/.test(key)) {
       toast("Key must be 2–48 lowercase letters, digits, or _ (starting with a letter).");
@@ -326,40 +351,63 @@ export default function Workflows() {
     } catch (e) {
       toast((e as Error).message);
     } finally {
-      setSaving(false);
+      if (aliveRef.current) setSaving(false);
     }
   };
 
   const toggleDefEnabled = async (d: WfDefItem) => {
-    if (togglingKey === d.key) return;
-    setTogglingKey(d.key);
+    if (togglingKeys.has(d.key)) return;
+    const nextEnabled = !d.enabled;
+    setTogglingKeys(prev => {
+      const next = new Set(prev);
+      next.add(d.key);
+      return next;
+    });
     try {
-      await api.put("/api/wf/definitions", { key: d.key, spec: d.spec, enabled: !d.enabled });
-      toast(`${d.spec?.name || d.key} ${!d.enabled ? "enabled" : "disabled"}`);
-      if (d.key === editKey && !isNew) setEnabled(!d.enabled);
-      await loadAll(editKey || d.key);
+      await api.put("/api/wf/definitions", { key: d.key, spec: d.spec, enabled: nextEnabled });
+      if (!aliveRef.current) return;
+      toast(`${d.spec?.name || d.key} ${nextEnabled ? "enabled" : "disabled"}`);
+      setDefs(prev => prev.map(x => (x.key === d.key ? { ...x, enabled: nextEnabled } : x)));
+      if (d.key === editKeyRef.current && !isNewRef.current) setEnabled(nextEnabled);
     } catch (e) {
-      toast((e as Error).message);
+      if (aliveRef.current) toast((e as Error).message);
     } finally {
-      if (aliveRef.current) setTogglingKey(null);
+      if (aliveRef.current) {
+        setTogglingKeys(prev => {
+          const next = new Set(prev);
+          next.delete(d.key);
+          return next;
+        });
+      }
     }
   };
 
   const duplicateCurrent = () => {
     let spec: WfSpec;
     try {
-      spec = editorMode === "raw" ? (JSON.parse(rawJson) as WfSpec) : buildSpecFromStructured();
-    } catch {
-      spec = { ...baseSpec };
+      if (editorMode === "raw") {
+        const parsed = JSON.parse(rawJson) as WfSpec;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Spec JSON must be an object.");
+        }
+        spec = parsed;
+      } else {
+        spec = buildSpecFromStructured();
+      }
+    } catch (e) {
+      toast((e as Error).message);
+      return;
     }
     const base = (editKey || "workflow").replace(/_copy\d*$/, "");
-    let candidate = `${base}_copy`;
-    let n = 2;
+    let n = 1;
+    let candidate = `${base.slice(0, 48 - "_copy".length)}_copy`;
     while (defs.some(d => d.key === candidate)) {
-      candidate = `${base}_copy${n++}`;
+      n += 1;
+      const suffix = `_copy${n}`;
+      candidate = `${base.slice(0, 48 - suffix.length)}${suffix}`;
     }
     loadIntoEditor(
-      candidate.slice(0, 48),
+      candidate,
       { ...spec, name: `${spec.name || editKey} (Copy)` },
       true,
       true,
@@ -368,10 +416,11 @@ export default function Workflows() {
   };
 
   const deleteCurrent = async () => {
-    if (isNew || !editKey || deleting) return;
+    if (isNew || !editKey || deleting || saving) return;
     if (!(await uiConfirm({ title: "Delete workflow", text: `Delete workflow "${editKey}"? (If it already has requests, it will be disabled instead to keep history.)`, danger: true, confirmLabel: "Delete" }))) {
       return;
     }
+    if (!aliveRef.current) return;
     setDeleting(true);
     try {
       await api.del(`/api/wf/definitions/${encodeURIComponent(editKey)}`);
@@ -380,7 +429,7 @@ export default function Workflows() {
     } catch (e) {
       toast((e as Error).message);
     } finally {
-      setDeleting(false);
+      if (aliveRef.current) setDeleting(false);
     }
   };
 
@@ -483,8 +532,17 @@ export default function Workflows() {
                     {items.map(d => (
                       <div
                         key={d.key}
+                        role="button"
+                        tabIndex={0}
                         className={`wf-def-item${!isNew && editKey === d.key ? " on" : ""}`}
                         onClick={() => loadIntoEditor(d.key, d.spec || {}, d.enabled, false)}
+                        onKeyDown={e => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            loadIntoEditor(d.key, d.spec || {}, d.enabled, false);
+                          }
+                        }}
                       >
                         <Icon name={d.spec?.icon || "file-text"} size={16} />
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -503,8 +561,9 @@ export default function Workflows() {
                         >
                           <input
                             type="checkbox"
+                            aria-label={`${d.enabled ? "Disable" : "Enable"} ${d.spec?.name || d.key}`}
                             checked={d.enabled}
-                            disabled={togglingKey === d.key}
+                            disabled={togglingKeys.has(d.key)}
                             onChange={() => void toggleDefEnabled(d)}
                           />
                         </label>
@@ -569,7 +628,7 @@ export default function Workflows() {
         {/* Right main: editor */}
         <section className="panel glass">
           <header style={{ flexWrap: "wrap", gap: 8 }}>
-            <h2>{isNew ? "New workflow" : `Edit: ${baseSpec.name || editKey}`}</h2>
+            <h2 style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>{isNew ? "New workflow" : `Edit: ${baseSpec.name || editKey}`}</h2>
             <div className="seg" style={{ marginLeft: "auto" }}>
               <button
                 type="button"
@@ -591,8 +650,9 @@ export default function Workflows() {
           <div className="wf-form">
             <div className="wf-form-2">
               <div className="wf-field">
-                <label className="wf-field-lbl">Key (lowercase_id)</label>
+                <label className="wf-field-lbl" htmlFor="wf-edit-key">Key (lowercase_id)</label>
                 <input
+                  id="wf-edit-key"
                   className="input mono"
                   value={editKey}
                   disabled={!isNew}
@@ -614,8 +674,9 @@ export default function Workflows() {
 
             {editorMode === "raw" ? (
               <div className="wf-field">
-                <label className="wf-field-lbl">Workflow spec (JSON)</label>
+                <label className="wf-field-lbl" htmlFor="wf-raw-json">Workflow spec (JSON)</label>
                 <textarea
+                  id="wf-raw-json"
                   className="input mono"
                   rows={24}
                   style={{ fontSize: 12.5, lineHeight: 1.45 }}
@@ -631,16 +692,18 @@ export default function Workflows() {
               <>
                 <div className="wf-form-2">
                   <div className="wf-field">
-                    <label className="wf-field-lbl">Name *</label>
+                    <label className="wf-field-lbl" htmlFor="wf-spec-name">Name *</label>
                     <input
+                      id="wf-spec-name"
                       className="input"
                       value={baseSpec.name || ""}
                       onChange={e => setBaseSpec({ ...baseSpec, name: e.target.value })}
                     />
                   </div>
                   <div className="wf-field">
-                    <label className="wf-field-lbl">Category</label>
+                    <label className="wf-field-lbl" htmlFor="wf-spec-category">Category</label>
                     <input
+                      id="wf-spec-category"
                       className="input"
                       value={baseSpec.category || ""}
                       placeholder="Finance, HR, Fleet…"
@@ -648,11 +711,12 @@ export default function Workflows() {
                     />
                   </div>
                   <div className="wf-field">
-                    <label className="wf-field-lbl">
+                    <label className="wf-field-lbl" htmlFor="wf-spec-icon">
                       <span>Icon</span>
                       <Icon name={baseSpec.icon || "file-text"} size={14} />
                     </label>
                     <input
+                      id="wf-spec-icon"
                       className="input"
                       list="wf-icon-list"
                       value={baseSpec.icon || ""}
@@ -666,8 +730,9 @@ export default function Workflows() {
                     </datalist>
                   </div>
                   <div className="wf-field">
-                    <label className="wf-field-lbl">Reference prefix</label>
+                    <label className="wf-field-lbl" htmlFor="wf-spec-prefix">Reference prefix</label>
                     <input
+                      id="wf-spec-prefix"
                       className="input mono"
                       value={baseSpec.prefix || ""}
                       placeholder="CASH"
@@ -677,8 +742,9 @@ export default function Workflows() {
                 </div>
 
                 <div className="wf-field">
-                  <label className="wf-field-lbl">Description</label>
+                  <label className="wf-field-lbl" htmlFor="wf-spec-desc">Description</label>
                   <input
+                    id="wf-spec-desc"
                     className="input"
                     value={baseSpec.description || ""}
                     onChange={e => setBaseSpec({ ...baseSpec, description: e.target.value })}
@@ -687,8 +753,9 @@ export default function Workflows() {
 
                 <div className="wf-form-2">
                   <div className="wf-field">
-                    <label className="wf-field-lbl">Title template</label>
+                    <label className="wf-field-lbl" htmlFor="wf-spec-title">Title template</label>
                     <input
+                      id="wf-spec-title"
                       className="input"
                       placeholder="{amount} {currency} — {purpose}"
                       value={baseSpec.title || ""}
@@ -696,8 +763,9 @@ export default function Workflows() {
                     />
                   </div>
                   <div className="wf-field">
-                    <label className="wf-field-lbl">Amount field key</label>
+                    <label className="wf-field-lbl" htmlFor="wf-spec-amount">Amount field key</label>
                     <input
+                      id="wf-spec-amount"
                       className="input mono"
                       placeholder="amount"
                       value={String(baseSpec.amount || "")}
@@ -716,7 +784,7 @@ export default function Workflows() {
                       onClick={() =>
                         setFieldDrafts([
                           ...fieldDrafts,
-                          { key: `field_${fieldDrafts.length + 1}`, label: "", type: "text", required: false, optionsStr: "" },
+                          { _uid: nextDraftUid("f"), key: `field_${fieldDrafts.length + 1}`, label: "", type: "text", required: false, optionsStr: "" },
                         ])
                       }
                     >
@@ -739,10 +807,11 @@ export default function Workflows() {
                       </thead>
                       <tbody>
                         {fieldDrafts.map((f, i) => (
-                          <tr key={i}>
+                          <tr key={f._uid}>
                             <td>
                               <input
                                 className="input mono"
+                                aria-label={`Field ${i + 1} key`}
                                 style={{ minWidth: 100 }}
                                 value={f.key}
                                 onChange={e =>
@@ -753,6 +822,7 @@ export default function Workflows() {
                             <td>
                               <input
                                 className="input"
+                                aria-label={`Field ${i + 1} label`}
                                 style={{ minWidth: 120 }}
                                 value={f.label}
                                 onChange={e =>
@@ -763,6 +833,7 @@ export default function Workflows() {
                             <td>
                               <select
                                 className="input"
+                                aria-label={`Field ${i + 1} type`}
                                 value={f.type}
                                 onChange={e =>
                                   setFieldDrafts(fieldDrafts.map((x, j) => (j === i ? { ...x, type: e.target.value } : x)))
@@ -776,6 +847,7 @@ export default function Workflows() {
                             <td>
                               <input
                                 type="checkbox"
+                                aria-label={`Field ${i + 1} required`}
                                 checked={f.required}
                                 onChange={e =>
                                   setFieldDrafts(fieldDrafts.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)))
@@ -785,6 +857,7 @@ export default function Workflows() {
                             <td>
                               <input
                                 className="input"
+                                aria-label={`Field ${i + 1} options`}
                                 style={{ minWidth: 140 }}
                                 placeholder={f.type === "select" || f.type === "multiselect" ? "Opt 1, Opt 2" : ""}
                                 value={f.optionsStr}
@@ -842,6 +915,7 @@ export default function Workflows() {
                         setStepDrafts([
                           ...stepDrafts,
                           {
+                            _uid: nextDraftUid("s"),
                             key: `step_${stepDrafts.length + 1}`,
                             name: "Approval",
                             kind: "approve",
@@ -861,7 +935,7 @@ export default function Workflows() {
 
                   <div style={{ display: "grid", gap: 10 }}>
                     {stepDrafts.map((s, i) => (
-                      <div key={i} className="wf-step-card">
+                      <div key={s._uid} className="wf-step-card">
                         <div className="row-flex" style={{ justifyContent: "space-between" }}>
                           <b>Step {i + 1}</b>
                           <div className="row-flex" style={{ gap: 4 }}>
@@ -899,8 +973,9 @@ export default function Workflows() {
 
                         <div className="wf-form-2">
                           <div className="wf-field">
-                            <label className="wf-field-lbl">Name</label>
+                            <label className="wf-field-lbl" htmlFor={`${s._uid}-name`}>Name</label>
                             <input
+                              id={`${s._uid}-name`}
                               className="input"
                               value={s.name}
                               onChange={e =>
@@ -909,8 +984,9 @@ export default function Workflows() {
                             />
                           </div>
                           <div className="wf-field">
-                            <label className="wf-field-lbl">Kind</label>
+                            <label className="wf-field-lbl" htmlFor={`${s._uid}-kind`}>Kind</label>
                             <select
+                              id={`${s._uid}-kind`}
                               className="input"
                               value={s.kind}
                               onChange={e =>
@@ -923,8 +999,9 @@ export default function Workflows() {
                             </select>
                           </div>
                           <div className="wf-field">
-                            <label className="wf-field-lbl">SLA hours</label>
+                            <label className="wf-field-lbl" htmlFor={`${s._uid}-sla`}>SLA hours</label>
                             <input
+                              id={`${s._uid}-sla`}
                               type="number"
                               min={0}
                               className="input"
@@ -935,8 +1012,9 @@ export default function Workflows() {
                             />
                           </div>
                           <div className="wf-field">
-                            <label className="wf-field-lbl">Notify requester text</label>
+                            <label className="wf-field-lbl" htmlFor={`${s._uid}-notify`}>Notify requester text</label>
                             <input
+                              id={`${s._uid}-notify`}
                               className="input"
                               value={s.notify}
                               onChange={e =>
@@ -948,8 +1026,9 @@ export default function Workflows() {
 
                         <div className="wf-form-2">
                           <div className="wf-field">
-                            <label className="wf-field-lbl">Who (JSON)</label>
+                            <label className="wf-field-lbl" htmlFor={`${s._uid}-who`}>Who (JSON)</label>
                             <textarea
+                              id={`${s._uid}-who`}
                               className="input mono"
                               rows={2}
                               style={{ fontSize: 12 }}
@@ -960,8 +1039,9 @@ export default function Workflows() {
                             />
                           </div>
                           <div className="wf-field">
-                            <label className="wf-field-lbl">When rule (JSON, optional)</label>
+                            <label className="wf-field-lbl" htmlFor={`${s._uid}-when`}>When rule (JSON, optional)</label>
                             <textarea
+                              id={`${s._uid}-when`}
                               className="input mono"
                               rows={2}
                               style={{ fontSize: 12 }}
@@ -975,8 +1055,9 @@ export default function Workflows() {
                         </div>
 
                         <div className="wf-field">
-                          <label className="wf-field-lbl">Actions (JSON array, optional)</label>
+                          <label className="wf-field-lbl" htmlFor={`${s._uid}-actions`}>Actions (JSON array, optional)</label>
                           <textarea
+                            id={`${s._uid}-actions`}
                             className="input mono"
                             rows={2}
                             style={{ fontSize: 12 }}
@@ -995,11 +1076,11 @@ export default function Workflows() {
             )}
 
             <div className="row-flex" style={{ paddingTop: 8 }}>
-              <button type="button" className="btn primary" disabled={saving} onClick={saveDefinition}>
+              <button type="button" className="btn primary" disabled={saving || deleting} onClick={saveDefinition}>
                 <Icon name="check" size={14} />
                 <span>{saving ? "Saving…" : "Save workflow"}</span>
               </button>
-              <button type="button" className="btn" onClick={duplicateCurrent} disabled={saving}>
+              <button type="button" className="btn" onClick={duplicateCurrent} disabled={saving || deleting}>
                 <Icon name="copy" size={14} />
                 <span>Duplicate</span>
               </button>

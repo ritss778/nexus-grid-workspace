@@ -119,7 +119,7 @@ fun ScreenViewScreen(path: String, nav: NativeNav) {
 fun NexusMapScreen(path: String, nav: NativeNav) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val p = G.p
     var tab by remember { mutableStateOf(q(path, "tab").ifBlank { if (q(path, "device").isNotBlank()) "history" else "live" }) }
-    GPage("Map, routes & geofences", "NEXUS-GRID phones with location sharing on", Icons.Outlined.Map, Color(0xFF30D158) to Color(0xFF0A84FF), onBack = { nav.back() }) {
+    GPage("Map, routes & geofences", "Company phones with location sharing on", Icons.Outlined.Map, Color(0xFF30D158) to Color(0xFF0A84FF), onBack = { nav.back() }) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { GSegmented(listOf("live" to "Live", "history" to "History & routes", "fences" to "Geofences", "alerts" to "Alerts"), tab) { tab = it } }
         when (tab) {
             "history" -> PlaybackPane("nexus", initial = q(path, "device")) {}
@@ -142,6 +142,7 @@ fun NexusMapScreen(path: String, nav: NativeNav) {
                 }
             }
             "fences" -> {
+                val withLocation = com.nexusgrid.workspace.ui.kit.rememberLocationAsk()
                 val f = rememberLoad(every = 60_000) { Net.getObj("/app/api/launcher/geo/fences").optJSONArray("items")?.objs().orEmpty() }
                 var name by remember { mutableStateOf("") }; var radius by remember { mutableStateOf("200") }; var busy by remember { mutableStateOf(false) }
                 var del by remember { mutableStateOf<JSONObject?>(null) }
@@ -154,14 +155,14 @@ fun NexusMapScreen(path: String, nav: NativeNav) {
                         GChoice("Radius", listOf("100" to "100 m", "200" to "200 m", "500" to "500 m", "1000" to "1 km", "5000" to "5 km"), radius) { radius = it }
                         GButton(if (busy) "Finding your position…" else "Add at my current position", primary = true, icon = Icons.Outlined.AddLocationAlt) {
                             if (name.isBlank() || busy) return@GButton
-                            busy = true
+                            withLocation { busy = true
                             scope.launch {
                                 val loc = runCatching { DeviceLocation.current(ctx) }.getOrNull()
-                                if (loc == null) GToast.show("No position: turn on location for NEXUS-GRID") else runCatching {
+                                if (loc == null) GToast.show("No position: turn on location for KILO-Workspace") else runCatching {
                                     Net.post("/app/api/launcher/geo/fences", JSONObject().put("name", name.trim()).put("lat", loc.optDouble("lat")).put("lon", loc.optDouble("lon")).put("radius_m", radius.toInt()))
                                 }.onSuccess { GToast.show("Geofence added — you will get alerts"); name = ""; f.reload() }.onFailure { GToast.show(it.message ?: "Failed") }
                                 busy = false
-                            }
+                            } }
                         }
                     } }
                     items.forEach { x -> item(key = x.optInt("id")) {

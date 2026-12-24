@@ -1,5 +1,5 @@
 // "Drivers & updates" page for the signed-in person on this PC.
-// Talks to NEXUS Agent through Native.AgentUpdates so the agent enforces approved-only installs.
+// Talks to KILO-Shell Agent through Native.AgentUpdates so the agent enforces approved-only installs.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -50,7 +50,7 @@ public partial class UpdatesPage : Live
         string kiloHint;
         if (!ok)
         {
-            headline = "Could not reach NEXUS Agent";
+            headline = "Could not reach KILO-Shell Agent";
             kiloHint = "KILO says: Check again in a moment, or ask IT if this keeps happening.";
         }
         else if (pendingRestart)
@@ -134,7 +134,7 @@ public partial class UpdatesPage : Live
                     i.Item(dr.Txt("name"), Fmt.Join(dr.Txt("provider"), dr.Txt("version"), dr.Txt("date")), null, null,
                         dr.IsOn("has_problem") ? U.Badge("Problem", "crit") : dr.IsOn("signed") ? U.Badge("Signed", "ok") : null),
                     "No drivers listed yet.");
-            }, Agent.Exempt ? U.Small("Install drivers (IT)", () => Ask("Install drivers?", "NEXUS Agent will try to make a System Restore point first. Only verified driver tools run.", "Install", () => InstallDrivers(), false)) : null);
+            }, Agent.Exempt ? U.Small("Install drivers (IT)", () => Ask("Install drivers?", "KILO-Shell Agent will try to make a System Restore point first. Only verified driver tools run.", "Install", () => InstallDrivers(), false)) : null);
         }
         else
         {

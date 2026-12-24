@@ -55,12 +55,12 @@ object Failsafe {
         fun button(s: String, f: () -> Unit) = Button(a).apply { text = s; isAllCaps = false; setOnClickListener { f() } }.also {
             col.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         }
-        col.addView(text("NEXUS-GRID launcher - safe mode", 24f, true))
-        col.addView(text("The launcher stopped unexpectedly more than once, so the normal screen is switched off. Pick what to do:", 16f))
-        button("Choose another home app") { chooseDefaultHome(a) }
-        otherLaunchers(a).forEach { (label, c) -> button("Open $label") { openOther(a, c) } }
-        button("Try NEXUS-GRID again") { clear(a); onRetry() }
-        button("Uninstall NEXUS-GRID") { uninstallSelf(a) }
+        col.addView(text(if (BuildConfig.PLAIN) "KILO-Workspace - safe mode" else "KILO-Workspace launcher - safe mode", 24f, true))
+        col.addView(text((if (BuildConfig.PLAIN) "KILO-Workspace" else "The launcher") + " stopped unexpectedly more than once, so the normal screen is switched off. Pick what to do:", 16f))
+        if (!BuildConfig.PLAIN) button("Choose another home app") { chooseDefaultHome(a) }
+        if (!BuildConfig.PLAIN) otherLaunchers(a).forEach { (label, c) -> button("Open $label") { openOther(a, c) } }
+        button("Try KILO-Workspace again") { clear(a); onRetry() }
+        if (!BuildConfig.PLAIN) button("Uninstall KILO-Workspace") { uninstallSelf(a) }
         col.gravity = Gravity.TOP
         a.setContentView(ScrollView(a).apply { addView(col) })
     }

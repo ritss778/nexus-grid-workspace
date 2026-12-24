@@ -111,6 +111,7 @@ function Thread({ id, me, onChanged, onClose }: { id: number; me: Me; onChanged:
   const load = useCallback(() => api.get<{ ticket: Tk; messages: Msg[] }>(T(`t/${id}`)).then(setD).catch(e => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load]);
   const send = async () => {
+    if (busy || !text.trim()) return;
     setBusy(true);
     try { await api.post(T(`t/${id}/reply`), { body: text, internal }); setText(""); await load(); onChanged(); toast("Reply sent"); }
     catch (e) { toast((e as Error).message); } finally { setBusy(false); }
@@ -175,7 +176,7 @@ function NewTicket({ me, onClose }: { me: Me; onClose: () => void }) {
     catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   return (
-    <Modal title={tpl ? <><button type="button" className="ib" onClick={() => setTpl(null)} aria-label="Choose a different request type" style={{ verticalAlign: "middle" }}><Icon name="arrow-left" /></button> {tpl.name}</> : "What do you need?"} onClose={onClose} width={640}
+    <Modal title={tpl ? <><button type="button" className="ib" onClick={() => { setTpl(null); setF({}); setMf({}); setTo(""); setTitle(""); setErr(""); }} aria-label="Choose a different request type" style={{ verticalAlign: "middle" }}><Icon name="arrow-left" /></button> {tpl.name}</> : "What do you need?"} onClose={onClose} width={640}
       footer={tpl ? <><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok || busy} onClick={create}>{busy ? "Sending…" : to ? "Send" : "Create ticket"}</button></> : undefined}>
       {!tpl ? (
         <div style={{ display: "grid", gap: 14 }}>

@@ -34,7 +34,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
   const { me, can, toast, prefs, savePrefs, reload } = useApp();
   const { data: today } = usePoll<Today>("/api/today", 90000);
   const bday = usePoll<{ today: string; me: { month: number | null; day: number | null } }>("/api/birthdays", 3600000).data;
-  const isBday = !!bday?.me.month && `${bday.today.slice(5, 7)}-${bday.today.slice(8, 10)}` === `${String(bday.me.month).padStart(2, "0")}-${String(bday.me.day).padStart(2, "0")}`;
+  const isBday = !!bday?.me?.month && !!bday?.today && `${bday.today.slice(5, 7)}-${bday.today.slice(8, 10)}` === `${String(bday.me.month).padStart(2, "0")}-${String(bday.me.day).padStart(2, "0")}`;
   const priv = usePoll<{ items: import("../components/PrivateCards").PrivateCardSpec[] }>("/api/me/cards", 600000).data?.items || [];
   const alerts = usePoll<Alerts>(staff && can("feature:alerts") ? "/api/live/alerts" : null, 45000).data;
   const estate = usePoll<Estate>(staff ? "/api/live/estate" : null, 45000).data;
@@ -70,7 +70,8 @@ export default function HomeNext({ staff }: { staff: boolean }) {
       ? [meetings ? `${meetings} meeting${meetings > 1 ? "s" : ""} today` : "", today.announcements_unread ? `${today.announcements_unread} unread announcement${today.announcements_unread > 1 ? "s" : ""}` : "", today.notices ? `${today.notices} inbox item${today.notices > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "Nothing urgent today"
       : "";
 
-  const [swBusy, setSwBusy] = useState<string | null>(null);
+  const [swBusy, setSwBusy] = useState<Set<string>>(() => new Set());
+  const [savingAll, setSavingAll] = useState(false);
   const go = (mode: "ask" | "web" | "find") => {
     const t = q.trim();
     if (mode === "web") window.open("https://www.google.com/search?q=" + encodeURIComponent(t), "_blank", "noopener,noreferrer");
@@ -78,9 +79,11 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     else (window as unknown as { GA_PAL?: (o?: boolean) => void }).GA_PAL?.(true);
   };
   const flip = async (s: { key: string; label: string; on: boolean; text?: string }) => {
-    if (swBusy === s.key) return;
-    setSwBusy(s.key);
-    try { await api.post("/api/switches", { key: s.key, on: !s.on, text: s.text }); reloadSw(); toast(`${s.label} ${!s.on ? "on" : "off"}`); } catch (e) { toast((e as Error).message); } finally { setSwBusy(null); }
+    if (swBusy.has(s.key)) return;
+    setSwBusy(prev => { const n = new Set(prev); n.add(s.key); return n; });
+    try { await api.post("/api/switches", { key: s.key, on: !s.on, text: s.text }); reloadSw(); toast(`${s.label} ${!s.on ? "on" : "off"}`); }
+    catch (e) { toast((e as Error).message); }
+    finally { setSwBusy(prev => { const n = new Set(prev); n.delete(s.key); return n; }); }
   };
 
   const acts: [string, string, string][] = [
@@ -88,7 +91,12 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     ["calendar", "Book a room", "/bookings"], ["clock", "Request leave", "/leave"], ["pencil", "Write a note", "/notes"], ["file-text", "Start a document", "/documents"],
   ];
   let pins: string[] = [], rec: string[] = [];
-  try { pins = JSON.parse(localStorage.getItem("nexus-cc-pins") || "[]"); rec = JSON.parse(localStorage.getItem("nexus-recent-consoles") || "[]"); } catch { /* private */ }
+  try {
+    const pRaw = JSON.parse(localStorage.getItem("nexus-cc-pins") || "[]");
+    const rRaw = JSON.parse(localStorage.getItem("nexus-recent-consoles") || "[]");
+    pins = Array.isArray(pRaw) ? pRaw.filter((x): x is string => typeof x === "string") : [];
+    rec = Array.isArray(rRaw) ? rRaw.filter((x): x is string => typeof x === "string") : [];
+  } catch { /* private */ }
   const jump = [...pins, ...rec.filter(k => !pins.includes(k))].filter(k => me.consoles[k] && CONSOLE_META[k]).slice(0, 8);
   const dateStr = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   const show = (...v: View[]) => v.includes(view);
@@ -135,7 +143,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     { id: "personal", label: "Personal", col: "right", show: priv.length > 0, node: <Suspense fallback={null}><PrivateCardsLazy items={priv} /></Suspense> },
     { id: "switches", label: "Company switches", col: "right", show: isSuper && !!sw?.switches && sw.switches.length > 0, node: (
       <Card title="Company switches" icon="shield">
-        <div className="st-sw-mini">{(sw?.switches || []).map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} disabled={swBusy === s.key} onChange={() => flip(s)} /></label>)}</div>
+        <div className="st-sw-mini">{(sw?.switches || []).map(s => <label key={s.key} className="st-sw-row"><span>{s.label}</span><input type="checkbox" checked={s.on} disabled={swBusy.has(s.key)} onChange={() => flip(s)} /></label>)}</div>
       </Card>) },
     { id: "tools", label: "Workplace tools", col: "right", show: !staff || me.layout.home_panels.includes("for-you"), node: <Card title="Workplace tools" icon="sparkles"><ForYou /></Card> },
     { id: "quick-links", label: "Quick links", col: "right", show: true, node: <QuickLinks /> },
@@ -159,13 +167,15 @@ export default function HomeNext({ staff }: { staff: boolean }) {
     toast(me.home_layout_default ? "Back to the company layout" : "Back to the standard layout");
   }
   async function saveForAll() {
-    if (!draft) return;
+    if (!draft || savingAll) return;
     if (!(await uiConfirm({ title: "Save Home layout for everyone?", text: "People who arranged their own Home keep theirs until they press Reset.", confirmLabel: "Save for everyone" }))) return;
+    setSavingAll(true);
     try {
       await api.put("/api/admin/home-layout-default", normalise(draft, slots));
+      await api.put("/api/me/prefs", { data: { ...prefs, home_layout: null } });
       savePrefs({ home_layout: null }); setDraft(null); setHiddenOpen(false); setEditing(false);
       await reload(); toast("Saved as everyone's Home layout");
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toast((e as Error).message); } finally { setSavingAll(false); }
   }
 
   return (
@@ -233,7 +243,7 @@ export default function HomeNext({ staff }: { staff: boolean }) {
               </button>
               <button type="button" className="nx-btn ghost" onClick={cancelEdit}>Cancel</button>
               <button type="button" className="nx-btn ghost" onClick={resetMine}>Reset</button>
-              {me.user.manager && <button type="button" className="nx-btn ghost" onClick={saveForAll}>Save for everyone</button>}
+              {me.user.manager && <button type="button" className="nx-btn ghost" disabled={savingAll} onClick={saveForAll}>{savingAll ? "Saving…" : "Save for everyone"}</button>}
               <button type="button" className="nx-btn primary" onClick={saveMine}><Icon name="check" size={14} />Done</button>
             </span>
           </div>

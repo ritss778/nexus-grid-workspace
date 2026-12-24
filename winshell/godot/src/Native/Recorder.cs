@@ -34,7 +34,8 @@ public sealed class Recorder
         }
         catch (Exception e) { Clean(); Data.Log.W($"recording: {e.HResult:x} {e.Message}"); return "The recording could not start."; }
     }
-    void Clean() { _grab?.Dispose(); _grab = null; _pc?.Dispose(); _mic?.Dispose(); _pc = _mic = null; }
+    readonly object _g = new();          // a picture may still be taken while the recording ends
+    void Clean() { lock (_g) { _grab?.Dispose(); _grab = null; } _pc?.Dispose(); _mic?.Dispose(); _pc = _mic = null; }
     void Sample(Windows.Media.Core.MediaStreamSource s, Windows.Media.Core.MediaStreamSourceSampleRequestedEventArgs a)
     {
         var r = a.Request; var d = r.GetDeferral(); bool video = r.StreamDescriptor is Windows.Media.Core.VideoStreamDescriptor; _ = Task.Run(() =>
@@ -44,7 +45,7 @@ public sealed class Recorder
                 double at = video ? _frame / (double)Fps : _sound / 48000.0 + 0.02; while (!_stop && Seconds < at) Thread.Sleep(Math.Clamp((int)((at - Seconds) * 1000), 1, 20)); if (_stop) { r.Sample = null; return; }
                 if (video)
                 {
-                    long now = Math.Max(_frame, (long)(Seconds * Fps)); var px = _grab?.Take(); if (px == null) { r.Sample = null; return; } var c = (byte[])px.Clone(); var m = Windows.Media.Core.MediaStreamSample.CreateFromBuffer(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(c), TimeSpan.FromSeconds(now / (double)Fps)); m.Duration = TimeSpan.FromSeconds(1.0 / Fps); r.Sample = m; _frame = now + 1;        // a slow PC skips pictures, the time stays right
+                    long now = Math.Max(_frame, (long)(Seconds * Fps)); byte[]? c; lock (_g) c = (byte[]?)_grab?.Take()?.Clone(); if (c == null) { r.Sample = null; return; } var m = Windows.Media.Core.MediaStreamSample.CreateFromBuffer(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(c), TimeSpan.FromSeconds(now / (double)Fps)); m.Duration = TimeSpan.FromSeconds(1.0 / Fps); r.Sample = m; _frame = now + 1;        // a slow PC skips pictures, the time stays right
                 }
                 else
                 {

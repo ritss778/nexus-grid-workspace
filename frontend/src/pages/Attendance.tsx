@@ -7,7 +7,7 @@ import { Confirm, PageHeader, Skeleton, useDialogFocus } from "../components/ui"
 import { WfPersonPicker } from "../components/WfForm";
 import { CODE_LABEL, fmtTimeIso, performPunch } from "../lib/attendanceUtils";
 import { localDateIso, safeHref } from "../lib/safe";
-import { useApp } from "../store";
+import { useApp, usePoll } from "../store";
 import "../next/requests.css";
 import "../next/attendance.css";
 
@@ -240,7 +240,7 @@ function fmtDateLong(iso?: string | null): string {
 
 function fmtDateShort(iso?: string | null): string {
   if (!iso) return "—";
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  const d = /[T ]/.test(iso) ? new Date(iso) : new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(d.getTime())) return String(iso);
   return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 }
@@ -751,6 +751,8 @@ export default function Attendance() {
   } | null>(null);
 
   const aliveRef = useRef(true);
+  const meReqRef = useRef(0);
+  const sheetReqRef = useRef(0);
   useEffect(() => {
     aliveRef.current = true;
     return () => {
@@ -776,22 +778,21 @@ export default function Attendance() {
 
   // Load Me
   const loadMe = useCallback(async (targetMonth = month) => {
+    const req = ++meReqRef.current;
     setMeLoading(true);
     setMeErr("");
     try {
       const res = await api.get<AttMeResp>(`/api/att/me?month=${encodeURIComponent(targetMonth)}`);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== meReqRef.current) return;
       setMeData(res);
-      if (res.month === currentYm() || !todaySnap) {
-        setTodaySnap(res.today);
-      }
+      setTodaySnap(prev => (res.month === currentYm() || !prev ? res.today : prev));
     } catch (e) {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== meReqRef.current) return;
       setMeErr((e as Error).message || "Could not load attendance.");
     } finally {
-      if (aliveRef.current) setMeLoading(false);
+      if (aliveRef.current && req === meReqRef.current) setMeLoading(false);
     }
-  }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [month]);
 
   useEffect(() => {
     void loadMe(month);
@@ -813,6 +814,7 @@ export default function Attendance() {
   // Load Team sheet
   const loadSheet = useCallback(async () => {
     if (!canTeam) return;
+    const req = ++sheetReqRef.current;
     setSheetLoading(true);
     setSheetErr("");
     try {
@@ -822,13 +824,13 @@ export default function Attendance() {
         division,
       });
       const res = await api.get<AttSheetResp>(`/api/att/sheet?${qs.toString()}`);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== sheetReqRef.current) return;
       setSheetData(res);
     } catch (e) {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || req !== sheetReqRef.current) return;
       setSheetErr((e as Error).message || "Could not load team attendance sheet.");
     } finally {
-      if (aliveRef.current) setSheetLoading(false);
+      if (aliveRef.current && req === sheetReqRef.current) setSheetLoading(false);
     }
   }, [canTeam, teamMonth, scope, division]);
 
@@ -1223,6 +1225,8 @@ export default function Attendance() {
               </div>
             )}
 
+            <LeaveStrip />
+
             {/* Calendar grid (Mon-first) */}
             <div className="att-cal-dow" aria-hidden="true">
               {WEEKDAYS_MON.map(d => (
@@ -1307,7 +1311,7 @@ export default function Attendance() {
                     }
                   >
                     <span className="att-list-date">{fmtDateShort(r.date)}</span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                    <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
                       <span className={`att-pill ${codeClass(r.code)}`}>
                         {r.status || CODE_LABEL[r.code] || r.code}
                       </span>
@@ -1866,6 +1870,21 @@ export default function Attendance() {
           onClose={() => setEditorsConfirmOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+// What is left of paid and sick leave, next to the attendance it belongs to (bug report #5)
+function LeaveStrip() {
+  const { data } = usePoll<{ balance?: { left: number; entitled: number; sick: { left: number; entitled: number } }; pending?: unknown[]; approver?: boolean }>("/api/leave", 300000);
+  const b = data?.balance;
+  if (!b) return null;
+  return (
+    <div className="att-chips" style={{ marginBottom: 14, alignItems: "center" }}>
+      <span className="att-chip purple">Paid leave left <b>{b.left} of {b.entitled}</b></span>
+      {b.sick && <span className="att-chip purple">Sick leave left <b>{b.sick.left} of {b.sick.entitled}</b></span>}
+      <Link to="/leave" className="btn sm primary">Ask for leave</Link>
+      {data?.approver && (data.pending || []).length > 0 && <Link to="/leave" className="btn sm">{(data.pending || []).length} waiting for you</Link>}
     </div>
   );
 }

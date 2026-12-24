@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
   <!-- NEXUS Agent: Windows service (LocalSystem). Enrols the PC, keeps the live link to the dashboard, applies device policy,
-       answers the file bridge and serves NEXUS Shell over a local pipe. -->
+       answers the file bridge and serves KILO-Shell over a local pipe. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>

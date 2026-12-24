@@ -36,7 +36,7 @@ class NativeRoute(val pattern: Regex, val since: String, val screen: @Composable
  * and log it in /root/nexus-docs/ANDROID-NATIVE-MIGRATION.md. The web page keeps working for browsers and for anyone who turns native screens off.
  */
 object NativeRoutes {
-    val all = listOf(
+    val all: List<NativeRoute> = listOfNotNull(
         NativeRoute(Regex("^/today$"), "batch 1") { _, n -> TodayScreen(n) },
         NativeRoute(Regex("^/people$"), "batch 1") { _, n -> PeopleScreen(n) },
         NativeRoute(Regex("^/inbox$"), "batch 2") { _, n -> com.nexusgrid.workspace.ui.screens.InboxScreen(n) },
@@ -55,6 +55,7 @@ object NativeRoutes {
         NativeRoute(Regex("^/calendar$"), "batch 6") { _, n -> com.nexusgrid.workspace.ui.screens.CalendarScreen(n) },
         NativeRoute(Regex("^/policies$"), "batch 7") { _, n -> com.nexusgrid.workspace.ui.screens.PoliciesScreen(n) },
         NativeRoute(Regex("^/suggestions$"), "batch 7") { _, n -> com.nexusgrid.workspace.ui.screens.SuggestionsScreen(n) },
+        NativeRoute(Regex("^/store$"), "store") { _, n -> com.nexusgrid.workspace.ui.screens.KiloStoreScreen(n) },
         NativeRoute(Regex("^/links$"), "batch 8") { _, n -> com.nexusgrid.workspace.ui.screens.LinksScreen(n) },
         NativeRoute(Regex("^/sites$"), "batch 8") { _, n -> com.nexusgrid.workspace.ui.screens.SitesScreen(n) },
         NativeRoute(Regex("^/my-assets$"), "batch 9") { p, n -> com.nexusgrid.workspace.ui.screens.MyAssetsScreen(p, n) },
@@ -86,7 +87,8 @@ object NativeRoutes {
         NativeRoute(Regex("^/compliance$"), "batch 22") { _, n -> com.nexusgrid.workspace.ui.screens.ComplianceScreen(n) },
         NativeRoute(Regex("^/devices(/[^/]+)?$"), "batch 22") { p, n -> com.nexusgrid.workspace.ui.screens.DevicesScreen(p, n) },
         NativeRoute(Regex("^/people/[^/]+$"), "batch 23") { p, n -> com.nexusgrid.workspace.ui.screens.PersonScreen(p, n) },
-        NativeRoute(Regex("^/android$"), "batch 23") { _, n -> com.nexusgrid.workspace.ui.screens.AndroidAppsScreen(n) },
+        NativeRoute(Regex("^/android$"), "batch 23") { _, n -> if (!com.nexusgrid.workspace.BuildConfig.PLAIN) com.nexusgrid.workspace.ui.screens.AndroidAppsScreen(n)
+            else androidx.compose.runtime.LaunchedEffect(Unit) { com.nexusgrid.workspace.ui.kit.PageClose.home?.invoke() } },                    // the phone's own app list belongs to the launcher; the normal app goes Home
         NativeRoute(Regex("^/tickets$"), "batch 24") { p, n -> com.nexusgrid.workspace.ui.screens.TicketsScreen(p, n) },
         NativeRoute(Regex("^/erp$"), "batch 24") { _, n -> com.nexusgrid.workspace.ui.screens.ErpScreen(n) },
         NativeRoute(Regex("^/billing$"), "batch 25") { _, n -> com.nexusgrid.workspace.ui.screens.BillingScreen(n) },
@@ -159,7 +161,7 @@ fun NativeHost(path: String?, nav: NativeNav) {
         enter = if (p.motion) slideInHorizontally { it / 3 } + fadeIn() else fadeIn(quick),
         exit = if (p.motion) slideOutHorizontally { it / 3 } + fadeOut() else fadeOut(quick)) {
         if (route != null && path != null) {
-            BackHandler { nav.back() }
+            BackHandler(enabled = !com.nexusgrid.workspace.BuildConfig.PLAIN || path != "/") { nav.back() }      // the normal app closes with Back on Home
             // The native screen covers the web dashboard underneath: it must catch every touch itself. Without this, a tap on any part
             // that isn't a button (a card's background, a title, empty space) fell through to the web page below and opened whatever
             // was under the finger there (on Home: Alerts, Tasks…).
@@ -170,7 +172,7 @@ fun NativeHost(path: String?, nav: NativeNav) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
                         androidx.compose.ui.unit.Density(d.density * p.scale, d.fontScale)) {
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        NativeChrome(path, nav) { route.screen(path, nav) }          // top bar, bottom bar, side menu, search (the web shell)
+                        NativeChrome(path, nav) { androidx.compose.runtime.key(path.substringBefore('?')) { route.screen(path, nav) } }          // top bar, bottom bar, side menu, search (the web shell)
                         com.nexusgrid.workspace.ui.kit.GToastHost(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 64.dp))
                     }
                 }

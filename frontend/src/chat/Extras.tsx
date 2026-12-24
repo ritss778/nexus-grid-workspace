@@ -243,7 +243,7 @@ export function exportChat(room: Room) {
   const blob = new Blob([head + lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${room.name.replace(/[\\/:*?"<>|]/g, "-")} - ${new Date().toISOString().slice(0, 10)}.txt`;
+  a.download = `${room.name.replace(/[\\/:*?"<>|]/g, "-")} - ${new Date().toLocaleDateString("en-CA")}.txt`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

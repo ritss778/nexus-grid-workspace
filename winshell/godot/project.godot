@@ -1,13 +1,13 @@
-; NEXUS Shell 2 — native desktop shell for office Windows PCs (Godot 4.8, C#). No web view: every screen is drawn by the engine.
+; KILO-Shell 2 — native desktop shell for office Windows PCs (Godot 4.8, C#). No web view: every screen is drawn by the engine.
 config_version=5
 
 [application]
-config/name="NEXUS Shell"
-config/description="NEXUS-GRID desktop for office PCs"
+config/name="KILO-Shell"
+config/description="KILO-Shell: the desktop for office PCs"
 config/version="2.0.0"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://assets/kilo-shell.png"
 run/low_processor_mode=true
 run/low_processor_mode_sleep_usec=8000
 config/use_custom_user_dir=true

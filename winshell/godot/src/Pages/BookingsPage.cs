@@ -51,8 +51,9 @@ public partial class BookingsPage : Live
         F.People("who", "Invite colleagues (they get a notice)"), F.Text("note", "Note", "", "Projector needed, guests from…"),
     }, "Book it", v =>
     {
+        if (!int.TryParse(v.Txt("resource_id"), out var rid)) return Task.FromResult("Choose a bookable room or item.");
         if (!DateTime.TryParse($"{v.Txt("date")}T{v.Txt("from")}", out var a) || !DateTime.TryParse($"{v.Txt("date")}T{v.Txt("to")}", out var b)) return Task.FromResult("Write the times as HH:MM."); if (b <= a) return Task.FromResult("End time must be after start time.");
-        return Send("/api/bookings", new JsonObject { ["resource_id"] = int.Parse(v.Txt("resource_id")), ["title"] = v.Txt("title"), ["start"] = a.ToUniversalTime().ToString("o"), ["end"] = b.ToUniversalTime().ToString("o"), ["attendees"] = v["who"]?.DeepClone() ?? new JsonArray(), ["note"] = v.Txt("note"), ["repeat_weeks"] = int.Parse(v.Txt("repeat")) });
+        return Send("/api/bookings", new JsonObject { ["resource_id"] = rid, ["title"] = v.Txt("title"), ["start"] = a.ToUniversalTime().ToString("o"), ["end"] = b.ToUniversalTime().ToString("o"), ["attendees"] = v["who"]?.DeepClone() ?? new JsonArray(), ["note"] = v.Txt("note"), ["repeat_weeks"] = int.Parse(v.Txt("repeat")) });
     }, 480);
     void Edit(JsonNode? r) => Form.Open(r == null ? "Add a room or item" : $"Edit {r.Txt("name")}", new[]
     {

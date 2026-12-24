@@ -117,10 +117,10 @@ function Focus() {
       setEnd(0); setLeft0(total); try { localStorage.removeItem("ga-focus-end"); } catch { /* private */ }
       if (mode === "Focus") { setDone(d => { try { localStorage.setItem("ga-focus-done", String(d + 1)); } catch { /* private */ } return d + 1; }); }
       playSound("success");
-      try { navigator.vibrate?.([120, 80, 120]); if (Notification?.permission === "granted") new Notification(mode === "Focus" ? "Focus session finished — take a break" : "Break is over"); } catch { /* not allowed */ }
+      try { navigator.vibrate?.([120, 80, 120]); if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(mode === "Focus" ? "Focus session finished — take a break" : "Break is over"); } catch { /* not allowed */ }
     }
   }, [left, end, mode, total]);
-  const start = () => { const e = Date.now() + left * 1000; setEnd(e); try { localStorage.setItem("ga-focus-end", String(e)); localStorage.setItem("ga-focus-mode", mode); Notification?.requestPermission?.(); } catch { /* private */ } };
+  const start = () => { const e = Date.now() + left * 1000; setEnd(e); try { localStorage.setItem("ga-focus-end", String(e)); localStorage.setItem("ga-focus-mode", mode); if (typeof Notification !== "undefined") Notification.requestPermission?.(); } catch { /* private */ } };
   const pause = () => { setLeft0(left); setEnd(0); try { localStorage.removeItem("ga-focus-end"); } catch { /* private */ } };
   const pick = (m: string) => { setMode(m); setEnd(0); setLeft0(MODES[m] * 60); try { localStorage.setItem("ga-focus-mode", m); localStorage.removeItem("ga-focus-end"); } catch { /* private */ } };
   const pct = total ? 1 - left / total : 0, R = 70, C = 2 * Math.PI * R;

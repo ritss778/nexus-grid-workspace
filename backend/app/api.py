@@ -81,6 +81,7 @@ def me(req: Request, p: authz.Principal = Depends(current), db: DB = Depends(get
                  "photo": (lambda r: r.sha[:8] if r else None)(db.get(ProfilePhoto, p.username.lower()))},
         "csrf": s.csrf,
         "divisions": [{"key": str(d["key"]).lower(), "name": d.get("label") or d.get("name") or d["key"]} for d in teams.divisions()],
+        "vpn": teams.vpn(),                                             # KILO-Shell signs in to the VPN by itself
         "perms": authz.effective(p),
         "consoles": consoles_for(p),
         "layout": lay,

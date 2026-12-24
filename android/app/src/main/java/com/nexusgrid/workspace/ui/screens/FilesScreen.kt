@@ -119,6 +119,9 @@ import java.time.format.DateTimeFormatter
  */
 private const val API = "/files/api"
 private const val PHONE = "@phone"
+/** The phone's own storage needs "all files access": only in the launcher builds. The normal app uploads with Android's picker and saves to Downloads. */
+private val HAS_PHONE = !com.nexusgrid.workspace.BuildConfig.PLAIN
+private val FIRST = if (HAS_PHONE) PHONE else ""
 private const val TAGS = "@tags"
 private const val TRASH = "@trash"
 private const val CACHE = "@cache"      // a copy taken out of an archive, in the app's own cache
@@ -244,10 +247,10 @@ fun FilesScreen(path: String, nav: NativeNav) {
     fun saveTheme(id: String) { themeId = id; nav.js("localStorage.setItem('nexus-rf-theme', ${JSONObject.quote(id)})") }
     fun saveFavs(l: List<JSONObject>) { favs = l; nav.js("localStorage.setItem('nexus-files-favs', ${JSONObject.quote(JSONArray(l).toString())})") }
 
-    val tabs = remember { mutableStateListOf(FxTab(qp("place") ?: (if (qp("phone") != null) PHONE else ""), qp("path") ?: "")) }
+    val tabs = remember { mutableStateListOf(FxTab(qp("place") ?: (if (qp("phone") != null) FIRST else ""), qp("path") ?: "")) }
     var active by remember { mutableIntStateOf(0) }
     val tab = tabs[active.coerceIn(0, tabs.lastIndex)]
-    LaunchedEffect(places.value) { tabs.forEach { t -> if (t.place.isBlank()) t.place = places.value?.firstOrNull()?.optString("key") ?: PHONE } }
+    LaunchedEffect(places.value) { tabs.forEach { t -> if (t.place.isBlank()) t.place = places.value?.firstOrNull()?.optString("key") ?: FIRST } }
     val place = tab.place; val dir = tab.dir
     val phone = place == PHONE; val arc = inside(dir); val tool = remember(place) { FileTool(phone, place) }
     var tooling by remember { mutableStateOf<Pair<String, List<String>>?>(null) }      // compress | bulk | usage | dups | compare, and what for
@@ -340,20 +343,26 @@ fun FilesScreen(path: String, nav: NativeNav) {
     }
 
     // ---- uploads: from Android's picker into the open server folder
-    suspend fun uploadUri(u: Uri) {
-        val (name, bytes, type) = withContext(Dispatchers.IO) {
+    suspend fun uploadUri(u: Uri, targetPlace: String, targetDir: String) {
+        val maxBytes = 200L * 1024 * 1024
+        val (name, size, type) = withContext(Dispatchers.IO) {
             val nm = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "upload"
-            Triple(nm, ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }, ctx.contentResolver.getType(u) ?: "application/octet-stream")
+            var total = 0L                                                       // counted by reading it once: what an app says about the size is not always right
+            (ctx.contentResolver.openInputStream(u) ?: error("Could not open $nm.")).use { i ->
+                val buf = ByteArray(1 shl 16)
+                while (true) { val n = i.read(buf); if (n < 0) break; total += n; require(total <= maxBytes) { "$nm is too large to upload from the phone." } }
+            }
+            Triple(nm, total, ctx.contentResolver.getType(u) ?: "application/octet-stream")
         }
-        require(bytes.size <= 200 * 1024 * 1024) { "$name is too large to upload from the phone." }
-        Net.postBytes("$API/upload?place=${e(place)}&path=${e(dir)}&name=${e(name)}", bytes, type, HDR)
+        Net.postStream("$API/upload?place=${e(targetPlace)}&path=${e(targetDir)}&name=${e(name)}", size, type, HDR) { ctx.contentResolver.openInputStream(u) ?: throw java.io.IOException("Could not open $name.") }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         if (!transfersOk) { GToast.show("File transfers are turned off on this device."); return@rememberLauncherForActivityResult }
+        val targetPlace = place; val targetDir = dir
         scope.launch {
             var ok = 0; busy = "Uploading…"
-            uris.forEach { u -> runCatching { uploadUri(u) }.onSuccess { ok++ }.onFailure { GToast.show(it.message ?: "Upload failed") } }
+            uris.forEach { u -> runCatching { uploadUri(u, targetPlace, targetDir) }.onSuccess { ok++ }.onFailure { GToast.show(it.message ?: "Upload failed") } }
             busy = null; if (ok > 0) GToast.show("Uploaded $ok file(s)"); refresh()
         }
     }
@@ -381,7 +390,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
             from == PHONE -> { busy = "Uploading…"; act({
                 paths.forEach { rel -> val f = pf(rel); require(f.isFile) { "Only files can be uploaded (${f.name} is a folder)." }
                     require(f.length() <= 200L * 1024 * 1024) { "${f.name} is too large to upload from the phone." }
-                    Net.postBytes("$API/upload?place=${e(place)}&path=${e(into)}&name=${e(f.name)}", f.readBytes(), mimeOf(f.name), HDR) } }, "Uploaded ${paths.size} file(s)").invokeOnCompletion { busy = null } }
+                    Net.postStream("$API/upload?place=${e(place)}&path=${e(into)}&name=${e(f.name)}", f.length(), mimeOf(f.name), HDR) { f.inputStream() } } }, "Uploaded ${paths.size} file(s)").invokeOnCompletion { busy = null } }
             phone -> { busy = "Saving to the phone…"; act({
                 paths.forEach { rp -> val name = rp.substringAfterLast('/'); val dst = File(pf(into), name)
                     require(!dst.exists()) { "$name is already in this folder." }
@@ -449,7 +458,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
                         }
                     }
                     Box(Modifier.padding(start = 4.dp, bottom = 3.dp).size(26.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, T.border, RoundedCornerShape(6.dp)).clickable {
-                        tabs.add(FxTab(place.takeIf { !special } ?: (places.value?.firstOrNull()?.optString("key") ?: PHONE), if (special) "" else dir)); active = tabs.lastIndex }, Alignment.Center) {
+                        tabs.add(FxTab(place.takeIf { !special } ?: (places.value?.firstOrNull()?.optString("key") ?: FIRST), if (special) "" else dir)); active = tabs.lastIndex }, Alignment.Center) {
                         Icon(Icons.Outlined.Add, "New tab", Modifier.size(14.dp), tint = T.muted) }
                 }
                 Row(Modifier.align(Alignment.CenterVertically)) {
@@ -503,11 +512,12 @@ fun FilesScreen(path: String, nav: NativeNav) {
                 val bgMenu = Modifier.onGloballyPositioned { rootPos = it.positionInWindow() }
                     .pointerInput(place, dir, writable) { detectTapGestures(onLongPress = { o -> if (!special) showMenu(null, null, rootPos + o) }) }
                 when {
+                    place.isBlank() && places.value != null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("You have no file places yet. Ask IT for access.", style = rf(13f, color = T.muted), textAlign = TextAlign.Center) }
                     place.isBlank() || (places.value == null && !phone) -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = T.accent, strokeWidth = 2.dp) }
                     phone && !allowed -> Box(Modifier.fillMaxSize(), Alignment.Center) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Outlined.Smartphone, null, Modifier.size(32.dp), tint = T.accent); Spacer(Modifier.height(8.dp))
                         Text("See this phone's files", style = rf(16f, FontWeight.SemiBold, T.text)); Spacer(Modifier.height(6.dp))
-                        Text(if (Build.VERSION.SDK_INT >= 30) "Android asks you once: turn on “Allow access to manage all files” for NEXUS-GRID, then come back." else "Android asks you once to let NEXUS-GRID read and save files.",
+                        Text(if (Build.VERSION.SDK_INT >= 30) "Android asks you once: turn on “Allow access to manage all files” for KILO-Workspace, then come back." else "Android asks you once to let NEXUS-GRID read and save files.",
                             style = rf(13f, color = T.muted), textAlign = TextAlign.Center)
                         Spacer(Modifier.height(14.dp)); RfButton(T, "Allow access", Icons.Outlined.LockOpen, primary = true) { askPhone() }
                     } }
@@ -576,7 +586,7 @@ fun FilesScreen(path: String, nav: NativeNav) {
                 SideHead(T, "Places")
                 places.value.orEmpty().forEach { pl -> SideItem(T, if (pl.optString("key").contains("share", true)) Icons.Outlined.FolderShared else Icons.Outlined.Group, pl.optString("label"),
                     on = place == pl.optString("key")) { go(pl.optString("key")) } }
-                SideItem(T, Icons.Outlined.Smartphone, "This phone", on = phone, hint = "device") { go(PHONE) }
+                if (HAS_PHONE) SideItem(T, Icons.Outlined.Smartphone, "This phone", on = phone, hint = "device") { go(PHONE) }
                 SideHead(T, "Collections")
                 SideItem(T, Icons.Outlined.Sell, "Tags", on = place == TAGS && tagFilter == null, hint = (tags.value?.length() ?: 0).takeIf { it > 0 }?.toString()) { go(TAGS) }
                 Row(Modifier.padding(start = 10.dp, top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -743,8 +753,8 @@ fun FilesScreen(path: String, nav: NativeNav) {
             "Archives (ZIP, 7z, RAR, tar) open like folders, also with a password. Long-press inside to extract one file or everything.",
             "Select several items, then long-press one of them to rename them all at once.",
             "Long-press empty space for the folder menu: new folder, upload, paste, select all.",
-            "Open the sidebar (top left) for your places, this phone's own storage, tags, the Recycle bin and favourites.",
-            "Copy on the phone and Paste in a server folder to upload — or the other way round to save to the phone.",
+            "Open the sidebar (top left) for your places,${if (HAS_PHONE) " this phone's own storage," else ""} tags, the Recycle bin and favourites.",
+            if (HAS_PHONE) "Copy on the phone and Paste in a server folder to upload — or the other way round to save to the phone." else "Upload picks a file from your phone; Download saves one to your phone's Downloads.",
             "Deleted server files go to the Recycle bin for 30 days.").forEach { GFaint("• $it"); Spacer(Modifier.height(6.dp)) }
     }
 }

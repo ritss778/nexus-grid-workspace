@@ -13,14 +13,14 @@ public static class AgentUpdates
     {
         if (!Env.Windows) return PreviewState();
         var res = await Agent.Call(new JsonObject { ["op"] = "updates_state" }, 15000);
-        return res ?? new JsonObject { ["ok"] = false, ["error"] = "NEXUS Agent is not answering right now." };
+        return res ?? new JsonObject { ["ok"] = false, ["error"] = "KILO-Shell Agent is not answering right now." };
     }
 
     public static async Task<JsonObject> CheckUpdatesAsync()
     {
         if (!Env.Windows) return PreviewState();
         var res = await Agent.Call(new JsonObject { ["op"] = "updates_list" }, 120000);
-        return res ?? new JsonObject { ["ok"] = false, ["error"] = "NEXUS Agent did not finish checking for updates." };
+        return res ?? new JsonObject { ["ok"] = false, ["error"] = "KILO-Shell Agent did not finish checking for updates." };
     }
 
     public static async Task<JsonObject> InstallUpdatesAsync(IEnumerable<string> ids)
@@ -35,14 +35,14 @@ public static class AgentUpdates
             };
         }
         var res = await Agent.Call(new JsonObject { ["op"] = "updates_install", ["ids"] = arr }, 600000);
-        return res ?? new JsonObject { ["ok"] = false, ["error"] = "NEXUS Agent did not finish installing updates." };
+        return res ?? new JsonObject { ["ok"] = false, ["error"] = "KILO-Shell Agent did not finish installing updates." };
     }
 
     public static async Task<JsonObject> ListDriversAsync()
     {
         if (!Env.Windows) return PreviewDrivers();
         var res = await Agent.Call(new JsonObject { ["op"] = "drivers_list" }, 60000);
-        return res ?? new JsonObject { ["ok"] = false, ["error"] = "Could not read installed drivers from NEXUS Agent." };
+        return res ?? new JsonObject { ["ok"] = false, ["error"] = "Could not read installed drivers from KILO-Shell Agent." };
     }
 
     public static async Task<JsonObject> InstallDriversAsync()

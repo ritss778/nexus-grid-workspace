@@ -15,14 +15,22 @@ android {
         applicationId = "com.nexusgrid.workspace"
         minSdk = 26
         targetSdk = 36
-        versionCode = 57
-        versionName = "2.34.1"
+        versionCode = 63
+        versionName = "2.38.0"
+        // the browser hands the sign-in back over this address; the normal app has its own, so it can sit beside the launcher
+        manifestPlaceholders["signinScheme"] = "nexusworkspace"
+        buildConfigField("boolean", "PLAIN", "false")
     }
 
-    // two builds: "standard" (NEXUS-GRID is the launcher and, on managed devices, the Device Owner)
+    // "app": the normal staff app (the dashboard only; no launcher, admin, kiosk, MDM or quick settings; see src/app/AndroidManifest.xml)
+    // launcher builds: "standard" (NEXUS-GRID is the launcher and, on managed devices, the Device Owner)
     // and "hmdm" (for phones managed by Headwind MDM: Headwind stays Device Owner / kiosk host, NEXUS-GRID runs as its kiosk or work app)
     flavorDimensions += "mdm"
     productFlavors {
+        create("app") {
+            dimension = "mdm"; applicationId = "com.nexusgrid.app"; manifestPlaceholders["signinScheme"] = "nexusapp"
+            buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "false"); buildConfigField("boolean", "PLAIN", "true")
+        }
         create("standard") { dimension = "mdm"; buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "false") }
         create("full") { dimension = "mdm"; versionNameSuffix = "-full"; buildConfigField("boolean", "HMDM", "false"); buildConfigField("boolean", "DEMO", "false") }   // + remote control & notifications
         create("hmdm") {

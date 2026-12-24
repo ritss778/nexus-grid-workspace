@@ -1,16 +1,16 @@
 import type { TouchEvent as ReactTouchEvent } from "react";
-import { inLauncher, maybeNative, onLauncherEvent } from "../lib/launcher";
+import { inLauncher, inPlainApp, maybeNative, onLauncherEvent } from "../lib/launcher";
 import { markTourSeen, startTour, tourSeen } from "../lib/tours";
 import { safeHref } from "../lib/safe";
 import NextChrome, { type CreateItem } from "../next/NextChrome";
 
-/** Pull down on the top bar (inside the NEXUS-GRID app) opens quick settings - the phone's own pull-down can be switched off by IT. */
+/** Pull down on the top bar (inside the KILO-Workspace app) opens quick settings - the phone's own pull-down can be switched off by IT. */
 function pullDown(open: () => void) {
   let y0 = -1, x0 = 0;
   return {
-    onTouchStart: (e: ReactTouchEvent) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; },
+    onTouchStart: (e: ReactTouchEvent) => { if (!e.touches.length) return; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; },
     onTouchMove: (e: ReactTouchEvent) => {
-      if (y0 < 0) return;
+      if (y0 < 0 || !e.touches.length) return;
       const dy = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
       if (dy > 48 && dy > dx * 1.5) { y0 = -1; open(); }
     },
@@ -54,6 +54,7 @@ const Extras = lazy(() => import("./Extras"));
 const Launcher = lazy(() => import("./Launcher"));
 const MusicPlayer = lazy(() => import("./MusicPlayer"));
 const MusicTopbarPill = lazy(() => import("./MusicPlayer").then(m => ({ default: m.MusicTopbarPill })));
+const NotifyAsk = lazy(() => import("./NotifyAsk").then(m => ({ default: m.NotifyAsk })));
 const NoticePopups = lazy(() => import("./NoticePopups").then(m => ({ default: m.NoticePopups })));
 const Kilo = lazy(() => import("./kilo/Kilo"));
 const Notifications = lazy(() => import("./Notifications"));
@@ -146,7 +147,7 @@ export default function StudioShell() {
   }, []);
 
   useEffect(() => {
-    api.get<{ lines: unknown[] }>("/api/billing/mine").then(d => setHasLine(d.lines.length > 0)).catch(() => undefined);
+    api.get<{ lines?: unknown[] }>("/api/billing/mine").then(d => setHasLine((d?.lines?.length || 0) > 0)).catch(() => undefined);
   }, []);
 
   const navModel = useMemo(
@@ -183,15 +184,15 @@ export default function StudioShell() {
     window.NEXUS_INAPP = inApp;
     installBridge(me, to => nav(to), (url, title) => openWin(inApp(url), title));
     window.GA_PAL = (o: boolean) => { setPalQuery(""); setPal(o !== false); };
-    // the NEXUS-GRID app's profile menu switches dashboards through this (and reads which one is on)
+    // the KILO-Workspace app's profile menu switches dashboards through this (and reads which one is on)
     (window as unknown as { GA_UI?: unknown }).GA_UI = { get: () => "next", set: () => undefined };   // one design since 30 Nov; older app versions still call set()
     // Populate window.GA_NAV so AppCentre, Launcher, and ContextMenu work everywhere in Studio mode
     (window as unknown as { GA_NAV?: unknown }).GA_NAV = {
       items: () => navModel.launcherItems,
-      // for the NEXUS-GRID app's native top bar, menu and search (same sections, badges and permissions as this sidebar)
+      // for the KILO-Workspace app's native top bar, menu and search (same sections, badges and permissions as this sidebar)
       sections: () => [{ id: "pinned", title: "", items: navModel.pinned }, ...navModel.sections],
       search: () => navModel.searchEntries,
-      // page families for the NEXUS-GRID app: its side menu groups them and its native screens show the same tabs
+      // page families for the KILO-Workspace app: its side menu groups them and its native screens show the same tabs
       families: () => navModel.sections.flatMap(sec => sec.items.filter(i => i.kids?.length).map(f => ({ id: f.id, label: f.label, icon: f.icon, section: sec.title, match: f.match || [],
         kids: (f.kids || []).map(k => ({ to: k.to, label: k.label, icon: k.icon, ext: !!k.ext })) }))),
       consoles: () => lxConsolesAll,
@@ -212,7 +213,7 @@ export default function StudioShell() {
     setMobNav(false);
     document.getElementById("st-main")?.scrollTo({ top: 0 });
     window.scrollTo({ top: 0 });
-    maybeNative(loc.pathname);              // NEXUS-GRID app: pages already migrated open as native screens
+    maybeNative(loc.pathname);              // KILO-Workspace: pages already migrated open as native screens
     // guided tours: any address with ?tour=<name> starts that tour once the page has drawn (the parameter is then removed)
     let tourTimer = 0;
     const want = new URLSearchParams(loc.search).get("tour");
@@ -335,6 +336,7 @@ export default function StudioShell() {
       {chatCtx?.lastIncoming && !loc.pathname.startsWith("/chat") && <Suspense fallback={null}><QuickReply /></Suspense>}
       <Suspense fallback={null}>
         <NoticePopups />
+        <NotifyAsk />
         <Kilo />
         <Shortcuts />
         <Extras />
@@ -346,7 +348,7 @@ export default function StudioShell() {
         <NextChrome
           me={{ name: me.user.name, first: me.user.first_name || "", role: me.user.role_label || "", email: me.user.email || "", dept: me.user.department_name || "", username: me.user.username, workspace: me.layout.name || "Workspace" , photo: me.user.photo}}
           pinned={navModel.pinned} sections={navModel.sections} crumbs={crumbs}
-          staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} chatUnread={chatUnread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher()}
+          staff={staff} crit={critN} warn={warnN} bellCount={totalAlertN || unread} chatUnread={chatUnread} muted={notifyMuted} dark={presetMode === "dark"} inApp={inLauncher() && !inPlainApp()} lookLabel={inPlainApp() ? "Appearance" : "Appearance & quick settings"}
           sideOpen={sideOpen} mobNav={mobNav} setMobNav={setMobNav} toggleSide={toggleSide} closedSecs={closedSecs} toggleSec={toggleSec}
           create={createItems} famId={famHit?.fam.id || ""} famCur={famHit?.cur || ""} personal={navModel.personal}
           openPalette={(q?: string) => { setPalQuery(typeof q === "string" ? q : ""); setPal(true); }} openLauncher={() => setLaunch(true)} openQuick={() => setCc(true)} openBell={() => setBell(true)} openOverview={() => setTel(true)}
@@ -355,7 +357,7 @@ export default function StudioShell() {
             <button type="button" className={`nx-ib nx-phone ${phoneLine.status === "ready" ? "on" : ""}`} onClick={() => setPhoneOpen(true)} title={phoneLine.status === "ready" ? `Phone (your number is ${phoneLine.line})` : "Phone"}
               aria-label={phoneLine.status === "ready" ? `Phone, ready, your number is ${phoneLine.line}` : "Phone"}><Icon name="phone" size={16} /></button>
           }
-          musicPill={musicAllowed ? <Suspense fallback={null}><MusicTopbarPill /></Suspense> : null} pullDown={inLauncher() ? pullDown(() => setCc(true)) : {}}
+          musicPill={musicAllowed ? <Suspense fallback={null}><MusicTopbarPill /></Suspense> : null} pullDown={inLauncher() && !inPlainApp() ? pullDown(() => setCc(true)) : {}}
           notice={showNotice ? (
             <div className="nx-notice" role="status">
               <Icon name="alert" size={15} /><b>Notice from IT</b><span>{noticeText}</span>

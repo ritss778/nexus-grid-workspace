@@ -113,6 +113,15 @@ class LiveMap(Mapping):
         return len(self._fn())
 
 
+def vpn() -> dict:
+    """What a PC needs to join the VPN by itself. settings.json "vpn": {"server": "https://vpn.example.com" (Headscale),
+    "office_dns": [addresses of the office DNS servers], "office_networks": ["192.168.1.0/24"]}: on those networks the VPN's routes are off."""
+    v = S.data.get("vpn") or {}
+    server = str(v.get("server") or "").rstrip("/")
+    return {"server": server if server.startswith("https://") else "", "office_dns": [str(x) for x in v.get("office_dns") or []],
+            "office_networks": [str(x) for x in v.get("office_networks") or []]}
+
+
 def divisions() -> list[dict]:
     return [d for d in S.structure.get("divisions", []) if d.get("key")]
 
